@@ -1,0 +1,1 @@
+import net.minestom.server.collision.BoundingBox; public class BBTest { public static void main(String[] args) { BoundingBox bb = new BoundingBox(1, 2, 1); System.out.println(bb.minX() + ", " + bb.minY() + ", " + bb.minZ()); } }

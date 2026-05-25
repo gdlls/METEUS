@@ -1,0 +1,30 @@
+# Build output
+target/
+*.class
+*.jar
+
+# Runtime configuration and data
+config.yml
+meteus.db
+meteus.db-*
+meteus_data/
+logs/
+crash-reports/
+**/session.lock
+**/uid.dat
+**/level.dat_old
+
+# Local/editor files
+.vscode/
+.idea/
+*.iml
+.antigravitycli/
+
+# OS files
+Thumbs.db
+Desktop.ini
+
+# Local scratch files
+Test.java
+TestBB.java
+TestVisibility.java

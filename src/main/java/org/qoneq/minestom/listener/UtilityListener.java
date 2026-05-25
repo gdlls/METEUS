@@ -1,0 +1,322 @@
+package org.qoneq.minestom.listener;
+
+import net.minestom.server.event.player.PlayerChangeHeldSlotEvent;
+import net.minestom.server.event.item.ItemDropEvent;
+import net.minestom.server.event.inventory.InventoryPreClickEvent;
+import net.minestom.server.event.inventory.InventoryCloseEvent;
+import net.kyori.adventure.text.Component;
+import net.minestom.server.entity.Player;
+import net.minestom.server.instance.Instance;
+import net.minestom.server.inventory.AbstractInventory;
+import net.minestom.server.inventory.Inventory;
+import org.qoneq.minestom.manager.LobbyManager;
+import org.qoneq.minestom.manager.WorldManager;
+
+public class UtilityListener {
+    
+    public static void register(org.qoneq.minestom.gui.RankShopGUI rankShopGUI,
+            org.qoneq.minestom.gui.QuestGUI questGUI,
+            org.qoneq.minestom.gui.RankingGUI rankingGUI,
+            org.qoneq.minestom.gui.GuildGUI guildGUI,
+            org.qoneq.minestom.gui.FriendGUI friendGUI,
+            org.qoneq.minestom.gui.PartyGUI partyGUI,
+            org.qoneq.minestom.gui.CosmeticMenuGUI cosmeticMenuGUI,
+            org.qoneq.minestom.gui.MainMenuGUI mainMenuGUI,
+            org.qoneq.minestom.gui.KitSelectorGUI kitSelectorGUI,
+            org.qoneq.minestom.gui.StatsGUI statsGUI,
+            org.qoneq.minestom.gui.KillMessageGUI killMessageGUI,
+            org.qoneq.minestom.gui.TokenExchangeGUI tokenExchangeGUI,
+            org.qoneq.minestom.gui.ShopGUI shopGUI,
+            org.qoneq.minestom.gui.SettingsGUI settingsGUI,
+            org.qoneq.minestom.gui.DuelQueueGUI duelQueueGUI,
+            org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI,
+            org.qoneq.minestom.manager.PlayerDataManager playerDataManager,
+            org.qoneq.minestom.manager.RankManager rankManager,
+            org.qoneq.minestom.manager.CosmeticManager cosmeticManager,
+            org.qoneq.minestom.manager.KitCustomizationManager kitCustomizationManager,
+            org.qoneq.minestom.manager.WorldManager worldManager,
+            org.qoneq.minestom.game.GameManager gameManager,
+            org.qoneq.minestom.manager.DuelManager duelManager) {
+        var handler = net.minestom.server.MinecraftServer.getGlobalEventHandler();
+
+        // Item dropping logic
+        handler.addListener(ItemDropEvent.class, event -> {
+            Player player = event.getPlayer();
+            // Allow dropping if in duel or combat
+            boolean canDrop = false;
+            if (duelManager != null && duelManager.isInDuel(player)) canDrop = true;
+            if (gameManager != null && gameManager.isInCombat(player)) canDrop = true;
+
+            if (canDrop) {
+                // Do not cancel event, but we need to spawn ItemEntity because Minestom doesn't do it automatically
+                net.minestom.server.entity.ItemEntity itemEntity = new net.minestom.server.entity.ItemEntity(event.getItemStack());
+                itemEntity.setPickupDelay(java.time.Duration.ofMillis(500));
+                
+                // Tag the item with the player's UUID to know who dropped it (optional) or just mark it as combat_drop
+                itemEntity.setTag(net.minestom.server.tag.Tag.Boolean("combat_drop"), true);
+                
+                // Set velocity in direction of player's gaze
+                net.minestom.server.coordinate.Pos playerPos = player.getPosition();
+                net.minestom.server.coordinate.Vec dir = playerPos.direction().mul(6);
+                itemEntity.setInstance(player.getInstance(), playerPos.add(0, player.getEyeHeight() - 0.3, 0));
+                itemEntity.setVelocity(dir);
+            } else {
+                event.setCancelled(true);
+                player.sendMessage(net.kyori.adventure.text.Component.text("§c[!] §f로비나 대기 중에는 아이템을 버릴 수 없습니다."));
+            }
+        });
+
+        handler.addListener(InventoryPreClickEvent.class, event -> {
+            Player player = event.getPlayer();
+            AbstractInventory abstractInv = event.getInventory();
+            int slot = event.getSlot();
+
+            // Check if clicking player inventory (armor slots 36-39: boots, leggings, chestplate, helmet)
+            if (!(abstractInv instanceof Inventory)) {
+                // Armor slot restriction - only allow armor items in armor slots
+                if (slot >= 36 && slot <= 39) {
+                    net.minestom.server.item.ItemStack clickedItem = event.getClickedItem();
+                    if (!clickedItem.isAir() && !isArmorItem(clickedItem)) {
+                        event.setCancelled(true);
+                        player.sendMessage(net.kyori.adventure.text.Component.text("§c[!] 갑옷 슬롯에는 갑옷만 장착할 수 있습니다!"));
+                        return;
+                    }
+                }
+
+                if (player.getInstance() == worldManager.getLobby() || gameManager.isWaitingInFFA(player)) {
+                    if (player.getGameMode() != net.minestom.server.entity.GameMode.CREATIVE) {
+                        event.setCancelled(true);
+                    }
+                }
+                return;
+            }
+            Inventory clickedInventory = (Inventory) abstractInv;
+            if (clickedInventory.getInventoryType() == net.minestom.server.inventory.InventoryType.ANVIL) {
+                return;
+            }
+
+            Component title = clickedInventory.getTitle();
+            net.minestom.server.tag.Tag<String> titleTag = net.minestom.server.tag.Tag.String("serialized_title");
+            String titleStr = clickedInventory.getTag(titleTag);
+            if (titleStr == null) {
+                titleStr = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                        .serialize(title);
+                clickedInventory.setTag(titleTag, titleStr);
+            }
+            boolean isRightClick = event.getClick() instanceof net.minestom.server.inventory.click.Click.Right
+                    || event.getClick() instanceof net.minestom.server.inventory.click.Click.RightShift;
+            boolean isShiftClick = event.getClick() instanceof net.minestom.server.inventory.click.Click.LeftShift
+                    || event.getClick() instanceof net.minestom.server.inventory.click.Click.RightShift;
+
+            if (titleStr.contains("랭크 상점")) {
+                event.setCancelled(true);
+                rankShopGUI.handlePurchase(player, slot);
+            } else if (titleStr.contains("퀘스트 목록")) {
+                event.setCancelled(true);
+            } else if (titleStr.contains("순위표")) {
+                event.setCancelled(true);
+                rankingGUI.handleClick(player, slot, clickedInventory);
+            } else if (titleStr.contains("길드 메뉴")) {
+                event.setCancelled(true);
+                guildGUI.handleClick(player, slot);
+            } else if (titleStr.contains("친구 목록")) {
+                event.setCancelled(true);
+                friendGUI.handleClick(player, slot, isRightClick);
+            } else if (titleStr.contains("파티 메뉴")) {
+                event.setCancelled(true);
+                partyGUI.handleClick(player, slot);
+            } else if (titleStr.contains("치장품 메뉴") || titleStr.contains("코스메틱 메뉴")) {
+                event.setCancelled(true);
+                cosmeticMenuGUI.handleClick(player, slot);
+            } else if (titleStr.endsWith(" 선택") && (titleStr.contains("이동 파티클") || titleStr.contains("처치 효과") || titleStr.contains("사망 효과"))) {
+                event.setCancelled(true);
+                org.qoneq.minestom.cosmetic.CosmeticType type = null;
+                if (titleStr.contains("이동 파티클")) type = org.qoneq.minestom.cosmetic.CosmeticType.TRAIL;
+                else if (titleStr.contains("처치 효과")) type = org.qoneq.minestom.cosmetic.CosmeticType.KILL_EFFECT;
+                else if (titleStr.contains("사망 효과")) type = org.qoneq.minestom.cosmetic.CosmeticType.DEATH_EFFECT;
+                
+                if (type != null) {
+                    new org.qoneq.minestom.gui.CosmeticCategoryGUI(cosmeticManager, type).handleClick(player, slot);
+                }
+            } else if (titleStr.contains("메인 메뉴")) {
+                event.setCancelled(true);
+                mainMenuGUI.handleClick(player, slot);
+            } else if (titleStr.contains("FFA 킷 선택")) {
+                event.setCancelled(true);
+                kitSelectorGUI.handleClick(player, slot, isRightClick, isShiftClick);
+            } else if (titleStr.contains("킷 커스터마이징:")) {
+                net.minestom.server.inventory.click.Click click = event.getClick();
+                
+                // Prevent taking items out to player inventory
+                if (slot >= clickedInventory.getInventoryType().getSize() || slot < 0) {
+                    event.setCancelled(true);
+                    return;
+                }
+
+                // Handle buttons
+                if (slot == 45 || slot == 48 || slot == 49 || slot == 50) {
+                    event.setCancelled(true);
+                    Object parent = kitCustomizationManager.getEditingParent(player);
+                    org.qoneq.minestom.gui.KitCustomizationGUI.handleClick(player, slot, clickedInventory,
+                            kitCustomizationManager, parent);
+                    return;
+                }
+
+                // Lock armor/fixed items slots (37-41) and dividers (36, 42-44, 46, 47, 51-53)
+                if (slot >= 36) {
+                    event.setCancelled(true);
+                    if (slot >= 37 && slot <= 41) {
+                        Object parent = kitCustomizationManager.getEditingParent(player);
+                        org.qoneq.minestom.gui.KitCustomizationGUI.handleClick(player, slot, clickedInventory,
+                                kitCustomizationManager, parent);
+                    }
+                    return;
+                }
+
+                // Only allow normal moving within slots 0-35
+                // Block shift-click to prevent items flying into player inventory
+                if (click instanceof net.minestom.server.inventory.click.Click.LeftShift ||
+                    click instanceof net.minestom.server.inventory.click.Click.RightShift) {
+                    event.setCancelled(true);
+                }
+            } else if (titleStr.contains("킷 커스터마이징 선택")) {
+                event.setCancelled(true);
+                kitSelectionGUI.handleClick(player, slot);
+            } else if (titleStr.contains("온라인 플레이어")) {
+                event.setCancelled(true);
+            } else if (titleStr.contains("개인 설정")) {
+                event.setCancelled(true);
+                settingsGUI.handleClick(player, slot, clickedInventory);
+            } else if (titleStr.contains("듀얼 매치") || titleStr.contains("듀얼 킷 선택")) {
+                event.setCancelled(true);
+                mainMenuGUI.handleDuelKitGridClick(player, slot);
+            } else if (titleStr.contains("상점")) {
+                event.setCancelled(true);
+                shopGUI.handleClick(player, slot);
+            } else if (titleStr.contains("통계:") || titleStr.contains("내 통계")) {
+                event.setCancelled(true);
+                statsGUI.handleClick(player, slot);
+            } else if (titleStr.contains("킬 메시지 선택")) {
+                event.setCancelled(true);
+                killMessageGUI.handleClick(player, slot);
+            } else if (titleStr.contains("토큰 교환소")) {
+                event.setCancelled(true);
+                tokenExchangeGUI.handleClick(player, slot);
+            } else if (titleStr.contains("랭크 구매 확인")) {
+                event.setCancelled(true);
+                String[] titleParts = titleStr.split(": ");
+                if (titleParts.length > 1) {
+                    String rankName = titleParts[1].trim();
+                    try {
+                        org.qoneq.minestom.rank.Rank targetRank = org.qoneq.minestom.rank.Rank.valueOf(rankName);
+                        new org.qoneq.minestom.gui.RankPurchaseConfirmationGUI(playerDataManager, rankShopGUI,
+                                targetRank, rankManager)
+                            .handleClick(player, slot);
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            } else if (org.qoneq.minestom.gui.DuelInviteGUI.isMenuTitle(titleStr)) {
+                event.setCancelled(true);
+                org.qoneq.minestom.gui.DuelInviteGUI.handleClick(player, slot, titleStr, duelManager, isRightClick, isShiftClick);
+            } else if (org.qoneq.minestom.gui.PlayerInteractGUI.isMenuTitle(titleStr)) {
+                event.setCancelled(true);
+                org.qoneq.minestom.gui.PlayerInteractGUI.handleClick(player, slot, titleStr, duelManager);
+            } else {
+                event.setCancelled(true);
+            }
+        });
+
+        handler.addListener(InventoryCloseEvent.class, event -> {
+            // Logic removed to prevent potential item duplication/bugs
+        });
+
+        handler.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
+            Player player = event.getPlayer();
+            net.minestom.server.item.ItemStack item = event.getItemStack();
+            if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
+                // Cancel event so PvP features don't process it
+                event.setCancelled(true);
+                handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
+            }
+        });
+
+        handler.addListener(net.minestom.server.event.player.PlayerBlockInteractEvent.class, event -> {
+            Player player = event.getPlayer();
+            net.minestom.server.item.ItemStack item = player.getItemInHand(event.getHand());
+            if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
+                event.setCancelled(true);
+                handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
+            }
+        });
+
+        handler.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
+            Player player = event.getPlayer();
+            net.minestom.server.item.ItemStack item = player.getItemInHand(event.getHand());
+            
+            if (event.getTarget() instanceof Player targetPlayer) {
+                if (!gameManager.isInCombat(player) && !duelManager.isInDuel(player) &&
+                    !gameManager.isInCombat(targetPlayer) && !duelManager.isInDuel(targetPlayer)) {
+                    org.qoneq.minestom.gui.PlayerInteractGUI.open(player, targetPlayer);
+                    return; // Menu opened, skip lobby item check
+                }
+            }
+
+            if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
+                handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
+            }
+        });
+    }
+
+    private static boolean shouldHandleLobbyItem(Player player, net.minestom.server.item.ItemStack item,
+                                           WorldManager worldManager,
+                                           org.qoneq.minestom.game.GameManager gameManager,
+                                           org.qoneq.minestom.manager.DuelManager duelManager) {
+        if (!isLobbyItem(item)) return false;
+        if (duelManager.isInDuel(player) || gameManager.isInCombat(player)) return false;
+        return player.getInstance() == worldManager.getLobby()
+                || gameManager.isWaitingInFFA(player)
+                || gameManager.getPlayerGame(player) == null;
+    }
+
+    private static boolean isLobbyItem(net.minestom.server.item.ItemStack item) {
+        if (item == null || item.isAir()) return false;
+        return item.material() == net.minestom.server.item.Material.IRON_SWORD ||
+                item.material() == net.minestom.server.item.Material.DIAMOND_SWORD ||
+                item.material() == net.minestom.server.item.Material.NETHER_STAR ||
+                item.material() == net.minestom.server.item.Material.CHEST;
+    }
+
+    private static void handleLobbyItemClick(Player player, net.minestom.server.item.ItemStack item,
+                                           org.qoneq.minestom.gui.KitSelectorGUI kitSelectorGUI,
+                                           org.qoneq.minestom.gui.MainMenuGUI mainMenuGUI,
+                                           org.qoneq.minestom.gui.CosmeticMenuGUI cosmeticMenuGUI,
+                                           org.qoneq.minestom.game.GameManager gameManager,
+                                           org.qoneq.minestom.manager.DuelManager duelManager) {
+        // Prevent opening menus during FFA Combat
+        if (gameManager.isInCombat(player)) {
+            return;
+        }
+        
+        // Add small delay to prevent GUI from closing immediately due to subsequent events
+        net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (!player.isOnline()) return;
+            
+            if (item.material() == net.minestom.server.item.Material.IRON_SWORD) {
+                kitSelectorGUI.open(player);
+            } else if (item.material() == net.minestom.server.item.Material.DIAMOND_SWORD) {
+                // Open duel kit selection grid
+                mainMenuGUI.openDuelKitGrid(player);
+            } else if (item.material() == net.minestom.server.item.Material.NETHER_STAR) {
+                mainMenuGUI.open(player);
+            } else if (item.material() == net.minestom.server.item.Material.CHEST) {
+                cosmeticMenuGUI.open(player);
+            }
+        }).delay(net.minestom.server.timer.TaskSchedule.tick(2)).schedule();
+    }
+
+    private static boolean isArmorItem(net.minestom.server.item.ItemStack item) {
+        if (item == null || item.isAir()) return false;
+        String name = item.material().name().toUpperCase();
+        return name.contains("HELMET") || name.contains("CHESTPLATE") || 
+               name.contains("LEGGINGS") || name.contains("BOOTS");
+    }
+}

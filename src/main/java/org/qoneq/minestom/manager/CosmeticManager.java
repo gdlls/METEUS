@@ -1,0 +1,143 @@
+package org.qoneq.minestom.manager;
+
+import net.kyori.adventure.text.Component;
+import net.minestom.server.entity.Player;
+import org.qoneq.minestom.cosmetic.Cosmetic;
+import org.qoneq.minestom.cosmetic.CosmeticType;
+import org.qoneq.minestom.cosmetic.PlayerCosmetics;
+import org.qoneq.minestom.model.PlayerStats;
+import org.qoneq.minestom.rank.Rank;
+
+/**
+ * 치장품 시스템 관리
+ * EULA 준수: 모든 치장품은 코인으로 구매하며 게임플레이 이점 없음
+ */
+public class CosmeticManager {
+
+    private final PlayerDataManager playerDataManager;
+
+    public CosmeticManager(PlayerDataManager playerDataManager) {
+        this.playerDataManager = playerDataManager;
+    }
+
+    /**
+     * 플레이어가 치장품을 소유하고 있는지 확인
+     */
+    public boolean hasCosmetic(Player player, Cosmetic cosmetic) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        return stats.getCosmetics().owns(cosmetic);
+    }
+
+    /**
+     * 치장품 해금 (구매)
+     * 
+     * @return 성공 여부
+     */
+    public boolean unlockCosmetic(Player player, Cosmetic cosmetic) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+
+        // 이미 소유 중인지 확인
+        if (stats.getCosmetics().owns(cosmetic)) {
+            player.sendMessage(Component.text("§c이미 소유한 치장품입니다!"));
+            return false;
+        }
+
+        // 랭크 확인
+        if (!stats.getRank().isAtLeast(cosmetic.getRequiredRank())) {
+            player.sendMessage(Component.text("§c이 치장품은 " + cosmetic.getRequiredRank().getPrefixComponent() + " §c랭크 이상이 필요합니다!"));
+            return false;
+        }
+
+        // 할인율 적용
+        int originalPrice = cosmetic.getPrice();
+        int discount = stats.getRank().getShopDiscount();
+        int finalPrice = originalPrice;
+        if (discount > 0) {
+            finalPrice = originalPrice * (100 - discount) / 100;
+        }
+
+        // 코인 확인 및 차감
+        if (stats.getCoins() < finalPrice) {
+            player.sendMessage(Component.text("§c코인이 부족합니다! (필요: §e" + finalPrice + "§c, 보유: §e" + stats.getCoins() + "§c)"));
+            if (discount > 0) {
+                player.sendMessage(Component.text("§7(" + stats.getRank().getPrefixComponent() + " §7랭크 할인 §e" + discount + "% §7적용됨)"));
+            }
+            return false;
+        }
+
+        stats.setCoins(stats.getCoins() - finalPrice);
+        stats.getCosmetics().addCosmetic(cosmetic);
+
+        player.sendMessage(Component.text("§a치장품을 구매했습니다: " + cosmetic.getDisplayName()));
+        player.sendMessage(Component.text("§7남은 코인: §e" + stats.getCoins()));
+
+        return true;
+    }
+
+    /**
+     * 치장품 장착
+     * 
+     * @return 성공 여부
+     */
+    public boolean equipCosmetic(Player player, Cosmetic cosmetic) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+
+        if (!stats.getCosmetics().owns(cosmetic)) {
+            player.sendMessage(Component.text("§c소유하지 않은 치장품입니다!"));
+            return false;
+        }
+
+        stats.getCosmetics().equip(cosmetic);
+        player.sendMessage(Component.text("§a" + cosmetic.getDisplayName() + " §a을(를) 장착했습니다!"));
+        
+        // Immediate visual feedback
+        org.qoneq.minestom.listener.CosmeticListener.spawnParticle(player, player.getPosition().add(0, 1, 0), cosmetic, 40);
+        return true;
+    }
+
+    /**
+     * 치장품 해제
+     */
+    public void unequipCosmetic(Player player, CosmeticType type) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        stats.getCosmetics().unequip(type);
+        player.sendMessage(Component.text("§7" + type.getDisplayName() + " §7을(를) 해제했습니다."));
+    }
+
+    /**
+     * 장착 중인 치장품 조회
+     */
+    public Cosmetic getEquipped(Player player, CosmeticType type) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        return stats.getCosmetics().getEquipped(type);
+    }
+
+    /**
+     * 특정 타입의 치장품이 장착되어 있는지 확인
+     */
+    public boolean hasEquipped(Player player, CosmeticType type) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        return stats.getCosmetics().hasEquipped(type);
+    }
+
+    /**
+     * 플레이어의 치장품 데이터 가져오기
+     */
+    public PlayerCosmetics getPlayerCosmetics(Player player) {
+        PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        return stats.getCosmetics();
+    }
+
+    public PlayerDataManager getPlayerDataManager() {
+        return playerDataManager;
+    }
+
+    public void setParticle(Player player, String type) {
+        try {
+            Cosmetic cosmetic = Cosmetic.valueOf("TRAIL_" + type + "S");
+            equipCosmetic(player, cosmetic);
+        } catch (Exception e) {
+            player.sendMessage(Component.text("알 수 없는 파티클입니다."));
+        }
+    }
+}
