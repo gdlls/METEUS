@@ -33,6 +33,7 @@ The backend Minestom servers should run with Velocity modern forwarding enabled.
    - Support TCPShield-style deployments through trusted proxy allowlists.
    - Add HAProxy PROXY protocol parsing at the proxy edge before Minecraft handshake routing.
    - Never trust forwarded IP data from untrusted source addresses.
+   - Current baseline includes a TCP edge proxy that can listen publicly, health-check backends, load-balance by active connections, and strip HAProxy PROXY protocol headers.
 
 4. Custom proxy core
    - Implement Minecraft handshake/status/login routing.
@@ -59,8 +60,15 @@ ViaVersion focuses on allowing newer clients to join older server versions, whil
 ```yaml
 proxy:
   type: velocity
+  bind-host: "0.0.0.0"
+  bind-port: 25565
+  default-backend-group: "lobby"
+  backends:
+    - "pvp-1|127.0.0.1|25566|lobby"
   forwarding-secret: "change-me"
   haproxy-protocol: false
+  connect-timeout-millis: 2000
+  health-interval-seconds: 3
   tcpshield:
     enabled: false
     allowed-cidrs:
@@ -73,3 +81,16 @@ cluster:
   lobby-server: lobby-1
   graceful-shutdown-seconds: 30
 ```
+
+## Running the TCP edge proxy
+
+After building:
+
+```powershell
+mvn -q -DskipTests package
+java -cp target/minestom-pvp-1.0-SNAPSHOT.jar org.qoneq.minestom.proxy.MeteusProxyMain
+```
+
+Run one or more backend servers on the ports listed in `proxy.backends`.
+
+This first proxy layer is a TCP forwarder, not yet a full Minecraft login/session proxy. It can provide HAProxy-like edge routing and TCPShield deployment compatibility, but version translation and live server switching require the later protocol-aware proxy phases.

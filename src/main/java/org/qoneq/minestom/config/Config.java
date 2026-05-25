@@ -82,6 +82,12 @@ public class Config {
 
         // Proxy settings
         addDefault("proxy.type", "velocity");
+        addDefault("proxy.bind-host", "0.0.0.0");
+        addDefault("proxy.bind-port", 25565);
+        addDefault("proxy.default-backend-group", "lobby");
+        addDefault("proxy.backends", new String[]{"pvp-1|127.0.0.1|25566|lobby"});
+        addDefault("proxy.connect-timeout-millis", 2000);
+        addDefault("proxy.health-interval-seconds", 3);
         addDefault("proxy.forwarding-secret", "");
         addDefault("proxy.velocity-secret", "");
         addDefault("proxy.haproxy-protocol", false);
