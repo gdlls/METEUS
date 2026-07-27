@@ -37,6 +37,9 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
+	public static boolean shouldSuppressAnchorAboveWater(boolean anchor, Block block) {
+		return anchor && block != null && block.compare(Block.WATER);
+	}
 
     private static final WeightedList<ExplosionPacket.BlockParticleInfo> PARTICLES = WeightedList.of(
             new WeightedList.Entry<>(new ExplosionPacket.BlockParticleInfo(Particle.POOF, 0.5f, 1.0f), 1),
@@ -77,8 +80,7 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                 damageObj = explosionEvent.getDamageObject();
 
                 for (Entity entity : entities) {
-                    if (!(entity instanceof LivingEntity victim)) continue;
-
+                    if (!io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(causingEntity, entity)) continue;
                     double normalizedDistance = entity.getPosition().distance(centerPos) / radius;
                     if (normalizedDistance > 1.0D) continue;
 
@@ -94,21 +96,23 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                     double impact = (1.0D - normalizedDistance) * exposure;
                     if (impact <= 0.0D) continue;
 
-                    double damage = (impact * impact + impact) / 2.0D * 7.0D * radius + 1.0D;
-                    if (victim instanceof Player player && shouldForceExplosionDamage(instance, player)) {
-                        player.setInvulnerable(false);
+                    double knockbackStrength = impact;
+                    if (entity instanceof LivingEntity victim) {
+                        double damage = (impact * impact + impact) / 2.0D * 7.0D * radius + 1.0D;
+                        if (victim instanceof Player player && shouldForceExplosionDamage(instance, player)) {
+                            player.setInvulnerable(false);
+                        }
+
+                        Damage entityDamage = new Damage(
+                                damageObj.getType(),
+                                damageObj.getSource(),
+                                damageObj.getAttacker(),
+                                damageObj.getSourcePosition(),
+                                (float) damage
+                        );
+                        victim.damage(entityDamage);
+                        knockbackStrength = getExplosionKnockback(victim, impact);
                     }
-
-                    Damage entityDamage = new Damage(
-                            damageObj.getType(),
-                            damageObj.getSource(),
-                            damageObj.getAttacker(),
-                            damageObj.getSourcePosition(),
-                            (float) damage
-                    );
-                    victim.damage(entityDamage);
-
-                    double knockbackStrength = getExplosionKnockback(victim, impact);
                     if (knockbackStrength <= 0.0D) continue;
 
                     Vec knockback = new Vec(dx / distance, dy / distance, dz / distance).mul(knockbackStrength);

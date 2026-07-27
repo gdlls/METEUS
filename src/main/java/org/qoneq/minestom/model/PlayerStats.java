@@ -6,6 +6,68 @@ import org.qoneq.minestom.kit.PVPKit;
 import java.util.*;
 
 public class PlayerStats {
+	private long changeRevision = 0L;
+	public long getChangeRevision() { return changeRevision; }
+	public void clearDirtyIfRevision(long r) { if (changeRevision == r) dirty = false; }
+	public String serializeRecentEloGains() {
+		StringJoiner sj = new StringJoiner(",");
+		for (Map.Entry<UUID, List<Long>> entry : recentEloGains.entrySet()) {
+			for (Long time : entry.getValue()) {
+				sj.add(entry.getKey().toString() + ":" + time);
+			}
+		}
+		return sj.toString();
+	}
+	public String serializeKitDailyStreaks() {
+		StringJoiner sj = new StringJoiner(",");
+		for (Map.Entry<String, Integer> entry : kitDailyStreaks.entrySet()) {
+			sj.add(entry.getKey() + ":" + entry.getValue());
+		}
+		return sj.toString();
+	}
+	public String serializeKitBestStreaks() {
+		StringJoiner sj = new StringJoiner(",");
+		for (Map.Entry<String, Integer> entry : kitBestStreaks.entrySet()) {
+			sj.add(entry.getKey() + ":" + entry.getValue());
+		}
+		return sj.toString();
+	}
+	public void deserializeRecentEloGains(String s) {
+		recentEloGains.clear();
+		if (s != null && !s.isEmpty()) {
+			for (String part : s.split(",")) {
+				String[] split = part.split(":");
+				if (split.length == 2) {
+					try {
+						UUID uuid = UUID.fromString(split[0]);
+						long time = Long.parseLong(split[1]);
+						recentEloGains.computeIfAbsent(uuid, k -> new ArrayList<>()).add(time);
+					} catch (Exception ignored) {}
+				}
+			}
+		}
+	}
+	public void loadKitStreakState(String daily, String best, long lastReset) {
+		kitDailyStreaks.clear();
+		kitBestStreaks.clear();
+		if (daily != null && !daily.isEmpty()) {
+			for (String part : daily.split(",")) {
+				String[] split = part.split(":");
+				if (split.length == 2) {
+					try { kitDailyStreaks.put(split[0], Integer.parseInt(split[1])); } catch (Exception ignored) {}
+				}
+			}
+		}
+		if (best != null && !best.isEmpty()) {
+			for (String part : best.split(",")) {
+				String[] split = part.split(":");
+				if (split.length == 2) {
+					try { kitBestStreaks.put(split[0], Integer.parseInt(split[1])); } catch (Exception ignored) {}
+				}
+			}
+		}
+		this.lastStreakReset = lastReset;
+	}
     private UUID uuid;
     private String name;
     private int kills;
@@ -64,6 +126,7 @@ public class PlayerStats {
 
     public void markDirty() {
         this.dirty = true;
+        this.changeRevision++;
     }
 
     public boolean isDirty() {
@@ -321,17 +384,20 @@ public class PlayerStats {
     }
 
     public void setCoins(int coins) {
-        this.coins = coins;
+        this.coins = Math.max(0, coins);
         markDirty();
     }
 
     public void addCoins(int amount) {
-        this.coins += amount;
+        if (amount <= 0) return;
+        this.coins = (int) Math.min(Integer.MAX_VALUE, (long) this.coins + amount);
         markDirty();
     }
 
     public void removeCoins(int amount) {
+        if (amount <= 0) return;
         this.coins = Math.max(0, this.coins - amount);
+        markDirty();
     }
 
     public int getTokens() {
@@ -339,17 +405,20 @@ public class PlayerStats {
     }
 
     public void setTokens(int tokens) {
-        this.tokens = tokens;
+        this.tokens = Math.max(0, tokens);
         markDirty();
     }
 
     public void addTokens(int amount) {
-        this.tokens += amount;
+        if (amount <= 0) return;
+        this.tokens = (int) Math.min(Integer.MAX_VALUE, (long) this.tokens + amount);
         markDirty();
     }
 
     public void removeTokens(int amount) {
+        if (amount <= 0) return;
         this.tokens = Math.max(0, this.tokens - amount);
+        markDirty();
     }
 
     public Rank getRank() {

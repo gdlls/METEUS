@@ -27,23 +27,81 @@ import java.util.concurrent.ThreadLocalRandom;
  * Updated to match Vanilla 1.21 behavior exactly.
  */
 public class WindChargeProjectile extends CustomEntityProjectile {
-	private static final double EXPLOSION_POWER = 1.2;
+	public static final double PLAYER_THROWN_KNOCKBACK_MULTIPLIER = 1.22;
+	public static final int INITIAL_NO_DEFLECT_TICKS = 5;
+	public static final float DRAG = 1.0f;
+	public static float getDirectHitDamage() { return 1.0f; }
+	public static boolean canWindChargeHit(net.minestom.server.entity.EntityType type, boolean isWindCharge) {
+		return !isWindCharge
+				&& type != EntityType.WIND_CHARGE
+				&& type != EntityType.BREEZE_WIND_CHARGE
+				&& type != EntityType.END_CRYSTAL;
+	}
+	public static boolean exceedsVanillaUpperBound(int blockY, int maxY) { return blockY > maxY + 30; }
+	public static boolean shouldSuppressRenderNearCamera(int tickCount, double cameraDistanceSquared) {
+		return tickCount < 2 && cameraDistanceSquared < MIN_CAMERA_DISTANCE_SQUARED;
+	}
+	public static final double MIN_CAMERA_DISTANCE_SQUARED = 12.25;
+	public static boolean shouldDiscardWithoutVanillaTick(Entity owner, Entity projectile) {
+		return owner == null || owner.isRemoved();
+	}
+
+	public static final double EXPLOSION_POWER = 1.2;
 	private static final double KNOCKBACK_SCALING = 1.22;
 	private static final double BLOCK_HIT_OFFSET = 0.25;
 
+	private int noDeflectTicks = 5;
+
 	public WindChargeProjectile(@NotNull Entity shooter) {
 		super(shooter, EntityType.WIND_CHARGE);
+		io.github.togar2.pvp.entity.EntityTypeTags.registerRedirectableProjectile(EntityType.WIND_CHARGE);
 		setNoGravity(true);
+	}
+
+	@Override
+	public void tick(long time) {
+		if (this.noDeflectTicks > 0) {
+			this.noDeflectTicks--;
+		}
+		Instance instance = getInstance();
+		if (instance != null) {
+			if (getShooter() != null && getShooter().isRemoved()) {
+				remove();
+				return;
+			}
+			if (exceedsVanillaUpperBound(getPosition().blockY(), instance.getCachedDimensionType().maxY())) {
+				explode();
+				return;
+			}
+		}
+		if (getVelocity().lengthSquared() <= 1.0E-12) return;
+		super.tick(time);
+	}
+
+	public boolean canBeDeflected() {
+		return this.noDeflectTicks <= 0;
+	}
+
+	public boolean deflect(Entity deflector) {
+		if (!canBeDeflected()) return false;
+
+		this.shooter = deflector;
+
+		Vec direction = deflector.getPosition().direction();
+		// In vanilla, deflection sets velocity to 1.0 blocks/tick (20 units in Minestom)
+		this.setVelocity(direction.normalize().mul(20.0));
+
+		if (this instanceof CombatPlayer combatPlayer) {
+			combatPlayer.sendImmediateVelocityUpdate();
+		}
+
+		return true;
 	}
 
 	@Override
 	public boolean onHit(Entity hit) {
 		if (hit instanceof LivingEntity living) {
-			// Vanilla 1.21: Direct hit deals 6 damage (3 hearts) to mobs, 0 to players
-			float damageAmount = (hit instanceof Player) ? 0.0f : 6.0f;
-			if (damageAmount > 0) {
-				living.damage(new Damage(DamageType.MOB_PROJECTILE, getShooter(), this, null, damageAmount));
-			}
+			living.damage(new Damage(DamageType.WIND_CHARGE, this, getShooter(), null, getDirectHitDamage()));
 		}
 		explode();
 		return true;
@@ -82,6 +140,7 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 
 		for (Entity entity : nearbyEntities) {
 			if (!(entity instanceof LivingEntity)) continue;
+			if (!io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, entity)) continue;
 
 			// Calculate direction and distance
 			Vec entityImpactPoint = getExplosionImpactPoint(entity);
@@ -103,13 +162,21 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 			double knockbackStrength = impact * KNOCKBACK_SCALING;
 			Vec velocity = direction.mul(knockbackStrength * tps);
 
-			// If player launches themselves, reset fall distance
-			if (entity instanceof Player player && player.getPosition().y() >= pos.y()) {
-				player.setTag(io.github.togar2.pvp.feature.fall.VanillaFallFeature.FALL_DISTANCE, 0.0);
+			if (entity instanceof Player player) {
+				// ServerPlayer.onExplosionHit records every wind-charge impulse,
+				// not only self-launches, so later fall damage is measured
+				// relative to this impact position.
+				io.github.togar2.pvp.feature.fall.VanillaFallFeature.startImpulseContext(player, true);
+				if (player.getPosition().y() >= pos.y()) {
+					player.setTag(io.github.togar2.pvp.feature.fall.VanillaFallFeature.FALL_DISTANCE, 0.0);
+				}
 			}
 
 			// Use setVelocity (not setVelocityNoUpdate) to ensure client receives the update
-			entity.setVelocity(entity.getVelocity().add(velocity));
+			Vec baseVelocity = entity instanceof CombatPlayer && entity instanceof Player player
+					? io.github.togar2.pvp.utils.KnownMovement.realVelocity(player)
+					: entity.getVelocity();
+			entity.setVelocity(baseVelocity.add(velocity));
 			if (entity instanceof CombatPlayer combatPlayer) {
 				combatPlayer.sendImmediateVelocityUpdate();
 			}

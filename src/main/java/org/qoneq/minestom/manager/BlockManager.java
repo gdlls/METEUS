@@ -15,11 +15,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BlockManager {
     private final DatabaseManager db;
     private final Map<UUID, Set<UUID>> blockLists = new ConcurrentHashMap<>();
-    private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    private final java.util.concurrent.ExecutorService dbExecutor;
     private GameManager gameManager;
 
     public BlockManager(DatabaseManager db) {
         this.db = db;
+        this.dbExecutor = db.getExecutor();
     }
 
     public void setGameManager(GameManager gameManager) {
@@ -40,7 +41,8 @@ public class BlockManager {
                 blocked.add(UUID.fromString(rs.getString("blocked_uuid")));
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to load block list for " + uuid, e));
         }
         blockLists.put(uuid, blocked);
     }
@@ -66,7 +68,7 @@ public class BlockManager {
                     ps.setString(2, targetUuid.toString());
                     ps.executeUpdate();
                 } catch (SQLException e) {
-                    e.printStackTrace();
+                    org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
                 }
             });
             
@@ -87,7 +89,7 @@ public class BlockManager {
                     ps.setString(2, targetUuid.toString());
                     ps.executeUpdate();
                 } catch (SQLException e) {
-                    e.printStackTrace();
+                    org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
                 }
             });
             Player target = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(targetUuid);

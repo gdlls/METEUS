@@ -17,7 +17,6 @@ import io.github.togar2.pvp.player.CombatPlayer;
 import io.github.togar2.pvp.feature.provider.DifficultyProvider;
 import io.github.togar2.pvp.feature.totem.TotemFeature;
 import io.github.togar2.pvp.feature.tracking.TrackingFeature;
-import io.github.togar2.pvp.utils.CombatVersion;
 import io.github.togar2.pvp.utils.EntityUtil;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -45,11 +44,33 @@ import java.util.Objects;
  * Supports blocking, knockback, totems, armor, etc.
  */
 public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
+	public static final int DEFAULT_INVULNERABILITY_TICKS = 20;
+	public static final int DAMAGE_COOLDOWN_THRESHOLD_TICKS = 10;
+	public static final int DEFAULT_HURT_ANIMATION_TICKS = 10;
+	public static long getDamageCooldownEndTick(long currentTick, int invulnerabilityTicks) {
+		if (invulnerabilityTicks < 0) invulnerabilityTicks = 0;
+		return currentTick + (invulnerabilityTicks > 10 ? invulnerabilityTicks - 10 : 0);
+	}
+	public static boolean shouldUseDamageCooldown(io.github.togar2.pvp.damage.DamageTypeInfo info, long aliveTicks, long nextDamageTick) {
+		return !info.bypassesCooldown() && aliveTicks < nextDamageTick;
+	}
+	public static float scaleDamageWithDifficulty(net.minestom.server.world.Difficulty difficulty, float damage) {
+		if (difficulty == net.minestom.server.world.Difficulty.PEACEFUL) return 0.0f;
+		if (difficulty == net.minestom.server.world.Difficulty.EASY) return Math.min(damage / 2.0f + 1.0f, damage);
+		if (difficulty == net.minestom.server.world.Difficulty.HARD) return damage * 1.5f;
+		return damage;
+	}
+	public static boolean shouldApplyDamageExhaustion(float finalDamage, float absorption, boolean blocked) {
+		return !blocked && finalDamage > absorption && finalDamage > 0.0f;
+	}
+	public static boolean shouldDamageArmorForAbsorb(io.github.togar2.pvp.damage.DamageTypeInfo info, float damage) {
+		return damage > 0.0f && !info.bypassesArmor();
+	}
 	public static final DefinedFeature<VanillaDamageFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.DAMAGE, VanillaDamageFeature::new,
 			FeatureType.DIFFICULTY, FeatureType.BLOCK, FeatureType.ARMOR, FeatureType.TOTEM,
 			FeatureType.EXHAUSTION, FeatureType.KNOCKBACK, FeatureType.TRACKING,
-			FeatureType.ITEM_DAMAGE, FeatureType.VERSION
+			FeatureType.ITEM_DAMAGE
 	);
 	
 	public static final Tag<Long> NEW_DAMAGE_TIME = Tag.Long("newDamageTime");
@@ -67,7 +88,6 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 	private TrackingFeature trackingFeature;
 	private ItemDamageFeature itemDamageFeature;
 	
-	private CombatVersion version;
 	
 	public VanillaDamageFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -83,7 +103,6 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		this.knockbackFeature = configuration.get(FeatureType.KNOCKBACK);
 		this.trackingFeature = configuration.get(FeatureType.TRACKING);
 		this.itemDamageFeature = configuration.get(FeatureType.ITEM_DAMAGE);
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	@Override
@@ -102,6 +121,9 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		LivingEntity entity = event.getEntity();
 		Damage damage = event.getDamage();
 		Entity attacker = damage.getAttacker();
+		if (entity instanceof io.github.togar2.pvp.player.CombatPlayer && entity instanceof Player player) {
+			entity.setVelocity(io.github.togar2.pvp.utils.KnownMovement.realVelocity(player));
+		}
 		
 		DamageType damageType = MinecraftServer.getDamageTypeRegistry().get(damage.getType());
 		assert damageType != null;
@@ -151,6 +173,16 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 			hurtSoundAndAnimation = false;
 			amount = amount - lastDamage;
 		}
+
+		// Player.hurtArmor is invoked by getDamageAfterArmorAbsorb before
+		// armor points, toughness, resistance and protection enchantments are
+		// applied. Helmet-damaging sources have already damaged the helmet
+		// once above and intentionally pass through this normal armor wear too.
+		if (!typeInfo.bypassesArmor()) {
+			itemDamageFeature.damageArmor(entity, damageType, amount,
+					EquipmentSlot.BOOTS, EquipmentSlot.LEGGINGS,
+					EquipmentSlot.CHESTPLATE, EquipmentSlot.HELMET);
+		}
 		
 		// Process armor and effects
 		int breachLevel = 0;
@@ -179,15 +211,20 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		}
 		
 		// Register damage to tracking feature
-		boolean register = version.legacy() || amount > 0;
+		boolean register = amount > 0;
 		if (register && entity instanceof Player player)
 			trackingFeature.recordDamage(player, attacker, damage);
 		
-		// Exhaustion from damage
-		if (amountBeforeProcessing != 0 && entity instanceof Player player)
+		// Vanilla applies damage exhaustion only when damage remains after
+		// blocking, armor/effects and absorption hearts.
+		if (entity instanceof Player player
+				&& shouldApplyDamageExhaustion(amount, player.getAdditionalHearts(), fullyBlocked))
 			exhaustionFeature.addDamageExhaustion(player, damageType);
 		
-		if (register) entity.setTag(LAST_DAMAGE_AMOUNT, amountBeforeProcessing);
+		// LivingEntity.lastHurt stores the pre-armor amount even when the hit
+		// was fully absorbed or blocked. Retaining an older value here makes a
+		// subsequent hit inside the ten-tick replacement window disappear.
+		entity.setTag(LAST_DAMAGE_AMOUNT, amountBeforeProcessing);
 		
 		if (hurtSoundAndAnimation) {
 			entity.setTag(NEW_DAMAGE_TIME, entity.getAliveTicks() + finalDamageEvent.getInvulnerabilityTicks());
@@ -206,7 +243,7 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 				));
 			}
 			
-			if (!fullyBlocked && damage.getType() != DamageType.DROWN) {
+			if (!DamageTypeInfo.hasNoKnockback(damage.getType())) {
 				if (attacker != null && !typeInfo.explosive()) {
 					knockbackFeature.applyDamageKnockback(damage, entity);
 					// Send immediate velocity update to prevent knockback delay
@@ -260,8 +297,7 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 			if (sound != null) entity.sendPacketToViewersAndSelf(new SoundEffectPacket(
 					sound, entity instanceof Player ? Sound.Source.PLAYER : Sound.Source.HOSTILE,
 					entity.getPosition(),
-					//TODO seed randomizing?
-					1.0f, 1.0f, 0
+					1.0f, (java.util.concurrent.ThreadLocalRandom.current().nextFloat() - java.util.concurrent.ThreadLocalRandom.current().nextFloat()) * 0.2f + 1.0f, 0
 			));
 		}
 		

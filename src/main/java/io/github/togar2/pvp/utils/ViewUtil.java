@@ -3,13 +3,15 @@ package io.github.togar2.pvp.utils;
 import net.kyori.adventure.audience.Audience;
 import net.minestom.server.adventure.audience.PacketGroupingAudience;
 import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.Player;
 
 import java.util.Collections;
 
 public class ViewUtil {
 	public static Audience viewersAndSelf(Entity origin) {
 		if (origin.getChunk() == null) return Audience.empty();
-		return origin.getChunk().getViewersAsAudience();
+		Audience viewers = origin.getChunk().getViewersAsAudience();
+		return origin instanceof Player player ? Audience.audience(player, viewers) : viewers;
 	}
 	
 	// Only to be used for positioned sounds (PacketGroupingAudience has an overload for it, Audience does not)

@@ -5,7 +5,6 @@ import io.github.togar2.pvp.feature.CombatFeatureSet;
 import io.github.togar2.pvp.feature.CombatFeatures;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.provider.DifficultyProvider;
-import io.github.togar2.pvp.utils.CombatVersion;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
@@ -17,8 +16,7 @@ import java.util.*;
  * this class can be used to add {@link DefinedFeature} instances (features which haven't yet been instantiated).
  * Vanilla versions of these defined features can be found in {@link CombatFeatures}.
  * <p>
- * This class contains methods to easily configure the combat version and difficulty provider,
- * see {@link CombatConfiguration#version(CombatVersion)} and {@link CombatConfiguration#difficulty(DifficultyProvider)}.
+ * This class contains a method to configure the difficulty provider.
  * <p>
  * When calling {@link CombatConfiguration#build()}, it resolves all the dependencies
  * and turns this configuration into a {@link CombatFeatureSet}.
@@ -38,18 +36,6 @@ public class CombatConfiguration {
 			add(constructor);
 		}
 		return this;
-	}
-	
-	public CombatConfiguration version(CombatVersion version) {
-		return add(FeatureType.VERSION, version);
-	}
-	
-	/**
-	 * @deprecated use {@link #version(CombatVersion)} instead
-	 */
-	@Deprecated
-	public CombatConfiguration legacy(boolean legacy) {
-		return version(CombatVersion.fromLegacy(legacy));
 	}
 	
 	public CombatConfiguration difficulty(DifficultyProvider difficulty) {

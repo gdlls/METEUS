@@ -14,10 +14,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class PartyManager {
     private final Map<UUID, Party> playerParties = new ConcurrentHashMap<>();
-    private final Map<UUID, UUID> pendingInvites = new ConcurrentHashMap<>();
+    private static final java.time.Duration INVITE_LIFETIME = java.time.Duration.ofSeconds(60);
+    private final Map<UUID, PartyInvite> pendingInvites = new ConcurrentHashMap<>();
 
     public void onDisconnect(Player player) {
         pendingInvites.remove(player.getUuid());
+        pendingInvites.entrySet().removeIf(entry ->
+                entry.getValue().inviter().equals(player.getUuid()));
         
         Party party = playerParties.get(player.getUuid());
         if (party != null && party.isLeader(player.getUuid())) {
@@ -65,6 +68,10 @@ public class PartyManager {
     }
 
     public void invitePlayer(Player inviter, Player target) {
+        if (inviter.getUuid().equals(target.getUuid())) {
+            inviter.sendMessage(Component.text("자기 자신을 초대할 수 없습니다.", NamedTextColor.RED));
+            return;
+        }
         Party party = playerParties.get(inviter.getUuid());
         if (party == null) {
             party = createParty(inviter);
@@ -82,7 +89,11 @@ public class PartyManager {
             return;
         }
 
-        pendingInvites.put(target.getUuid(), inviter.getUuid());
+        PartyInvite invite = new PartyInvite(inviter.getUuid());
+        pendingInvites.put(target.getUuid(), invite);
+        MinecraftServer.getSchedulerManager().buildTask(() ->
+                pendingInvites.remove(target.getUuid(), invite))
+                .delay(INVITE_LIFETIME).schedule();
 
         target.sendMessage(Component.text(""));
         target.sendMessage(Component.text("=== 파티 초대 ===", NamedTextColor.LIGHT_PURPLE));
@@ -100,15 +111,33 @@ public class PartyManager {
         inviter.sendMessage(Component.text(target.getUsername() + " 님에게 초대장을 보냈습니다.", NamedTextColor.GREEN));
     }
 
+    public void denyInvite(Player player) {
+        PartyInvite invite = pendingInvites.remove(player.getUuid());
+        if (invite == null) {
+            player.sendMessage(Component.text("받은 초대가 없습니다.", NamedTextColor.RED));
+            return;
+        }
+        player.sendMessage(Component.text("초대를 거절했습니다.", NamedTextColor.YELLOW));
+        Player inviter = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(invite.inviter());
+        if (inviter != null) {
+            inviter.sendMessage(Component.text(player.getUsername() + " 님이 파티 초대를 거절했습니다.",
+                    NamedTextColor.YELLOW));
+        }
+    }
+
     public void acceptInvite(Player player) {
-        UUID inviterUuid = pendingInvites.remove(player.getUuid());
-        if (inviterUuid == null) {
+        PartyInvite invite = pendingInvites.remove(player.getUuid());
+        if (invite == null) {
             player.sendMessage(Component.text("받은 초대가 없습니다.", NamedTextColor.RED));
             return;
         }
 
-        Party party = playerParties.get(inviterUuid);
-        if (party == null || party.isFull()) {
+        Party party = playerParties.get(invite.inviter());
+        if (playerParties.containsKey(player.getUuid())) {
+            player.sendMessage(Component.text("이미 파티에 속해 있습니다.", NamedTextColor.RED));
+            return;
+        }
+        if (party == null || !party.isLeader(invite.inviter()) || party.isFull()) {
             player.sendMessage(Component.text("파티가 존재하지 않거나 가득 찼습니다.", NamedTextColor.RED));
             return;
         }
@@ -181,6 +210,9 @@ public class PartyManager {
 
     public Party getPlayerParty(UUID uuid) {
         return playerParties.get(uuid);
+    }
+
+    private record PartyInvite(UUID inviter) {
     }
 
     public void transferLeader(Player leader, Player target) {

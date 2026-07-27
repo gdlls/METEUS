@@ -62,10 +62,6 @@ public class PartyBattleCommand extends Command {
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
-            // Note: accepting requires a name in PartyBattleManager's current
-            // implementation,
-            // but the Bukkit version might have handled it differently.
-            // I'll keep it simple or adjust manager if needed.
             player.sendMessage(Component.text("사용법: /party battle accept <파티장>", NamedTextColor.RED));
         }, ArgumentType.Literal("accept"));
 
@@ -76,6 +72,12 @@ public class PartyBattleCommand extends Command {
             String name = context.get(targetArg);
             partyBattleManager.acceptPartyVsParty(player, name);
         }, ArgumentType.Literal("accept"), targetArg);
+
+        addSyntax((sender, context) -> {
+            if (sender instanceof Player player) {
+                partyBattleManager.denyPartyVsParty(player);
+            }
+        }, ArgumentType.Literal("deny"));
     }
 
     private PVPKit parseKit(String name) {

@@ -21,7 +21,12 @@ import java.util.function.UnaryOperator;
 /**
  * Vanilla implementation of {@link ItemDamageFeature}
  */
-public class VanillaItemDamageFeature implements ItemDamageFeature {
+public class VanillaItemDamageFeature implements ItemDamageFeature, io.github.togar2.pvp.feature.RegistrableFeature {
+	public void init(net.minestom.server.event.EventNode<net.minestom.server.event.trait.EntityInstanceEvent> n) {}
+	public static int getArmorDurabilityDamage(float damage) {
+		if (damage <= 0.0f) return 0;
+		return Math.max(1, (int) Math.floor(damage / 4.0f));
+	}
 	public static final DefinedFeature<VanillaItemDamageFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.ITEM_DAMAGE, VanillaItemDamageFeature::new,
 			FeatureType.ENCHANTMENT
@@ -85,18 +90,15 @@ public class VanillaItemDamageFeature implements ItemDamageFeature {
 	@Override
 	public void damageArmor(LivingEntity entity, DamageType damageType, float damage, EquipmentSlot... slots) {
 		if (damage <= 0) return;
-		
-		damage /= 4;
-		if (damage < 1) {
-			damage = 1;
-		}
+
+		int durabilityDamage = getArmorDurabilityDamage(damage);
 		
 		for (EquipmentSlot slot : slots) {
 			ItemStack stack = entity.getEquipment(slot);
 			DamageTypeInfo info = DamageTypeInfo.of(MinecraftServer.getDamageTypeRegistry().getKey(damageType));
 			if (!(info.fire() && stack.material().key().value().toLowerCase().contains("netherite"))
 					&& ArmorMaterial.fromMaterial(stack.material()) != null) {
-				damageEquipment(entity, slot, (int) damage);
+				damageEquipment(entity, slot, durabilityDamage);
 			}
 		}
 	}

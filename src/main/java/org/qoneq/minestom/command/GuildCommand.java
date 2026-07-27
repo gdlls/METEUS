@@ -12,7 +12,7 @@ import org.qoneq.minestom.gui.GuildGUI;
 import org.qoneq.minestom.util.PlayerUtils;
 
 public class GuildCommand extends Command {
-    public GuildCommand(GuildManager guildManager, GuildGUI guildGUI) {
+    public GuildCommand(GuildManager guildManager, GuildGUI guildGUI, org.qoneq.minestom.manager.PlayerDataManager playerDataManager) {
         super("guild");
 
         setDefaultExecutor((sender, context) -> {

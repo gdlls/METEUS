@@ -1,104 +1,110 @@
 package org.qoneq.minestom.listener;
 
+import io.github.togar2.pvp.player.VanillaPlayerRules;
+import io.github.togar2.pvp.utils.FluidUtil;
+import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
-import net.minestom.server.event.player.PlayerTickEvent;
+import net.minestom.server.event.entity.EntityTickEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.tag.Tag;
-import net.minestom.server.coordinate.Point;
 
 /**
- * Handles vanilla lava and fire damage mechanics.
- * 
- * Vanilla behavior:
- * - Lava: 4 damage on initial contact, then 2 damage every 10 ticks while in lava
- * - Fire: 1 damage every 20 ticks (1 second) while on fire
+ * Vanilla 1.21.11 fire, lava and hot-floor contact for reachable living
+ * entities. Contact damage is offered every tick; the shared vanilla damage
+ * cooldown decides whether that tick can actually hurt.
  */
-public class FluidDamageListener {
-    
-    // Tags to track damage timers
-    private static final Tag<Integer> LAVA_DAMAGE_TICKS = Tag.Integer("lava_damage_ticks");
-    private static final Tag<Integer> FIRE_DAMAGE_TICKS = Tag.Integer("fire_damage_ticks");
-    private static final Tag<Boolean> LAVA_CONTACT = Tag.Boolean("lava_contact");
-    
+public final class FluidDamageListener {
+    private static final float LAVA_DAMAGE = 4.0F;
+    private static final float FIRE_DAMAGE = 1.0F;
+    private static final float SOUL_FIRE_DAMAGE = 2.0F;
+    private static final float MAGMA_DAMAGE = 1.0F;
+    private static final int LAVA_FIRE_TICKS = 15 * 20;
+    private static final int FIRE_BLOCK_TICKS = 8 * 20;
+
+    private FluidDamageListener() {
+    }
+
     public static void register(EventNode<Event> node) {
-        node.addListener(PlayerTickEvent.class, event -> {
-            Player player = event.getPlayer();
-            Instance instance = player.getInstance();
-            if (instance == null) return;
-            
-            Point feetPos = player.getPosition().add(0, 0, 0);
-            Point headPos = player.getPosition().add(0, player.getEyeHeight() - 0.1, 0);
-            Block feetBlock = instance.getBlock(feetPos);
-            Block headBlock = instance.getBlock(headPos);
-            
-            boolean inLava = feetBlock.compare(Block.LAVA) || headBlock.compare(Block.LAVA);
-            boolean inFire = feetBlock.compare(Block.FIRE) || headBlock.compare(Block.FIRE);
-            boolean inMagma = feetBlock.compare(Block.MAGMA_BLOCK) || headBlock.compare(Block.MAGMA_BLOCK);
-            
-            // Handle lava damage
-            handleLavaDamage(player, inLava || inMagma);
-            
-            // Handle fire ticks (get fire ticks when in fire/lava)
-            handleFireTicks(player, inFire || inLava || inMagma);
-            
-            // Handle fire damage
-            handleFireDamage(player);
+        node.addListener(EntityTickEvent.class, event -> {
+            if (!(event.getEntity() instanceof LivingEntity entity) || entity.isDead()) return;
+
+            boolean inLava = isTouching(entity, Block.LAVA);
+            Block fire = touchingFire(entity);
+
+            // Entity.baseTick applies this before inside-block effects. The
+            // Minestom tick already decremented once before EntityTickEvent.
+            int fireTicks = entity.getFireTicks();
+            if (fireTicks > 0 && !inLava && (fireTicks + 1) % 20 == 0) {
+                entity.damage(new Damage(DamageType.ON_FIRE, null, null, null, FIRE_DAMAGE));
+            }
+
+            if (inLava) {
+                igniteAtLeast(entity, LAVA_FIRE_TICKS);
+                entity.damage(new Damage(DamageType.LAVA, null, null, null, LAVA_DAMAGE));
+            } else if (fire != null) {
+                igniteAtLeast(entity, FIRE_BLOCK_TICKS);
+                float amount = fire.compare(Block.SOUL_FIRE) ? SOUL_FIRE_DAMAGE : FIRE_DAMAGE;
+                entity.damage(new Damage(DamageType.IN_FIRE, null, null, null, amount));
+            }
+
+            if (isStandingOnMagma(entity) && !entity.isSneaking()) {
+                entity.damage(new Damage(DamageType.HOT_FLOOR, null, null, null, MAGMA_DAMAGE));
+            }
         });
     }
-    
-    private static void handleLavaDamage(Player player, boolean inLava) {
-        boolean wasInLava = player.getTag(LAVA_CONTACT) != null && player.getTag(LAVA_CONTACT);
-        player.setTag(LAVA_CONTACT, inLava);
-        
-        if (!inLava) {
-            player.setTag(LAVA_DAMAGE_TICKS, 0);
-            return;
-        }
-        
-        int lavaTicks = player.getTag(LAVA_DAMAGE_TICKS) != null ? player.getTag(LAVA_DAMAGE_TICKS) : 0;
-        
-        if (!wasInLava) {
-            // Initial contact damage - 4 damage
-            player.damage(new Damage(DamageType.LAVA, null, null, null, 4.0f));
-            player.setTag(LAVA_DAMAGE_TICKS, 1);
-        } else {
-            // Ongoing damage - 2 damage every 10 ticks
-            lavaTicks++;
-            if (lavaTicks >= 10) {
-                player.damage(new Damage(DamageType.LAVA, null, null, null, 2.0f));
-                player.setTag(LAVA_DAMAGE_TICKS, 0);
-            } else {
-                player.setTag(LAVA_DAMAGE_TICKS, lavaTicks);
+
+    private static void igniteAtLeast(LivingEntity entity, int ticks) {
+        int requested = entity instanceof Player player
+                ? VanillaPlayerRules.getAppliedFireTicks(ticks, player.getGameMode().invulnerable())
+                : ticks;
+        if (entity.getFireTicks() < requested) entity.setFireTicks(requested);
+    }
+
+    private static Block touchingFire(LivingEntity entity) {
+        if (isTouching(entity, Block.SOUL_FIRE)) return Block.SOUL_FIRE;
+        return isTouching(entity, Block.FIRE) ? Block.FIRE : null;
+    }
+
+    private static boolean isTouching(LivingEntity entity, Block material) {
+        Instance instance = entity.getInstance();
+        if (instance == null) return false;
+
+        var box = entity.getBoundingBox();
+        var pos = entity.getPosition();
+        double epsilon = 1.0E-7D;
+        int minX = (int) Math.floor(pos.x() + box.minX() + epsilon);
+        int maxX = (int) Math.floor(pos.x() + box.maxX() - epsilon);
+        int minY = (int) Math.floor(pos.y() + box.minY() + epsilon);
+        int maxY = (int) Math.floor(pos.y() + box.maxY() - epsilon);
+        int minZ = (int) Math.floor(pos.z() + box.minZ() + epsilon);
+        int maxZ = (int) Math.floor(pos.z() + box.maxZ() - epsilon);
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    if (!instance.isChunkLoaded(x >> 4, z >> 4)) continue;
+                    Block block = instance.getBlock(x, y, z);
+                    if (!block.compare(material)) continue;
+                    if (!material.compare(Block.LAVA)
+                            || pos.y() + box.minY() < y + FluidUtil.getHeight(block)) {
+                        return true;
+                    }
+                }
             }
         }
+        return false;
     }
-    
-    private static void handleFireTicks(Player player, boolean inFireSource) {
-        if (inFireSource && player.getFireTicks() < 160) {
-            // Set fire ticks when in fire/lava (vanilla: ~8 seconds = 160 ticks)
-            player.setFireTicks(160);
-        }
-    }
-    
-    private static void handleFireDamage(Player player) {
-        if (player.getFireTicks() > 0) {
-            int fireTicks = player.getTag(FIRE_DAMAGE_TICKS) != null ? player.getTag(FIRE_DAMAGE_TICKS) : 0;
-            fireTicks++;
-            
-            // Fire damage: 1 damage every 20 ticks (1 second)
-            if (fireTicks >= 20) {
-                player.damage(new Damage(DamageType.ON_FIRE, null, null, null, 1.0f));
-                player.setTag(FIRE_DAMAGE_TICKS, 0);
-            } else {
-                player.setTag(FIRE_DAMAGE_TICKS, fireTicks);
-            }
-        } else {
-            player.setTag(FIRE_DAMAGE_TICKS, 0);
-        }
+
+    private static boolean isStandingOnMagma(LivingEntity entity) {
+        if (!entity.isOnGround() || entity.getInstance() == null) return false;
+        var pos = entity.getPosition();
+        return entity.getInstance().getBlock(
+                pos.blockX(),
+                (int) Math.floor(pos.y() - 0.5000001D),
+                pos.blockZ()
+        ).compare(Block.MAGMA_BLOCK);
     }
 }

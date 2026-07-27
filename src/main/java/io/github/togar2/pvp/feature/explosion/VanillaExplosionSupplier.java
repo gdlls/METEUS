@@ -36,6 +36,64 @@ import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class VanillaExplosionSupplier implements ExplosionSupplier {
+	public static int getExposureSampleCount(double d1, double d2, double d3) {
+		double d0 = 1.0D / (d1 * 2.0D + 1.0D);
+		double d4 = 1.0D / (d2 * 2.0D + 1.0D);
+		double d5 = 1.0D / (d3 * 2.0D + 1.0D);
+		int countX = (int) Math.floor(1.0D / d0) + 1;
+		int countY = (int) Math.floor(1.0D / d4) + 1;
+		int countZ = (int) Math.floor(1.0D / d5) + 1;
+		return countX * countY * countZ;
+	}
+	public static net.minestom.server.coordinate.Pos getExposureSamplePoint(net.minestom.server.collision.BoundingBox b, net.minestom.server.coordinate.Pos p, double d1, double d2, double d3, double d4, double d5) {
+		double rayX = b.minX() + d1 * b.width();
+		double rayY = b.minY() + d2 * b.height();
+		double rayZ = b.minZ() + d3 * b.depth();
+		return new Pos(rayX + d4 + p.x(), rayY + p.y(), rayZ + d5 + p.z());
+	}
+	public static net.minestom.server.entity.damage.Damage copyExplosionDamage(net.minestom.server.entity.damage.Damage d, net.minestom.server.coordinate.Vec v, float f) {
+		return new Damage(d.getType(), d.getSource(), d.getAttacker(), v, f);
+	}
+	public static net.minestom.server.entity.damage.Damage createExplosionDamageTemplate(boolean b, net.minestom.server.entity.Entity e) {
+		if (b) return new Damage(DamageType.BAD_RESPAWN_POINT, null, null, null, 0.0F);
+		if (e != null) return new Damage(DamageType.PLAYER_EXPLOSION, e, e, null, 0.0F);
+		return new Damage(DamageType.EXPLOSION, null, null, null, 0.0F);
+	}
+	public static java.util.Collection<net.minestom.server.entity.Player> getExplosionPacketRecipients(net.minestom.server.instance.InstanceContainer i) {
+		return i.getPlayers();
+	}
+	public static net.minestom.server.collision.BoundingBox createExplosionEntitySearchBox(net.minestom.server.coordinate.Vec v, double d) {
+		int minX = (int) Math.floor(v.x() - d - 1.0D);
+		int maxX = (int) Math.floor(v.x() + d + 1.0D);
+		int minY = (int) Math.floor(v.y() - d - 1.0D);
+		int maxY = (int) Math.floor(v.y() + d + 1.0D);
+		int minZ = (int) Math.floor(v.z() - d - 1.0D);
+		int maxZ = (int) Math.floor(v.z() + d + 1.0D);
+		return new BoundingBox(new Vec(minX, minY, minZ), new Vec(maxX, maxY, maxZ));
+	}
+	public static double explosionEntityQueryRadius(net.minestom.server.collision.BoundingBox b) {
+		double halfWidth = b.width() * 0.5D;
+		double halfHeight = b.height() * 0.5D;
+		double halfDepth = b.depth() * 0.5D;
+		return Math.sqrt(halfWidth * halfWidth + halfHeight * halfHeight + halfDepth * halfDepth) + 0.1D;
+	}
+	public static final VanillaExplosionSupplier INSTANCE = new VanillaExplosionSupplier(null, null);
+	public static double calculateExplosionDamage(double impact, double maxDistance) {
+		return (impact * impact + impact) / 2.0D * 7.0D * maxDistance + 1.0D;
+	}
+	public static java.util.Optional<Float> getBlastResistance(net.minestom.server.instance.block.Block block) {
+		if (block.isAir()) return java.util.Optional.empty();
+		float resistance = block.registry().explosionResistance();
+		if ("true".equals(block.getProperty("waterlogged"))) {
+			float waterRes = Block.WATER.registry().explosionResistance();
+			if (waterRes > resistance) resistance = waterRes;
+		}
+		return java.util.Optional.of(resistance);
+	}
+	public static float attenuateExplosionRayStrength(float strength, float distance) {
+		return strength - (distance + 0.3F) * 0.3F;
+	}
+
 	private final ExplosionFeature feature;
 
 	private final EnchantmentFeature enchantmentFeature;
@@ -154,12 +212,11 @@ public final class VanillaExplosionSupplier implements ExplosionSupplier {
 				EventDispatcher.call(explosionEvent);
 				if (explosionEvent.isCancelled()) return null;
 				damageObj = explosionEvent.getDamageObject();
+				Entity causingEntity = getCausingEntity(instance);
 
 				for (Entity entity : entities) {
-					// Vanilla-like: normalized distance uses approximate bounding-box center (feet + half height)
-					double entityMidY = entity.getPosition().y() + entity.getBoundingBox().height() * 0.5;
-					Point entityApproxCenter = new Vec(entity.getPosition().x(), entityMidY, entity.getPosition().z());
-					double currentStrength = entityApproxCenter.distance(centerPoint) / strength;
+					if (!io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(causingEntity, entity)) continue;
+					double currentStrength = entity.getPosition().distance(centerPoint) / strength;
 					if (currentStrength <= 1.0D) {
 						double dx = entity.getPosition().x() - this.getCenterX();
 						double dy = (entity.getEntityType() == EntityType.TNT ? entity.getPosition().y() :
@@ -172,8 +229,9 @@ public final class VanillaExplosionSupplier implements ExplosionSupplier {
 							dz /= distance;
 							double exposure = getExposure(centerPoint, entity);
 							currentStrength = (1.0D - currentStrength) * exposure;
-							// Vanilla formula: damage = (currentStrength * 7 * strength) + 1
-							damageObj.setAmount((float) (currentStrength * 7.0D * strength + 1.0D));
+							// Vanilla 1.21.11 ExplosionDamageCalculator.
+							damageObj.setAmount((float) ((currentStrength * currentStrength + currentStrength)
+									/ 2.0D * 7.0D * strength + 1.0D));
 							double knockback = currentStrength;
 							if (entity instanceof LivingEntity living) {
 								if (!living.damage(damageObj)) continue;
@@ -309,6 +367,6 @@ public final class VanillaExplosionSupplier implements ExplosionSupplier {
 	}
 
 	public static boolean noBlocking(Instance instance, Point start, Point end) {
-		return CollisionUtils.isLineOfSightReachingShape(instance, null, start, end, new BoundingBox(0, 0, 0), end);
+		return CollisionUtils.isLineOfSightReachingShape(instance, null, start, end, new BoundingBox(0.05, 0.05, 0.05), end);
 	}
 }

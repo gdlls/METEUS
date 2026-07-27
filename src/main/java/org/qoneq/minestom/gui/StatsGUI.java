@@ -23,6 +23,14 @@ public class StatsGUI {
                 this.mainMenuGUI = mainMenuGUI;
         }
 
+        private QuestGUI questGUI;
+        private FriendGUI friendGUI;
+        private RankingGUI rankingGUI;
+
+        public void setQuestGUI(QuestGUI questGUI) { this.questGUI = questGUI; }
+        public void setFriendGUI(FriendGUI friendGUI) { this.friendGUI = friendGUI; }
+        public void setRankingGUI(RankingGUI rankingGUI) { this.rankingGUI = rankingGUI; }
+
         public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
                 this.mainMenuGUI = mainMenuGUI;
         }

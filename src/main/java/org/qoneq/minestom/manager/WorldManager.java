@@ -11,10 +11,6 @@ import java.util.ArrayList;
 import java.nio.file.Paths;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import io.github.togar2.pvp.feature.CombatFeatures;
-import io.github.togar2.pvp.feature.FeatureType;
-import net.minestom.server.event.Event;
-import net.minestom.server.event.EventNode;
 import org.qoneq.minestom.kit.PVPKit;
 
 public class WorldManager {
@@ -27,6 +23,8 @@ public class WorldManager {
     private final java.util.Set<net.minestom.server.instance.Instance> ffaInstances = ConcurrentHashMap.newKeySet();
     private RegionManager regionManager;
     private InstanceContainer lobby;
+    private Pos lobbySpawn = LOBBY_SPAWN;
+    private Pos kitArenaSpawn = KIT_ARENA_SPAWN;
     
     // FFA SharedInstances for isolating players by Kit
     private final Map<PVPKit, net.minestom.server.instance.SharedInstance> ffaKitInstances = new ConcurrentHashMap<>();
@@ -58,8 +56,10 @@ public class WorldManager {
             }
         });
 
-        // Initialize Lobby from 'lobby' folder
-        lobby = loadAnvilInstance(LOBBY_WORLD);
+        // Prefer the bundled schematics so the shaded JAR is actually standalone.
+        // Existing Anvil folders remain a compatibility fallback for deployments
+        // that intentionally replace the bundled maps.
+        lobby = createSchematicInstance("/lobby.schematic", LOBBY_WORLD, true);
         instances.put("lobby", lobby);
 
         // Initialize Default FFA (Sword) from 'pvp_arena' folder
@@ -78,6 +78,10 @@ public class WorldManager {
         if (!folder.exists()) {
             System.out.println("[METEUS] Resource not found on disk, extracting: " + path);
             extractResource(path);
+            if (!folder.exists()) {
+                throw new IllegalStateException("World '" + path
+                        + "' is neither present on disk nor bundled in the JAR");
+            }
         }
 
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
@@ -88,14 +92,46 @@ public class WorldManager {
         instance.setTimeRate(0);
         instance.setTime(6000);
         
-        // Register MinestomPvP CombatFeatures
-        applyCombatFeatures(instance);
+        configureExplosion(instance);
 
         // Pre-load chunks around spawn synchronously to prevent NPE on unloaded chunks
         Pos spawnPos = path.equals(LOBBY_WORLD) ? LOBBY_SPAWN : (path.equals(KIT_ARENA_WORLD) ? KIT_ARENA_SPAWN : PVP_ARENA_SPAWN);
         preloadSpawnChunks(instance, spawnPos);
 
         return instance;
+    }
+
+    private InstanceContainer createSchematicInstance(String resourcePath, String fallbackWorld,
+            boolean lobbyMap) {
+        if (WorldManager.class.getResource(resourcePath) == null) {
+            return loadAnvilInstance(fallbackWorld);
+        }
+
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
+        instance.setTimeRate(0);
+        instance.setTime(6000);
+        configureExplosion(instance);
+        try {
+            Pos computedSpawn = org.qoneq.minestom.util.SchematicLoader
+                    .installFromResource(resourcePath, instance);
+            if (lobbyMap) {
+                lobbySpawn = computedSpawn;
+            } else {
+                kitArenaSpawn = computedSpawn;
+            }
+            preloadSpawnChunks(instance, computedSpawn);
+            return instance;
+        } catch (java.io.IOException | RuntimeException e) {
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+            java.io.File fallback = new java.io.File(fallbackWorld);
+            if (fallback.isDirectory()) {
+                org.qoneq.minestom.util.SafeLog.warn(
+                        "Failed to load " + resourcePath + "; using Anvil fallback", e);
+                return loadAnvilInstance(fallbackWorld);
+            }
+            throw new IllegalStateException("Failed to initialize bundled world " + resourcePath, e);
+        }
     }
 
     private void extractResource(String path) {
@@ -111,26 +147,51 @@ public class WorldManager {
                 try (java.util.zip.ZipFile zipFile = jarConn.getJarFile()) {
                     java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zipFile.entries();
                     
-                    // Use a virtual thread executor for parallel extraction
-                    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    int extractionWorkers = Math.clamp(
+                            Runtime.getRuntime().availableProcessors() / 2, 1, 4);
+                    try (var executor = java.util.concurrent.Executors.newFixedThreadPool(
+                            extractionWorkers,
+                            Thread.ofPlatform().daemon()
+                                    .name("resource-extract-", 0).factory())) {
+                        java.nio.file.Path extractionRoot = Paths.get("").toAbsolutePath().normalize();
+                        java.util.List<java.util.concurrent.Future<?>> copies =
+                                new java.util.ArrayList<>();
                         while (entries.hasMoreElements()) {
                             java.util.zip.ZipEntry entry = entries.nextElement();
                             String name = entry.getName();
                             
                             if (name.startsWith(path + "/") && !entry.isDirectory()) {
-                                executor.execute(() -> {
+                                copies.add(executor.submit(() -> {
                                     try {
-                                        java.nio.file.Path target = Paths.get(name);
+                                        java.nio.file.Path target = extractionRoot.resolve(name).normalize();
+                                        if (!target.startsWith(extractionRoot)) {
+                                            throw new java.io.IOException(
+                                                    "Refusing archive entry outside extraction root: " + name);
+                                        }
                                         if (java.nio.file.Files.exists(target)) return;
                                         
                                         java.nio.file.Files.createDirectories(target.getParent());
                                         try (java.io.InputStream is = zipFile.getInputStream(entry)) {
                                             java.nio.file.Files.copy(is, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                                         }
-                                    } catch (Exception e) {
-                                        System.err.println("[ERROR] Failed to extract " + name);
+                                    } catch (java.io.IOException failure) {
+                                        throw new java.io.UncheckedIOException(
+                                                "Failed to extract " + name,
+                                                failure);
                                     }
-                                });
+                                }));
+                            }
+                        }
+                        for (java.util.concurrent.Future<?> copy : copies) {
+                            try {
+                                copy.get();
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw interrupted;
+                            } catch (java.util.concurrent.ExecutionException failure) {
+                                throw new java.io.IOException(
+                                        "Resource extraction failed",
+                                        failure.getCause());
                             }
                         }
                     }
@@ -144,23 +205,29 @@ public class WorldManager {
             }
         } catch (Exception e) {
             System.err.println("[ERROR] Exception during extraction of " + path);
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
     private void copyFolder(java.nio.file.Path source, java.nio.file.Path target) throws java.io.IOException {
-        java.nio.file.Files.walk(source).forEach(s -> {
-            try {
-                java.nio.file.Path d = target.resolve(source.relativize(s));
-                if (java.nio.file.Files.isDirectory(s)) {
-                    java.nio.file.Files.createDirectories(d);
-                } else {
-                    java.nio.file.Files.copy(s, d, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try (java.util.stream.Stream<java.nio.file.Path> paths =
+                     java.nio.file.Files.walk(source)) {
+            paths.forEach(s -> {
+                try {
+                    java.nio.file.Path d = target.resolve(source.relativize(s));
+                    if (java.nio.file.Files.isDirectory(s)) {
+                        java.nio.file.Files.createDirectories(d);
+                    } else {
+                        java.nio.file.Files.copy(s, d,
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } catch (java.io.IOException failure) {
+                    throw new java.io.UncheckedIOException(failure);
                 }
-            } catch (Exception e) {
-                // Skip errors
-            }
-        });
+            });
+        } catch (java.io.UncheckedIOException failure) {
+            throw failure.getCause();
+        }
     }
 
     private void preloadSpawnChunks(InstanceContainer instance, Pos spawn) {
@@ -168,26 +235,31 @@ public class WorldManager {
         int centerX = (int) spawn.x() >> 4;
         int centerZ = (int) spawn.z() >> 4;
 
+        java.util.List<java.util.concurrent.CompletableFuture<?>> loads =
+                new java.util.ArrayList<>((radius * 2 + 1) * (radius * 2 + 1));
         for (int x = -radius; x <= radius; x++) {
             for (int z = -radius; z <= radius; z++) {
-                instance.loadChunk(centerX + x, centerZ + z).join();
+                loads.add(instance.loadChunk(centerX + x, centerZ + z));
             }
         }
+        // Startup must not expose an incomplete lobby, but Minestom can generate
+        // these chunks concurrently instead of serially blocking 169 times.
+        java.util.concurrent.CompletableFuture.allOf(
+                loads.toArray(java.util.concurrent.CompletableFuture[]::new)).join();
         System.out.println("[METEUS] Preloaded " + ((radius * 2 + 1) * (radius * 2 + 1)) + " chunks for instance (center: " + centerX + "," + centerZ + ")");
     }
 
-    private void applyCombatFeatures(Instance instance) {
-        @SuppressWarnings("unchecked")
-        EventNode<Event> node = (EventNode<Event>) (Object) instance.eventNode();
-            
-        io.github.togar2.pvp.feature.CombatFeatureSet featureSet = CombatFeatures.modernVanilla();
-        featureSet.init((EventNode) node);
-        
+    private void configureExplosion(Instance instance) {
+        // Combat listeners are attached exactly once to the global event graph
+        // in Main. Instance.eventNode() is already a mapped child of that graph;
+        // adding the same feature set here would execute damage and item
+        // listeners twice for every event.
         instance.setExplosionSupplier(new org.qoneq.minestom.combat.Vanilla121ExplosionSupplier());
     }
 
     private InstanceContainer createFfaInstance() {
-        InstanceContainer ffa = loadAnvilInstance(KIT_ARENA_WORLD);
+        InstanceContainer ffa = createSchematicInstance(
+                "/kit_arena.schematic", KIT_ARENA_WORLD, false);
         ffa.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
         return ffa;
     }
@@ -204,7 +276,7 @@ public class WorldManager {
             net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
             shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
             shared.setTag(net.minestom.server.tag.Tag.String("kit"), kit.name());
-            applyCombatFeatures(shared);
+            configureExplosion(shared);
             ffaInstances.add(shared);
             return shared;
         });
@@ -218,7 +290,7 @@ public class WorldManager {
         net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
         shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
         shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa_combat"), true);
-        applyCombatFeatures(shared);
+        configureExplosion(shared);
         ffaInstances.add(shared);
         return shared;
     }
@@ -252,7 +324,7 @@ public class WorldManager {
         InstanceContainer base = list.get(0);
         net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
         shared.setTag(net.minestom.server.tag.Tag.Boolean("duel"), true);
-        applyCombatFeatures(shared);
+        configureExplosion(shared);
         return shared;
     }
     
@@ -333,7 +405,7 @@ public class WorldManager {
     }
 
     public Pos getLobbySpawn() {
-        return LOBBY_SPAWN;
+        return lobbySpawn;
     }
 
     public Pos getPvpArenaSpawn() {
@@ -341,7 +413,7 @@ public class WorldManager {
     }
 
     public Pos getKitArenaSpawn() {
-        return KIT_ARENA_SPAWN;
+        return kitArenaSpawn;
     }
 
     public InstanceContainer getInstance(String name) {

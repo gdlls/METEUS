@@ -25,6 +25,10 @@ public class SettingsGUI {
         this.gameManager = gameManager;
     }
 
+    public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager, org.qoneq.minestom.manager.NameTagManager nameTagManager, org.qoneq.minestom.manager.ScoreboardManager scoreboardManager, org.qoneq.minestom.manager.LobbyManager lobbyManager) {
+        this(dataManager, gameManager);
+    }
+
     public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
         this.mainMenuGUI = mainMenuGUI;
     }

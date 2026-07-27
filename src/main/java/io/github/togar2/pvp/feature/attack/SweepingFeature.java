@@ -22,7 +22,8 @@ public interface SweepingFeature extends CombatFeature {
 		}
 		
 		@Override
-		public Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target, float damage) {
+		public Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target,
+		                                              float baseDamage, double cooldownProgress) {
 			return List.of();
 		}
 	};
@@ -34,5 +35,6 @@ public interface SweepingFeature extends CombatFeature {
 	/**
 	 * Should return a collection of the affected entities.
 	 */
-	Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target, float damage);
+	Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target,
+	                                       float baseDamage, double cooldownProgress);
 }

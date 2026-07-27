@@ -45,8 +45,8 @@ public enum PVPKit {
 
     public void apply(Player player, org.qoneq.minestom.model.PlayerStats stats,
             org.qoneq.minestom.manager.KitCustomizationManager kitCustomizationManager) {
-        player.getInventory().clear();
         org.qoneq.minestom.util.PlayerUtils.clearEquipment(player);
+        player.getInventory().clear();
 
         ItemStack[] armor = getArmor();
         player.setEquipment(EquipmentSlot.HELMET, armor[0]);
@@ -79,8 +79,7 @@ public enum PVPKit {
             }
         }
 
-        io.github.togar2.pvp.enums.Tool.refreshMainHandAttributes(
-                player, io.github.togar2.pvp.utils.CombatVersion.MODERN);
+        io.github.togar2.pvp.enums.Tool.refreshMainHandAttributes(player);
 
         org.qoneq.minestom.util.FoodPolicy.applyForKit(player, this);
     }
@@ -330,14 +329,6 @@ public enum PVPKit {
         return items;
     }
 
-    public ItemStack applyAutoEnchants(ItemStack item, boolean hasXp) {
-        return applyAutoEnchants(item, hasXp, false);
-    }
-
-    public ItemStack applyAutoEnchants(ItemStack item, boolean hasXp, boolean ignoreEnchants) {
-        return item;
-    }
-
     private ItemStack createItem(Material mat) { return ItemStack.builder(mat).build(); }
 
     private ItemStack createItem(Material mat, EnchantSpec... enchantments) {
@@ -355,42 +346,35 @@ public enum PVPKit {
     private record EnchantSpec(String name, int level) {}
 
     private ItemStack enchant(ItemStack item, String enchantName, int level) {
-        try {
-            RegistryKey<Enchantment> enchKey = switch (enchantName.toLowerCase()) {
-                case "unbreaking" -> Enchantment.UNBREAKING;
-                case "mending" -> Enchantment.MENDING;
-                case "protection" -> Enchantment.PROTECTION;
-                case "sharpness" -> Enchantment.SHARPNESS;
-                case "fire_aspect" -> Enchantment.FIRE_ASPECT;
-                case "efficiency" -> Enchantment.EFFICIENCY;
-                case "power" -> Enchantment.POWER;
-                case "punch" -> Enchantment.PUNCH;
-                case "piercing" -> Enchantment.PIERCING;
-                case "breach" -> Enchantment.BREACH;
-                case "wind_burst" -> Enchantment.WIND_BURST;
-                case "density" -> Enchantment.DENSITY;
-                case "sweeping" -> Enchantment.SWEEPING_EDGE;
-                case "sweeping_edge" -> Enchantment.SWEEPING_EDGE;
-                case "knockback" -> Enchantment.KNOCKBACK;
-                case "multishot" -> Enchantment.MULTISHOT;
-                case "quick_charge" -> Enchantment.QUICK_CHARGE;
-                case "feather_falling" -> Enchantment.FEATHER_FALLING;
-                case "blast_protection" -> Enchantment.BLAST_PROTECTION;
-                case "infinity" -> Enchantment.INFINITY;
-                case "respiration" -> Enchantment.RESPIRATION;
-                case "aqua_affinity" -> Enchantment.AQUA_AFFINITY;
-                case "depth_strider" -> Enchantment.DEPTH_STRIDER;
-                case "soul_speed" -> Enchantment.SOUL_SPEED;
-                case "fortune" -> Enchantment.FORTUNE;
-                default -> null;
-            };
-            if (enchKey != null) {
-                EnchantmentList current = item.get(DataComponents.ENCHANTMENTS);
-                if (current == null) current = EnchantmentList.EMPTY;
-                item = item.with(DataComponents.ENCHANTMENTS, current.with(enchKey, level));
-            }
-        } catch (Exception ignored) {}
-        return item;
+        RegistryKey<Enchantment> enchKey = switch (enchantName) {
+            case "unbreaking" -> Enchantment.UNBREAKING;
+            case "mending" -> Enchantment.MENDING;
+            case "protection" -> Enchantment.PROTECTION;
+            case "sharpness" -> Enchantment.SHARPNESS;
+            case "fire_aspect" -> Enchantment.FIRE_ASPECT;
+            case "efficiency" -> Enchantment.EFFICIENCY;
+            case "power" -> Enchantment.POWER;
+            case "punch" -> Enchantment.PUNCH;
+            case "piercing" -> Enchantment.PIERCING;
+            case "breach" -> Enchantment.BREACH;
+            case "wind_burst" -> Enchantment.WIND_BURST;
+            case "density" -> Enchantment.DENSITY;
+            case "sweeping_edge" -> Enchantment.SWEEPING_EDGE;
+            case "knockback" -> Enchantment.KNOCKBACK;
+            case "multishot" -> Enchantment.MULTISHOT;
+            case "quick_charge" -> Enchantment.QUICK_CHARGE;
+            case "feather_falling" -> Enchantment.FEATHER_FALLING;
+            case "blast_protection" -> Enchantment.BLAST_PROTECTION;
+            case "respiration" -> Enchantment.RESPIRATION;
+            case "aqua_affinity" -> Enchantment.AQUA_AFFINITY;
+            case "depth_strider" -> Enchantment.DEPTH_STRIDER;
+            case "soul_speed" -> Enchantment.SOUL_SPEED;
+            case "fortune" -> Enchantment.FORTUNE;
+            default -> throw new IllegalArgumentException("Unknown kit enchantment: " + enchantName);
+        };
+        EnchantmentList current = item.get(DataComponents.ENCHANTMENTS);
+        if (current == null) current = EnchantmentList.EMPTY;
+        return item.with(DataComponents.ENCHANTMENTS, current.with(enchKey, level));
     }
 
     private ItemStack createSlowFallingArrow(int amount) {
@@ -432,18 +416,6 @@ public enum PVPKit {
     }
 
     public boolean hasFood() {
-        for (ItemStack item : getItems()) {
-            if (item == null) continue;
-            Material mat = item.material();
-            if (mat == Material.COOKED_BEEF || mat == Material.COOKED_PORKCHOP || mat == Material.COOKED_CHICKEN || mat == Material.COOKED_SALMON ||
-                mat == Material.BREAD || mat == Material.MUSHROOM_STEW || mat == Material.GOLDEN_APPLE || mat == Material.ENCHANTED_GOLDEN_APPLE ||
-                mat == Material.COOKED_MUTTON || mat == Material.COOKED_RABBIT) return true;
-        }
-        ItemStack off = getOffHand();
-        if (off != null) {
-            Material mat = off.material();
-            if (mat == Material.COOKED_BEEF || mat == Material.COOKED_PORKCHOP || mat == Material.GOLDEN_APPLE) return true;
-        }
-        return false;
+        return this != SWORD && this != AXE;
     }
 }

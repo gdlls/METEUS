@@ -1,6 +1,8 @@
 package org.qoneq.minestom.config;
 
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileWriter;
@@ -9,9 +11,54 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class Config {
+	public static final String DEFAULT_SERVER_MOTD =
+			"<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]</gray>\\n"
+					+ "<red><bold>FFA</bold></red> <yellow><bold>봇 PVP</bold></yellow> "
+					+ "<aqua>파티</aqua> <green>길드</green>";
+
+	public static String sanitizeYamlText(String text) {
+		if (text == null || text.isEmpty()) return text;
+		StringBuilder sanitized = null;
+		for (int offset = 0; offset < text.length();) {
+			int codePoint = text.codePointAt(offset);
+			int width = Character.charCount(codePoint);
+			if (!isYamlPrintable(codePoint)) {
+				if (sanitized == null) {
+					sanitized = new StringBuilder(text.length());
+					sanitized.append(text, 0, offset);
+				}
+			} else if (sanitized != null) {
+				sanitized.appendCodePoint(codePoint);
+			}
+			offset += width;
+		}
+		return sanitized == null ? text : sanitized.toString();
+	}
+
+	public static boolean isYamlPrintable(char character) {
+		return isYamlPrintable((int) character);
+	}
+
+	public static boolean isYamlPrintable(int codePoint) {
+		return codePoint == 0x09 || codePoint == 0x0A || codePoint == 0x0D
+				|| (codePoint >= 0x20 && codePoint <= 0x7E)
+				|| codePoint == 0x85
+				|| (codePoint >= 0xA0 && codePoint <= 0xD7FF)
+				|| (codePoint >= 0xE000 && codePoint <= 0xFFFD)
+				|| (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
+	}
     private Map<String, Object> values = new HashMap<>();
     private final File configFile;
-    private final Yaml yaml = new Yaml();
+    private final Yaml yaml = createSafeYaml();
+
+    private static Yaml createSafeYaml() {
+        LoaderOptions options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        options.setMaxAliasesForCollections(20);
+        options.setNestingDepthLimit(32);
+        options.setCodePointLimit(1_000_000);
+        return new Yaml(new SafeConstructor(options));
+    }
 
     public Config() {
         this.configFile = new File("config.yml");
@@ -62,9 +109,10 @@ public class Config {
         // Server settings
         addDefault("server.max-players", 1000);
         addDefault("server.port", 25566);
+        addDefault("server.online-mode", true);
 
         // MOTD settings
-        addDefault("server_motd", "                    <gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]\\n                <red><bold>FFA</bold></red> <dark_gray>| <yellow><bold>봇 PVP</bold></yellow>");
+        addDefault("server_motd", DEFAULT_SERVER_MOTD);
 
         // Scoreboard settings
         addDefault("scoreboard.title", "&#FFEB84&lM&#FFE16B&lE&#FFD752&lT&#FFCD3A&lE&#FFC321&lU&#FFB908&lS");
@@ -72,6 +120,7 @@ public class Config {
 
         // Combat settings
         addDefault("combat.tag-duration", 15);
+        addDefault("combat.axe-shield-disable", true);
 
         // Messages
         addDefault("messages.killstreak", "&b%player%&f님이 &e%streak%연속 킬&f 중입니다!");
@@ -81,7 +130,9 @@ public class Config {
         addDefault("ping.limit", 500);
 
         // Proxy settings
-        addDefault("proxy.type", "velocity");
+        addDefault("proxy.type", "none");
+        addDefault("proxy.auto-launch", true);
+        addDefault("proxy.install-dir", "proxy-runtime");
         addDefault("proxy.bind-host", "0.0.0.0");
         addDefault("proxy.bind-port", 25565);
         addDefault("proxy.default-backend-group", "lobby");
@@ -171,7 +222,7 @@ public class Config {
             }
             yaml.dump(treeMap, writer);
         } catch (IOException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 

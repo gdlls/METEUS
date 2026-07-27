@@ -9,9 +9,6 @@ import io.github.togar2.pvp.potion.effect.CombatPotionEffects;
 import io.github.togar2.pvp.potion.item.CombatPotionTypes;
 import io.github.togar2.pvp.utils.AccurateLatencyListener;
 import net.minestom.server.MinecraftServer;
-import net.minestom.server.entity.Player;
-import net.minestom.server.entity.attribute.Attribute;
-import net.minestom.server.entity.attribute.AttributeInstance;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerPacketOutEvent;
 import net.minestom.server.event.trait.EntityInstanceEvent;
@@ -19,8 +16,6 @@ import net.minestom.server.network.packet.client.common.ClientKeepAlivePacket;
 
 /**
  * The main class of MinestomPvP, which contains the {@link MinestomPvP#init()} method.
- * <p>
- * It can also be used to set legacy attack for a player, see {@link MinestomPvP#setLegacyAttack(Player, boolean)}.
  */
 public class MinestomPvP {
 	/**
@@ -30,31 +25,6 @@ public class MinestomPvP {
 	 */
 	public static EventNode<EntityInstanceEvent> events() {
 		return CombatFeatures.modernVanilla().createNode();
-	}
-	
-	/**
-	 * Equivalent to creating a new event node from {@link CombatFeatures#legacyVanilla()}
-	 *
-	 * @return the event node with all legacy (pre-1.9) vanilla feature listeners attached
-	 */
-	public static EventNode<EntityInstanceEvent> legacyEvents() {
-		return CombatFeatures.legacyVanilla().createNode();
-	}
-	
-	/**
-	 * Disables or enables legacy attack for a player.
-	 * With legacy attack, the player has no attack speed.
-	 *
-	 * @param player the player
-	 * @param legacyAttack {@code true} if legacy attack should be enabled
-	 */
-	public static void setLegacyAttack(Player player, boolean legacyAttack) {
-		AttributeInstance speed = player.getAttribute(Attribute.ATTACK_SPEED);
-		if (legacyAttack) {
-			speed.setBaseValue(100);
-		} else {
-			speed.setBaseValue(speed.attribute().defaultValue());
-		}
 	}
 	
 	/**

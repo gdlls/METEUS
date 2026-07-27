@@ -24,11 +24,7 @@ public class VanillaProjectileItemFeature implements ProjectileItemFeature {
 	
 	public static final Predicate<ItemStack> ARROW_PREDICATE = stack ->
 			stack.material() == Material.ARROW
-					|| stack.material() == Material.SPECTRAL_ARROW
 					|| stack.material() == Material.TIPPED_ARROW;
-	
-	public static final Predicate<ItemStack> ARROW_OR_FIREWORK_PREDICATE = ARROW_PREDICATE.or(stack ->
-			stack.material() == Material.FIREWORK_ROCKET);
 	
 	@Override
 	public @Nullable ProjectileItem getBowProjectile(Player player) {
@@ -37,7 +33,7 @@ public class VanillaProjectileItemFeature implements ProjectileItemFeature {
 	
 	@Override
 	public @Nullable ProjectileItem getCrossbowProjectile(Player player) {
-		return getProjectile(player, ARROW_OR_FIREWORK_PREDICATE, ARROW_PREDICATE);
+		return getProjectile(player, ARROW_PREDICATE, ARROW_PREDICATE);
 	}
 	
 	public static @Nullable ProjectileItem getProjectile(Player player, Predicate<ItemStack> heldSupportedPredicate,
@@ -57,6 +53,27 @@ public class VanillaProjectileItemFeature implements ProjectileItemFeature {
 		} else {
 			return null;
 		}
+	}
+
+	public static @Nullable ProjectileItem getProjectile(ItemStack offhandItem, ItemStack heldItem, int selectedSlot,
+	                                                     ItemStack[] inventory, GameMode gameMode,
+	                                                     Predicate<ItemStack> heldSupportedPredicate,
+	                                                     Predicate<ItemStack> allSupportedPredicate) {
+		if (offhandItem != null && heldSupportedPredicate.test(offhandItem)) {
+			return new ProjectileItem(PlayerInventoryUtils.OFFHAND_SLOT, offhandItem);
+		}
+		if (heldItem != null && heldSupportedPredicate.test(heldItem)) {
+			return new ProjectileItem(selectedSlot, heldItem);
+		}
+		for (int slot = 0; slot < inventory.length; slot++) {
+			ItemStack stack = inventory[slot];
+			if (stack != null && !stack.isAir() && allSupportedPredicate.test(stack)) {
+				return new ProjectileItem(slot, stack);
+			}
+		}
+		return gameMode == GameMode.CREATIVE
+				? new ProjectileItem(-1, Arrow.DEFAULT_ARROW)
+				: null;
 	}
 	
 	private static @Nullable ProjectileItem getHeldItem(Player player, Predicate<ItemStack> predicate) {

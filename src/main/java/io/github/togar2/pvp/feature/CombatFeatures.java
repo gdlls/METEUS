@@ -5,7 +5,6 @@ import io.github.togar2.pvp.feature.attack.VanillaAttackFeature;
 import io.github.togar2.pvp.feature.attack.VanillaCriticalFeature;
 import io.github.togar2.pvp.feature.attack.VanillaSweepingFeature;
 import io.github.togar2.pvp.feature.attributes.VanillaEquipmentFeature;
-import io.github.togar2.pvp.feature.block.LegacyVanillaBlockFeature;
 import io.github.togar2.pvp.feature.block.VanillaBlockFeature;
 import io.github.togar2.pvp.feature.config.CombatConfiguration;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
@@ -22,7 +21,6 @@ import io.github.togar2.pvp.feature.food.VanillaExhaustionFeature;
 import io.github.togar2.pvp.feature.food.VanillaFoodFeature;
 import io.github.togar2.pvp.feature.food.VanillaRegenerationFeature;
 import io.github.togar2.pvp.feature.item.VanillaItemDamageFeature;
-import io.github.togar2.pvp.feature.knockback.FairKnockbackFeature;
 import io.github.togar2.pvp.feature.knockback.VanillaKnockbackFeature;
 import io.github.togar2.pvp.feature.potion.VanillaPotionFeature;
 import io.github.togar2.pvp.feature.projectile.*;
@@ -31,7 +29,6 @@ import io.github.togar2.pvp.feature.spectate.VanillaSpectateFeature;
 import io.github.togar2.pvp.feature.state.VanillaPlayerStateFeature;
 import io.github.togar2.pvp.feature.totem.VanillaTotemFeature;
 import io.github.togar2.pvp.feature.tracking.VanillaDeathMessageFeature;
-import io.github.togar2.pvp.utils.CombatVersion;
 
 import java.util.List;
 
@@ -39,7 +36,7 @@ import java.util.List;
  * Contains all the vanilla features which have been defined by MinestomPvP.
  * <p>
  * It also contains {@link CombatFeatureSet} instances which can be used to get a full vanilla combat experience.
- * See {@link CombatFeatures#modernVanilla()} and {@link CombatFeatures#legacyVanilla()}.
+ * See {@link CombatFeatures#modernVanilla()}.
  * <p>
  * It is also possible to gain more control over which features are used, see {@link CombatFeatures#empty()}.
  */
@@ -133,10 +130,6 @@ public class CombatFeatures {
 	 */
 	public static final DefinedFeature<VanillaCrossbowFeature> VANILLA_CROSSBOW = VanillaCrossbowFeature.DEFINED;
 	/**
-	 * @see VanillaFishingRodFeature
-	 */
-	public static final DefinedFeature<VanillaFishingRodFeature> VANILLA_FISHING_ROD = VanillaFishingRodFeature.DEFINED;
-	/**
 	 * @see VanillaMiscProjectileFeature
 	 */
 	public static final DefinedFeature<VanillaMiscProjectileFeature> VANILLA_MISC_PROJECTILE = VanillaMiscProjectileFeature.DEFINED;
@@ -144,10 +137,6 @@ public class CombatFeatures {
 	 * @see VanillaProjectileItemFeature
 	 */
 	public static final DefinedFeature<VanillaProjectileItemFeature> VANILLA_PROJECTILE_ITEM = VanillaProjectileItemFeature.DEFINED;
-	/**
-	 * @see VanillaTridentFeature
-	 */
-	public static final DefinedFeature<VanillaTridentFeature> VANILLA_TRIDENT = VanillaTridentFeature.DEFINED;
 	/**
 	 * @see VanillaSpectateFeature
 	 */
@@ -165,36 +154,18 @@ public class CombatFeatures {
 	 */
 	public static final DefinedFeature<VanillaDeathMessageFeature> VANILLA_DEATH_MESSAGE = VanillaDeathMessageFeature.DEFINED;
 	
-	/**
-	 * @see LegacyVanillaBlockFeature
-	 */
-	public static final DefinedFeature<LegacyVanillaBlockFeature> LEGACY_VANILLA_BLOCK = LegacyVanillaBlockFeature.SHIELD;
-	
-	/**
-	 * @see FairKnockbackFeature
-	 */
-	public static final DefinedFeature<FairKnockbackFeature> FAIR_RISING_KNOCKBACK = FairKnockbackFeature.ONLY_RISING;
-	/**
-	 * @see FairKnockbackFeature
-	 */
-	public static final DefinedFeature<FairKnockbackFeature> FAIR_RISING_FALLING_KNOCKBACK = FairKnockbackFeature.RISING_AND_FALLING;
-	
 	private static final List<DefinedFeature<?>> VANILLA = List.of(
 			VANILLA_ARMOR, VANILLA_ATTACK, VANILLA_CRITICAL, VANILLA_SWEEPING,
 			VANILLA_EQUIPMENT, VANILLA_BLOCK, VANILLA_ATTACK_COOLDOWN, VANILLA_ITEM_COOLDOWN,
 			VANILLA_DAMAGE, VANILLA_EFFECT, VANILLA_ENCHANTMENT, VANILLA_EXPLOSION,
 			VANILLA_EXPLOSIVE, VANILLA_FALL, VANILLA_EXHAUSTION, VANILLA_FOOD,
 			VANILLA_REGENERATION, VANILLA_ITEM_DAMAGE, VANILLA_KNOCKBACK, VANILLA_POTION,
-			VANILLA_BOW, VANILLA_CROSSBOW, VANILLA_FISHING_ROD, VANILLA_MISC_PROJECTILE,
-			VANILLA_PROJECTILE_ITEM, VANILLA_TRIDENT, VANILLA_SPECTATE, VANILLA_PLAYER_STATE,
+			VANILLA_BOW, VANILLA_CROSSBOW, VANILLA_MISC_PROJECTILE,
+			VANILLA_PROJECTILE_ITEM, VANILLA_SPECTATE, VANILLA_PLAYER_STATE,
 			VANILLA_TOTEM, VANILLA_DEATH_MESSAGE
 	);
 	
-	private static final CombatFeatureSet MODERN_VANILLA = getVanilla(CombatVersion.MODERN, DifficultyProvider.DEFAULT).build();
-	
-	private static final CombatFeatureSet LEGACY_VANILLA = getVanilla(CombatVersion.LEGACY, DifficultyProvider.DEFAULT)
-			.add(LEGACY_VANILLA_BLOCK)
-			.build();
+	private static final CombatFeatureSet MODERN_VANILLA = getVanilla(DifficultyProvider.DEFAULT).build();
 	
 	/**
 	 * Returns a feature set for the full modern vanilla experience. Use {@link CombatFeatureSet#createNode()} to get an event node.
@@ -206,24 +177,14 @@ public class CombatFeatures {
 	}
 	
 	/**
-	 * Returns a feature set for the full legacy (pre-1.9) vanilla experience. Use {@link CombatFeatureSet#createNode()} to get an event node.
+	 * Returns the 1.21.11 feature set for the given difficulty provider.
 	 *
-	 * @return the {@link CombatFeatureSet} with all legacy features
-	 */
-	public static CombatFeatureSet legacyVanilla() {
-		return LEGACY_VANILLA;
-	}
-	
-	/**
-	 * Returns a feature set with all features for the given combat version and difficulty provider.
-	 *
-	 * @param version the combat version
 	 * @param difficultyProvider the difficulty provider
 	 * @return the {@link CombatFeatureSet} with all features
 	 */
-	public static CombatConfiguration getVanilla(CombatVersion version, DifficultyProvider difficultyProvider) {
+	public static CombatConfiguration getVanilla(DifficultyProvider difficultyProvider) {
 		return new CombatConfiguration()
-				.version(version).difficulty(difficultyProvider)
+				.difficulty(difficultyProvider)
 				.addAll(VANILLA);
 	}
 	

@@ -21,6 +21,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class FFAMode extends AbstractGameMode {
+    private org.qoneq.minestom.manager.MatchResultManager matchResultManager;
     private final PlayerDataManager playerDataManager;
     private final WorldManager worldManager;
     private final KitCustomizationManager kitCustomizationManager;
@@ -62,6 +63,10 @@ public class FFAMode extends AbstractGameMode {
 
     public void setLobbyManager(org.qoneq.minestom.manager.LobbyManager lobbyManager) {
         this.lobbyManager = lobbyManager;
+    }
+
+    public void setMatchResultManager(org.qoneq.minestom.manager.MatchResultManager matchResultManager) {
+        this.matchResultManager = matchResultManager;
     }
 
     @Override
@@ -154,10 +159,16 @@ public class FFAMode extends AbstractGameMode {
         org.qoneq.minestom.model.PlayerStats leaverStats = playerDataManager.getStats(leaverUuid);
         if (winnerStats != null) {
             winnerStats.addKill();
+            org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakMilestone(winner, winnerStats.getCurrentKillstreak());
+            if (org.qoneq.minestom.Main.getQuestManager() != null) {
+                org.qoneq.minestom.Main.getQuestManager().checkKillQuests(winner);
+            }
             playerDataManager.saveStats(winnerStats);
         }
         if (leaverStats != null) {
+            int previousKillstreak = leaverStats.getCurrentKillstreak();
             leaverStats.addDeath();
+            org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(leaver, previousKillstreak);
             playerDataManager.saveStats(leaverStats);
         }
 
@@ -368,15 +379,27 @@ public class FFAMode extends AbstractGameMode {
         PlayerStats winnerStats = playerDataManager.getStats(winner.getUuid());
         PlayerStats loserStats = playerDataManager.getStats(loser.getUuid());
 
+        PVPKit resultKit = playerKits.getOrDefault(winner.getUuid(), PVPKit.SWORD);
+        int winnerEloGain = 0;
+        int loserEloLoss = 0;
         if (winnerStats != null && loserStats != null) {
+            int previousKillstreak = loserStats.getCurrentKillstreak();
             winnerStats.addKill();
             loserStats.addDeath();
             
+            org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakMilestone(winner, winnerStats.getCurrentKillstreak());
+            org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(loser, previousKillstreak);
+            if (org.qoneq.minestom.Main.getQuestManager() != null) {
+                org.qoneq.minestom.Main.getQuestManager().checkKillQuests(winner);
+            }
+
             // Apply kit-specific ELO calculation. The displayed tier uses the average of all kit ELOs.
             PVPKit kit = playerKits.getOrDefault(winner.getUuid(), PVPKit.SWORD);
             int oldWinnerElo = winnerStats.getKitElo(kit);
             int oldLoserElo = loserStats.getKitElo(kit);
             PlayerStats.applyEloChange(winnerStats, loserStats, kit);
+            winnerEloGain = winnerStats.getKitElo(kit) - oldWinnerElo;
+            loserEloLoss = loserStats.getKitElo(kit) - oldLoserElo;
             
             winner.sendMessage(legacy("§a[!] 듀얼에서 승리했습니다! " + kit.name() + " ELO: " + oldWinnerElo + " -> " + winnerStats.getKitElo(kit) + " (" + (winnerStats.getKitElo(kit) - oldWinnerElo) + ")"));
             loser.sendMessage(legacy("§c[!] 듀얼에서 패배했습니다! " + kit.name() + " ELO: " + oldLoserElo + " -> " + loserStats.getKitElo(kit) + " (" + (loserStats.getKitElo(kit) - oldLoserElo) + ")"));
@@ -389,12 +412,30 @@ public class FFAMode extends AbstractGameMode {
         } else {
             if (winnerStats != null) {
                 winnerStats.addKill();
+                org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakMilestone(winner, winnerStats.getCurrentKillstreak());
+                if (org.qoneq.minestom.Main.getQuestManager() != null) {
+                    org.qoneq.minestom.Main.getQuestManager().checkKillQuests(winner);
+                }
                 playerDataManager.saveStats(winnerStats);
             }
             if (loserStats != null) {
+                int previousKillstreak = loserStats.getCurrentKillstreak();
                 loserStats.addDeath();
+                org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(loser, previousKillstreak);
                 playerDataManager.saveStats(loserStats);
             }
+        }
+
+        if (matchResultManager != null) {
+            double winnerDamage = matchResultManager.getDamageDealt(
+                    winner.getUuid(), loser.getUuid());
+            double loserDamage = matchResultManager.getDamageDealt(
+                    loser.getUuid(), winner.getUuid());
+            matchResultManager.recordMatch("FFA", winner, loser, resultKit, true,
+                    1, 0, winnerEloGain, loserEloLoss, winnerDamage, loserDamage);
+            Component card = org.qoneq.minestom.gui.MatchResultGUI.endCard(winner.getUsername());
+            winner.sendMessage(card);
+            if (loser.isOnline()) loser.sendMessage(card);
         }
 
         if (gameManager != null) {
@@ -427,7 +468,8 @@ public class FFAMode extends AbstractGameMode {
         org.qoneq.minestom.duel.DuelArena arena2 = playerArenas.remove(p2);
         org.qoneq.minestom.duel.DuelArena arenaToRelease = arena1 != null ? arena1 : arena2;
 
-        if (arenaToRelease != null && arenaToRelease.getInstance() != null && instancePoolManager != null) {
+        if (arenaToRelease != null && arenaToRelease.getInstance() != null && instancePoolManager != null
+                && arenaToRelease.claimInstanceRelease()) {
             boolean recycle = !arenaToRelease.getKit().isMapDamaging();
             instancePoolManager.releaseInstance((net.minestom.server.instance.InstanceContainer) arenaToRelease.getInstance(), recycle);
         } else {

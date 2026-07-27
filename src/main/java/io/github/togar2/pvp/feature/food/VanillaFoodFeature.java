@@ -24,12 +24,8 @@ import net.minestom.server.item.component.Consumable;
 import net.minestom.server.item.component.ConsumeEffect;
 import net.minestom.server.item.component.ConsumeEffect.*;
 import net.minestom.server.item.component.Food;
-import net.minestom.server.item.component.SuspiciousStewEffects;
 import net.minestom.server.potion.CustomPotionEffect;
 import net.minestom.server.potion.Potion;
-import net.minestom.server.potion.PotionEffect;
-import net.minestom.server.potion.TimedPotion;
-import net.minestom.server.registry.RegistryTag;
 import net.minestom.server.sound.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -44,6 +40,51 @@ import java.util.concurrent.ThreadLocalRandom;
  * This also includes eating of food items.
  */
 public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
+	public static boolean shouldHandleConsumableItem(net.minestom.server.item.ItemStack s) {
+		if (s.material() == net.minestom.server.item.Material.POTION || s.material() == net.minestom.server.item.Material.SPLASH_POTION || s.material() == net.minestom.server.item.Material.LINGERING_POTION || s.material() == net.minestom.server.item.Material.OMINOUS_BOTTLE) return false;
+		return s.has(net.minestom.server.component.DataComponents.CONSUMABLE) || s.material() == net.minestom.server.item.Material.MILK_BUCKET;
+	}
+	public static float getSaturationRestored(int nutrition, float modifier) {
+		return (float) nutrition * modifier * 2.0f;
+	}
+	public static double clampRandomTeleportY(double d, net.minestom.server.instance.InstanceContainer i) {
+		net.minestom.server.world.DimensionType dimensionType = net.minestom.server.MinecraftServer.getDimensionTypeRegistry().get(i.getDimensionType());
+		return net.minestom.server.utils.MathUtils.clamp(d, dimensionType.minY(), dimensionType.minY() + dimensionType.logicalHeight() - 1);
+	}
+	public static net.minestom.server.coordinate.Pos descendToRandomTeleportGround(net.minestom.server.instance.InstanceContainer i, net.minestom.server.coordinate.Pos p) {
+		int lowestY = p.blockY();
+		net.minestom.server.world.DimensionType dimensionType = net.minestom.server.MinecraftServer.getDimensionTypeRegistry().get(i.getDimensionType());
+		while (lowestY > dimensionType.minY()) {
+			net.minestom.server.instance.block.Block block = i.getBlock(p.blockX(), lowestY - 1, p.blockZ());
+			if (!block.isAir() && !block.isLiquid()) {
+				net.minestom.server.instance.block.Block above = i.getBlock(p.blockX(), lowestY, p.blockZ());
+				net.minestom.server.instance.block.Block above2 = i.getBlock(p.blockX(), lowestY + 1, p.blockZ());
+				if (above.isAir() && above2.isAir()) {
+					return p.withY(lowestY + (p.y() - Math.floor(p.y())));
+				} else {
+					lowestY--;
+				}
+			} else {
+				lowestY--;
+			}
+		}
+		return null;
+	}
+	public static boolean canTeleportRandomlyTo(net.minestom.server.entity.Player p, net.minestom.server.coordinate.Pos pos) {
+		net.minestom.server.instance.Instance instance = p.getInstance();
+		if (instance == null) return false;
+		net.minestom.server.instance.block.Block block = instance.getBlock(pos.blockX(), pos.blockY() - 1, pos.blockZ());
+		if (block.isAir() || block.isLiquid()) return false;
+		net.minestom.server.instance.block.Block above = instance.getBlock(pos);
+		net.minestom.server.instance.block.Block above2 = instance.getBlock(pos.add(0, 1, 0));
+		return above.isAir() && above2.isAir();
+	}
+	public static float getEatingSoundVolume(java.util.Random r) {
+		return r.nextBoolean() ? 0.5f : 1.0f;
+	}
+	public static float getEatingSoundPitch(java.util.Random r) {
+		return (r.nextFloat() - r.nextFloat()) * 0.2f + 1.0f;
+	}
 	public static final DefinedFeature<VanillaFoodFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.FOOD, VanillaFoodFeature::new,
 			FeatureType.ITEM_COOLDOWN
@@ -65,8 +106,7 @@ public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
 	@Override
 	public void init(EventNode<EntityInstanceEvent> node) {
 		node.addListener(PlayerUseItemEvent.class, event -> {
-			if (!event.getItemStack().has(DataComponents.CONSUMABLE))
-				return;
+			if (!shouldHandleConsumableItem(event.getItemStack())) return;
 			@Nullable Food foodComponent = event.getItemStack().get(DataComponents.FOOD);
 			@Nullable Consumable consumableComponent = event.getItemStack().get(DataComponents.CONSUMABLE);
 			
@@ -83,9 +123,7 @@ public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
 		});
 		
 		node.addListener(PlayerFinishItemUseEvent.class, event -> {
-			if (event.getItemStack().material() != Material.MILK_BUCKET
-					&& !(event.getItemStack().has(DataComponents.FOOD) || event.getItemStack().has(DataComponents.CONSUMABLE)))
-				return;
+			if (!shouldHandleConsumableItem(event.getItemStack())) return;
 			
 			onFinishEating(event.getPlayer(), event.getItemStack(), event.getHand());
 		});
@@ -119,14 +157,6 @@ public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
 		
 		for (ConsumeEffect effect : effectList) {
 			applyConsumeEffect(player, effect, random);
-		}
-		
-		if (stack.has(DataComponents.SUSPICIOUS_STEW_EFFECTS)) {
-			SuspiciousStewEffects effects = stack.get(DataComponents.SUSPICIOUS_STEW_EFFECTS);
-			assert effects != null;
-			for (SuspiciousStewEffects.Effect effect : effects.effects()) {
-				player.addEffect(new Potion(effect.id(), (byte) 0, effect.durationTicks(), PotionFlags.defaultFlags()));
-			}
 		}
 		
 		if (player.getGameMode() != GameMode.CREATIVE) {
@@ -189,8 +219,8 @@ public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		player.getViewersAsAudience().playSound(Sound.sound(
 				consumable.sound(), Sound.Source.PLAYER,
-				0.5f + 0.5f * random.nextInt(2),
-				(random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f
+				getEatingSoundVolume(random),
+				getEatingSoundPitch(random)
 		), player);
 	}
 	
@@ -210,18 +240,11 @@ public class VanillaFoodFeature implements FoodFeature, RegistrableFeature {
 					));
 				}
 			}
-			case RemoveEffects(RegistryTag<PotionEffect> potionEffects) -> entity.getActiveEffects().stream()
-					.map(TimedPotion::potion)
-					.map(Potion::effect)
-					.filter(potionEffects::contains)
-					.forEach(entity::removeEffect);
 			case ClearAllEffects ignored -> entity.clearEffects();
-			case TeleportRandomly(float diameter) -> ChorusFruitUtil.tryChorusTeleport(entity, diameter);
-			case PlaySound(SoundEvent sound) -> ViewUtil.viewersAndSelf(entity).playSound(Sound.sound(
-					sound, Sound.Source.PLAYER,
-					1.0f, 1.0f
-			), entity);
-			default -> throw new IllegalArgumentException("Unexpected value: " + effect);
+			// This server's reachable consumables only use ApplyEffects and
+			// ClearAllEffects (golden apples and totems).
+			default -> {
+			}
 		}
 	}
 }

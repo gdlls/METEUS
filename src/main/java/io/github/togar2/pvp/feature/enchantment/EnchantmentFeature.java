@@ -1,16 +1,11 @@
 package io.github.togar2.pvp.feature.enchantment;
 
-import io.github.togar2.pvp.enchantment.EntityGroup;
 import io.github.togar2.pvp.feature.CombatFeature;
-import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.enchant.Enchantment;
 import net.minestom.server.registry.RegistryKey;
-
-import java.util.Map;
 
 /**
  * Combat feature which manages enchantments.
@@ -26,28 +21,18 @@ public interface EnchantmentFeature extends CombatFeature {
 		}
 		
 		@Override
-		public Map.Entry<EquipmentSlot, ItemStack> pickRandom(LivingEntity entity, RegistryKey<Enchantment> enchantment) {
-			return null;
-		}
-		
-		@Override
 		public int getProtectionAmount(LivingEntity entity, DamageType damageType) {
 			return 0;
 		}
 		
 		@Override
-		public float getAttackDamage(ItemStack stack, EntityGroup group) {
+		public float getAttackDamage(ItemStack stack) {
 			return 0;
 		}
 		
 		@Override
 		public double getExplosionKnockback(LivingEntity entity, double strength) {
 			return strength;
-		}
-		
-		@Override
-		public int getFireDuration(LivingEntity entity, int duration) {
-			return duration;
 		}
 		
 		@Override
@@ -70,11 +55,6 @@ public interface EnchantmentFeature extends CombatFeature {
 			return false;
 		}
 		
-		@Override
-		public void onUserDamaged(LivingEntity user, LivingEntity attacker) {}
-		
-		@Override
-		public void onTargetDamaged(LivingEntity user, Entity target) {}
 	};
 	
 	/**
@@ -86,22 +66,11 @@ public interface EnchantmentFeature extends CombatFeature {
 	 */
 	int getEquipmentLevel(LivingEntity entity, RegistryKey<Enchantment> enchantment);
 	
-	/**
-	 * Picks a random equipment piece which has the specified enchantment.
-	 *
-	 * @param entity the entity to pick equipment from
-	 * @param enchantment the enchantment which the equipment should have
-	 * @return a map entry containing both the equipment slot and the item stack of the equipment piece
-	 */
-	Map.Entry<EquipmentSlot, ItemStack> pickRandom(LivingEntity entity, RegistryKey<Enchantment> enchantment);
-	
 	int getProtectionAmount(LivingEntity entity, DamageType damageType);
 	
-	float getAttackDamage(ItemStack stack, EntityGroup group);
+	float getAttackDamage(ItemStack stack);
 	
 	double getExplosionKnockback(LivingEntity entity, double strength);
-	
-	int getFireDuration(LivingEntity entity, int duration);
 	
 	int getKnockback(LivingEntity entity);
 	
@@ -110,21 +79,4 @@ public interface EnchantmentFeature extends CombatFeature {
 	int getFireAspect(LivingEntity entity);
 	
 	boolean shouldUnbreakingPreventDamage(ItemStack stack);
-	
-	/**
-	 * Handles an entity being damaged by an attacker. Usually applies thorns.
-	 *
-	 * @param user the entity being damaged
-	 * @param attacker the attacker
-	 */
-	void onUserDamaged(LivingEntity user, LivingEntity attacker);
-	
-	/**
-	 * Handles an entity damaging another entity.
-	 * Some enchantments could for example add extra effects to the target.
-	 *
-	 * @param user the attacker
-	 * @param target the target
-	 */
-	void onTargetDamaged(LivingEntity user, Entity target);
 }

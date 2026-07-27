@@ -26,6 +26,7 @@ public class DuelManager {
     private final NameTagManager nameTagManager;
     private final InstancePoolManager instancePoolManager;
     private final LobbyManager lobbyManager;
+    private MatchResultManager matchResultManager;
     private final Map<UUID, DuelArena> playerArenas = new ConcurrentHashMap<>();
     private final Map<PVPKit, Queue<Player>> matchmakingQueues = new ConcurrentHashMap<>();
     private final Map<UUID, DuelInvite> pendingInvites = new ConcurrentHashMap<>();
@@ -42,6 +43,10 @@ public class DuelManager {
         for (PVPKit kit : PVPKit.values()) {
             matchmakingQueues.put(kit, new java.util.concurrent.ConcurrentLinkedQueue<>());
         }
+    }
+
+    public void setMatchResultManager(MatchResultManager matchResultManager) {
+        this.matchResultManager = matchResultManager;
     }
 
     private Component legacy(String text) {
@@ -386,6 +391,8 @@ public class DuelManager {
 
         if (winner != null) {
             Player loser = arena.getOpponent(winner);
+            int winnerEloGain = 0;
+            int loserEloLoss = 0;
             
             if (loser != null) {
                 hideDefeatedPlayer(loser);
@@ -413,6 +420,7 @@ public class DuelManager {
             if (loserStats != null) {
                 // Ranked / Stats calculation
                 if (arena.isRanked()) {
+                    winnerStats.addKill();
                     winnerStats.addWin();
                     winnerStats.addDuelWin();
                     if (kit != null) {
@@ -427,6 +435,8 @@ public class DuelManager {
                     int oldWinnerElo = winnerStats.getKitElo(kit);
                     int oldLoserElo = loserStats.getKitElo(kit);
                     PlayerStats.applyEloChange(winnerStats, loserStats, kit);
+                    winnerEloGain = winnerStats.getKitElo(kit) - oldWinnerElo;
+                    loserEloLoss = loserStats.getKitElo(kit) - oldLoserElo;
 
                     // Winner-only coin reward. Tokens and loser coins are intentionally not awarded.
                     winnerStats.addCoins(50);
@@ -440,6 +450,20 @@ public class DuelManager {
                 
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
+            }
+            if (loser != null && matchResultManager != null) {
+                int winnerScore = winner.equals(p1) ? arena.getPlayer1Score() : arena.getPlayer2Score();
+                int loserScore = winner.equals(p1) ? arena.getPlayer2Score() : arena.getPlayer1Score();
+                double winnerDamage = matchResultManager.getDamageDealt(
+                        winner.getUuid(), loser.getUuid());
+                double loserDamage = matchResultManager.getDamageDealt(
+                        loser.getUuid(), winner.getUuid());
+                matchResultManager.recordMatch("듀얼", winner, loser, kit, arena.isRanked(),
+                        winnerScore, loserScore, winnerEloGain, loserEloLoss,
+                        winnerDamage, loserDamage);
+                Component card = org.qoneq.minestom.gui.MatchResultGUI.endCard(winner.getUsername());
+                winner.sendMessage(card);
+                if (loser.isOnline()) loser.sendMessage(card);
             }
         }
 
@@ -463,7 +487,10 @@ public class DuelManager {
             } else if (arena.getInstance() instanceof net.minestom.server.instance.InstanceContainer container) {
                 // Individual instance: release back to pool
                 worldManager.clearDuelMark(container);
-                instancePoolManager.releaseInstance(container, true);
+                if (arena.claimInstanceRelease()) {
+                    instancePoolManager.releaseInstance(container,
+                            arena.getKit() == null || !arena.getKit().isMapDamaging());
+                }
             }
         }).delay(java.time.Duration.ofSeconds(3)).schedule();
     }

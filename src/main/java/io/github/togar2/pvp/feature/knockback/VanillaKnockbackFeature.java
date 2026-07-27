@@ -5,7 +5,8 @@ import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.player.CombatPlayer;
-import io.github.togar2.pvp.utils.CombatVersion;
+import io.github.togar2.pvp.entity.projectile.CustomEntityProjectile;
+import io.github.togar2.pvp.entity.projectile.ThrownPotion;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.LivingEntity;
@@ -21,25 +22,16 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Vanilla implementation of {@link KnockbackFeature}
  */
-public class VanillaKnockbackFeature implements KnockbackFeature {
+public class VanillaKnockbackFeature implements KnockbackFeature, io.github.togar2.pvp.feature.RegistrableFeature {
+	public void init(net.minestom.server.event.EventNode<net.minestom.server.event.trait.EntityInstanceEvent> n) {}
+	public static double getAttackKnockbackSettingsScale(double strength) { return strength * 2.0; }
 	private static final double MIN_DIRECTION_LENGTH_SQUARED = 9.999999747378752E-6;
 
 	public static final DefinedFeature<VanillaKnockbackFeature> DEFINED = new DefinedFeature<>(
-			FeatureType.KNOCKBACK, VanillaKnockbackFeature::new,
-			FeatureType.VERSION
+			FeatureType.KNOCKBACK, VanillaKnockbackFeature::new
 	);
 	
-	private final FeatureConfiguration configuration;
-	
-	private CombatVersion version;
-	
 	public VanillaKnockbackFeature(FeatureConfiguration configuration) {
-		this.configuration = configuration;
-	}
-	
-	@Override
-	public void initDependencies() {
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	@Override
@@ -47,8 +39,21 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 		Entity attacker = damage.getAttacker();
 		Entity source = damage.getSource();
 		
-		double dx = attacker.getPosition().x() - target.getPosition().x();
-		double dz = attacker.getPosition().z() - target.getPosition().z();
+		double dx;
+		double dz;
+		if (source instanceof CustomEntityProjectile projectile && !(projectile instanceof ThrownPotion)) {
+			// Vanilla projectiles use the direction in which the direct
+			// projectile was moving, not the shooter's current position.
+			dx = -projectile.getVelocity().x();
+			dz = -projectile.getVelocity().z();
+		} else {
+			var sourcePosition = damage.getSourcePosition();
+			if (sourcePosition == null && source != null) sourcePosition = source.getPosition();
+			if (sourcePosition == null && attacker != null) sourcePosition = attacker.getPosition();
+			if (sourcePosition == null) return false;
+			dx = sourcePosition.x() - target.getPosition().x();
+			dz = sourcePosition.z() - target.getPosition().z();
+		}
 		
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		while (dx * dx + dz * dz < MIN_DIRECTION_LENGTH_SQUARED) {
@@ -60,7 +65,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 		return applyKnockback(
 				target, attacker, source,
 				EntityKnockbackEvent.KnockbackType.DAMAGE, 0,
-				dx, dz, version.legacy()
+				dx, dz
 		);
 	}
 	
@@ -68,21 +73,16 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 	public boolean applyAttackKnockback(LivingEntity attacker, LivingEntity target, int knockback) {
 		if (knockback <= 0) return false;
 		
-		// If legacy, attacker velocity is reduced before the knockback
-		if (version.legacy() && attacker instanceof CombatPlayer custom)
-			custom.afterSprintAttack();
-		
 		double dx = Math.sin(Math.toRadians(attacker.getPosition().yaw()));
 		double dz = -Math.cos(Math.toRadians(attacker.getPosition().yaw()));
 		
 		if (!applyKnockback(
 				target, attacker, attacker,
 				EntityKnockbackEvent.KnockbackType.ATTACK, knockback,
-				dx, dz, version.legacy()
+				dx, dz
 		)) return false;
 		
-		// If not legacy, attacker velocity is reduced after the knockback
-		if (version.modern() && attacker instanceof CombatPlayer custom)
+		if (attacker instanceof CombatPlayer custom)
 			custom.afterSprintAttack();
 		
 		attacker.setSprinting(false);
@@ -97,7 +97,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 		return applyKnockback(
 				target, attacker, null,
 				EntityKnockbackEvent.KnockbackType.SWEEPING, 0,
-				dx, dz, version.legacy()
+				dx, dz
 		);
 	}
 	
@@ -109,12 +109,10 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 	
 	protected @Nullable KnockbackValues prepareKnockback(LivingEntity target, Entity attacker, @Nullable Entity source,
 	                                                     EntityKnockbackEvent.KnockbackType type, int extraKnockback,
-	                                                     double dx, double dz, boolean legacy) {
-		var animationType = legacy
-				? EntityKnockbackEvent.AnimationType.FIXED
-				: type == EntityKnockbackEvent.KnockbackType.DAMAGE
-						? EntityKnockbackEvent.AnimationType.DIRECTIONAL
-						: EntityKnockbackEvent.AnimationType.FIXED;
+	                                                     double dx, double dz) {
+		var animationType = type == EntityKnockbackEvent.KnockbackType.DAMAGE
+				? EntityKnockbackEvent.AnimationType.DIRECTIONAL
+				: EntityKnockbackEvent.AnimationType.FIXED;
 		EntityKnockbackEvent knockbackEvent = new EntityKnockbackEvent(target, source == null ? attacker : source, type, animationType);
 		EventDispatcher.call(knockbackEvent);
 		if (knockbackEvent.isCancelled()) return null;
@@ -127,12 +125,8 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 			horizontal = settings.horizontal();
 			vertical = settings.vertical();
 		} else {
-			double baseVertical = legacy ?
-					settings.extraVertical() :
-					settings.vertical() + settings.extraVertical();
-			
 			horizontal = settings.extraHorizontal() * extraKnockback;
-			vertical = legacy ? baseVertical : baseVertical * extraKnockback;
+			vertical = (settings.vertical() + settings.extraVertical()) * extraKnockback;
 		}
 		
 		horizontal *= (1 - kbResistance);
@@ -145,39 +139,20 @@ public class VanillaKnockbackFeature implements KnockbackFeature {
 	
 	protected boolean applyKnockback(LivingEntity target, Entity attacker, @Nullable Entity source,
 	                                 EntityKnockbackEvent.KnockbackType type, int extraKnockback,
-	                                 double dx, double dz, boolean legacy) {
-		KnockbackValues values = prepareKnockback(target, attacker, source, type, extraKnockback, dx, dz, legacy);
+	                                 double dx, double dz) {
+		KnockbackValues values = prepareKnockback(target, attacker, source, type, extraKnockback, dx, dz);
 		if (values == null) return false;
 		
 		Vec velocity = target.getVelocity();
-		
-		if (legacy && type == EntityKnockbackEvent.KnockbackType.ATTACK) {
-			target.setVelocity(velocity.add(
-					-values.horizontalModifier().x(),
-					values.vertical(),
-					-values.horizontalModifier().z()
-			));
-		} else {
-			double verticalVelocity;
-			
-			if (legacy) {
-				// 1.8 always halves and adds vertical, capping at 0.4, even in the air
-				verticalVelocity = velocity.y() / 2d + values.vertical();
-				if (verticalVelocity > values.verticalLimit()) {
-					verticalVelocity = values.verticalLimit();
-				}
-			} else {
-				verticalVelocity = calculateModernVerticalVelocity(
-						velocity.y(), values.vertical(), values.verticalLimit(), target.isOnGround()
-				);
-			}
 
-			target.setVelocity(new Vec(
-					velocity.x() / 2d - values.horizontalModifier().x(),
-					verticalVelocity,
-					velocity.z() / 2d - values.horizontalModifier().z()
-			));
-		}
+		double verticalVelocity = calculateModernVerticalVelocity(
+				velocity.y(), values.vertical(), values.verticalLimit(), target.isOnGround()
+		);
+		target.setVelocity(new Vec(
+				velocity.x() / 2d - values.horizontalModifier().x(),
+				verticalVelocity,
+				velocity.z() / 2d - values.horizontalModifier().z()
+		));
 		
 		if (target instanceof CombatPlayer combatPlayer) {
 			combatPlayer.sendImmediateVelocityUpdate();

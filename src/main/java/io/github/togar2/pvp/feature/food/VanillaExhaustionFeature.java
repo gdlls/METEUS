@@ -6,7 +6,6 @@ import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.feature.provider.DifficultyProvider;
-import io.github.togar2.pvp.utils.CombatVersion;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.event.EventDispatcher;
@@ -25,10 +24,23 @@ import java.util.Objects;
  * Vanilla implementation of {@link ExhaustionFeature}
  */
 public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableFeature {
+	public static final float MODERN_HUNGER_EFFECT_EXHAUSTION_PER_TICK = 0.005f;
+	public static float getExhaustion(net.minestom.server.entity.Player p) {
+		Float exhaustion = p.getTag(EXHAUSTION);
+		return exhaustion == null ? 0.0f : exhaustion;
+	}
+	public static final float MAX_EXHAUSTION = 40.0f;
+	public static final float EXHAUSTION_DRAIN_THRESHOLD = 4.0f;
+	public static final float MODERN_BLOCK_BREAK_EXHAUSTION = 0.005f;
+	public static final float MODERN_JUMP_EXHAUSTION = 0.05f;
+	public static final float MODERN_SPRINT_JUMP_EXHAUSTION = 0.2f;
+	public static final float MODERN_SPRINT_METER_EXHAUSTION = 0.1f;
+	public static final float MODERN_SWIM_METER_EXHAUSTION = 0.01f;
+	public static final float MODERN_ATTACK_EXHAUSTION = 0.1f;
 	public static final DefinedFeature<VanillaExhaustionFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.EXHAUSTION, VanillaExhaustionFeature::new,
 			VanillaExhaustionFeature::initPlayer,
-			FeatureType.DIFFICULTY, FeatureType.VERSION
+			FeatureType.DIFFICULTY
 	);
 	
 	public static final Tag<Float> EXHAUSTION = Tag.Float("exhaustion");
@@ -36,7 +48,6 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 	private final FeatureConfiguration configuration;
 	
 	private DifficultyProvider difficultyFeature;
-	private CombatVersion version;
 	
 	public VanillaExhaustionFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -45,7 +56,6 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 	@Override
 	public void initDependencies() {
 		this.difficultyFeature = configuration.get(FeatureType.DIFFICULTY);
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	public static void initPlayer(Player player, boolean firstInit) {
@@ -57,7 +67,7 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 		node.addListener(PlayerTickEvent.class, event -> onTick(event.getPlayer()));
 		
 		node.addListener(PlayerBlockBreakEvent.class, event ->
-				addExhaustion(event.getPlayer(), version.legacy() ? 0.025f : 0.005f));
+				addExhaustion(event.getPlayer(), MODERN_BLOCK_BREAK_EXHAUSTION));
 		
 		node.addListener(PlayerMoveEvent.class, this::onMove);
 	}
@@ -65,12 +75,12 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 	protected void onTick(Player player) {
 		if (player.getGameMode().invulnerable()) return;
 		
-		float exhaustion = player.getTag(EXHAUSTION);
+		float exhaustion = getExhaustion(player);
 		if (exhaustion > 4) {
 			player.setTag(EXHAUSTION, exhaustion - 4);
 			if (player.getFoodSaturation() > 0) {
 				player.setFoodSaturation(Math.max(player.getFoodSaturation() - 1, 0));
-			} else if (difficultyFeature.getValue(player) != Difficulty.PEACEFUL) {
+			} else if (difficultyFeature == null || difficultyFeature.getValue(player) != Difficulty.PEACEFUL) {
 				player.setFood(Math.max(player.getFood() - 1, 0));
 			}
 		}
@@ -86,9 +96,9 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 		// Check if movement was a jump
 		if (yDiff > 0.0D && player.isOnGround()) {
 			if (player.isSprinting()) {
-				addExhaustion(player, version.legacy() ? 0.8f : 0.2f);
+				addExhaustion(player, MODERN_SPRINT_JUMP_EXHAUSTION);
 			} else {
-				addExhaustion(player, version.legacy() ? 0.2f : 0.05f);
+				addExhaustion(player, MODERN_JUMP_EXHAUSTION);
 			}
 		}
 		
@@ -96,7 +106,7 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 			int l = (int) Math.round(Math.sqrt(xDiff * xDiff + zDiff * zDiff) * 100.0f);
 			if (l > 0) addExhaustion(player, (player.isSprinting() ? 0.1f : 0.0f) * (float) l * 0.01f);
 		} else {
-			if (Objects.requireNonNull(player.getInstance()).getBlock(player.getPosition()) == Block.WATER) {
+			if (Objects.requireNonNull(player.getInstance()).getBlock(player.getPosition()).compare(Block.WATER)) {
 				int l = (int) Math.round(Math.sqrt(xDiff * xDiff + yDiff * yDiff + zDiff * zDiff) * 100.0f);
 				if (l > 0) addExhaustion(player, 0.01f * (float) l * 0.01f);
 			}
@@ -108,21 +118,22 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 		if (player.getGameMode().invulnerable()) return;
 		PlayerExhaustEvent playerExhaustEvent = new PlayerExhaustEvent(player, exhaustion);
 		EventDispatcher.callCancellable(playerExhaustEvent, () -> player.setTag(EXHAUSTION,
-				Math.min(player.getTag(EXHAUSTION) + playerExhaustEvent.getAmount(), 40)));
+				Math.min(getExhaustion(player) + playerExhaustEvent.getAmount(), MAX_EXHAUSTION)));
 	}
 	
 	@Override
 	public void addAttackExhaustion(Player player) {
-		addExhaustion(player, version.legacy() ? 0.3f: 0.1f);
+		addExhaustion(player, MODERN_ATTACK_EXHAUSTION);
 	}
 	
 	@Override
 	public void addDamageExhaustion(Player player, DamageType type) {
-		addExhaustion(player, type.exhaustion() * (version.legacy() ? 3 : 1));
+		addExhaustion(player, type.exhaustion());
 	}
 	
 	@Override
 	public void applyHungerEffect(Player player, int amplifier) {
-		addExhaustion(player, (version.legacy() ? 0.025f : 0.005f) * (float) (amplifier + 1));
+		addExhaustion(player, MODERN_HUNGER_EFFECT_EXHAUSTION_PER_TICK
+				* (float) (amplifier + 1));
 	}
 }

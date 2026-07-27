@@ -2,19 +2,16 @@ package io.github.togar2.pvp.feature.enchantment;
 
 import io.github.togar2.pvp.enchantment.CombatEnchantment;
 import io.github.togar2.pvp.enchantment.CombatEnchantments;
-import io.github.togar2.pvp.enchantment.EntityGroup;
 import io.github.togar2.pvp.enums.ArmorMaterial;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.event.EventNode;
-import net.minestom.server.event.entity.EntitySetFireEvent;
 import net.minestom.server.event.trait.EntityInstanceEvent;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.component.EnchantmentList;
@@ -33,6 +30,23 @@ import java.util.function.BiConsumer;
  * Utilizes the enchantment classes in the {@link io.github.togar2.pvp.enchantment} package.
  */
 public class VanillaEnchantmentFeature implements EnchantmentFeature, RegistrableFeature {
+	public static boolean shouldUnbreakingPreventDamage(int level, boolean armor, Random random) {
+		if (level <= 0) return false;
+
+		// 1.21.11's data-driven UNBREAKING enchantment removes each pending
+		// durability point using a binomial probability. Armor deliberately has
+		// a lower prevention chance than other items.
+		float preventionChance = armor
+				? (2.0F * level) / (5.0F * (level + 1))
+				: (float) level / (level + 1);
+		return random.nextFloat() < preventionChance;
+	}
+
+	public static double calculateExplosionKnockback(double strength, double baseResistance, int blastProtectionLevel) {
+		double resistance = Math.min(1.0, Math.max(0.0, baseResistance + blastProtectionLevel * 0.15));
+		return strength * (1.0 - resistance);
+	}
+
 	public static final DefinedFeature<VanillaEnchantmentFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.ENCHANTMENT, VanillaEnchantmentFeature::new,
 			CombatEnchantments.getAllFeatureDependencies()
@@ -46,10 +60,6 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 	
 	@Override
 	public void init(EventNode<EntityInstanceEvent> node) {
-		node.addListener(EntitySetFireEvent.class, event -> {
-			if (event.getEntity() instanceof LivingEntity living)
-				event.setFireTicks(getFireDuration(living, event.getFireTicks()));
-		});
 	}
 	
 	public static void forEachEnchantment(Iterable<ItemStack> stacks, BiConsumer<CombatEnchantment, Integer> consumer) {
@@ -59,7 +69,9 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 			
 			for (RegistryKey<Enchantment> enchantment : enchantments) {
 				CombatEnchantment combatEnchantment = CombatEnchantments.get(enchantment);
-				consumer.accept(combatEnchantment, enchantmentList.level(enchantment));
+				if (combatEnchantment != null) {
+					consumer.accept(combatEnchantment, enchantmentList.level(enchantment));
+				}
 			}
 		}
 	}
@@ -75,25 +87,6 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 		}
 		
 		return total;
-	}
-	
-	@Override
-	public Map.Entry<EquipmentSlot, ItemStack> pickRandom(LivingEntity entity, RegistryKey<Enchantment> enchantment) {
-		Map<EquipmentSlot, ItemStack> equipmentMap = CombatEnchantments.get(enchantment).getEquipment(entity);
-		if (equipmentMap.isEmpty()) return null;
-		
-		List<Map.Entry<EquipmentSlot, ItemStack>> possibleStacks = new ArrayList<>();
-		
-		for (Map.Entry<EquipmentSlot, ItemStack> entry : equipmentMap.entrySet()) {
-			ItemStack itemStack = entry.getValue();
-			
-			if (!itemStack.isAir() && itemStack.get(DataComponents.ENCHANTMENTS).level(enchantment) > 0) {
-				possibleStacks.add(entry);
-			}
-		}
-		
-		return possibleStacks.isEmpty() ? null :
-				possibleStacks.get(ThreadLocalRandom.current().nextInt(possibleStacks.size()));
 	}
 	
 	@Override
@@ -113,12 +106,12 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 	}
 	
 	@Override
-	public float getAttackDamage(ItemStack stack, EntityGroup group) {
+	public float getAttackDamage(ItemStack stack) {
 		AtomicReference<Float> result = new AtomicReference<>((float) 0);
 		stack.get(DataComponents.ENCHANTMENTS).enchantments().forEach((enchantment, level) -> {
 			CombatEnchantment combatEnchantment = CombatEnchantments.get(enchantment);
 			if (combatEnchantment != null) {
-				result.updateAndGet(v -> v + combatEnchantment.getAttackDamage(level, group, this, configuration));
+				result.updateAndGet(v -> v + combatEnchantment.getAttackDamage(level, this, configuration));
 			}
 		});
 
@@ -128,15 +121,8 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 	@Override
 	public double getExplosionKnockback(LivingEntity entity, double strength) {
 		int level = getEquipmentLevel(entity, Enchantment.BLAST_PROTECTION);
-		if (level > 0) strength -= Math.floor((strength * (double) (level * 0.15f)));
-		return strength;
-	}
-	
-	@Override
-	public int getFireDuration(LivingEntity entity, int duration) {
-		int level = getEquipmentLevel(entity, Enchantment.FIRE_PROTECTION);
-		if (level > 0) duration -= (int) Math.floor((float) duration * (float) level * 0.15F);
-		return duration;
+		double baseResistance = entity.getAttributeValue(net.minestom.server.entity.attribute.Attribute.EXPLOSION_KNOCKBACK_RESISTANCE);
+		return calculateExplosionKnockback(strength, baseResistance, level);
 	}
 	
 	@Override
@@ -157,31 +143,11 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 	@Override
 	public boolean shouldUnbreakingPreventDamage(ItemStack stack) {
 		int unbreakingLevel = stack.get(DataComponents.ENCHANTMENTS).level(Enchantment.UNBREAKING);
-		if (unbreakingLevel <= 0) return false;
-		
-		ThreadLocalRandom random = ThreadLocalRandom.current();
-		if (ArmorMaterial.fromMaterial(stack.material()) != null && random.nextFloat() < 0.6f) {
-			return false;
-		} else {
-			return random.nextInt(unbreakingLevel + 1) > 0;
-		}
+		return shouldUnbreakingPreventDamage(
+				unbreakingLevel,
+				ArmorMaterial.fromMaterial(stack.material()) != null,
+				ThreadLocalRandom.current()
+		);
 	}
 	
-	@Override
-	public void onUserDamaged(LivingEntity user, LivingEntity attacker) {
-		forEachEnchantment(Arrays.asList(
-				user.getBoots(), user.getLeggings(),
-				user.getChestplate(), user.getHelmet(),
-				user.getItemInMainHand(), user.getItemInOffHand()
-		), (enchantment, level) -> enchantment.onUserDamaged(user, attacker, level, this, configuration));
-	}
-	
-	@Override
-	public void onTargetDamaged(LivingEntity user, Entity target) {
-		forEachEnchantment(Arrays.asList(
-				user.getBoots(), user.getLeggings(),
-				user.getChestplate(), user.getHelmet(),
-				user.getItemInMainHand(), user.getItemInOffHand()
-		), (enchantment, level) -> enchantment.onTargetDamaged(user, target, level, this, configuration));
-	}
 }

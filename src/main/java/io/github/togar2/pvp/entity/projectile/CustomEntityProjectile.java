@@ -1,6 +1,7 @@
 package io.github.togar2.pvp.entity.projectile;
 
 import io.github.togar2.pvp.utils.ProjectileUtil;
+import io.github.togar2.pvp.utils.VanillaProjectileMath;
 import net.minestom.server.ServerFlag;
 import net.minestom.server.collision.*;
 import net.minestom.server.coordinate.BlockVec;
@@ -15,13 +16,13 @@ import net.minestom.server.event.entity.projectile.ProjectileCollideWithEntityEv
 import net.minestom.server.event.entity.projectile.ProjectileUncollideEvent;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.utils.chunk.ChunkCache;
 import net.minestom.server.utils.chunk.ChunkUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
-import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -29,7 +30,7 @@ public class CustomEntityProjectile extends Entity {
 	private static final BoundingBox POINT_BOX = new BoundingBox(0, 0, 0);
 	private static final BoundingBox UNSTUCK_BOX = new BoundingBox(0.12, 0.6, 0.12);
 
-	private final Entity shooter;
+	protected Entity shooter;
 	protected boolean noClip;
 	
 	protected Vec collisionDirection;
@@ -62,6 +63,20 @@ public class CustomEntityProjectile extends Entity {
 	public @Nullable Entity getShooter() {
 		return shooter;
 	}
+
+	public static boolean isInCobweb(InstanceContainer instance, Vec pos) {
+		return instance.getBlock(pos).compare(Block.COBWEB);
+	}
+
+	public static boolean sharesVehicleRoot(Entity a, Entity b) {
+		if (a == b) return true;
+		if (a == null || b == null) return false;
+		Entity rootA = a;
+		while (rootA.getVehicle() != null) rootA = rootA.getVehicle();
+		Entity rootB = b;
+		while (rootB.getVehicle() != null) rootB = rootB.getVehicle();
+		return rootA == rootB;
+	}
 	
 	/**
 	 * Called when this projectile is stuck in blocks.
@@ -87,6 +102,10 @@ public class CustomEntityProjectile extends Entity {
 	public boolean onHit(Entity entity) {
 		return false;
 	}
+
+	protected boolean canHitMultipleEntitiesPerTick() {
+		return false;
+	}
 	
 	public void shootFrom(Pos from, double power, double spread) {
 		Point to = from.add(shooter.getPosition().direction());
@@ -100,42 +119,44 @@ public class CustomEntityProjectile extends Entity {
 	}
 	
 	public void shootFromRotation(float pitch, float yaw, float yBias, double power, double spread) {
-		double dx = -Math.sin(Math.toRadians(yaw)) * Math.cos(Math.toRadians(pitch));
-		double dy = -Math.sin(Math.toRadians(pitch + yBias));
-		double dz = Math.cos(Math.toRadians(yaw)) * Math.cos(Math.toRadians(pitch));
-		this.shoot(dx, dy, dz, power, spread);
+		shootFromDirection(
+				VanillaProjectileMath.projectileRotationVector(pitch, yaw, yBias),
+				power, spread);
+	}
+
+	public void shootFromDirection(Vec direction, double power, double spread) {
+		shootDirection(direction, power, spread);
+		if (this.shooter != null) {
+			Vec movement = this.shooter instanceof Player player
+					? io.github.togar2.pvp.utils.KnownMovement.realVelocity(player)
+					: this.shooter.getVelocity();
+			this.velocity = this.velocity.add(
+					movement.x(),
+					this.shooter.isOnGround() ? 0.0 : movement.y(),
+					movement.z());
+		}
 	}
 	
-	private void shoot(double dx, double dy, double dz, double power, double spread) {
-		//TODO custom shoot event
-//		EntityShootEvent shootEvent = new EntityShootEvent(shooter == null ? this : shooter, this, from, power, spread);
-//		EventDispatcher.call(shootEvent);
-//		if (shootEvent.isCancelled()) {
-//			remove();
-//			return;
-//		}
-//		power = shootEvent.getPower();
-//		spread = shootEvent.getSpread();
-		
-		double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-		dx /= length;
-		dy /= length;
-		dz /= length;
-		Random random = ThreadLocalRandom.current();
-		spread *= 0.007499999832361937D;
-		dx += random.nextGaussian() * spread;
-		dy += random.nextGaussian() * spread;
-		dz += random.nextGaussian() * spread;
-		
-		final double mul = ServerFlag.SERVER_TICKS_PER_SECOND * power;
-		this.velocity = new Vec(dx * mul, dy * mul, dz * mul);
+	public void shootDirection(Vec direction, double power, double spread) {
+		if (direction.lengthSquared() == 0) {
+			this.velocity = Vec.ZERO;
+			return;
+		}
+		shoot(direction.x(), direction.y(), direction.z(), power, spread);
+	}
+
+	public void shoot(double dx, double dy, double dz, double power, double spread) {
+		this.velocity = VanillaProjectileMath.shootVector(
+				dx, dy, dz, power, spread, ThreadLocalRandom.current());
 		setView(
-				(float) Math.toDegrees(Math.atan2(dx, dz)),
-				(float) Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))
+				(float) Math.toDegrees(Math.atan2(velocity.x(), velocity.z())),
+				(float) Math.toDegrees(Math.atan2(
+						velocity.y(),
+						Math.sqrt(velocity.x() * velocity.x() + velocity.z() * velocity.z())))
 		);
 	}
 	
-	private void shoot(@NotNull Pos from, @NotNull Point to, double power, double spread) {
+	public void shoot(@NotNull Pos from, @NotNull Point to, double power, double spread) {
 		// Mostly copied from Minestom PlayerProjectile
 		float pitch = -from.pitch();
 		double pitchDiff = pitch - 45;
@@ -200,8 +221,31 @@ public class CustomEntityProjectile extends Entity {
 		return message != null && message.contains("this.instance");
 	}
 	
+	private boolean isOutsideShooterCollisionRange(Vec velocity) {
+		if (shooter == null) return true;
+		Entity root = shooter;
+		while (root.getVehicle() != null) root = root.getVehicle();
+		return !intersectsTree(this.getBoundingBox(), this.position, root);
+	}
+
+	private boolean intersectsTree(BoundingBox box, Pos pos, Entity entity) {
+		if (box.intersectBox(pos.sub(entity.getPosition()), entity.getBoundingBox())) return true;
+		for (Entity passenger : entity.getPassengers()) {
+			if (intersectsTree(box, pos, passenger)) return true;
+		}
+		return false;
+	}
+
 	protected boolean canHit(Entity entity) {
 		return entity instanceof LivingEntity && !(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR);
+	}
+
+	protected double getHitboxMargin() {
+		return Math.min(0.3, Math.max(0.0, (this.gravityTickCount - 2) * 0.05));
+	}
+
+	protected float getWaterInertia() {
+		return 0.8f;
 	}
 	
 	@Override
@@ -244,30 +288,44 @@ public class CustomEntityProjectile extends Entity {
 			if (!noClip) {
 				// We won't check collisions with self for first ticks of projectile's life, because it spawns in the
 				// shooter and will immediately be triggered by him.
-				boolean noCollideShooter = getAliveTicks() < 6;
-				Collection<EntityCollisionResult> entityResult = CollisionUtils.checkEntityCollisions(instance, boundingBox.expand(0.1, 0.3, 0.1),
-						position.add(0, -0.3, 0), diff, 3, e -> {
-							if (noCollideShooter && e == shooter) return false;
-							return e != this && canHit(e);
+				boolean noCollideShooter = !isOutsideShooterCollisionRange(diff);
+				double hitboxMargin = getHitboxMargin();
+				BoundingBox projectileHitbox = new BoundingBox(
+						hitboxMargin * 2.0,
+						hitboxMargin * 2.0,
+						hitboxMargin * 2.0);
+				Collection<EntityCollisionResult> entityResult = CollisionUtils.checkEntityCollisions(
+						instance, projectileHitbox,
+						position.add(0, -hitboxMargin, 0), diff, 3, e -> {
+							if (noCollideShooter && sharesVehicleRoot(shooter, e)) return false;
+							return e != this && canHit(e)
+									&& io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, e);
 						}, physicsResult);
 				
 				if (!entityResult.isEmpty()) {
 					Vec prevVelocity = velocity;
-					EntityCollisionResult collided = entityResult.stream().findFirst().orElse(null);
-					this.lastCollisionPosition = Pos.fromPoint(collided.collisionPoint());
-					
-					var event = new ProjectileCollideWithEntityEvent(this, Pos.fromPoint(collided.collisionPoint()), collided.entity());
-					EventDispatcher.call(event);
-					if (!event.isCancelled()) {
+					var collisions = new java.util.ArrayList<>(entityResult);
+					collisions.sort(EntityCollisionResult::compareTo);
+					for (EntityCollisionResult collided : collisions) {
+						this.lastCollisionPosition = Pos.fromPoint(collided.collisionPoint());
+						
+						var event = new ProjectileCollideWithEntityEvent(
+								this, Pos.fromPoint(collided.collisionPoint()), collided.entity());
+						EventDispatcher.call(event);
+						if (event.isCancelled()) continue;
 						if (onHit(collided.entity())) {
 							// Don't remove now because rest of Entity#tick might throw errors
 							scheduler().scheduleNextProcess(this::remove);
 							// Prevent hitting blocks
 							return;
-						} else {
-							// If velocity has been changed because of bounce, prevent projectile from moving further
-							if (velocity != prevVelocity) newPosition = position;
 						}
+						// If velocity has been changed because of bounce, prevent
+						// the projectile from moving further.
+						if (velocity != prevVelocity) {
+							newPosition = position;
+							break;
+						}
+						if (!canHitMultipleEntitiesPerTick()) break;
 					}
 				}
 			}
@@ -302,11 +360,17 @@ public class CustomEntityProjectile extends Entity {
 			}
 			
 			Aerodynamics aerodynamics = getAerodynamics();
-			velocity = velocity.mul(
-					aerodynamics.horizontalAirResistance(),
-					aerodynamics.verticalAirResistance(),
-					aerodynamics.horizontalAirResistance()
-			).sub(0, hasNoGravity() ? 0 : getAerodynamics().gravity() * ServerFlag.SERVER_TICKS_PER_SECOND, 0);
+			if (io.github.togar2.pvp.utils.FluidUtil.isTouchingWater(this)) {
+				velocity = velocity.mul(getWaterInertia());
+			} else {
+				velocity = velocity.mul(
+						aerodynamics.horizontalAirResistance(),
+						aerodynamics.verticalAirResistance(),
+						aerodynamics.horizontalAirResistance()
+				);
+			}
+			velocity = velocity.sub(
+					0, hasNoGravity() ? 0 : getAerodynamics().gravity() * ServerFlag.SERVER_TICKS_PER_SECOND, 0);
 			onGround = physicsResult.isOnGround();
 			
 			float yaw = position.yaw();

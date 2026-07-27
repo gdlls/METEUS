@@ -15,19 +15,39 @@ import java.util.stream.Collectors;
  * Optimized PlayerDataManager with efficient caching and async operations.
  */
 public class PlayerDataManager {
+	public void saveAllAndAwait() {
+        awaitPendingSaves();
+        if (cache.isEmpty()) return;
+        List<UUID> keys = new ArrayList<>(cache.keySet());
+        for (UUID id : keys) {
+            PlayerStats stats = cache.get(id);
+            if (stats != null && stats.isDirty()) {
+                long rev = stats.getChangeRevision();
+                if (saveStatsInternal(stats)) {
+                    stats.clearDirtyIfRevision(rev);
+                    pendingSaves.remove(id);
+                }
+            }
+        }
+	}
     private final DatabaseManager db;
     private final Map<UUID, PlayerStats> cache = new ConcurrentHashMap<>();
+    private final Map<UUID, java.util.concurrent.CompletableFuture<PlayerStats>> pendingLoads =
+            new ConcurrentHashMap<>();
     
-    // Java 21+ Virtual Threads for high-concurrency DB operations
-    private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    private final java.util.concurrent.ExecutorService dbExecutor;
+    private final Map<UUID, java.util.concurrent.CompletableFuture<Void>> saveChains =
+            new ConcurrentHashMap<>();
     private KitCustomizationManager kitCustomizationManager;
     
     // Batch write queue to reduce DB I/O - flush every 5 seconds
     private final ConcurrentLinkedQueue<UUID> pendingSaves = new ConcurrentLinkedQueue<>();
-    private boolean batchSchedulerStarted = false;
+    private final java.util.concurrent.atomic.AtomicBoolean batchSchedulerStarted =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public PlayerDataManager(DatabaseManager db) {
         this.db = db;
+        this.dbExecutor = db.getExecutor();
     }
 
     public KitCustomizationManager getKitCustomizationManager() {
@@ -38,27 +58,33 @@ public class PlayerDataManager {
     }
 
     /**
-     * Retrieves stats from cache. Never blocks. 
-     * If not found, returns a dummy object to prevent NPEs while preloading in background.
+     * Returns a fully loaded profile. Configuration preloads profiles before first spawn, so this
+     * normally only reads the cache. Joining a racing load is required for correctness: a mutable
+     * placeholder could otherwise be overwritten after gameplay has already changed it.
      */
     public PlayerStats getStats(UUID uuid) {
         PlayerStats stats = cache.get(uuid);
-        if (stats == null) {
-            // High-Performance Fallback: Return a placeholder and trigger background load
-            stats = new PlayerStats();
-            stats.setUuid(uuid);
-            cache.put(uuid, stats);
-            preloadStats(uuid);
-        }
-        return stats;
+        return stats != null ? stats : preloadStats(uuid).join();
     }
 
     public java.util.concurrent.CompletableFuture<PlayerStats> preloadStats(UUID uuid) {
-        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-            PlayerStats stats = loadFromDb(uuid);
-            cache.put(uuid, stats);
-            return stats;
-        }, dbExecutor);
+        Objects.requireNonNull(uuid, "uuid");
+        PlayerStats cached = cache.get(uuid);
+        if (cached != null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(cached);
+        }
+        return pendingLoads.computeIfAbsent(uuid, this::startProfileLoad);
+    }
+
+    private java.util.concurrent.CompletableFuture<PlayerStats> startProfileLoad(UUID uuid) {
+        java.util.concurrent.CompletableFuture<PlayerStats> future =
+                java.util.concurrent.CompletableFuture.supplyAsync(() -> loadFromDb(uuid), dbExecutor)
+                        .thenApply(loaded -> {
+                            PlayerStats existing = cache.putIfAbsent(uuid, loaded);
+                            return existing != null ? existing : loaded;
+                        });
+        future.whenComplete((ignored, failure) -> pendingLoads.remove(uuid, future));
+        return future;
     }
 
     public Rank getPlayerRank(UUID uuid) {
@@ -79,7 +105,7 @@ public class PlayerDataManager {
                     return UUID.fromString(rs.getString("uuid"));
                 }
             } catch (SQLException e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
             return null;
         }, dbExecutor);
@@ -168,9 +194,13 @@ public class PlayerDataManager {
                     stats.setEloCalibrated(true);
                 }
             }
+            // Setters intentionally mark live mutations dirty. Values read from the database are
+            // the clean baseline and must not be written back just because the profile was loaded.
+            stats.clearDirty();
             return stats;
         } catch (SQLException e) {
-            return new PlayerStats();
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to load player profile " + uuid, e));
         }
     }
 
@@ -187,8 +217,7 @@ public class PlayerDataManager {
         pendingSaves.add(stats.getUuid());
         
         // Start batch scheduler on first save
-        if (!batchSchedulerStarted) {
-            batchSchedulerStarted = true;
+        if (batchSchedulerStarted.compareAndSet(false, true)) {
             startBatchScheduler();
         }
     }
@@ -212,39 +241,48 @@ public class PlayerDataManager {
         if (toSave.isEmpty()) return;
         
         // Save in batch
-        dbExecutor.execute(() -> {
-            for (UUID id : toSave) {
+        for (UUID id : toSave) {
+            enqueueSerializedSave(id, () -> {
                 PlayerStats stats = cache.get(id);
                 if (stats != null && stats.isDirty()) {
-                    saveStatsInternal(stats);
-                    stats.clearDirty();
+                    long rev = stats.getChangeRevision();
+                    if (saveStatsInternal(stats)) {
+                        stats.clearDirtyIfRevision(rev);
+                    } else {
+                        pendingSaves.add(id);
+                    }
                 }
-            }
-        });
+            });
+        }
     }
     
     // Immediate save for critical operations (e.g., on disconnect)
     public void saveImmediate(UUID uuid) {
         PlayerStats stats = cache.get(uuid);
         if (stats != null && stats.isDirty()) {
-            dbExecutor.execute(() -> {
-                saveStatsInternal(stats);
-                stats.clearDirty();
-            });
-            // Remove from pending queue to avoid double save
+            long rev = stats.getChangeRevision();
+            // Remove the old queued entry before scheduling. Doing this afterwards
+            // can erase the retry that the asynchronous task adds on failure.
             pendingSaves.remove(uuid);
+            enqueueSerializedSave(uuid, () -> {
+                if (saveStatsInternal(stats)) {
+                    stats.clearDirtyIfRevision(rev);
+                } else {
+                    pendingSaves.add(uuid);
+                }
+            });
         }
     }
 
-    private void saveStatsInternal(PlayerStats stats) {
+    private boolean saveStatsInternal(PlayerStats stats) {
         UUID uuid = stats.getUuid();
         try (Connection conn = db.getConnection();
                 PreparedStatement ps = conn.prepareStatement(
                         "INSERT INTO player_stats (uuid, name, kills, deaths, coins, tokens, elo, kit_elos, elo_calibrated, rank, clan, total_play_time, monthly_play_time, "
                                 + "last_attendance_time, periodic_kills, last_periodic_reset, completed_quests, completed_periodic_quests, "
                                 + "current_killstreak, best_killstreak, current_win_streak, best_win_streak, total_wins, duel_wins, duel_losses, "
-                                + "duel_win_streak, best_duel_win_streak, cosmetics, equipped_cosmetics, first_join, emergency_enabled, only_same_kit, show_tier, show_guild) " 
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                                + "duel_win_streak, best_duel_win_streak, cosmetics, equipped_cosmetics, first_join, emergency_enabled, only_same_kit, show_tier, show_guild, kit_daily_streaks, kit_best_streaks, recent_elo_gains) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                                 + "ON CONFLICT(uuid) DO UPDATE SET name=excluded.name, kills=excluded.kills, deaths=excluded.deaths, coins=excluded.coins, "
                                 + "tokens=excluded.tokens, elo=excluded.elo, kit_elos=excluded.kit_elos, elo_calibrated=excluded.elo_calibrated, rank=excluded.rank, clan=excluded.clan, " 
                                 + "total_play_time=excluded.total_play_time, monthly_play_time=excluded.monthly_play_time, "
@@ -257,7 +295,8 @@ public class PlayerDataManager {
                                 + "best_duel_win_streak=excluded.best_duel_win_streak, cosmetics=excluded.cosmetics, " 
                                 + "equipped_cosmetics=excluded.equipped_cosmetics, first_join=excluded.first_join, " 
                                 + "emergency_enabled=excluded.emergency_enabled, only_same_kit=excluded.only_same_kit, "
-                                + "show_tier=excluded.show_tier, show_guild=excluded.show_guild")) {
+                                + "show_tier=excluded.show_tier, show_guild=excluded.show_guild, "
+                                + "kit_daily_streaks=excluded.kit_daily_streaks, kit_best_streaks=excluded.kit_best_streaks, recent_elo_gains=excluded.recent_elo_gains")) {
 
             int i = 1;
             ps.setString(i++, uuid.toString());
@@ -290,7 +329,7 @@ public class PlayerDataManager {
 
             // Optimized Cosmetics serialization
             String cosmeticsStr = stats.getCosmetics().getOwnedCosmetics().stream()
-                    .map(Enum::name).collect(Collectors.joining(","));
+                    .map(Enum::name).collect(java.util.stream.Collectors.joining(","));
             ps.setString(i++, cosmeticsStr);
 
             StringBuilder equippedStr = new StringBuilder();
@@ -307,33 +346,95 @@ public class PlayerDataManager {
             ps.setInt(i++, stats.isOnlySeeSameKit() ? 1 : 0);
             ps.setInt(i++, stats.isShowTier() ? 1 : 0);
             ps.setInt(i++, stats.isShowGuild() ? 1 : 0);
+            ps.setString(i++, stats.serializeKitDailyStreaks());
+            ps.setString(i++, stats.serializeKitBestStreaks());
+            ps.setString(i++, stats.serializeRecentEloGains());
 
             ps.executeUpdate();
+            return true;
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
+            return false;
         }
+    }
+
+    /**
+     * Preserves per-profile submission order while retaining parallel I/O across
+     * different profiles. Without this chain, virtual threads can let an older
+     * disconnect/batch write finish after a newer one and overwrite fresh stats.
+     */
+    private void enqueueSerializedSave(UUID uuid, Runnable operation) {
+        java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<Void>> created =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        saveChains.compute(uuid, (id, previous) -> {
+            java.util.concurrent.CompletableFuture<Void> predecessor = previous == null
+                    ? java.util.concurrent.CompletableFuture.completedFuture(null)
+                    : previous.handle((ignored, failure) -> null);
+            java.util.concurrent.CompletableFuture<Void> next =
+                    predecessor.thenRunAsync(operation, dbExecutor);
+            created.set(next);
+            return next;
+        });
+        // Register cleanup after ConcurrentHashMap.compute has returned. A very fast
+        // virtual-thread task must not recursively mutate the same key from inside compute.
+        java.util.concurrent.CompletableFuture<Void> next = created.get();
+        next.whenComplete((ignored, failure) -> {
+            saveChains.remove(uuid, next);
+            if (failure != null) {
+                org.qoneq.minestom.util.SafeLog.warn(
+                        "Serialized player save task failed for " + uuid, failure);
+                pendingSaves.add(uuid);
+            }
+        });
+    }
+
+    private void awaitPendingSaves() {
+        java.util.concurrent.CompletableFuture<?>[] pending =
+                saveChains.values().toArray(java.util.concurrent.CompletableFuture[]::new);
+        if (pending.length == 0) return;
+        java.util.concurrent.CompletableFuture.allOf(pending).join();
     }
 
     public void saveAll() {
         if (cache.isEmpty()) return;
-        // Flush batch immediately and then save all remaining
+        // Queue every dirty profile and perform a single batch. The previous
+        // implementation launched this loop in parallel with flushBatch(), causing
+        // duplicate writes and revision clears racing each other.
+        cache.forEach((uuid, stats) -> {
+            if (stats != null && stats.isDirty()) pendingSaves.add(uuid);
+        });
         flushBatch();
-        
-        List<UUID> keys = new ArrayList<>(cache.keySet());
-        java.util.concurrent.CompletableFuture.runAsync(() -> {
-            keys.forEach(uuid -> {
-                PlayerStats stats = cache.get(uuid);
-                if (stats != null && stats.isDirty()) {
-                    saveStatsInternal(stats);
-                    stats.clearDirty();
-                }
-            });
-        }, dbExecutor);
     }
 
     public void unload(UUID uuid) {
-        saveImmediate(uuid);
-        cache.remove(uuid);
+        PlayerStats stats = cache.get(uuid);
+        if (stats == null) {
+            java.util.concurrent.CompletableFuture<PlayerStats> pending = pendingLoads.get(uuid);
+            if (pending != null) {
+                pending.whenComplete((ignored, failure) -> cache.remove(uuid));
+            }
+            return;
+        }
+        if (!stats.isDirty()) {
+            cache.remove(uuid, stats);
+            return;
+        }
+
+        long revision = stats.getChangeRevision();
+        pendingSaves.remove(uuid);
+        enqueueSerializedSave(uuid, () -> {
+            if (saveStatsInternal(stats)) {
+                stats.clearDirtyIfRevision(revision);
+                if (!stats.isDirty()) {
+                    cache.remove(uuid, stats);
+                } else {
+                    pendingSaves.add(uuid);
+                }
+            } else {
+                // Retain the snapshot so the periodic batch can retry a failed disconnect save.
+                pendingSaves.add(uuid);
+            }
+        });
     }
     
     /**

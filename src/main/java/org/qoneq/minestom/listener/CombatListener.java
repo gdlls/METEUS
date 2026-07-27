@@ -9,14 +9,11 @@ import net.minestom.server.event.EventNode;
 import net.minestom.server.event.entity.EntityAttackEvent;
 import net.minestom.server.event.entity.EntityDamageEvent;
 import net.minestom.server.entity.damage.Damage;
-import net.minestom.server.event.player.PlayerMoveEvent;
-import org.qoneq.minestom.manager.PlayerDataManager;
 import org.qoneq.minestom.manager.WorldManager;
 import org.qoneq.minestom.party.PartyManager;
 import org.qoneq.minestom.duel.DuelArena;
 import org.qoneq.minestom.manager.DuelManager;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.LivingEntity;
 
 import java.util.Map;
 import java.util.UUID;
@@ -29,20 +26,16 @@ import io.github.togar2.pvp.damage.DamageTypeInfo;
 import io.github.togar2.pvp.entity.explosion.CrystalEntity;
 
 public class CombatListener {
-    private final PlayerDataManager playerDataManager;
     private final PartyManager partyManager;
     private final WorldManager worldManager;
     private final GameManager gameManager;
-    private final org.qoneq.minestom.manager.PositionHistoryManager positionHistoryManager;
     private final org.qoneq.minestom.manager.BlockManager blockManager;
     private DuelManager duelManager;
 
     private final Map<UUID, Long> combatTags = new ConcurrentHashMap<>(); // Expiry time
     private final Map<UUID, CombatSession> activeSessions = new ConcurrentHashMap<>();
-    private final Map<UUID, Integer> enderPearlCooldown = new ConcurrentHashMap<>();
-    // ffaKitCache removed - query directly from PlayerStats or FFAMode to reduce memory
 
-    private static final long COMBAT_TAG_DURATION = 15000L; // 15 seconds
+    private final long combatTagDurationMillis;
 
     private static class CombatSession {
         final UUID p1, p2;
@@ -55,38 +48,22 @@ public class CombatListener {
         }
     }
 
-    public void tick() {
-        if (enderPearlCooldown.isEmpty()) return;
-        enderPearlCooldown.forEach((uuid, cooldown) -> {
-            if (cooldown > 0) {
-                enderPearlCooldown.put(uuid, cooldown - 1);
-                if (cooldown <= 5) {
-                    Player player = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
-                    if (player != null) player.refreshPosition(player.getPosition());
-                }
-            } else {
-                enderPearlCooldown.remove(uuid);
-            }
-        });
-    }
-
     public void onDisconnect(Player player) {
         UUID uuid = player.getUuid();
+        removeSession(uuid);
         combatTags.remove(uuid);
-        activeSessions.remove(uuid);
         GLOBAL_LAST_ATTACKER.remove(uuid);
-        enderPearlCooldown.remove(uuid);
     }
 
-    public CombatListener(PlayerDataManager playerDataManager, PartyManager partyManager, WorldManager worldManager,
-            GameManager gameManager, org.qoneq.minestom.manager.PositionHistoryManager positionHistoryManager,
-            org.qoneq.minestom.manager.BlockManager blockManager) {
-        this.playerDataManager = playerDataManager;
+    public CombatListener(PartyManager partyManager, WorldManager worldManager,
+            GameManager gameManager, org.qoneq.minestom.manager.BlockManager blockManager, DuelManager duelManager,
+            long combatTagDurationMillis) {
         this.partyManager = partyManager;
         this.worldManager = worldManager;
         this.gameManager = gameManager;
-        this.positionHistoryManager = positionHistoryManager;
         this.blockManager = blockManager;
+        this.duelManager = duelManager;
+        this.combatTagDurationMillis = Math.max(0L, combatTagDurationMillis);
     }
 
     private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.legacySection();
@@ -99,29 +76,12 @@ public class CombatListener {
         this.duelManager = duelManager;
     }
 
-    public void invalidateFFAKitCache(UUID uuid) {
-        // No-op - ffaKitCache removed, query directly from PlayerStats or FFAMode
-    }
-
-    public void setEnderPearlCooldown(UUID uuid, int ticks) {
-        enderPearlCooldown.put(uuid, ticks);
-    }
-
     public void register(EventNode<Event> node) {
-        node.addListener(PlayerMoveEvent.class, event -> {
-            Player player = event.getPlayer();
+        EventNode<Event> authorizationNode = EventNode.all("server-combat-authorization");
+        authorizationNode.setPriority(-100);
+        node.addChild(authorizationNode);
 
-            // Record location every 4 ticks without a per-move map write.
-            long now = System.currentTimeMillis();
-            if (player.getAliveTicks() % 4 == 0) {
-                positionHistoryManager.recordLocation(player, now);
-            }
-        });
-
-        // Ender pearl cooldown handled in a single global task instead of per-player tick
-        // (Logic remains in CombatListener but we could also move it to a central manager)
-
-        node.addListener(io.github.togar2.pvp.events.PrepareAttackEvent.class, event -> {
+        authorizationNode.addListener(io.github.togar2.pvp.events.PrepareAttackEvent.class, event -> {
             if (!(event.getEntity() instanceof Player attacker) || !(event.getTarget() instanceof Player victim)) return;
 
             if (attacker.getInstance() == worldManager.getLobby() || victim.getInstance() == worldManager.getLobby()) {
@@ -202,7 +162,10 @@ public class CombatListener {
             }
         });
 
-        node.addListener(EntityDamageEvent.class, event -> {
+        // Damage authorization must run before the vanilla damage feature.
+        // Otherwise a later cancellation can still leave armor wear, shield
+        // cooldowns, knockback, sounds, combat tracking, or exhaustion behind.
+        authorizationNode.addListener(EntityDamageEvent.class, event -> {
             if (event.getEntity() instanceof CrystalEntity) return;
             
             if (!(event.getEntity() instanceof Player victim)) return;
@@ -327,24 +290,81 @@ public class CombatListener {
         return player.getInstance() != null && worldManager.isFfaInstance(player.getInstance());
     }
 
+    /**
+     * Authorizes indirect combat effects before they collide or apply. Direct
+     * attacks are still checked by the event listeners above; this closes the
+     * equivalent projectile, explosion and area-effect paths.
+     */
+    public boolean canCombatEffect(Entity source, Entity target) {
+        Player sourcePlayer = resolvePlayer(source);
+        Player targetPlayer = resolvePlayer(target);
+        if (sourcePlayer == null || targetPlayer == null || sourcePlayer == targetPlayer) return true;
+        if (sourcePlayer.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR
+                || targetPlayer.getGameMode() == net.minestom.server.entity.GameMode.SPECTATOR) return false;
+        if (sourcePlayer.getInstance() == null || sourcePlayer.getInstance() != targetPlayer.getInstance()) return false;
+        if (sourcePlayer.getInstance() == worldManager.getLobby()) return false;
+        if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(sourcePlayer)
+                || org.qoneq.minestom.manager.CountdownManager.isCountdowning(targetPlayer)) return false;
+        if (blockManager != null && (blockManager.isBlocked(sourcePlayer.getUuid(), targetPlayer.getUuid())
+                || blockManager.isBlocked(targetPlayer.getUuid(), sourcePlayer.getUuid()))) return false;
+        if (partyManager.areInSameParty(sourcePlayer.getUuid(), targetPlayer.getUuid())) return false;
+
+        DuelArena sourceArena = getArena(sourcePlayer);
+        DuelArena targetArena = getArena(targetPlayer);
+        if (sourceArena != null || targetArena != null) {
+            return sourceArena != null && sourceArena == targetArena;
+        }
+        if (isFFAWorld(sourcePlayer)) {
+            return isFfaCombatPair(sourcePlayer, targetPlayer);
+        }
+        if (isInSharedMap(sourcePlayer) || isInSharedMap(targetPlayer)) {
+            return areFightingEachOther(sourcePlayer, targetPlayer);
+        }
+        return true;
+    }
+
+    private Player resolvePlayer(Entity entity) {
+        if (entity instanceof Player player) return player;
+        if (entity instanceof io.github.togar2.pvp.entity.projectile.CustomEntityProjectile projectile
+                && projectile.getShooter() instanceof Player shooter) return shooter;
+        UUID owner = org.qoneq.minestom.util.CombatEntityOwnership.ownerOf(entity);
+        return owner == null ? null : net.minestom.server.MinecraftServer.getConnectionManager()
+                .getOnlinePlayerByUuid(owner);
+    }
+
     private static final Map<UUID, UUID> GLOBAL_LAST_ATTACKER = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static UUID getLastAttacker(UUID uuid) {
         return GLOBAL_LAST_ATTACKER.get(uuid);
     }
 
+    public static void clearGlobalLastAttacker(UUID uuid) {
+        GLOBAL_LAST_ATTACKER.remove(uuid);
+    }
+
     public void tagPair(Player p1, Player p2) {
-        long expiry = System.currentTimeMillis() + COMBAT_TAG_DURATION;
+        removeSession(p1.getUuid());
+        removeSession(p2.getUuid());
+        long expiry = System.currentTimeMillis() + combatTagDurationMillis;
         combatTags.put(p1.getUuid(), expiry);
         combatTags.put(p2.getUuid(), expiry);
 
+        // p1 is the attacker, p2 is the victim. Only p2's last attacker should be set to p1.
         GLOBAL_LAST_ATTACKER.put(p2.getUuid(), p1.getUuid());
-        GLOBAL_LAST_ATTACKER.put(p1.getUuid(), p2.getUuid());
 
-        CombatSession session = activeSessions.computeIfAbsent(p1.getUuid(),
-                k -> new CombatSession(p1.getUuid(), p2.getUuid()));
+        CombatSession session = new CombatSession(p1.getUuid(), p2.getUuid());
         session.lastHitTime = System.currentTimeMillis();
+        activeSessions.put(p1.getUuid(), session);
         activeSessions.put(p2.getUuid(), session);
+    }
+
+    private void removeSession(UUID playerId) {
+        CombatSession session = activeSessions.remove(playerId);
+        if (session == null) return;
+        activeSessions.remove(session.p1, session);
+        activeSessions.remove(session.p2, session);
+        combatTags.remove(session.p1);
+        combatTags.remove(session.p2);
     }
 
     public static UUID getGlobalLastAttacker(UUID uuid) {
@@ -368,6 +388,8 @@ public class CombatListener {
         if (p2 != null) activeSessions.remove(p2.getUuid());
         combatTags.remove(p1.getUuid());
         if (p2 != null) combatTags.remove(p2.getUuid());
+        clearGlobalLastAttacker(p1.getUuid());
+        if (p2 != null) clearGlobalLastAttacker(p2.getUuid());
         p1.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
         if (p2 != null) p2.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
     }
@@ -379,13 +401,10 @@ public class CombatListener {
         Player opponent = opponentUuid != null ? net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(opponentUuid) : null;
         if (opponent != null) player.damage(Damage.fromEntity(opponent, 1000f));
         else player.damage(Damage.fromEntity(player, 1000f));
-        net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
-            player.kick(legacy("§c전투 중 핑 초과로 패배 처리 및 퇴장당했습니다."));
-        }).delay(java.time.Duration.ofMillis(100)).schedule();
     }
 
     public DuelArena getArena(Player player) {
-        if (duelManager == null) return null;
+        if (player == null || duelManager == null) return null;
         return duelManager.getPlayerArena(player);
     }
     

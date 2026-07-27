@@ -13,6 +13,28 @@ import org.qoneq.minestom.rank.Rank;
  * EULA 준수: 모든 치장품은 코인으로 구매하며 게임플레이 이점 없음
  */
 public class CosmeticManager {
+    private static final net.minestom.server.tag.Tag<String> ITEM_SKIN_ID =
+            net.minestom.server.tag.Tag.String("item_skin_id");
+
+	public static net.minestom.server.item.ItemStack applyCosmeticModel(
+            net.minestom.server.item.ItemStack item, Cosmetic cosmetic) {
+        if (cosmetic != Cosmetic.ITEM_SKIN_DIAMOND_NETHER
+                || item.material() != net.minestom.server.item.Material.DIAMOND_SWORD) {
+            return item;
+        }
+        return item.with(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:netherite_sword")
+                .withTag(ITEM_SKIN_ID, cosmetic.name());
+    }
+
+	public static net.minestom.server.item.ItemStack removeCosmeticModel(
+            net.minestom.server.item.ItemStack item, Cosmetic cosmetic) {
+        if (cosmetic != Cosmetic.ITEM_SKIN_DIAMOND_NETHER) return item;
+        if (item.material() == net.minestom.server.item.Material.NETHERITE_SWORD) {
+            item = item.withMaterial(net.minestom.server.item.Material.DIAMOND_SWORD);
+        }
+        return item.without(net.minestom.server.component.DataComponents.ITEM_MODEL)
+                .withTag(ITEM_SKIN_ID, null);
+    }
 
     private final PlayerDataManager playerDataManager;
 

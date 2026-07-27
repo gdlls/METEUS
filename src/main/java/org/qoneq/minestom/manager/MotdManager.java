@@ -12,7 +12,7 @@ public class MotdManager {
     }
 
     public Component getMotd() {
-        String motd = config.getString("server_motd", "                    <gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]\\n                <red><bold>FFA</bold></red> <dark_gray>| <yellow><bold>봇 PVP</bold>");
+        String motd = config.getString("server_motd", Config.DEFAULT_SERVER_MOTD);
         
         // Replace legacy color codes with MiniMessage tags if they exist
         String processed = motd.replace("§", "&") // Convert section to ampersand for consistency if needed

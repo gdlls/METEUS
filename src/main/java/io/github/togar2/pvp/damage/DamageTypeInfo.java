@@ -8,6 +8,7 @@ import net.minestom.server.registry.RegistryKey;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boolean outOfWorld,
                              boolean unblockable, boolean fire, ScaleWithDifficulty scaleWithDifficulty,
@@ -27,20 +28,64 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 		return INFO_MAP.getOrDefault(type, DEFAULT);
 	}
 
-	//TODO check source and add missing
+	private static final Set<RegistryKey<DamageType>> NO_KNOCKBACK = Set.of(
+			DamageType.EXPLOSION, DamageType.PLAYER_EXPLOSION, DamageType.BAD_RESPAWN_POINT,
+			DamageType.IN_FIRE, DamageType.ON_FIRE, DamageType.LAVA, DamageType.HOT_FLOOR,
+			DamageType.IN_WALL, DamageType.CRAMMING, DamageType.DROWN, DamageType.STARVE,
+			DamageType.FALL, DamageType.ENDER_PEARL, DamageType.FLY_INTO_WALL,
+			DamageType.OUT_OF_WORLD, DamageType.GENERIC, DamageType.MAGIC,
+			DamageType.WITHER, DamageType.DRAGON_BREATH, DamageType.FREEZE,
+			DamageType.STALAGMITE, DamageType.OUTSIDE_BORDER, DamageType.GENERIC_KILL,
+			DamageType.CAMPFIRE, DamageType.SPEAR
+	);
+	private static final Set<RegistryKey<DamageType>> BYPASSES_INVULNERABILITY = Set.of(
+			DamageType.OUT_OF_WORLD, DamageType.GENERIC_KILL
+	);
+	private static final Set<RegistryKey<DamageType>> BYPASSES_EFFECTS = Set.of(
+			DamageType.STARVE
+	);
+	private static final Set<RegistryKey<DamageType>> BYPASSES_RESISTANCE = Set.of(
+			DamageType.OUT_OF_WORLD, DamageType.GENERIC_KILL
+	);
+	private static final Set<RegistryKey<DamageType>> BYPASSES_ENCHANTMENTS = Set.of(
+			DamageType.SONIC_BOOM
+	);
+
+	public static boolean hasNoKnockback(RegistryKey<DamageType> type) {
+		return NO_KNOCKBACK.contains(type);
+	}
+
+	public static boolean bypassesInvulnerability(RegistryKey<DamageType> type) {
+		return BYPASSES_INVULNERABILITY.contains(type);
+	}
+
+	public static boolean bypassesEffects(RegistryKey<DamageType> type) {
+		return BYPASSES_EFFECTS.contains(type);
+	}
+
+	public static boolean bypassesResistance(RegistryKey<DamageType> type) {
+		return BYPASSES_RESISTANCE.contains(type);
+	}
+
+	public static boolean bypassesEnchantments(RegistryKey<DamageType> type) {
+		return BYPASSES_ENCHANTMENTS.contains(type);
+	}
+
 	public static final Map<RegistryKey<DamageType>, DamageTypeInfo> INFO_MAP = new HashMap<>() {
 		{
-			put(DamageType.IN_FIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
+			put(DamageType.IN_FIRE, new DamageTypeInfo().fire(true));
 			put(DamageType.ON_FIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
 			put(DamageType.LAVA, new DamageTypeInfo().fire(true));
+			put(DamageType.CAMPFIRE, new DamageTypeInfo().fire(true));
 			put(DamageType.HOT_FLOOR, new DamageTypeInfo().fire(true));
 			put(DamageType.IN_WALL, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.CRAMMING, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.DROWN, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.STARVE, new DamageTypeInfo().bypassesArmor(true).unblockable(true));
 			put(DamageType.FALL, new DamageTypeInfo().bypassesArmor(true).fall(true));
+			put(DamageType.ENDER_PEARL, new DamageTypeInfo().bypassesArmor(true).fall(true));
 			put(DamageType.FLY_INTO_WALL, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.OUT_OF_WORLD, new DamageTypeInfo().bypassesArmor(true).outOfWorld(true));
+			put(DamageType.OUT_OF_WORLD, new DamageTypeInfo().bypassesArmor(true).outOfWorld(true).unblockable(true));
 			put(DamageType.GENERIC, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.GENERIC_KILL, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.MAGIC, new DamageTypeInfo().bypassesArmor(true).magic(true));
@@ -61,6 +106,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			put(DamageType.ARROW, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.WITHER_SKULL, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.THROWN, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+			put(DamageType.WIND_CHARGE, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.STING, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.MOB_ATTACK, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.MOB_PROJECTILE, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
@@ -194,4 +240,6 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			case NEVER -> false;
 		};
 	}
+
+	public boolean bypassesCooldown() { return false; }
 }

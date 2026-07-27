@@ -23,7 +23,7 @@ public class DeathMessageListener {
     private final org.qoneq.minestom.manager.RankingManager rankingManager;
     private final org.qoneq.minestom.manager.DuelManager duelManager;
     private final org.qoneq.minestom.game.GameManager gameManager;
-    private final Map<Integer, Integer> KILLSTREAK_REWARDS = Map.of(
+    private static final Map<Integer, Integer> KILLSTREAK_REWARDS = Map.of(
             3, 50,
             5, 100,
             10, 250,
@@ -58,6 +58,7 @@ public class DeathMessageListener {
         partyBattleManager.onPlayerDeath(victim);
 
         java.util.UUID killerUuid = CombatListener.getGlobalLastAttacker(victim.getUuid());
+        CombatListener.clearGlobalLastAttacker(victim.getUuid());
         Player killer = killerUuid != null
                 ? MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerUuid)
                 : null;
@@ -129,13 +130,13 @@ public class DeathMessageListener {
         MinecraftServer.getConnectionManager().getOnlinePlayers().forEach(p -> p.sendMessage(deathMessage));
     }
 
-    private void checkKillstreakMilestone(Player player, int killstreak) {
+    public static void checkKillstreakMilestone(Player player, int killstreak) {
         if (KILLSTREAK_REWARDS.containsKey(killstreak)) {
-            killMessageManager.broadcastKillstreakMessage(player, killstreak);
+            org.qoneq.minestom.Main.getKillMessageManager().broadcastKillstreakMessage(player, killstreak);
         }
     }
 
-    private void checkKillstreakLoss(Player player, int lostStreak) {
+    public static void checkKillstreakLoss(Player player, int lostStreak) {
         // Killstreak loss messages are intentionally disabled.
     }
 }

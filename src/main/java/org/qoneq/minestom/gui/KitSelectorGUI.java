@@ -119,8 +119,7 @@ public class KitSelectorGUI {
                         Component.text("§8§m                       ")))
                 .build();
         
-        // Show default enchants on the icon (but skip glint/lore)
-        return kit.applyAutoEnchants(item, true, true);
+        return item;
     }
 
     public void open(Player player) {

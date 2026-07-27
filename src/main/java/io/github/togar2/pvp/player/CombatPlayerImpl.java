@@ -8,6 +8,7 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.entity.EntityVelocityEvent;
 import net.minestom.server.instance.Chunk;
@@ -17,6 +18,7 @@ import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.TimedPotion;
 import net.minestom.server.utils.chunk.ChunkUtils;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
 
@@ -24,9 +26,15 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 	private boolean velocityUpdate = false;
 	private int velocityBatchDepth = 0;
 	private PhysicsResult previousPhysicsResult = null;
+	private volatile String usernameOverride;
 	
 	public CombatPlayerImpl(@NotNull PlayerConnection playerConnection, GameProfile profile) {
 		super(playerConnection, profile);
+		// Vanilla permits one experience-orb pickup every two ticks. Minestom's
+		// default is ten ticks, which makes bottle mending five times slower.
+		this.experiencePickupCooldown = new net.minestom.server.utils.time.Cooldown(
+				java.time.Duration.of(2, net.minestom.server.utils.time.TimeUnit.SERVER_TICK),
+				net.minestom.server.utils.time.TimeUnit.SERVER_TICK);
 		
 		// Default value is 2.0, but base value is 1.0 for players in vanilla
 		// This is difficult to implement as a feature and assumed everyone using
@@ -63,6 +71,22 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 	@Override
 	public boolean hasPendingVelocityUpdate() {
 		return velocityUpdate;
+	}
+
+	@Override
+	public void setLastDamageSource(Damage damage) {
+		this.lastDamage = damage;
+	}
+
+	@Override
+	public void setUsernameOverride(@Nullable String username) {
+		this.usernameOverride = username;
+	}
+
+	@Override
+	public String getUsername() {
+		String override = usernameOverride;
+		return override != null ? override : super.getUsername();
 	}
 
 	@Override
@@ -148,10 +172,6 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 			);
 		}
 		
-		//TODO
-		//if (!PlayerUtils.isSocketClient(this)) {
-		//	refreshPosition(physicsResult.newPosition(), true, true);
-		//}
 		sendImmediateVelocityUpdate();
 	}
 }

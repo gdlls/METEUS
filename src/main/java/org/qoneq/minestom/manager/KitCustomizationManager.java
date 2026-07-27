@@ -26,10 +26,11 @@ public class KitCustomizationManager {
         editingKit.remove(uuid);
         editingParent.remove(uuid);
     }
-    private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    private final java.util.concurrent.ExecutorService dbExecutor;
 
     public KitCustomizationManager(DatabaseManager db) {
         this.db = db;
+        this.dbExecutor = db.getExecutor();
     }
 
     public void setEditingKit(Player player, PVPKit kit) {
@@ -90,7 +91,8 @@ public class KitCustomizationManager {
             ps.setString(3, sb.toString());
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to load kit layouts for " + uuid, e));
         }
     }
 
@@ -136,7 +138,7 @@ public class KitCustomizationManager {
             }
             savedLayouts.put(uuid, userLayouts);
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 

@@ -11,7 +11,6 @@ import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.utils.time.TimeUnit;
 
-import java.lang.reflect.Field;
 import java.util.Objects;
 
 public class EntityUtil {
@@ -39,13 +38,8 @@ public class EntityUtil {
 	}
 	
 	public static void setLastDamage(LivingEntity livingEntity, Damage lastDamage) {
-		// Use reflection to set lastDamage field
-		try {
-			Field field = LivingEntity.class.getDeclaredField("lastDamage");
-			field.setAccessible(true);
-			field.set(livingEntity, lastDamage);
-		} catch (NoSuchFieldException | IllegalAccessException e) {
-			e.printStackTrace();
+		if (livingEntity instanceof io.github.togar2.pvp.player.CombatPlayer player) {
+			player.setLastDamageSource(lastDamage);
 		}
 	}
 }

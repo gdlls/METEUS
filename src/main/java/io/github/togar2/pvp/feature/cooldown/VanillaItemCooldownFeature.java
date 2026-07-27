@@ -4,7 +4,6 @@ import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import net.minestom.server.component.DataComponents;
-import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerTickEvent;
@@ -29,6 +28,15 @@ public class VanillaItemCooldownFeature implements ItemCooldownFeature, Registra
 	);
 	
 	public static final Tag<Map<String, Long>> COOLDOWN_END = Tag.Transient("cooldownEnd");
+
+	private static Map<String, Long> cooldowns(Player player) {
+		Map<String, Long> cooldowns = player.getTag(COOLDOWN_END);
+		if (cooldowns == null) {
+			cooldowns = new HashMap<>();
+			player.setTag(COOLDOWN_END, cooldowns);
+		}
+		return cooldowns;
+	}
 	
 	private static void initPlayer(Player player, boolean firstInit) {
 		player.setTag(COOLDOWN_END, new HashMap<>());
@@ -44,15 +52,15 @@ public class VanillaItemCooldownFeature implements ItemCooldownFeature, Registra
 	public void init(EventNode<EntityInstanceEvent> node) {
 		node.addListener(PlayerTickEvent.class, event -> {
 			Player player = event.getPlayer();
-			Map<String, Long> cooldown = player.getTag(COOLDOWN_END);
+			Map<String, Long> cooldown = cooldowns(player);
 			if (cooldown.isEmpty()) return;
-			long time = System.currentTimeMillis();
+			long tick = player.getAliveTicks();
 			
 			Iterator<Map.Entry<String, Long>> iterator = cooldown.entrySet().iterator();
 			
 			while (iterator.hasNext()) {
 				Map.Entry<String, Long> entry = iterator.next();
-				if (entry.getValue() <= time) {
+				if (entry.getValue() <= tick) {
 					iterator.remove();
 					sendCooldownPacket(player, entry.getKey(), 0);
 				}
@@ -67,8 +75,8 @@ public class VanillaItemCooldownFeature implements ItemCooldownFeature, Registra
 	
 	@Override
 	public boolean hasCooldown(Player player, String cooldownGroup) {
-		Map<String, Long> cooldown = player.getTag(COOLDOWN_END);
-		return cooldown.containsKey(cooldownGroup) && cooldown.get(cooldownGroup) > System.currentTimeMillis();
+		Map<String, Long> cooldown = cooldowns(player);
+		return cooldown.containsKey(cooldownGroup) && cooldown.get(cooldownGroup) > player.getAliveTicks();
 	}
 	
 	@Override
@@ -78,8 +86,12 @@ public class VanillaItemCooldownFeature implements ItemCooldownFeature, Registra
 	
 	@Override
 	public void setCooldown(Player player, String cooldownGroup, int ticks) {
-		Map<String, Long> cooldown = player.getTag(COOLDOWN_END);
-		cooldown.put(cooldownGroup, System.currentTimeMillis() + (long) ticks * MinecraftServer.TICK_MS);
+		Map<String, Long> cooldown = cooldowns(player);
+		if (ticks <= 0) {
+			cooldown.remove(cooldownGroup);
+		} else {
+			cooldown.put(cooldownGroup, player.getAliveTicks() + ticks);
+		}
 		sendCooldownPacket(player, cooldownGroup, ticks);
 	}
 	

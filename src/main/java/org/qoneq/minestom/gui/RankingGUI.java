@@ -23,6 +23,10 @@ public class RankingGUI {
         this.rankingManager = rankingManager;
     }
 
+    public RankingGUI(RankingManager rankingManager, org.qoneq.minestom.manager.SkinManager skinManager) {
+        this.rankingManager = rankingManager;
+    }
+
     public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
         this.mainMenuGUI = mainMenuGUI;
     }

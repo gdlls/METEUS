@@ -12,8 +12,6 @@ import io.github.togar2.pvp.potion.effect.CombatPotionEffect;
 import io.github.togar2.pvp.potion.effect.CombatPotionEffects;
 import io.github.togar2.pvp.potion.item.CombatPotionType;
 import io.github.togar2.pvp.potion.item.CombatPotionTypes;
-import io.github.togar2.pvp.utils.CombatVersion;
-import io.github.togar2.pvp.utils.PotionFlags;
 import net.kyori.adventure.util.RGBLike;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Entity;
@@ -35,29 +33,35 @@ import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.PotionType;
 import net.minestom.server.potion.TimedPotion;
 import net.minestom.server.tag.Tag;
-import net.minestom.server.utils.time.TimeUnit;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Vanilla implementation of {@link EffectFeature}
  */
 public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
+	public static int getSplashDuration(int duration, double proximity, float durationScale) {
+		return (int) (duration * proximity * durationScale + 0.5D);
+	}
+	public static boolean shouldApplySplashDuration(int duration) {
+		return duration > 20;
+	}
 	public static final DefinedFeature<VanillaEffectFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.EFFECT, VanillaEffectFeature::new,
-			FeatureType.EXHAUSTION, FeatureType.FOOD, FeatureType.VERSION
+			FeatureType.EXHAUSTION, FeatureType.FOOD
 	);
 	
-	public static final Tag<Map<PotionEffect, Integer>> DURATION_LEFT = Tag.Transient("effectDurationLeft");
+	private static final Tag<Map<PotionEffect, EffectChain>> EFFECT_CHAINS =
+			Tag.Transient("vanillaEffectChains");
+	private static final Tag<Boolean> INTERNAL_REPLACEMENT =
+			Tag.Boolean("internalEffectReplacement");
 	public static final int DEFAULT_POTION_COLOR = 0xff385dc6;
 	
 	private final FeatureConfiguration configuration;
 	
 	private ExhaustionFeature exhaustionFeature;
 	private FoodFeature foodFeature;
-	private CombatVersion version;
 	
 	public VanillaEffectFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -67,7 +71,6 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 	public void initDependencies() {
 		this.exhaustionFeature = configuration.get(FeatureType.EXHAUSTION);
 		this.foodFeature = configuration.get(FeatureType.FOOD);
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	@Override
@@ -77,43 +80,75 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 		
 		node.addListener(EntityTickEvent.class, event -> {
 			if (!(event.getEntity() instanceof LivingEntity entity)) return;
-			Map<PotionEffect, Integer> potionMap = getDurationLeftMap(entity);
+			Map<PotionEffect, EffectChain> chains = getEffectChains(entity);
 			
-			for (TimedPotion potion : entity.getActiveEffects()) {
-				potionMap.putIfAbsent(potion.potion().effect(), potion.potion().duration() - 1);
-				int durationLeft = potionMap.get(potion.potion().effect());
-				
-				if (durationLeft > 0) {
-					CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.potion().effect());
-					int amplifier = potion.potion().amplifier();
-					
-					if (combatPotionEffect.canApplyUpdateEffect(durationLeft, amplifier)) {
-						combatPotionEffect.applyUpdateEffect(entity, amplifier, exhaustionFeature, foodFeature);
-					}
-					
-					potionMap.put(potion.potion().effect(), durationLeft - 1);
+			for (TimedPotion timedPotion : entity.getActiveEffects()) {
+				Potion potion = timedPotion.potion();
+				EffectChain chain = chains.computeIfAbsent(potion.effect(), ignored ->
+						EffectChain.fromTimedPotion(entity, timedPotion));
+				CombatPotionEffect combatEffect = CombatPotionEffects.get(potion.effect());
+				if (combatEffect == null) {
+					entity.removeEffect(potion.effect());
+					continue;
+				}
+
+				int tickDuration = chain.duration == Potion.INFINITE_DURATION
+						? (int) Math.min(Integer.MAX_VALUE, entity.getAliveTicks())
+						: chain.duration;
+				if (tickDuration > 0
+						&& combatEffect.canApplyUpdateEffect(tickDuration, chain.amplifier)) {
+					combatEffect.applyUpdateEffect(
+							entity, chain.amplifier, exhaustionFeature, foodFeature);
+				}
+
+				chain.tickDown();
+				if (chain.duration == 0 && chain.hidden != null) {
+					EffectChain promoted = chain.hidden;
+					chains.put(potion.effect(), promoted);
+					replaceVisibleEffect(entity, promoted.toPotion());
 				}
 			}
 			
 			if (entity instanceof Player player && player.hasEffect(PotionEffect.ABSORPTION) && player.getAdditionalHearts() <= 0) {
 				player.removeEffect(PotionEffect.ABSORPTION);
 			}
-			
-			//TODO keep track of underlying potions with longer duration
-			if (potionMap.size() != entity.getActiveEffects().size()) {
-				potionMap.keySet().removeIf(effect -> !entity.hasEffect(effect));
-			}
 		});
 		
 		node.addListener(EntityPotionAddEvent.class, event -> {
 			if (!(event.getEntity() instanceof LivingEntity entity)) return;
-			Map<PotionEffect, Integer> potionMap = getDurationLeftMap(entity);
-			boolean infinite = event.getPotion().duration() == Potion.INFINITE_DURATION;
-			potionMap.put(event.getPotion().effect(), infinite ? Integer.MAX_VALUE : event.getPotion().duration());
-			
-			CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(event.getPotion().effect());
-			combatPotionEffect.onApplied(entity, event.getPotion().amplifier(), version);
-			
+			Potion incoming = event.getPotion();
+			CombatPotionEffect combatEffect = CombatPotionEffects.get(incoming.effect());
+			if (combatEffect == null) {
+				event.setCancelled(true);
+				return;
+			}
+
+			if (Boolean.TRUE.equals(entity.getTag(INTERNAL_REPLACEMENT))) {
+				combatEffect.onApplied(entity, incoming.amplifier());
+				combatEffect.onAttributesChanged(entity);
+				return;
+			}
+
+			Map<PotionEffect, EffectChain> chains = getEffectChains(entity);
+			TimedPotion current = entity.getEffect(incoming.effect());
+			if (current == null) {
+				chains.put(incoming.effect(), new EffectChain(incoming));
+				combatEffect.onApplied(entity, incoming.amplifier());
+				combatEffect.onAttributesChanged(entity);
+				combatEffect.onStarted(entity, incoming.amplifier());
+				updatePotionVisibility(entity, incoming);
+				return;
+			}
+
+			EffectChain chain = chains.computeIfAbsent(incoming.effect(), ignored ->
+					EffectChain.fromTimedPotion(entity, current));
+			boolean visibleChanged = chain.update(incoming);
+			event.setCancelled(true);
+
+			if (visibleChanged) {
+				replaceVisibleEffect(entity, chain.toPotion());
+			}
+			combatEffect.onStarted(entity, incoming.amplifier());
 			updatePotionVisibility(entity);
 		});
 		
@@ -121,23 +156,46 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 			if (!(event.getEntity() instanceof LivingEntity entity)) return;
 			
 			CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(event.getPotion().effect());
-			combatPotionEffect.onRemoved(entity, event.getPotion().amplifier(), version);
+			if (combatPotionEffect != null) {
+				combatPotionEffect.onRemoved(entity, event.getPotion().amplifier());
+				if (!Boolean.TRUE.equals(entity.getTag(INTERNAL_REPLACEMENT))) {
+					combatPotionEffect.onAttributesChanged(entity);
+				}
+			}
+
+			if (!Boolean.TRUE.equals(entity.getTag(INTERNAL_REPLACEMENT))) {
+				Map<PotionEffect, EffectChain> chains = entity.getTag(EFFECT_CHAINS);
+				if (chains != null) {
+					chains.remove(event.getPotion().effect());
+					if (chains.isEmpty()) entity.removeTag(EFFECT_CHAINS);
+				}
+			}
 			
-			//Delay update 1 tick because we need to have the removing effect removed
+			// Minestom emits the removal event before mutating its effect list.
 			MinecraftServer.getSchedulerManager()
 					.buildTask(() -> updatePotionVisibility(entity))
-					.delay(1, TimeUnit.SERVER_TICK)
+					.delay(net.minestom.server.timer.TaskSchedule.nextTick())
 					.schedule();
 		});
 	}
 	
-	private Map<PotionEffect, Integer> getDurationLeftMap(Entity entity) {
-		Map<PotionEffect, Integer> potionMap = entity.getTag(DURATION_LEFT);
-		if (potionMap == null) {
-			potionMap = new ConcurrentHashMap<>();
-			entity.setTag(DURATION_LEFT, potionMap);
+	private Map<PotionEffect, EffectChain> getEffectChains(Entity entity) {
+		Map<PotionEffect, EffectChain> chains = entity.getTag(EFFECT_CHAINS);
+		if (chains == null) {
+			chains = new HashMap<>();
+			entity.setTag(EFFECT_CHAINS, chains);
 		}
-		return potionMap;
+		return chains;
+	}
+
+	private void replaceVisibleEffect(LivingEntity entity, Potion replacement) {
+		entity.setTag(INTERNAL_REPLACEMENT, true);
+		try {
+			entity.removeEffect(replacement.effect());
+			entity.addEffect(replacement);
+		} finally {
+			entity.removeTag(INTERNAL_REPLACEMENT);
+		}
 	}
 	
 	@Override
@@ -157,26 +215,16 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 	@Override
 	public List<Potion> getAllPotions(PotionType potionType,
 	                                  Collection<net.minestom.server.potion.CustomPotionEffect> customEffects) {
-		// PotionType effects plus custom effects
-		List<Potion> potions = new ArrayList<>();
-		
 		CombatPotionType combatPotionType = CombatPotionTypes.get(potionType);
-		if (combatPotionType != null) potions.addAll(combatPotionType.getEffects(version));
-		
-		potions.addAll(customEffects.stream().map((customPotion) ->
-				new Potion(Objects.requireNonNull(customPotion.id()),
-						(byte)customPotion.amplifier(), customPotion.duration(),
-						PotionFlags.create(
-								customPotion.isAmbient(),
-								customPotion.showParticles(),
-								customPotion.showIcon()
-						))).toList());
-		
-		return potions;
+		return combatPotionType == null ? List.of() : combatPotionType.getEffects();
 	}
 	
 	@Override
 	public void updatePotionVisibility(LivingEntity entity) {
+		updatePotionVisibility(entity, null);
+	}
+
+	private void updatePotionVisibility(LivingEntity entity, @Nullable Potion pending) {
 		boolean ambient;
 		List<Particle> particles;
 		boolean invisible;
@@ -186,7 +234,11 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 			particles = List.of();
 			invisible = true;
 		} else {
-			Collection<TimedPotion> effects = entity.getActiveEffects();
+			List<Potion> effects = entity.getActiveEffects().stream()
+					.map(TimedPotion::potion)
+					.filter(potion -> pending == null || potion.effect() != pending.effect())
+					.collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+			if (pending != null) effects.add(pending);
 			if (effects.isEmpty()) {
 				ambient = false;
 				particles = List.of();
@@ -195,14 +247,14 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 				ambient = true;
 				particles = new ArrayList<>();
 				
-				for (TimedPotion potion : effects) {
-					if (!potion.potion().isAmbient()) {
+				for (Potion potion : effects) {
+					if (!potion.isAmbient()) {
 						ambient = false;
 					}
 					
-					if (potion.potion().hasParticles()) {
-						CombatPotionEffect effect = CombatPotionEffects.get(potion.potion().effect());
-						particles.add(effect.getParticle(potion.potion()));
+					if (potion.hasParticles()) {
+						CombatPotionEffect effect = CombatPotionEffects.get(potion.effect());
+						if (effect != null) particles.add(effect.getParticle(potion));
 					}
 				}
 				
@@ -226,43 +278,23 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 		
 		CombatPotionType combatPotionType = CombatPotionTypes.get(potionContents.potion());
 		if (combatPotionType != null) {
-			for (Potion potion : combatPotionType.getEffects(version)) {
+			for (Potion potion : combatPotionType.getEffects()) {
 				CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.effect());
 				if (combatPotionEffect.isInstant()) {
 					combatPotionEffect.applyInstantEffect(arrow, null,
 							entity, potion.amplifier(), 1.0, exhaustionFeature, foodFeature);
 				} else {
-					int duration = Math.max(potion.duration() / 8, 1);
+					int duration = Math.max(
+							(int) (potion.duration() * arrow.getPotionDurationScale()), 1);
 					entity.addEffect(new Potion(potion.effect(), potion.amplifier(), duration, potion.flags()));
 				}
 			}
 		}
-		
-		if (potionContents.customEffects().isEmpty()) return;
-		
-		potionContents.customEffects().stream().map(customPotion ->
-						new Potion(Objects.requireNonNull(customPotion.id()),
-								(byte)customPotion.amplifier(), customPotion.duration(),
-								PotionFlags.create(
-										customPotion.isAmbient(),
-										customPotion.showParticles(),
-										customPotion.showIcon()
-								)))
-				.forEach(potion -> {
-					CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.effect());
-					if (combatPotionEffect.isInstant()) {
-						combatPotionEffect.applyInstantEffect(arrow, null,
-								entity, potion.amplifier(), 1.0, exhaustionFeature, foodFeature);
-					} else {
-						int duration = Math.max(potion.duration() / 8, 1);
-						entity.addEffect(new Potion(potion.effect(), potion.amplifier(),
-								duration, potion.flags()));
-					}
-				});
 	}
 	
 	@Override
 	public void addSplashPotionEffects(LivingEntity entity, PotionContents potionContents, double proximity,
+	                                   float durationScale,
 	                                   @Nullable Entity source, @Nullable Entity attacker) {
 		for (Potion potion : getAllPotions(potionContents)) {
 			CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.effect());
@@ -270,9 +302,8 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 				combatPotionEffect.applyInstantEffect(source, attacker,
 						entity, potion.amplifier(), proximity, exhaustionFeature, foodFeature);
 			} else {
-				int duration = potion.duration();
-				if (version.legacy()) duration = (int) Math.floor(duration * 0.75);
-				duration = (int) (proximity * (double) duration + 0.5);
+				int duration = getSplashDuration(
+						potion.duration(), proximity, durationScale);
 				
 				if (duration > 20) {
 					entity.addEffect(new Potion(potion.effect(), potion.amplifier(), duration, potion.flags()));
@@ -281,18 +312,90 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 		}
 	}
 	
-	@Override
-	public void addLingeringPotionEffects(LivingEntity entity, PotionContents potionContents,
-	                                      @Nullable Entity source, @Nullable Entity attacker) {
-		for (Potion potion: getAllPotions(potionContents)) {
-			CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.effect());
-			if (combatPotionEffect.isInstant()) {
-				combatPotionEffect.applyInstantEffect(source, attacker,
-						entity, potion.amplifier(), 0.5, exhaustionFeature, foodFeature);
-			} else {
-				int duration = potion.duration() / 4;
-				entity.addEffect(new Potion(potion.effect(), potion.amplifier(), duration, potion.flags()));
+	private static final class EffectChain {
+		private final PotionEffect effect;
+		private int amplifier;
+		private int duration;
+		private byte flags;
+		private EffectChain hidden;
+
+		private EffectChain(Potion potion) {
+			this(potion.effect(), potion.amplifier(), potion.duration(), potion.flags(), null);
+		}
+
+		private EffectChain(PotionEffect effect, int amplifier, int duration,
+		                    byte flags, @Nullable EffectChain hidden) {
+			this.effect = effect;
+			this.amplifier = Math.clamp(amplifier, 0, 255);
+			this.duration = duration;
+			this.flags = flags;
+			this.hidden = hidden;
+		}
+
+		private static EffectChain fromTimedPotion(Entity entity, TimedPotion timedPotion) {
+			Potion potion = timedPotion.potion();
+			int remaining = potion.duration();
+			if (remaining != Potion.INFINITE_DURATION) {
+				long elapsed = Math.max(0, entity.getAliveTicks() - timedPotion.startingTicks());
+				remaining = (int) Math.max(0, remaining - elapsed);
 			}
+			return new EffectChain(
+					potion.effect(), potion.amplifier(), remaining, potion.flags(), null);
+		}
+
+		private boolean update(Potion incoming) {
+			boolean changed = false;
+			if (incoming.amplifier() > amplifier) {
+				if (isShorter(incoming.duration(), duration)) {
+					hidden = new EffectChain(effect, amplifier, duration, flags, hidden);
+				}
+				amplifier = incoming.amplifier();
+				duration = incoming.duration();
+				changed = true;
+			} else if (isShorter(duration, incoming.duration())) {
+				if (incoming.amplifier() == amplifier) {
+					duration = incoming.duration();
+					changed = true;
+				} else if (hidden == null) {
+					hidden = new EffectChain(incoming);
+				} else {
+					hidden.update(incoming);
+				}
+			}
+
+			boolean currentAmbient = hasFlag(Potion.AMBIENT_FLAG);
+			boolean incomingAmbient = (incoming.flags() & Potion.AMBIENT_FLAG) != 0;
+			if ((!incomingAmbient && currentAmbient) || changed) {
+				changed |= setFlag(Potion.AMBIENT_FLAG, incomingAmbient);
+			}
+			changed |= setFlag(Potion.PARTICLES_FLAG, incoming.hasParticles());
+			changed |= setFlag(Potion.ICON_FLAG, incoming.hasIcon());
+			return changed;
+		}
+
+		private boolean setFlag(byte mask, boolean value) {
+			byte next = value ? (byte) (flags | mask) : (byte) (flags & ~mask);
+			if (next == flags) return false;
+			flags = next;
+			return true;
+		}
+
+		private boolean hasFlag(byte mask) {
+			return (flags & mask) == mask;
+		}
+
+		private void tickDown() {
+			if (hidden != null) hidden.tickDown();
+			if (duration > 0) duration--;
+		}
+
+		private Potion toPotion() {
+			return new Potion(effect, amplifier, duration, flags);
+		}
+
+		private static boolean isShorter(int duration, int otherDuration) {
+			return duration != Potion.INFINITE_DURATION
+					&& (otherDuration == Potion.INFINITE_DURATION || duration < otherDuration);
 		}
 	}
 }

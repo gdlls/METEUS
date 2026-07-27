@@ -59,7 +59,7 @@ public class GuildManager {
                 }
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -104,7 +104,7 @@ public class GuildManager {
                 conn.setAutoCommit(true);
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 

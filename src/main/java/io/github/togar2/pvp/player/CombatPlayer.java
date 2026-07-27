@@ -6,11 +6,13 @@ import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.attribute.AttributeInstance;
+import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.event.Event;
 import net.minestom.server.event.EventNode;
 import net.minestom.server.event.player.PlayerMoveEvent;
 import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.TimedPotion;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
 
@@ -58,6 +60,10 @@ public interface CombatPlayer {
     void sendImmediateVelocityUpdate();
     
     boolean hasPendingVelocityUpdate();
+
+    void setLastDamageSource(Damage damage);
+
+    void setUsernameOverride(@Nullable String username);
 
     default void beginVelocityBatch() {}
 

@@ -3,7 +3,6 @@ package io.github.togar2.pvp.enchantment;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.feature.enchantment.EnchantmentFeature;
-import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.damage.DamageType;
@@ -40,6 +39,10 @@ public class CombatEnchantment {
 		return dependencies;
 	}
 	
+	public EquipmentSlot[] getSlotTypes() {
+		return slotTypes;
+	}
+
 	public Map<EquipmentSlot, ItemStack> getEquipment(LivingEntity entity) {
 		Map<EquipmentSlot, ItemStack> map = new HashMap<>();
 		
@@ -57,10 +60,7 @@ public class CombatEnchantment {
 		return 0;
 	}
 	
-	public float getAttackDamage(int level, EntityGroup group, EnchantmentFeature feature, FeatureConfiguration configuration) {
+	public float getAttackDamage(int level, EnchantmentFeature feature, FeatureConfiguration configuration) {
 		return 0.0F;
 	}
-	
-	public void onTargetDamaged(LivingEntity user, Entity target, int level, EnchantmentFeature feature, FeatureConfiguration configuration) {}
-	public void onUserDamaged(LivingEntity user, LivingEntity attacker, int level, EnchantmentFeature feature, FeatureConfiguration configuration) {}
 }

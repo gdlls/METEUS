@@ -12,6 +12,9 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public class BanManager {
+	public static String addressHost(java.net.InetSocketAddress a) {
+		return a.getAddress() != null ? a.getAddress().getHostAddress() : a.getHostString();
+	}
     private final DatabaseManager db;
 
     public BanManager(DatabaseManager db) {
@@ -55,7 +58,7 @@ public class BanManager {
                 return rs.getInt("disconnect_count");
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return 0;
     }
@@ -69,7 +72,7 @@ public class BanManager {
             ps.setInt(2, count);
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -93,7 +96,7 @@ public class BanManager {
             ps.setString(3, reason);
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -142,7 +145,7 @@ public class BanManager {
                 return expiry > System.currentTimeMillis();
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return false;
     }
@@ -159,7 +162,7 @@ public class BanManager {
                 return expiry > System.currentTimeMillis();
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return false;
     }
@@ -173,7 +176,7 @@ public class BanManager {
                 return rs.getString("ban_reason");
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return "Unknown reason";
     }
@@ -189,7 +192,7 @@ public class BanManager {
             ps.setString(3, reason);
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -199,7 +202,7 @@ public class BanManager {
             ps.setString(1, ip);
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -212,7 +215,7 @@ public class BanManager {
                 return rs.getString("ban_reason");
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return "Unknown reason";
     }
@@ -227,7 +230,7 @@ public class BanManager {
                 return expiry == -1 ? null : new Date(expiry);
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return null;
     }
@@ -239,18 +242,18 @@ public class BanManager {
             ps.setString(1, uuid.toString());
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
     public void unban(String name) {
         try (Connection conn = db.getConnection();
                 PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE ban_data SET ban_expiry = 0, ban_reason = NULL WHERE uuid IN (SELECT uuid FROM player_data WHERE name = ?)")) {
+                        "UPDATE ban_data SET ban_expiry = 0, ban_reason = NULL WHERE uuid IN (SELECT uuid FROM player_stats WHERE name = ? COLLATE NOCASE)")) {
             ps.setString(1, name);
             ps.executeUpdate();
         } catch (SQLException e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 

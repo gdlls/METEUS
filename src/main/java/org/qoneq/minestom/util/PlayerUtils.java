@@ -21,20 +21,59 @@ public final class PlayerUtils {
     }
 
     public static CompletableFuture<Void> teleportOrSetInstance(Entity entity, Instance instance, Pos pos) {
+        final CompletableFuture<Void> movement;
         if (entity.getInstance() != instance) {
-            return entity.setInstance(instance, pos);
+            movement = entity.setInstance(instance, pos);
         } else {
-            return entity.teleport(pos);
+            movement = entity.teleport(pos);
         }
+        if (movement == null) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Entity instance change was cancelled"));
+        }
+        return completeOnServerThread(movement);
+    }
+
+    /**
+     * Mirrors a Minestom asynchronous entity operation, but completes the
+     * returned future on the global tick scheduler. This keeps callers from
+     * mutating players on a chunk-loader virtual thread.
+     */
+    public static CompletableFuture<Void> completeOnServerThread(
+            CompletableFuture<Void> operation) {
+        if (operation == null) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("Entity operation was cancelled"));
+        }
+        CompletableFuture<Void> synchronizedCompletion =
+                new CompletableFuture<>();
+        operation.whenComplete((ignored, failure) ->
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                    if (failure == null) {
+                        synchronizedCompletion.complete(null);
+                    } else {
+                        synchronizedCompletion.completeExceptionally(failure);
+                    }
+                }));
+        return synchronizedCompletion;
     }
 
     public static void clearEquipment(Player player) {
-        player.setEquipment(EquipmentSlot.HELMET, ItemStack.AIR);
-        player.setEquipment(EquipmentSlot.CHESTPLATE, ItemStack.AIR);
-        player.setEquipment(EquipmentSlot.LEGGINGS, ItemStack.AIR);
-        player.setEquipment(EquipmentSlot.BOOTS, ItemStack.AIR);
-        player.setEquipment(EquipmentSlot.MAIN_HAND, ItemStack.AIR);
-        player.setEquipment(EquipmentSlot.OFF_HAND, ItemStack.AIR);
+        EquipmentSlot[] playerSlots = {
+                EquipmentSlot.MAIN_HAND,
+                EquipmentSlot.OFF_HAND,
+                EquipmentSlot.HELMET,
+                EquipmentSlot.CHESTPLATE,
+                EquipmentSlot.LEGGINGS,
+                EquipmentSlot.BOOTS
+        };
+        for (EquipmentSlot slot : playerSlots) {
+            ItemStack oldStack = player.getEquipment(slot);
+            if (!oldStack.isAir()) {
+                player.updateEquipmentAttributes(oldStack, ItemStack.AIR, slot);
+            }
+            player.setEquipment(slot, ItemStack.AIR);
+        }
     }
 
     public static void suggestOnlinePlayers(net.minestom.server.command.CommandSender sender,

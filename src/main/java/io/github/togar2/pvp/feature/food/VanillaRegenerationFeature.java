@@ -6,7 +6,6 @@ import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.feature.provider.DifficultyProvider;
-import io.github.togar2.pvp.utils.CombatVersion;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.DamageType;
@@ -21,10 +20,16 @@ import net.minestom.server.world.Difficulty;
  * Vanilla implementation of {@link RegenerationFeature}
  */
 public class VanillaRegenerationFeature implements RegenerationFeature, RegistrableFeature {
+	public static final int SATURATED_REGENERATION_INTERVAL_TICKS = 10;
+	public static final int NORMAL_REGENERATION_INTERVAL_TICKS = 80;
+	public static final int STARVATION_DAMAGE_INTERVAL_TICKS = 80;
+	public static final float NATURAL_REGENERATION_HEALTH = 1.0f;
+	public static final float MODERN_NATURAL_REGENERATION_EXHAUSTION = 6.0f;
+	public static final float SATURATED_REGENERATION_EXHAUSTION_CAP = 6.0f;
 	public static final DefinedFeature<VanillaRegenerationFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.REGENERATION, VanillaRegenerationFeature::new,
 			VanillaRegenerationFeature::initPlayer,
-			FeatureType.EXHAUSTION, FeatureType.DIFFICULTY, FeatureType.VERSION
+			FeatureType.EXHAUSTION, FeatureType.DIFFICULTY
 	);
 	
 	public static final Tag<Integer> STARVATION_TICKS = Tag.Integer("starvationTicks");
@@ -33,7 +38,6 @@ public class VanillaRegenerationFeature implements RegenerationFeature, Registra
 	
 	private ExhaustionFeature exhaustionFeature;
 	private DifficultyProvider difficultyFeature;
-	private CombatVersion version;
 	
 	public VanillaRegenerationFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -43,7 +47,6 @@ public class VanillaRegenerationFeature implements RegenerationFeature, Registra
 	public void initDependencies() {
 		this.exhaustionFeature = configuration.get(FeatureType.EXHAUSTION);
 		this.difficultyFeature = configuration.get(FeatureType.DIFFICULTY);
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	public static void initPlayer(Player player, boolean firstInit) {
@@ -57,13 +60,14 @@ public class VanillaRegenerationFeature implements RegenerationFeature, Registra
 	
 	protected void onTick(Player player) {
 		if (player.getGameMode().invulnerable()) return;
-		Difficulty difficulty = difficultyFeature.getValue(player);
+		Difficulty difficulty = difficultyFeature == null ? Difficulty.NORMAL : difficultyFeature.getValue(player);
 		
 		int food = player.getFood();
 		float health = player.getHealth();
-		int starvationTicks = player.getTag(STARVATION_TICKS);
+		Integer storedTicks = player.getTag(STARVATION_TICKS);
+		int starvationTicks = storedTicks == null ? 0 : storedTicks;
 		
-		if (version.modern() && player.getFoodSaturation() > 0 && health > 0
+		if (player.getFoodSaturation() > 0 && health > 0
 				&& health < player.getAttributeValue(Attribute.MAX_HEALTH) && food >= 20) {
 			starvationTicks++;
 			if (starvationTicks >= 10) {
@@ -75,7 +79,7 @@ public class VanillaRegenerationFeature implements RegenerationFeature, Registra
 				&& health < player.getAttributeValue(Attribute.MAX_HEALTH)) {
 			starvationTicks++;
 			if (starvationTicks >= 80) {
-				regenerate(player, 1, version.legacy() ? 3 : 6);
+				regenerate(player, 1, 6);
 				starvationTicks = 0;
 			}
 		} else if (food <= 0) {
@@ -100,7 +104,7 @@ public class VanillaRegenerationFeature implements RegenerationFeature, Registra
 		PlayerRegenerateEvent event = new PlayerRegenerateEvent(player, health, exhaustion);
 		EventDispatcher.callCancellable(event, () -> {
 			player.setHealth(player.getHealth() + event.getAmount());
-			exhaustionFeature.addExhaustion(player, event.getExhaustion());
+			if (exhaustionFeature != null) exhaustionFeature.addExhaustion(player, event.getExhaustion());
 		});
 	}
 }

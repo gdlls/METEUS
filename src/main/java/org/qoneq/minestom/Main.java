@@ -37,7 +37,7 @@ import org.qoneq.minestom.guild.GuildManager;
 import org.qoneq.minestom.game.GameManager;
 import org.qoneq.minestom.listener.*;
 import org.qoneq.minestom.party.PartyManager;
-import org.qoneq.minestom.anticheat.RNCPManager;
+import org.qoneq.minestom.anticheat.MinestomAntiCheatManager;
 import org.qoneq.minestom.manager.PartyBattleManager;
 import org.qoneq.minestom.manager.RankingManager;
 import org.qoneq.minestom.manager.ScoreboardManager;
@@ -53,15 +53,31 @@ public class Main {
         return nameTagManagerInstance;
     }
 
+    private static org.qoneq.minestom.manager.QuestManager questManagerInstance;
+    public static org.qoneq.minestom.manager.QuestManager getQuestManager() {
+        return questManagerInstance;
+    }
+
+    private static org.qoneq.minestom.manager.KillMessageManager killMessageManagerInstance;
+    public static org.qoneq.minestom.manager.KillMessageManager getKillMessageManager() {
+        return killMessageManagerInstance;
+    }
+
     private static final int SERVER_ICON_SIZE = 64;
     private static final int SERVER_ICON_MAX_SOURCE_SIZE = 512;
 
     public static void main(String[] args) {
         // Load Configuration early for Proxy Setup
         org.qoneq.minestom.config.Config config = new org.qoneq.minestom.config.Config();
+        io.github.togar2.pvp.feature.block.VanillaBlockFeature.setAxeShieldDisableEnabled(
+                config.getBoolean("combat.axe-shield-disable", true));
 
         ProxySettings proxySettings = ProxySettings.fromConfig(config);
-        Auth auth = ProxyAuthFactory.createAuth(proxySettings);
+        String resolvedForwardingSecret =
+                org.qoneq.minestom.proxy.ProxyLauncher.prepareRuntime(config, proxySettings);
+        proxySettings = proxySettings.withForwardingSecret(resolvedForwardingSecret);
+        Auth auth = ProxyAuthFactory.createAuth(
+                proxySettings, config.getBoolean("server.online-mode", true));
 
         // Initialize the server with Auth
         MinecraftServer minecraftServer = MinecraftServer.init(auth);
@@ -70,9 +86,15 @@ public class Main {
 
         // Initialize MinestomPvP
         MinestomPvP.init();
+        // Minestom only dispatches EntityAttackEvent for an attack packet; the
+        // combat feature tree is what applies vanilla attack, damage, blocking,
+        // projectile, potion and item behaviour. Initializing the registries
+        // alone does not attach those listeners.
+        globalEventHandler.addChild(MinestomPvP.events());
 
-        // Block Compatibility
-        org.qoneq.minestom.util.BlockCompatibilityUtils.registerLegacyBlockAliases();
+        // Register only real current-version block behaviour. Bundled legacy
+        // schematic names are translated locally by SchematicLoader and must
+        // never mutate Minestom's global block registry.
         org.qoneq.minestom.util.BlockHandlerUtils.registerDefaultHandlers();
 
         // Initialize Database and Managers
@@ -89,9 +111,12 @@ public class Main {
         RegionManager regionManager = new RegionManager();
         worldManager.init(regionManager);
 
-        InstancePoolManager instancePoolManager = new InstancePoolManager(worldManager, regionManager);
+        InstancePoolManager instancePoolManager = new InstancePoolManager();
 
-        KitCustomizationManager kitCustomizationManager = new KitCustomizationManager(databaseManager);
+        // Keep one layout cache for preload, commands and FFA menus. Creating a
+        // second manager here made customized layouts appear to save in one UI but
+        // stay stale in another.
+        KitCustomizationManager kitCustomizationManager = playerDataManager.getKitCustomizationManager();
         CosmeticManager cosmeticManager = new CosmeticManager(playerDataManager);
 
         GuildManager guildManager = new GuildManager(databaseManager, playerDataManager);
@@ -105,14 +130,18 @@ public class Main {
         GameManager gameManager = new GameManager(playerDataManager, worldManager, kitCustomizationManager,
                 nameTagManager, duelManager);
         lobbyManager.setGameManager(gameManager);
+        MatchResultManager matchResultManager = new MatchResultManager();
+        duelManager.setMatchResultManager(matchResultManager);
         PartyBattleManager partyBattleManager = new PartyBattleManager(partyManager, playerDataManager, worldManager,
-                kitCustomizationManager, instancePoolManager, duelManager, lobbyManager);
+                kitCustomizationManager, instancePoolManager, duelManager, lobbyManager, gameManager);
         PlayTimeManager playTimeManager = new PlayTimeManager(playerDataManager);
         SkinManager skinManager = new SkinManager();
 
         RankingManager rankingManager = new RankingManager(databaseManager);
         ScoreboardManager scoreboardManager = new ScoreboardManager(playerDataManager, duelManager, partyBattleManager, guildManager);
         scoreboardManager.setGameManager(gameManager);
+        NickManager nickManager = new NickManager(
+                playerDataManager, skinManager, nameTagManager, scoreboardManager);
         BoostManager boostManager = new BoostManager(globalEventHandler);
         EconomyManager economyManager = new EconomyManager(playerDataManager, scoreboardManager);
         
@@ -124,9 +153,12 @@ public class Main {
 
         RankManager rankManager = new RankManager(playerDataManager, nameTagManager, scoreboardManager);
         QuestManager questManager = new QuestManager(playerDataManager, economyManager);
+        questManagerInstance = questManager;
         
-        CombatListener combatListener = new CombatListener(playerDataManager, partyManager, worldManager, gameManager,
-                positionHistoryManager, blockManager);
+        CombatListener combatListener = new CombatListener(partyManager, worldManager, gameManager,
+                blockManager, duelManager,
+                config.getInt("combat.tag-duration", 15) * 1_000L);
+        io.github.togar2.pvp.utils.CombatTargetFilter.setFilter(combatListener::canCombatEffect);
 
         OpManager opManager = new OpManager(new java.io.File("meteus_data"));
         AFKManager afkManager = new AFKManager();
@@ -134,8 +166,10 @@ public class Main {
         StealthManager stealthManager = new StealthManager(playerDataManager);
         MuteManager muteManager = new MuteManager(new java.io.File("meteus_data"));
         ChatManager chatManager = new ChatManager(guildManager, playerDataManager, partyManager, friendManager, banManager, muteManager);
-        PingKickManager pingKickManager = new PingKickManager(combatListener, opManager);
+        MinestomAntiCheatManager antiCheatManager = new MinestomAntiCheatManager(config, opManager);
+        new PerformanceMonitor().start(globalEventHandler, 60);
         KillMessageManager killMessageManager = new KillMessageManager();
+        killMessageManagerInstance = killMessageManager;
 
         gameManager.setStealthManager(stealthManager);
         gameManager.setBlockManager(blockManager);
@@ -145,6 +179,7 @@ public class Main {
             ffaMode.setGameManager(gameManager);
             ffaMode.setInstancePoolManager(instancePoolManager);
             ffaMode.setLobbyManager(lobbyManager);
+            ffaMode.setMatchResultManager(matchResultManager);
         }
 
         final EmergencyManager emergencyManager = new EmergencyManager(combatListener, duelManager);
@@ -175,6 +210,8 @@ public class Main {
                 rankingGUI, friendGUI, partyGUI, cosmeticMenuGUI, guildGUI, tokenExchangeGUI, rankShopGUI, settingsGUI,
                 duelQueueGUI, kitSelectionGUI, duelManager);
         org.qoneq.minestom.gui.StatsGUI statsGUI = new org.qoneq.minestom.gui.StatsGUI(playerDataManager, mainMenuGUI);
+        org.qoneq.minestom.gui.MatchResultGUI matchResultGUI =
+                new org.qoneq.minestom.gui.MatchResultGUI(matchResultManager);
         mainMenuGUI.setStatsGUI(statsGUI);
 
         rankShopGUI.setMainMenuGUI(mainMenuGUI);
@@ -198,11 +235,35 @@ public class Main {
                 worldManager,
                 gameManager,
                 duelManager);
+        globalEventHandler.addListener(net.minestom.server.event.inventory.InventoryPreClickEvent.class, event -> {
+            if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inventory)) return;
+            String guiId = inventory.getTag(net.minestom.server.tag.Tag.String("gui_id"));
+            if (!org.qoneq.minestom.gui.MatchResultGUI.GUI_SUMMARY.equals(guiId)) return;
+            event.setCancelled(true);
+            matchResultGUI.handleClick(event.getPlayer(), event.getSlot(), guiId);
+        });
         org.qoneq.minestom.listener.CosmeticListener.register(globalEventHandler, playerDataManager, gameManager);
         org.qoneq.minestom.listener.AutoGGListener.register(globalEventHandler, playerDataManager, rankingManager);
         org.qoneq.minestom.listener.MendingListener.register(globalEventHandler);
         DropProtectionListener.register(globalEventHandler);
         GeneralProtectionListener.register(globalEventHandler, worldManager, regionManager, gameManager, afkManager);
+        // Server-authoritative packet validation must be live, not just covered by helper tests.
+        MiningAuthorityListener.register(globalEventHandler);
+        PlacementAuthorityListener.register(globalEventHandler);
+        // Register post-protection effects after cancellation rules so denied mutations never
+        // create drops, sounds, or particles.
+        BlockDropListener.register(globalEventHandler);
+        BlockEffectListener.register(globalEventHandler);
+        DrowningListener.register(globalEventHandler);
+        FluidPhysicsListener.register(globalEventHandler);
+        DuplicateLoginGuard.register(globalEventHandler);
+        globalEventHandler.addListener(io.github.togar2.pvp.events.FinalDamageEvent.class, event -> {
+            if (!(event.getEntity() instanceof Player victim) || event.isCancelled()) return;
+            UUID attackerId = CombatListener.getLastAttacker(victim.getUuid());
+            if (attackerId == null) return;
+            double applied = Math.min(event.getDamage().getAmount(), Math.max(0.0F, victim.getHealth()));
+            matchResultManager.recordDamage(attackerId, victim.getUuid(), applied);
+        });
         FoodPolicyListener.register(globalEventHandler, gameManager, duelManager, partyBattleManager);
         ExplosionProtectionListener.register(globalEventHandler);
         FluidDamageListener.register(globalEventHandler);
@@ -239,21 +300,50 @@ public class Main {
         });
 
         globalEventHandler.addListener(AsyncPlayerConfigurationEvent.class, event -> {
-            event.setSpawningInstance(worldManager.getLobby());
             Player player = event.getPlayer();
+            if (!DuplicateLoginGuard.handle(player)) {
+                return;
+            }
+
+            java.util.concurrent.CompletableFuture<net.minestom.server.entity.PlayerSkin> skinFuture =
+                    skinManager.fetchSkin(player.getUsername());
+            try {
+                java.util.concurrent.CompletableFuture.allOf(
+                        playerDataManager.preloadStats(player.getUuid()),
+                        kitCustomizationManager.preloadLayouts(player.getUuid()),
+                        friendManager.preloadFriends(player.getUuid()),
+                        blockManager.preloadBlocks(player.getUuid())
+                ).join();
+            } catch (java.util.concurrent.CompletionException failure) {
+                org.qoneq.minestom.util.SafeLog.warn("Failed to preload login data", failure);
+                player.kick(Component.text(
+                        "플레이어 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+                        NamedTextColor.RED));
+                return;
+            }
+
+            // The configuration event is asynchronous and the player has not
+            // entered an instance yet. Applying the result here avoids mutating
+            // a live entity from the HTTP worker and avoids a visible respawn.
+            try {
+                net.minestom.server.entity.PlayerSkin skin =
+                        skinFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                if (skin != null) player.setSkin(skin);
+            } catch (java.util.concurrent.TimeoutException timeout) {
+                org.qoneq.minestom.util.SafeLog.warn(
+                        "Timed out while loading skin for " + player.getUsername(),
+                        timeout);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException failure) {
+                org.qoneq.minestom.util.SafeLog.warn(
+                        "Failed to load skin for " + player.getUsername(),
+                        failure);
+            }
+
+            event.setSpawningInstance(worldManager.getLobby());
             player.setRespawnPoint(worldManager.getLobbySpawn());
             // Respawn mode is handled manually in listeners via player.respawn()
-
-            playerDataManager.preloadStats(player.getUuid());
-            kitCustomizationManager.preloadLayouts(player.getUuid());
-            friendManager.preloadFriends(player.getUuid());
-            blockManager.preloadBlocks(player.getUuid());
-
-            skinManager.fetchSkin(player.getUsername()).thenAccept(skin -> {
-                if (skin != null) {
-                    player.setSkin(skin);
-                }
-            });
         });
 
         // Track previous instances for cooldown reset
@@ -366,6 +456,9 @@ public class Main {
 
         globalEventHandler.addListener(PlayerDeathEvent.class, event -> {
             Player player = event.getPlayer();
+            if (duelManager.isInDuel(player) || gameManager.isInCombat(player)) {
+                matchResultManager.snapshotOnDeath(player);
+            }
 
             deathMessageListener.handleDeath(event);
 
@@ -400,6 +493,9 @@ public class Main {
             if (duelManager.isInDuel(player)) {
                 duelManager.leaveDuel(player);
             }
+            if (partyBattleManager.isInBattle(player)) {
+                partyBattleManager.leaveBattle(player);
+            }
             if (gameManager.isInGame(player)) {
                 gameManager.leaveGame(player);
             }
@@ -415,6 +511,11 @@ public class Main {
             killMessageManager.onDisconnect(player);
             chatManager.onDisconnect(player);
             kitCustomizationManager.onDisconnect(player);
+            nickManager.onDisconnect(player);
+            matchResultManager.onDisconnect(player.getUuid());
+            MiningAuthorityListener.clear(player.getUuid());
+            WoodAxeBuilderTool.clearPlayerData(player.getUuid());
+            playerPreviousInstance.remove(player.getUuid());
             partyManager.onDisconnect(player);
             guildManager.onDisconnect(player);
             playerDataManager.saveStats(playerDataManager.getStats(player.getUuid()));
@@ -441,9 +542,15 @@ public class Main {
         commandManager.register(new StatsCommand(playerDataManager, statsGUI));
         commandManager.register(new CosmeticCommand(cosmeticManager, cosmeticMenuGUI));
         commandManager.register(new FriendCommand(friendManager, friendGUI));
-        commandManager.register(new GuildCommand(guildManager, guildGUI));
+        commandManager.register(new GuildCommand(guildManager, guildGUI, playerDataManager));
         commandManager.register(new AdminCommand(banManager, playerDataManager, economyManager, rankManager,
                 motdManager, stealthManager, opManager, worldManager, boostManager, guildManager, muteManager));
+        commandManager.register(new GamemodeCommand(opManager, playerDataManager));
+        commandManager.register(new KickCommand(opManager, playerDataManager));
+        commandManager.register(new RankCommand(rankManager, opManager));
+        commandManager.register(new StealthCommand(stealthManager));
+        commandManager.register(new NickCommand(nickManager));
+        commandManager.register(new MatchResultCommand(matchResultGUI));
         commandManager.register(new OpCommand(opManager, playerDataManager));
         commandManager.register(new DeopCommand(opManager, playerDataManager));
         commandManager.register(new AFKCommand(afkManager));
@@ -453,7 +560,7 @@ public class Main {
         commandManager.register(new KitCustomizationCommand(kitCustomizationManager));
         commandManager.register(new KitCommand(kitSelectorGUI));
         commandManager.register(new ExchangeCommand(tokenExchangeGUI));
-        commandManager.register(new ListCommand());
+        commandManager.register(new ListCommand(friendManager));
         commandManager.register(new RulesCommand());
         commandManager.register(new WhereCommand(gameManager));
         commandManager.register(new ShopCommand(shopGUI));
@@ -488,7 +595,6 @@ public class Main {
 
         // Optimized: Dirty-flag based scoreboard update (only changed players)
         MinecraftServer.getSchedulerManager().buildTask(() -> {
-            combatListener.tick();
             scoreboardManager.broadcastTabUpdate();
             // Only update players marked as dirty
             scoreboardManager.updateAllDirty();
@@ -502,21 +608,30 @@ public class Main {
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.out.println("Saving all data before shutdown...");
-            playerDataManager.saveAll();
+            playerDataManager.saveAllAndAwait();
+            instancePoolManager.close();
+            skinManager.close();
+            databaseManager.close();
         }));
 
         int serverPort = config.getInt("server.port", 25566);
         minecraftServer.start("0.0.0.0", serverPort);
+        org.qoneq.minestom.proxy.ProxyLauncher.maybeLaunch(config, proxySettings);
         System.out.println("METEUS Minestom Server started on 0.0.0.0:" + serverPort);
 
-        new Thread(() -> {
+        Thread.ofPlatform().daemon().name("console-reader").start(() -> {
             java.util.Scanner scanner = new java.util.Scanner(System.in);
             while (scanner.hasNextLine()) {
                 String line = scanner.nextLine();
                 if (line.startsWith("/")) line = line.substring(1);
-                MinecraftServer.getCommandManager().execute(MinecraftServer.getCommandManager().getConsoleSender(), line);
+                if (line.isBlank()) continue;
+                String command = line;
+                MinecraftServer.getSchedulerManager().scheduleNextTick(() ->
+                        MinecraftServer.getCommandManager().execute(
+                                MinecraftServer.getCommandManager().getConsoleSender(),
+                                command));
             }
-        }, "ConsoleReader").start();
+        });
     }
 
     private static byte[] loadServerIcon() {

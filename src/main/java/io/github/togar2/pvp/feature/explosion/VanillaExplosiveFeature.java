@@ -37,6 +37,22 @@ import net.minestom.server.sound.SoundEvent;
  * Modified for PvP server: Respawn Anchor always explodes regardless of dimension.
  */
 public class VanillaExplosiveFeature implements ExplosiveFeature, RegistrableFeature {
+	public static final double RESPAWN_ANCHOR_EXPLOSION_POWER = 5.0;
+	public static boolean areEndCrystalPlacementSpacesEmpty(net.minestom.server.instance.block.Block b1, net.minestom.server.instance.block.Block b2) {
+		return b1.isAir() && b2.isAir();
+	}
+	public static boolean canEndCrystalBePlacedOn(net.minestom.server.instance.block.Block block) {
+		return block.compare(net.minestom.server.instance.block.Block.OBSIDIAN) || block.compare(net.minestom.server.instance.block.Block.BEDROCK);
+	}
+	public static boolean respawnAnchorWorks(net.minestom.server.world.DimensionType dimension) {
+		net.minestom.server.world.attribute.EnvironmentAttributeMap.Entry<?, ?> entry = dimension.attributes().entries().get(net.minestom.server.world.attribute.EnvironmentAttribute.RESPAWN_ANCHOR_WORKS);
+		if (entry != null && entry.argument() instanceof Boolean b) return b;
+		return true;
+	}
+	public static boolean isRespawnAnchorExplosiveDimension(java.lang.String dimension) {
+		return dimension.equals("minecraft:overworld") || dimension.equals("minecraft:the_end");
+	}
+
 	public static final DefinedFeature<VanillaExplosiveFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.EXPLOSIVE, VanillaExplosiveFeature::new,
 			FeatureType.EXPLOSION, FeatureType.ITEM_DAMAGE
@@ -90,7 +106,6 @@ public class VanillaExplosiveFeature implements ExplosiveFeature, RegistrableFea
 
 			Point above = event.getPosition().add(0, 1, 0);
 			if (!instance.getBlock(above).isAir()) return;
-			if (!instance.getBlock(above.add(0, 1, 0)).isAir()) return;
 
 			BoundingBox checkIntersect = new BoundingBox(1, 2, 1);
 			for (Entity entity : instance.getNearbyEntities(above, 3)) {
@@ -102,6 +117,7 @@ public class VanillaExplosiveFeature implements ExplosiveFeature, RegistrableFea
 
 			EventDispatcher.callCancellable(crystalPlaceEvent, () -> {
 				CrystalEntity entity = new CrystalEntity();
+				org.qoneq.minestom.util.CombatEntityOwnership.mark(entity, event.getPlayer());
 				entity.setInstance(instance, crystalPlaceEvent.getSpawnPosition());
 
 				if (event.getPlayer().getGameMode() != GameMode.CREATIVE)

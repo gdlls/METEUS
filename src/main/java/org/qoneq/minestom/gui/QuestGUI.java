@@ -23,6 +23,12 @@ public class QuestGUI {
         this.playerDataManager = playerDataManager;
     }
 
+    private MainMenuGUI mainMenuGUI;
+    private StatsGUI statsGUI;
+
+    public void setMainMenuGUI(MainMenuGUI mainMenuGUI) { this.mainMenuGUI = mainMenuGUI; }
+    public void setStatsGUI(StatsGUI statsGUI) { this.statsGUI = statsGUI; }
+
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
                 Component.text("퀘스트 목록", NamedTextColor.YELLOW, TextDecoration.BOLD));

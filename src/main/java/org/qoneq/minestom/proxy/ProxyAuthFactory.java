@@ -6,7 +6,7 @@ public final class ProxyAuthFactory {
     private ProxyAuthFactory() {
     }
 
-    public static Auth createAuth(ProxySettings settings) {
+    public static Auth createAuth(ProxySettings settings, boolean standaloneOnlineMode) {
         System.out.println("[PROXY] Mode: " + settings.mode().name().toLowerCase()
                 + ", cluster role: " + settings.clusterRole().name().toLowerCase()
                 + ", server id: " + settings.serverId());
@@ -25,7 +25,11 @@ public final class ProxyAuthFactory {
                 yield new Auth.Bungee();
             }
             case NONE -> {
-                System.out.println("[PROXY] Running without proxy forwarding.");
+                if (standaloneOnlineMode) {
+                    System.out.println("[PROXY] Running without proxy forwarding using Mojang online auth.");
+                    yield new Auth.Online();
+                }
+                System.err.println("[PROXY] Standalone offline auth enabled; player identities are not verified.");
                 yield new Auth.Offline();
             }
         };
@@ -34,8 +38,10 @@ public final class ProxyAuthFactory {
     private static Auth createVelocityAuth(ProxySettings settings) {
         String secret = settings.forwardingSecret();
         if (secret == null || secret.isBlank()) {
-            System.err.println("[PROXY] Velocity/Meteus forwarding secret is empty. Falling back to offline auth.");
-            return new Auth.Offline();
+            throw new IllegalStateException(
+                    "[PROXY] Velocity/Meteus forwarding secret is empty. "
+                            + "Set proxy.forwarding-secret, enable the embedded proxy runtime, "
+                            + "or use proxy.type: none for standalone mode.");
         }
 
         System.out.println("[PROXY] Modern forwarding enabled.");

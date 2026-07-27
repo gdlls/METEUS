@@ -1,17 +1,18 @@
 package io.github.togar2.pvp.entity.projectile;
 
-import io.github.togar2.pvp.entity.AreaEffectCloud;
 import io.github.togar2.pvp.feature.effect.EffectFeature;
 import io.github.togar2.pvp.utils.EffectUtil;
 import net.minestom.server.collision.BoundingBox;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.Pos;
-import net.minestom.server.entity.*;
-import net.minestom.server.entity.metadata.item.LingeringPotionMeta;
+import net.minestom.server.entity.Entity;
+import net.minestom.server.entity.EntityType;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.LivingEntity;
+import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.item.SplashPotionMeta;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.component.PotionContents;
-import net.minestom.server.particle.Particle;
 import net.minestom.server.potion.Potion;
 import net.minestom.server.worldevent.WorldEvent;
 import org.jetbrains.annotations.NotNull;
@@ -21,102 +22,116 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-public class ThrownPotion extends CustomEntityProjectile implements ItemHoldingProjectile {
+/**
+ * Splash-potion projectile used by the server's potion kits.
+ */
+public final class ThrownPotion extends CustomEntityProjectile implements ItemHoldingProjectile {
+	public static final double SPLASH_RANGE_SQUARED = 16.0;
+
 	private final EffectFeature effectFeature;
-	private final boolean lingering;
-	
-	public ThrownPotion(@Nullable Entity shooter, EffectFeature effectFeature, boolean lingering) {
-		super(shooter, lingering ? EntityType.LINGERING_POTION : EntityType.SPLASH_POTION);
+
+	public ThrownPotion(@Nullable Entity shooter, EffectFeature effectFeature) {
+		super(shooter, EntityType.SPLASH_POTION);
 		this.effectFeature = effectFeature;
-		this.lingering = lingering;
-		
-		// Why does Minestom have the wrong value 0.03 in its registries?
+		// Vanilla throwable potions use gravity 0.05. Minestom's registry value is 0.03.
 		setAerodynamics(getAerodynamics().withGravity(0.05));
 	}
-	
+
 	@Override
 	public boolean onHit(Entity entity) {
-		splash(entity);
+		splash();
 		return true;
 	}
-	
+
 	@Override
 	public boolean onStuck() {
-		splash(null);
+		splash();
 		return true;
 	}
-	
-	public void splash(@Nullable Entity entity) {
+
+	private void splash() {
 		ItemStack item = getItem();
-		
-		PotionContents potionContents = item.get(DataComponents.POTION_CONTENTS);
-		List<Potion> potions = effectFeature.getAllPotions(potionContents);
-		
-		Pos position = getPosition();
-		
-		if (!potions.isEmpty()) {
-			if (lingering) {
-				AreaEffectCloud areaEffectCloud = new AreaEffectCloud(600, 3.0f, Particle.ENTITY_EFFECT,
-						-0.005f, -0.5f, 20, 0, 10, potionContents, null, effectFeature);
-				areaEffectCloud.setInstance(getInstance(), position);
-			} else {
-				applySplash(potionContents, entity);
-			}
-		}
-		
-		boolean instantEffect = false;
-		for (Potion potion : potions) {
-			if (potion.effect().registry().isInstantaneous()) {
-				instantEffect = true;
-				break;
-			}
-		}
-		
-		WorldEvent effect = instantEffect ? WorldEvent.PARTICLES_INSTANT_POTION_SPLASH : WorldEvent.PARTICLES_SPELL_POTION_SPLASH;
+		PotionContents contents = item.get(DataComponents.POTION_CONTENTS);
+		if (contents == null) contents = PotionContents.EMPTY;
+		List<Potion> potions = effectFeature.getAllPotions(contents);
+		Pos impact = lastCollisionPosition != null ? lastCollisionPosition : getPosition();
+
+		if (!potions.isEmpty()) applySplash(contents, impact);
+
+		boolean instant = potions.stream()
+				.anyMatch(potion -> potion.effect().registry().isInstantaneous());
+		WorldEvent particles = instant
+				? WorldEvent.PARTICLES_INSTANT_POTION_SPLASH
+				: WorldEvent.PARTICLES_SPELL_POTION_SPLASH;
 		EffectUtil.sendNearby(
-				Objects.requireNonNull(getInstance()), effect, position.blockX(),
-				position.blockY(), position.blockZ(), effectFeature.getPotionColor(potionContents),
-				64.0, false
-		);
+				Objects.requireNonNull(getInstance()), particles,
+				impact.blockX(), impact.blockY(), impact.blockZ(),
+				effectFeature.getPotionColor(contents), 64.0, false);
 	}
-	
-	private void applySplash(PotionContents potionContents, @Nullable Entity hitEntity) {
-		BoundingBox boundingBox = getBoundingBox().expand(8.0, 4.0, 8.0);
+
+	private void applySplash(PotionContents contents, Pos impact) {
+		Entity shooter = getShooter();
+		float durationScale = Objects.requireNonNullElse(
+				getItem().get(DataComponents.POTION_DURATION_SCALE), 1.0F);
+		BoundingBox potionBox = getBoundingBox();
+		BoundingBox searchBox = potionBox.growSymmetrically(4.0, 2.0, 4.0);
+
 		List<LivingEntity> entities = Objects.requireNonNull(getInstance()).getEntities().stream()
-				.filter(entity -> boundingBox.intersectEntity(getPosition().add(0, -2, 0), entity))
-				.filter(entity -> entity instanceof LivingEntity
-						&& !(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR))
-				.map(entity -> (LivingEntity) entity).collect(Collectors.toList());
-		
-		if (hitEntity instanceof LivingEntity && !entities.contains(hitEntity))
-			entities.add((LivingEntity) hitEntity);
-		if (entities.isEmpty()) return;
-		
+				.filter(entity -> searchBox.intersectEntity(impact, entity))
+				.filter(entity -> entity instanceof LivingEntity)
+				.map(entity -> (LivingEntity) entity)
+				.filter(entity -> !(entity instanceof Player player
+						&& player.getGameMode() == GameMode.SPECTATOR))
+				.collect(Collectors.toList());
+
 		for (LivingEntity entity : entities) {
 			if (entity.getEntityType() == EntityType.ARMOR_STAND) continue;
-			
-			double distanceSquared = getDistanceSquared(entity);
-			if (distanceSquared >= 16.0) continue;
-			
-			double proximity = entity == hitEntity ? 1.0 : (1.0 - Math.sqrt(distanceSquared) / 4.0);
-			effectFeature.addSplashPotionEffects(entity, potionContents, proximity, this, getShooter());
+			if (entity != shooter
+					&& !io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, entity)) {
+				continue;
+			}
+
+			double distanceSquared = boxDistanceSquared(
+					potionBox, impact, entity, getHitboxMargin());
+			if (distanceSquared >= SPLASH_RANGE_SQUARED) continue;
+
+			double proximity = 1.0 - Math.sqrt(distanceSquared) / 4.0;
+			effectFeature.addSplashPotionEffects(
+					entity, contents, proximity, durationScale, this, shooter);
 		}
 	}
-	
-	@NotNull
-	public ItemStack getItem() {
-		if (lingering) {
-			return ((LingeringPotionMeta) getEntityMeta()).getItem();
-		}
+
+	public static double boxDistanceSquared(
+			BoundingBox potionBox, Pos potionPos, Entity victim, double margin) {
+		BoundingBox victimBox = victim.getBoundingBox();
+		Pos victimPos = victim.getPosition();
+		double gapX = axisGap(
+				potionPos.x() + potionBox.minX(), potionPos.x() + potionBox.maxX(),
+				victimPos.x() + victimBox.minX() - margin,
+				victimPos.x() + victimBox.maxX() + margin);
+		double gapY = axisGap(
+				potionPos.y() + potionBox.minY(), potionPos.y() + potionBox.maxY(),
+				victimPos.y() + victimBox.minY() - margin,
+				victimPos.y() + victimBox.maxY() + margin);
+		double gapZ = axisGap(
+				potionPos.z() + potionBox.minZ(), potionPos.z() + potionBox.maxZ(),
+				victimPos.z() + victimBox.minZ() - margin,
+				victimPos.z() + victimBox.maxZ() + margin);
+		return gapX * gapX + gapY * gapY + gapZ * gapZ;
+	}
+
+	private static double axisGap(double minA, double maxA, double minB, double maxB) {
+		if (maxA < minB) return minB - maxA;
+		if (maxB < minA) return minA - maxB;
+		return 0.0;
+	}
+
+	public @NotNull ItemStack getItem() {
 		return ((SplashPotionMeta) getEntityMeta()).getItem();
 	}
-	
+
 	@Override
 	public void setItem(@NotNull ItemStack item) {
-		if (lingering) {
-			((LingeringPotionMeta) getEntityMeta()).setItem(item);
-		} else {
-			((SplashPotionMeta) getEntityMeta()).setItem(item);
-		}
+		((SplashPotionMeta) getEntityMeta()).setItem(item.withAmount(1));
 	}
 }

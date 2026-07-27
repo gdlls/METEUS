@@ -3,6 +3,9 @@ package org.qoneq.minestom.util;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
+import org.qoneq.minestom.listener.BlockDropListener;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -13,14 +16,17 @@ import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Vanilla-style fluid spread for buildable PvP instances.
  * Water uses source level 0, horizontal levels 1-7, and falling level 8.
  */
 public class FluidSimulation {
+	public static final int LAVA_OVERWORLD_SPREAD_DELAY_TICKS = 30;
 
     private static final Set<FluidKey> scheduledSpreads = ConcurrentHashMap.newKeySet();
+    private static final Set<FluidKey> changedThisTick = new HashSet<>();
     private static final Queue<FluidTask> taskQueue = new PriorityQueue<>(
             Comparator.comparingLong(FluidTask::scheduledTick));
 
@@ -40,6 +46,7 @@ public class FluidSimulation {
 
     public static void tick() {
         currentTick++;
+        changedThisTick.clear();
         while (!taskQueue.isEmpty() && taskQueue.peek().scheduledTick() <= currentTick) {
             FluidTask task = taskQueue.poll();
             if (task == null) continue;
@@ -50,17 +57,47 @@ public class FluidSimulation {
 
     private static void processTask(Instance instance, Point origin, boolean lava) {
         if (instance == null || !instance.isRegistered()) return;
+        if (!isLoaded(instance, origin)) return;
 
         Block current = instance.getBlock(origin);
-        if (!isFluid(current, lava)) return;
+        if (changedThisTick.contains(fluidKey(instance, origin, lava))) {
+            scheduleSpread(instance, origin, lava);
+            return;
+        }
+        if (!isFluid(current, lava)) {
+            if (!canFluidReplace(current)) return;
+            int incomingLevel = incomingFluidLevel(instance, origin, lava);
+            if (!lava && canBecomeWaterSource(instance, origin)) incomingLevel = 0;
+            if (incomingLevel < 0) return;
+            setFluid(instance, origin, lava, incomingLevel);
+            // A fluid block created by this tick must not spread until its own
+            // scheduled fluid tick. Otherwise already-queued neighbouring air
+            // tasks can make a stream advance several blocks in one tick.
+            scheduleSpread(instance, origin, lava);
+            return;
+        }
+
+        if (lava && solidifyLavaAt(instance, origin, current)) return;
 
         if (!lava && fluidLevel(current) != 0 && canBecomeWaterSource(instance, origin)) {
             setFluid(instance, origin, false, 0);
             current = instance.getBlock(origin);
+        } else if (fluidLevel(current) != 0) {
+            int supportedLevel = incomingFluidLevel(instance, origin, lava);
+            if (supportedLevel < 0) {
+                instance.setBlock(origin, Block.AIR);
+                scheduleFluidNeighbors(instance, origin, lava);
+                return;
+            }
+            if (supportedLevel != fluidLevel(current)) {
+                setFluid(instance, origin, lava, supportedLevel);
+                current = instance.getBlock(origin);
+            }
         }
 
         Point below = origin.add(0, -1, 0);
-        Block belowBlock = instance.getBlock(below);
+        Block belowBlock = blockIfLoaded(instance, below);
+        if (belowBlock == null) return;
         if (handleFluidInteraction(instance, below, belowBlock, lava)) {
             scheduleFluidNeighbors(instance, origin, lava);
             return;
@@ -68,9 +105,14 @@ public class FluidSimulation {
         if (canReplaceWithFluid(belowBlock, lava, 8)) {
             setFluid(instance, below, lava, 8);
             scheduleFluidNeighbors(instance, below, lava);
-            if (fluidLevel(current) != 0) {
+            if (fluidLevel(current) != 0 || lava || countWaterSourceNeighbors(instance, origin) < 3) {
                 return;
             }
+        }
+        // A falling column only fans out once it lands. Its intermediate
+        // blocks have falling level 8 and a same-fluid block directly below.
+        if (fluidLevel(current) >= 8 && isFluid(belowBlock, lava)) {
+            return;
         }
 
         int nextLevel = nextHorizontalLevel(current);
@@ -79,7 +121,8 @@ public class FluidSimulation {
 
         for (int[] dir : getSpreadDirections(instance, origin, lava, nextLevel, maxLevel)) {
             Point neighbor = origin.add(dir[0], 0, dir[1]);
-            Block neighborBlock = instance.getBlock(neighbor);
+            Block neighborBlock = blockIfLoaded(instance, neighbor);
+            if (neighborBlock == null) continue;
             if (handleFluidInteraction(instance, neighbor, neighborBlock, lava)) {
                 scheduleFluidNeighbors(instance, origin, lava);
                 continue;
@@ -88,9 +131,30 @@ public class FluidSimulation {
                 continue;
             }
 
-            setFluid(instance, neighbor, lava, nextLevel);
+            if (lava && wouldLavaSolidify(instance, neighbor)) {
+                instance.setBlock(neighbor, Block.COBBLESTONE);
+            } else {
+                setFluid(instance, neighbor, lava, nextLevel);
+            }
             scheduleFluidNeighbors(instance, neighbor, lava);
         }
+    }
+
+    private static int incomingFluidLevel(Instance instance, Point pos, boolean lava) {
+        int maxLevel = lava ? LAVA_HORIZONTAL_RANGE : WATER_HORIZONTAL_RANGE;
+        Point above = pos.add(0, 1, 0);
+        Block aboveBlock = blockIfLoaded(instance, above);
+        if (aboveBlock != null && isFluid(aboveBlock, lava)) return 8;
+
+        int minimum = Integer.MAX_VALUE;
+        for (int[] dir : HORIZONTAL_DIRECTIONS) {
+            Block neighbor = blockIfLoaded(instance, pos.add(dir[0], 0, dir[1]));
+            if (neighbor == null || !isFluid(neighbor, lava)) continue;
+            int level = fluidLevel(neighbor);
+            if (level < 8) minimum = Math.min(minimum, level);
+        }
+        if (minimum == Integer.MAX_VALUE || minimum + 1 > maxLevel) return -1;
+        return minimum + 1;
     }
 
     private static List<int[]> getSpreadDirections(Instance instance, Point origin, boolean lava, int nextLevel, int maxLevel) {
@@ -100,7 +164,8 @@ public class FluidSimulation {
 
         for (int[] dir : HORIZONTAL_DIRECTIONS) {
             Point neighbor = origin.add(dir[0], 0, dir[1]);
-            Block neighborBlock = instance.getBlock(neighbor);
+            Block neighborBlock = blockIfLoaded(instance, neighbor);
+            if (neighborBlock == null) continue;
             if (!canFlowIntoOrInteract(neighborBlock, lava, nextLevel)) {
                 continue;
             }
@@ -122,7 +187,8 @@ public class FluidSimulation {
     private static int getMinDropDistance(Instance instance, Point pos, boolean lava,
                                           int distance, int maxDistance, int fromDx, int fromDz) {
         Point below = pos.add(0, -1, 0);
-        if (canDropInto(instance.getBlock(below), lava)) {
+        Block belowBlock = blockIfLoaded(instance, below);
+        if (belowBlock != null && canDropInto(belowBlock, lava)) {
             return distance;
         }
         if (distance >= maxDistance) {
@@ -135,7 +201,8 @@ public class FluidSimulation {
                 continue;
             }
             Point next = pos.add(dir[0], 0, dir[1]);
-            Block nextBlock = instance.getBlock(next);
+            Block nextBlock = blockIfLoaded(instance, next);
+            if (nextBlock == null) continue;
             if (!canSearchThrough(nextBlock, lava)) {
                 continue;
             }
@@ -159,7 +226,7 @@ public class FluidSimulation {
             return true;
         }
         if (!lava && block.compare(Block.LAVA)) {
-            instance.setBlock(pos, Block.COBBLESTONE);
+            instance.setBlock(pos, fluidLevel(block) == 0 ? Block.OBSIDIAN : Block.COBBLESTONE);
             return true;
         }
         return false;
@@ -172,6 +239,7 @@ public class FluidSimulation {
 
     public static void placeLava(Instance instance, Point pos) {
         setFluid(instance, pos, true, 0);
+        if (isLoaded(instance, pos)) solidifyLavaAt(instance, pos, instance.getBlock(pos));
         scheduleFluidNeighbors(instance, pos, true);
     }
 
@@ -238,8 +306,15 @@ public class FluidSimulation {
     }
 
     private static void setFluid(Instance instance, Point pos, boolean lava, int level) {
+        if (!isLoaded(instance, pos)) return;
+        Block previous = instance.getBlock(pos);
+        if (!lava && previous.compare(Block.COBWEB)) {
+            BlockDropListener.spawnBlockDrop(instance, pos, ItemStack.of(Material.STRING),
+                    ThreadLocalRandom.current());
+        }
         Block base = lava ? Block.LAVA : Block.WATER;
         instance.setBlock(pos, base.withProperty("level", Integer.toString(Math.clamp(level, 0, 15))));
+        changedThisTick.add(fluidKey(instance, pos, lava));
     }
 
     private static boolean isFluid(Block block, boolean lava) {
@@ -282,37 +357,44 @@ public class FluidSimulation {
     }
 
     private static boolean canBecomeWaterSource(Instance instance, Point pos) {
+        int sourceNeighbors = countWaterSourceNeighbors(instance, pos);
+        if (sourceNeighbors < 2) return false;
+
+        Block below = blockIfLoaded(instance, pos.add(0, -1, 0));
+        return below != null && ((isFluid(below, false) && fluidLevel(below) == 0)
+                || (!below.isAir() && !below.isLiquid()));
+    }
+
+    private static int countWaterSourceNeighbors(Instance instance, Point pos) {
         int sourceNeighbors = 0;
         for (int[] dir : HORIZONTAL_DIRECTIONS) {
-            Block neighbor = instance.getBlock(pos.add(dir[0], 0, dir[1]));
-            if (isFluid(neighbor, false) && fluidLevel(neighbor) == 0) {
+            Block neighbor = blockIfLoaded(instance, pos.add(dir[0], 0, dir[1]));
+            if (neighbor != null && ((isFluid(neighbor, false) && fluidLevel(neighbor) == 0)
+                    || "true".equals(neighbor.getProperty("waterlogged")))) {
                 sourceNeighbors++;
             }
         }
-        if (sourceNeighbors < 2) {
-            return false;
-        }
-
-        Block below = instance.getBlock(pos.add(0, -1, 0));
-        return (isFluid(below, false) && fluidLevel(below) == 0)
-                || (!below.isAir() && !below.isLiquid());
+        return sourceNeighbors;
     }
 
-    private static void scheduleFluidNeighbors(Instance instance, Point pos, boolean lava) {
+    public static void scheduleFluidNeighbors(Instance instance, Point pos, boolean lava) {
         scheduleSpread(instance, pos, lava);
         for (int[] dir : HORIZONTAL_DIRECTIONS) {
             Point neighbor = pos.add(dir[0], 0, dir[1]);
-            if (isFluid(instance.getBlock(neighbor), lava)) {
+            Block block = blockIfLoaded(instance, neighbor);
+            if (block != null && (isFluid(block, lava) || canFluidReplace(block))) {
                 scheduleSpread(instance, neighbor, lava);
             }
         }
 
         Point above = pos.add(0, 1, 0);
-        if (isFluid(instance.getBlock(above), lava)) {
+        Block aboveBlock = blockIfLoaded(instance, above);
+        if (aboveBlock != null && isFluid(aboveBlock, lava)) {
             scheduleSpread(instance, above, lava);
         }
         Point below = pos.add(0, -1, 0);
-        if (isFluid(instance.getBlock(below), lava)) {
+        Block belowBlock = blockIfLoaded(instance, below);
+        if (belowBlock != null && isFluid(belowBlock, lava)) {
             scheduleSpread(instance, below, lava);
         }
     }
@@ -330,6 +412,61 @@ public class FluidSimulation {
     }
 
     public static boolean canFluidReplace(Block block) {
-        return block.isAir() || (block.registry().isReplaceable() && !block.isLiquid());
+        if (block.isAir()) return true;
+        // These blocks are reported as solid by Minestom despite being
+        // destroyed by flowing fluid in vanilla.
+        if (block.compare(Block.TORCH) || block.compare(Block.COBWEB)) return true;
+        if (block.isLiquid() || block.isSolid()) return false;
+        if (block.compare(Block.OAK_DOOR) || block.compare(Block.IRON_DOOR)
+                || block.compare(Block.OAK_SIGN) || block.compare(Block.OAK_WALL_SIGN)
+                || block.compare(Block.OAK_HANGING_SIGN) || block.compare(Block.LADDER)
+                || block.compare(Block.SUGAR_CANE) || block.compare(Block.BUBBLE_COLUMN)
+                || block.compare(Block.NETHER_PORTAL) || block.compare(Block.END_PORTAL)
+                || block.compare(Block.END_GATEWAY) || block.compare(Block.STRUCTURE_VOID)) {
+            return false;
+        }
+        return block.registry().isReplaceable();
+    }
+
+    private static boolean solidifyLavaAt(Instance instance, Point pos, Block lava) {
+        if (!isFluid(lava, true)) return false;
+        if (isBasaltFormation(instance, pos)) {
+            instance.setBlock(pos, Block.BASALT);
+            return true;
+        }
+        if (wouldLavaSolidify(instance, pos)) {
+            instance.setBlock(pos, fluidLevel(lava) == 0 ? Block.OBSIDIAN : Block.COBBLESTONE);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean wouldLavaSolidify(Instance instance, Point pos) {
+        for (int[] dir : HORIZONTAL_DIRECTIONS) {
+            Block neighbor = blockIfLoaded(instance, pos.add(dir[0], 0, dir[1]));
+            if (neighbor != null && (neighbor.compare(Block.WATER)
+                    || "true".equals(neighbor.getProperty("waterlogged")))) return true;
+        }
+        Block above = blockIfLoaded(instance, pos.add(0, 1, 0));
+        return above != null && above.compare(Block.WATER);
+    }
+
+    private static boolean isBasaltFormation(Instance instance, Point pos) {
+        Block below = blockIfLoaded(instance, pos.add(0, -1, 0));
+        if (below == null || !below.compare(Block.SOUL_SOIL)) return false;
+        int[][] directions = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        for (int[] direction : directions) {
+            Block block = blockIfLoaded(instance, pos.add(direction[0], direction[1], direction[2]));
+            if (block != null && block.compare(Block.BLUE_ICE)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isLoaded(Instance instance, Point point) {
+        return instance.isChunkLoaded(point.blockX() >> 4, point.blockZ() >> 4);
+    }
+
+    private static Block blockIfLoaded(Instance instance, Point point) {
+        return isLoaded(instance, point) ? instance.getBlock(point) : null;
     }
 }

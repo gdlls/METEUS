@@ -21,8 +21,9 @@ public class ProtectionEnchantment extends CombatEnchantment {
 	@Override
 	public int getProtectionAmount(int level, DamageType damageType,
 	                               EnchantmentFeature feature, FeatureConfiguration configuration) {
-		DamageTypeInfo damageTypeInfo = DamageTypeInfo.of(MinecraftServer.getDamageTypeRegistry().getKey(damageType));
-		if (damageTypeInfo.outOfWorld()) {
+		var damageTypeKey = MinecraftServer.getDamageTypeRegistry().getKey(damageType);
+		DamageTypeInfo damageTypeInfo = DamageTypeInfo.of(damageTypeKey);
+		if (DamageTypeInfo.bypassesInvulnerability(damageTypeKey)) {
 			return 0;
 		} else if (type == Type.ALL) {
 			return level;
@@ -37,6 +38,10 @@ public class ProtectionEnchantment extends CombatEnchantment {
 		}
 	}
 	
+	public Type getType() {
+		return type;
+	}
+
 	public enum Type {
 		ALL, FIRE, FALL, EXPLOSION, PROJECTILE
 	}

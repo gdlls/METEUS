@@ -1,6 +1,5 @@
 package io.github.togar2.pvp.feature.attack;
 
-import io.github.togar2.pvp.enchantment.EntityGroup;
 import io.github.togar2.pvp.enums.Tool;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
@@ -16,6 +15,8 @@ import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.entity.damage.DamageType;
+import net.minestom.server.event.player.PlayerMoveEvent;
+import net.minestom.server.event.player.PlayerTickEndEvent;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
@@ -24,10 +25,31 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import io.github.togar2.pvp.feature.RegistrableFeature;
+
 /**
  * Vanilla implementation of {@link SweepingFeature}
  */
-public class VanillaSweepingFeature implements SweepingFeature {
+public class VanillaSweepingFeature implements SweepingFeature, RegistrableFeature {
+	public void init(net.minestom.server.event.EventNode<net.minestom.server.event.trait.EntityInstanceEvent> node) {
+		node.addListener(PlayerMoveEvent.class, event -> {
+			Pos current = event.getPlayer().getPosition();
+			Pos next = event.getNewPosition();
+			io.github.togar2.pvp.utils.KnownMovement.record(event.getPlayer(), new net.minestom.server.coordinate.Vec(
+					next.x() - current.x(), next.y() - current.y(), next.z() - current.z()));
+		});
+		node.addListener(PlayerTickEndEvent.class,
+				event -> io.github.togar2.pvp.utils.KnownMovement.clientTickEnded(event.getPlayer()));
+	}
+	public static final double SWEEP_MOVEMENT_FACTOR = 1.0;
+	public static final double SWEEP_TARGET_EXPAND_XZ = 1.0;
+	public static final double SWEEP_TARGET_EXPAND_Y = 0.25;
+	public static float calculateSweepingDamage(float baseDamage, int level) {
+		float sweepingMultiplier = 0;
+		if (level > 0) sweepingMultiplier = 1.0f - (1.0f / (float) (level + 1));
+		return 1.0f + sweepingMultiplier * baseDamage;
+	}
+	public static float calculateSweepingVictimDamage(float baseDamage, float cooldownProgress) { return baseDamage * cooldownProgress; }
 	public static final DefinedFeature<VanillaSweepingFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.SWEEPING, VanillaSweepingFeature::new,
 			FeatureType.ENCHANTMENT, FeatureType.KNOCKBACK
@@ -52,11 +74,12 @@ public class VanillaSweepingFeature implements SweepingFeature {
 	public boolean shouldSweep(LivingEntity attacker, AttackValues.PreSweeping values) {
 		if (!values.strong() || values.critical() || values.sprint() || !attacker.isOnGround()) return false;
 		
-		double lastMoveDistance = attacker.getPreviousPosition().distance(attacker.getPosition()) * 0.6;
-		if (lastMoveDistance >= attacker.getAttributeValue(Attribute.MOVEMENT_SPEED)) return false;
+		var movement = io.github.togar2.pvp.utils.KnownMovement.value(attacker);
+		double horizontalSpeedSquared = movement.x() * movement.x() + movement.z() * movement.z();
+		double maximumSpeed = attacker.getAttributeValue(Attribute.MOVEMENT_SPEED) * 2.5;
+		if (horizontalSpeedSquared >= maximumSpeed * maximumSpeed) return false;
 		
-		Tool tool = Tool.fromMaterial(attacker.getItemInMainHand().material());
-		return tool != null && tool.isSword();
+		return Tool.isSword(attacker.getItemInMainHand().material());
 	}
 	
 	@Override
@@ -68,8 +91,9 @@ public class VanillaSweepingFeature implements SweepingFeature {
 	}
 	
 	@Override
-	public Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target, float damage) {
-		float sweepingDamage = getSweepingDamage(attacker, damage);
+	public Collection<LivingEntity> applySweeping(LivingEntity attacker, LivingEntity target,
+	                                              float baseDamage, double cooldownProgress) {
+		float sweepingDamage = getSweepingDamage(attacker, baseDamage);
 		Instance instance = target.getInstance();
 		if (instance == null || attacker.getInstance() != instance) {
 			return new ArrayList<>();
@@ -82,21 +106,24 @@ public class VanillaSweepingFeature implements SweepingFeature {
 			if (nearbyEntity == target || nearbyEntity == attacker) continue;
 			if (!(nearbyEntity instanceof LivingEntity living)) continue;
 			if (nearbyEntity.getEntityType() == EntityType.ARMOR_STAND) continue;
+			if (!io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(attacker, living)) continue;
 			if (!boundingBox.intersectEntity(target.getPosition(), nearbyEntity)) continue;
 			
-			// Apply sweeping knockback and damage to the entity
+			// Vanilla only applies sweeping knockback after the secondary hit
+			// was accepted.
 			if (attacker.getPosition().distanceSquared(nearbyEntity.getPosition()) < 9.0) {
-				affectedEntities.add(living);
-				knockbackFeature.applySweepingKnockback(attacker, living);
+				float currentDamage = sweepingDamage
+						+ enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+				currentDamage *= (float) cooldownProgress;
 				
-				float currentDamage = sweepingDamage + enchantmentFeature.getAttackDamage(
-						attacker.getItemInMainHand(), EntityGroup.ofEntity(target));
-				
-				living.damage(new Damage(
+				if (living.damage(new Damage(
 						attacker instanceof Player ? DamageType.PLAYER_ATTACK : DamageType.MOB_ATTACK,
 						attacker, attacker,
 						null, currentDamage
-				));
+				))) {
+					knockbackFeature.applySweepingKnockback(attacker, living);
+					affectedEntities.add(living);
+				}
 			}
 		}
 		

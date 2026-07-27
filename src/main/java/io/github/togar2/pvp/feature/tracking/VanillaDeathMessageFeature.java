@@ -30,6 +30,15 @@ public class VanillaDeathMessageFeature implements TrackingFeature, RegistrableF
 	);
 	
 	public static final Tag<CombatManager> COMBAT_MANAGER = Tag.Transient("combatManager");
+
+	private static CombatManager combatManager(Player player) {
+		CombatManager manager = player.getTag(COMBAT_MANAGER);
+		if (manager == null) {
+			manager = new CombatManager(player);
+			player.setTag(COMBAT_MANAGER, manager);
+		}
+		return manager;
+	}
 	
 	private final FeatureConfiguration configuration;
 	
@@ -52,9 +61,9 @@ public class VanillaDeathMessageFeature implements TrackingFeature, RegistrableF
 	
 	@Override
 	public void init(EventNode<EntityInstanceEvent> node) {
-		node.addListener(PlayerSpawnEvent.class, event -> event.getPlayer().getTag(COMBAT_MANAGER).reset());
+		node.addListener(PlayerSpawnEvent.class, event -> combatManager(event.getPlayer()).reset());
 		
-		node.addListener(PlayerTickEvent.class, event -> event.getPlayer().getTag(COMBAT_MANAGER).tick());
+		node.addListener(PlayerTickEvent.class, event -> combatManager(event.getPlayer()).tick());
 		
 		node.addListener(PlayerDeathEvent.class, event -> {
 			// Removed setChatMessage and setDeathText to prevent duplicate kill logs
@@ -65,11 +74,11 @@ public class VanillaDeathMessageFeature implements TrackingFeature, RegistrableF
 	@Override
 	public void recordDamage(Player player, @Nullable Entity attacker, Damage damage) {
 		int id = attacker == null ? -1 : attacker.getEntityId();
-		player.getTag(COMBAT_MANAGER).recordDamage(id, damage, fallFeature, playerStateFeature);
+		combatManager(player).recordDamage(id, damage, fallFeature, playerStateFeature);
 	}
 	
 	@Override
 	public @Nullable Component getDeathMessage(Player player) {
-		return player.getTag(COMBAT_MANAGER).getDeathMessage();
+		return combatManager(player).getDeathMessage();
 	}
 }

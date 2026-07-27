@@ -78,7 +78,11 @@ public class AdminCommand extends Command {
                 String duration = context.get(durationArg);
                 String reason = String.join(" ", context.get(reasonArg));
                 long durationMs = parseDuration(duration);
-                long expiry = durationMs >= 0 ? System.currentTimeMillis() + durationMs : -1L;
+                if (durationMs < 0) {
+                    sender.sendMessage(Component.text("잘못된 기간입니다. 예: 10m, 1h, 1d", NamedTextColor.RED));
+                    return;
+                }
+                long expiry = System.currentTimeMillis() + durationMs;
                 muteManager.mute(target.getUuid(), expiry, reason);
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님을 " + duration + " 동안 뮤트했습니다."));
                 target.sendMessage(Component.text("§c관리자에 의해 채팅이 금지되었습니다. (기간: " + duration + ", 사유: " + reason + ")"));
@@ -154,8 +158,12 @@ public class AdminCommand extends Command {
                 String duration = context.get(durationArg);
                 String reason = String.join(" ", context.get(reasonArg));
                 long durationMs = parseDuration(duration);
-                long expiry = durationMs >= 0 ? System.currentTimeMillis() + durationMs : -1L;
-                java.util.Date expiryDate = expiry != -1 ? new java.util.Date(expiry) : null;
+                if (durationMs < 0) {
+                    sender.sendMessage(Component.text("잘못된 기간입니다. 예: 10m, 1h, 1d", NamedTextColor.RED));
+                    return;
+                }
+                long expiry = System.currentTimeMillis() + durationMs;
+                java.util.Date expiryDate = new java.util.Date(expiry);
                 banManager.ban(target.getUuid(), expiry, reason);
                 target.kick(banManager.formatBanMessage(reason, expiryDate));
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님을 " + duration + " 동안 차단했습니다."));
@@ -397,25 +405,37 @@ public class AdminCommand extends Command {
                 if (sender instanceof Player p) boostManager.openBoostMenu(p);
             });
         }});
-        addSubcommand(new Command("map") {{
+        addSubcommand(new Command("axeshield") {{
             setCondition((sender, commandString) -> {
                 if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
                 return true;
             });
             addSyntax((sender, context) -> {
-                if (sender instanceof Player p) {
-                    worldManager.setSpawnPoint(context.get(playerOfflineArg), p.getPosition());
-                    sender.sendMessage(Component.text("§a스폰 지점 설정 완료."));
-                }
-            }, playerOfflineArg);
+                boolean currentState = io.github.togar2.pvp.feature.block.VanillaBlockFeature.isAxeShieldDisableEnabled();
+                boolean newState = !currentState;
+                io.github.togar2.pvp.feature.block.VanillaBlockFeature.setAxeShieldDisableEnabled(newState);
+                sender.sendMessage(Component.text("§a[!] 도끼 방패 격파/스턴 기능이 " + (newState ? "§e[활성화]" : "§c[비활성화]") + "§a 상태로 스왑(변경)되었습니다."));
+            });
         }});
     }
 
-    private long parseDuration(String input) {
-        if (input.endsWith("m")) return Long.parseLong(input.replace("m", "")) * 60 * 1000;
-        if (input.endsWith("h")) return Long.parseLong(input.replace("h", "")) * 3600 * 1000;
-        if (input.endsWith("d")) return Long.parseLong(input.replace("d", "")) * 86400 * 1000;
-        return -1;
+    public static long parseDuration(String input) {
+        if (input == null || input.length() < 2) return -1;
+        String normalized = input.toLowerCase(java.util.Locale.ROOT);
+        long multiplier = switch (normalized.charAt(normalized.length() - 1)) {
+            case 'm' -> 60_000L;
+            case 'h' -> 3_600_000L;
+            case 'd' -> 86_400_000L;
+            default -> -1L;
+        };
+        if (multiplier < 0) return -1;
+        try {
+            long amount = Long.parseLong(normalized.substring(0, normalized.length() - 1));
+            if (amount <= 0) return -1;
+            return Math.multiplyExact(amount, multiplier);
+        } catch (NumberFormatException | ArithmeticException ignored) {
+            return -1;
+        }
     }
 
     private net.minestom.server.entity.GameMode parseGameMode(String mode) {

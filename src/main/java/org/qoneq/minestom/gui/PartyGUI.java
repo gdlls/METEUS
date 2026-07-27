@@ -25,6 +25,12 @@ public class PartyGUI {
         this.partyManager = partyManager;
     }
 
+    private org.qoneq.minestom.manager.PartyBattleManager partyBattleManager;
+
+    public void setPartyBattleManager(org.qoneq.minestom.manager.PartyBattleManager partyBattleManager) {
+        this.partyBattleManager = partyBattleManager;
+    }
+
     public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
         this.mainMenuGUI = mainMenuGUI;
     }

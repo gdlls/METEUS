@@ -201,7 +201,7 @@ public class DuelInviteGUI {
                 .set(DataComponents.LORE, lore)
                 .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected ? true : null)
                 .build();
-        return kit.applyAutoEnchants(item, true, true);
+        return item;
     }
 
     private static ItemStack roundItem(int round) {

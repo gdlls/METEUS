@@ -27,6 +27,51 @@ import org.qoneq.minestom.game.GameManager;
 import org.qoneq.minestom.manager.AFKManager;
 
 public class GeneralProtectionListener {
+	public static net.minestom.server.coordinate.Vec getFluidBucketPlacementPosition(
+			net.minestom.server.instance.InstanceContainer instance,
+			net.minestom.server.coordinate.Vec clicked,
+			net.minestom.server.instance.block.BlockFace face) {
+		Block block = instance.getBlock(clicked);
+		if (!block.isSolid() && !block.isLiquid()) return clicked;
+		return switch (face) {
+			case EAST -> clicked.add(1, 0, 0);
+			case WEST -> clicked.add(-1, 0, 0);
+			case TOP -> clicked.add(0, 1, 0);
+			case BOTTOM -> clicked.add(0, -1, 0);
+			case SOUTH -> clicked.add(0, 0, 1);
+			case NORTH -> clicked.add(0, 0, -1);
+		};
+	}
+
+	public static boolean canPlaceFluidBucket(net.minestom.server.instance.InstanceContainer instance,
+			RegionManager regionManager, net.minestom.server.coordinate.Vec target) {
+		if (!Boolean.TRUE.equals(instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build")))) return false;
+		Block block = instance.getBlock(target);
+		return !block.isLiquid() && !block.isSolid()
+				&& !regionManager.isProtected(instance, target);
+	}
+
+	public static net.minestom.server.coordinate.Point raytraceFluidPlacement(Player player,
+			net.minestom.server.instance.InstanceContainer instance, double distance) {
+		Pos eye = player.getPosition().add(0, player.getEyeHeight(), 0);
+		net.minestom.server.coordinate.Vec direction = eye.direction();
+		net.minestom.server.coordinate.Vec previous =
+				new net.minestom.server.coordinate.Vec(eye.x(), eye.y(), eye.z());
+		int steps = Math.max(1, (int) Math.ceil(distance / 0.05));
+		for (int step = 1; step <= steps; step++) {
+			double travelled = Math.min(distance, step * 0.05);
+			net.minestom.server.coordinate.Vec current = new net.minestom.server.coordinate.Vec(
+					eye.x() + direction.x() * travelled,
+					eye.y() + direction.y() * travelled,
+					eye.z() + direction.z() * travelled);
+			Block block = instance.getBlock(current);
+			if (!block.isAir() && !block.registry().isReplaceable()) {
+				return new net.minestom.server.coordinate.BlockVec(previous);
+			}
+			previous = current;
+		}
+		return null;
+	}
     private static final double BORDER_RADIUS = 100.0;
     private static final double BORDER_CLAMP_RADIUS = 99.0;
     private static final double VOID_Y = -100.0;
@@ -41,6 +86,10 @@ public class GeneralProtectionListener {
 
 
         node.addListener(PlayerBlockBreakEvent.class, event -> {
+            if (WoodAxeBuilderTool.handleBreak(event.getPlayer(), event.getBlockPosition())) {
+                event.setCancelled(true);
+                return;
+            }
             if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
 
             // Prevent block breaking during countdown
@@ -113,6 +162,10 @@ public class GeneralProtectionListener {
         });
 
         node.addListener(PlayerBlockInteractEvent.class, event -> {
+            if (WoodAxeBuilderTool.handleInteract(event.getPlayer(), event.getBlockPosition())) {
+                event.setCancelled(true);
+                return;
+            }
             if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
             if (event.getInstance() == lobby) {
                 event.setCancelled(true);
@@ -146,11 +199,12 @@ public class GeneralProtectionListener {
                 }
             } else if (mat == Material.WATER_BUCKET || mat == Material.LAVA_BUCKET) {
                 // Fluid placement via bucket
-                net.minestom.server.coordinate.Point targetPos = player.getTargetBlockPosition(5);
-                if (targetPos == null) return;
-                
-                // Simplified placement: if targeted block is solid, place on top. If air, place there.
-                net.minestom.server.coordinate.Point placementPos = instance.getBlock(targetPos).isAir() ? targetPos : targetPos.add(0, 1, 0);
+                if (!(instance instanceof net.minestom.server.instance.InstanceContainer container)) return;
+                net.minestom.server.coordinate.Point traced =
+                        raytraceFluidPlacement(player, container, 5.0);
+                if (traced == null) return;
+                net.minestom.server.coordinate.Vec placementPos =
+                        new net.minestom.server.coordinate.Vec(traced.blockX(), traced.blockY(), traced.blockZ());
 
                 if (instance == lobby || worldManager.isFfaInstance(instance)) {
                     Boolean canBuildTag = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
@@ -160,7 +214,7 @@ public class GeneralProtectionListener {
                     }
                 }
                 
-                if (regionManager.isProtected(instance, placementPos)) {
+                if (!canPlaceFluidBucket(container, regionManager, placementPos)) {
                     event.setCancelled(true);
                     return;
                 }
@@ -171,6 +225,7 @@ public class GeneralProtectionListener {
                 } else {
                     FluidSimulation.placeLava(instance, placementPos);
                 }
+                player.setItemInHand(event.getHand(), ItemStack.of(Material.BUCKET));
             }
         });
 

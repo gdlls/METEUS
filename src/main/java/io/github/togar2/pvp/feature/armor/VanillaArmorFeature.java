@@ -5,7 +5,6 @@ import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.feature.enchantment.EnchantmentFeature;
-import io.github.togar2.pvp.utils.CombatVersion;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.attribute.Attribute;
@@ -20,12 +19,11 @@ import net.minestom.server.utils.MathUtils;
 public class VanillaArmorFeature implements ArmorFeature {
 	public static final DefinedFeature<VanillaArmorFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.ARMOR, VanillaArmorFeature::new,
-			FeatureType.ENCHANTMENT, FeatureType.VERSION
+			FeatureType.ENCHANTMENT
 	);
 	
 	private final FeatureConfiguration configuration;
 	private EnchantmentFeature enchantmentFeature;
-	private CombatVersion version;
 	
 	public VanillaArmorFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -34,7 +32,6 @@ public class VanillaArmorFeature implements ArmorFeature {
 	@Override
 	public void initDependencies() {
 		this.enchantmentFeature = configuration.get(FeatureType.ENCHANTMENT);
-		this.version = configuration.get(FeatureType.VERSION);
 	}
 	
 	@Override
@@ -54,29 +51,19 @@ public class VanillaArmorFeature implements ArmorFeature {
 		double armorValue = entity.getAttributeValue(Attribute.ARMOR);
 		double armorToughness = entity.getAttributeValue(Attribute.ARMOR_TOUGHNESS);
 		
-		if (breachLevel > 0) {
-			// Vanilla Breach adds -0.15 armor_effectiveness per level.
-			armorValue *= Math.max(0.0, 1.0 - 0.15 * breachLevel);
-		}
-		
-		if (version.legacy()) {
-			int armorMultiplier = 25 - (int) armorValue;
-			return (amount * (float) armorMultiplier) / 25;
-		} else {
-			return getDamageLeft(
-					amount, (float) Math.floor(armorValue),
-					(float) armorToughness
-			);
-		}
+		return getDamageLeft(
+				amount, (float) Math.floor(armorValue),
+				(float) armorToughness, breachLevel
+		);
 	}
 	
 	protected float getDamageWithEnchantments(LivingEntity entity, DamageType damageType, float amount) {
-		DamageTypeInfo damageTypeInfo = DamageTypeInfo.of(MinecraftServer.getDamageTypeRegistry().getKey(damageType));
-		if (damageTypeInfo.unblockable()) return amount;
+		var damageTypeKey = MinecraftServer.getDamageTypeRegistry().getKey(damageType);
+		if (DamageTypeInfo.bypassesEffects(damageTypeKey)) return amount;
 		
 		int k;
 		TimedPotion effect = entity.getEffect(PotionEffect.RESISTANCE);
-		if (effect != null) {
+		if (effect != null && !DamageTypeInfo.bypassesResistance(damageTypeKey)) {
 			k = (effect.potion().amplifier() + 1) * 5;
 			int j = 25 - k;
 			float f = amount * (float) j;
@@ -86,21 +73,10 @@ public class VanillaArmorFeature implements ArmorFeature {
 		if (amount <= 0) {
 			return 0;
 		} else {
+			if (DamageTypeInfo.bypassesEnchantments(damageTypeKey)) return amount;
 			k = enchantmentFeature.getProtectionAmount(entity, damageType);
-			if (version.modern()) {
-				if (k > 0) {
-					amount = getDamageAfterProtectionEnchantment(amount, (float) k);
-				}
-			} else {
-				if (k > 20) {
-					k = 20;
-				}
-				
-				if (k > 0) {
-					int j = 25 - k;
-					float f = amount * (float) j;
-					amount = f / 25;
-				}
+			if (k > 0) {
+				amount = getDamageAfterProtectionEnchantment(amount, (float) k);
 			}
 			
 			return amount;
@@ -113,6 +89,19 @@ public class VanillaArmorFeature implements ArmorFeature {
 		return damage * (1.0F - g / 25.0F);
 	}
 	
+	protected float getDamageLeft(float damage, float armor, float armorToughness, int modifiers) {
+		float toughnessFactor = 2.0f + armorToughness / 4.0f;
+		float effectiveArmor = MathUtils.clamp(
+				armor - damage / toughnessFactor,
+				armor * 0.2f,
+				20.0f
+		);
+		float reductionRatio = effectiveArmor / 25.0f;
+		reductionRatio = MathUtils.clamp(reductionRatio - modifiers * 0.15f, 0.0f, 1.0f);
+		return damage * (1.0f - reductionRatio);
+	}
+
+
 	protected float getDamageAfterProtectionEnchantment(float damageDealt, float protection) {
 		float f = MathUtils.clamp(protection, 0.0f, 20.0f);
 		return damageDealt * (1.0f - f / 25.0f);

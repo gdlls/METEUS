@@ -10,6 +10,12 @@ import org.qoneq.minestom.kit.PVPKit;
  * 각 듀얼은 독립된 Minestom Instance에서 진행됨
  */
 public class DuelArena {
+    private final java.util.concurrent.atomic.AtomicBoolean instanceReleaseClaimed =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+	public boolean claimInstanceRelease() {
+        return instanceReleaseClaimed.compareAndSet(false, true);
+    }
 
     private final String arenaId;
     private final Instance instance;

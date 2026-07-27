@@ -23,13 +23,14 @@ public class FriendManager {
     private final Map<UUID, Set<UUID>> incomingRequests = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> sentRequests = new ConcurrentHashMap<>();
     private final BlockManager blockManager;
-    private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    private final java.util.concurrent.ExecutorService dbExecutor;
 
     public FriendManager(DatabaseManager databaseManager, PlayerDataManager playerDataManager,
             BlockManager blockManager) {
         this.databaseManager = databaseManager;
         this.playerDataManager = playerDataManager;
         this.blockManager = blockManager;
+        this.dbExecutor = databaseManager.getExecutor();
     }
 
     public java.util.concurrent.CompletableFuture<Void> preloadFriends(UUID uuid) {
@@ -57,7 +58,8 @@ public class FriendManager {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to load friends for " + uuid, e));
         }
 
         // Load incoming requests
@@ -71,7 +73,8 @@ public class FriendManager {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to load incoming friend requests for " + uuid, e));
         }
 
         friendCache.put(uuid, friends);
@@ -160,7 +163,7 @@ public class FriendManager {
                 target.sendMessage(acceptBtn.append(denyBtn));
                 target.sendMessage(Component.text(""));
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -212,7 +215,7 @@ public class FriendManager {
                     throw e;
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -233,7 +236,7 @@ public class FriendManager {
                 Set<UUID> f2 = friendCache.get(friend);
                 if (f2 != null) f2.remove(player);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -253,7 +256,7 @@ public class FriendManager {
 
                 denier.sendMessage(Component.text("친구 요청을 거절했습니다.", NamedTextColor.YELLOW));
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }

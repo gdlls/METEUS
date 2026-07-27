@@ -29,12 +29,28 @@ public class BlockCommand extends Command {
                 handleBlockToggle(player, onlineTarget.getUuid(), onlineTarget.getUsername(), blockManager);
             } else {
                 // If offline, resolve via database
-                dataManager.getUuidByName(targetName).thenAccept(uuid -> {
-                    if (uuid == null) {
-                        player.sendMessage(Component.text("플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
-                        return;
-                    }
-                    handleBlockToggle(player, uuid, targetName, blockManager);
+                dataManager.getUuidByName(targetName).whenComplete((uuid, failure) -> {
+                    net.minestom.server.MinecraftServer.getSchedulerManager()
+                            .scheduleNextTick(() -> {
+                                if (!player.isOnline()) return;
+                                if (failure != null) {
+                                    org.qoneq.minestom.util.SafeLog.warn(
+                                            "Failed to resolve blocked player name",
+                                            failure);
+                                    player.sendMessage(Component.text(
+                                            "플레이어 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+                                            NamedTextColor.RED));
+                                    return;
+                                }
+                                if (uuid == null) {
+                                    player.sendMessage(Component.text(
+                                            "플레이어를 찾을 수 없습니다.",
+                                            NamedTextColor.RED));
+                                    return;
+                                }
+                                handleBlockToggle(player, uuid, targetName,
+                                        blockManager);
+                            });
                 });
             }
         }, playerNameArg);

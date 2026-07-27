@@ -54,6 +54,7 @@ public class LobbyManager {
                                                 gameManager.setPlayerGame(player, null);
                                                 gameManager.refreshVisibility(player);
                                         }
+                                        giveLobbyItems(player);
                                 });
         }
 

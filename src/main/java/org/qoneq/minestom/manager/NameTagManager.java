@@ -76,6 +76,7 @@ public class NameTagManager {
         NamedTextColor nameColor = (rank == Rank.DEFAULT) ? NamedTextColor.GRAY : NamedTextColor.WHITE;
         NameTagState newState = new NameTagState(
                 teamName,
+                username,
                 rank.name(),
                 stats.getTier().name(),
                 stats.isShowTier(),
@@ -84,6 +85,18 @@ public class NameTagManager {
                 guild != null ? guild.getColor().toString() : "",
                 nameColor.toString());
         NameTagState previousState = cachedStates.get(player.getUuid());
+
+        if (previousState != null
+                && !previousState.memberName().equals(username)) {
+            Team oldTeam = teamManager.getTeam(previousState.teamName());
+            if (oldTeam != null) {
+                oldTeam.removeMember(previousState.memberName());
+                if (!previousState.teamName().equals(teamName)
+                        && oldTeam.getMembers().isEmpty()) {
+                    teamManager.deleteTeam(oldTeam);
+                }
+            }
+        }
         
         boolean membershipChanged = !team.getMembers().contains(username);
         boolean teamChanged = player.getTeam() != team;
@@ -125,16 +138,19 @@ public class NameTagManager {
     }
 
     public void removeSelfNameTag(Player player) {
-        cachedStates.remove(player.getUuid());
-        String username = player.getUsername();
-        String teamName = "T_" + (username.length() > 14 ? username.substring(0, 14) : username);
-        Team team = MinecraftServer.getTeamManager().getTeam(teamName);
-        if (team != null) MinecraftServer.getTeamManager().deleteTeam(team);
+        NameTagState state = cachedStates.remove(player.getUuid());
+        if (state == null) return;
+        TeamManager teamManager = MinecraftServer.getTeamManager();
+        Team team = teamManager.getTeam(state.teamName());
+        if (team == null) return;
+        team.removeMember(state.memberName());
+        if (team.getMembers().isEmpty()) teamManager.deleteTeam(team);
     }
 
     public void updateHealth(Player player) {}
 
-    private record NameTagState(String teamName, String rankName, String tierName, boolean showTier,
+    private record NameTagState(String teamName, String memberName,
+                                String rankName, String tierName, boolean showTier,
                                 boolean showGuild, String guildName, String guildColor, String nameColor) {
     }
 }

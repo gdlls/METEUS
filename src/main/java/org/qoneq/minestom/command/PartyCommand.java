@@ -57,7 +57,7 @@ public class PartyCommand extends Command {
             if (sub.equals("accept")) {
                 partyManager.acceptInvite(player);
             } else if (sub.equals("deny")) {
-                player.sendMessage(Component.text("초대를 거절했습니다.", NamedTextColor.RED));
+                partyManager.denyInvite(player);
             } else if (sub.equals("leave")) {
                 partyManager.leaveParty(player);
             } else if (sub.equals("disband")) {
@@ -148,6 +148,12 @@ public class PartyCommand extends Command {
             String name = context.get(nameArg);
             partyBattleManager.acceptPartyVsParty(player, name);
         }, ArgumentType.Literal("battle"), ArgumentType.Literal("accept"), nameArg);
+
+        addSyntax((sender, context) -> {
+            if (sender instanceof Player player) {
+                partyBattleManager.denyPartyVsParty(player);
+            }
+        }, ArgumentType.Literal("battle"), ArgumentType.Literal("deny"));
     }
 
     private void sendHelp(Player player) {

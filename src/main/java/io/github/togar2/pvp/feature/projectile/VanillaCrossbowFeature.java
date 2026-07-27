@@ -9,21 +9,19 @@ import net.minestom.server.event.item.PlayerCancelItemUseEvent;
 import net.minestom.server.event.item.PlayerFinishItemUseEvent;
 import org.jetbrains.annotations.Nullable;
 
-import io.github.togar2.pvp.entity.projectile.CustomEntityProjectile;
-import io.github.togar2.pvp.entity.projectile.FireworkRocketProjectile;
 import io.github.togar2.pvp.entity.projectile.AbstractArrow;
 import io.github.togar2.pvp.entity.projectile.Arrow;
-import io.github.togar2.pvp.entity.projectile.SpectralArrow;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.feature.effect.EffectFeature;
-import io.github.togar2.pvp.feature.enchantment.EnchantmentFeature;
 import io.github.togar2.pvp.feature.item.ItemDamageFeature;
 import io.github.togar2.pvp.utils.ViewUtil;
+import io.github.togar2.pvp.utils.VanillaProjectileMath;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.GameMode;
@@ -46,9 +44,24 @@ import net.minestom.server.tag.Tag;
  * Vanilla implementation of {@link CrossbowFeature}
  */
 public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeature {
+	public static SoundEvent getCrossbowMidLoadSound(int quickChargeLevel) {
+		return quickChargeLevel == 0 ? SoundEvent.ITEM_CROSSBOW_LOADING_MIDDLE : null;
+	}
+
+	public static int getCrossbowProjectileDurabilityDamage() {
+		return 1;
+	}
+
+	public static ItemStack getChargedProjectileCopy(ItemStack projectile) {
+		return projectile.withAmount(1);
+	}
+
+	public static boolean shouldForceCreativeOnlyPickup(GameMode gameMode, float yawOffset) {
+		return gameMode == GameMode.CREATIVE || yawOffset != 0.0f;
+	}
 	public static final DefinedFeature<VanillaCrossbowFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.CROSSBOW, VanillaCrossbowFeature::new,
-			FeatureType.ITEM_DAMAGE, FeatureType.EFFECT, FeatureType.ENCHANTMENT, FeatureType.PROJECTILE_ITEM
+			FeatureType.ITEM_DAMAGE, FeatureType.EFFECT, FeatureType.PROJECTILE_ITEM
 	);
 	
 	private static final Tag<Boolean> START_SOUND_PLAYED = Tag.Transient("StartSoundPlayed");
@@ -58,7 +71,6 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	
 	private ItemDamageFeature itemDamageFeature;
 	private EffectFeature effectFeature;
-	private EnchantmentFeature enchantmentFeature;
 	private ProjectileItemFeature projectileItemFeature;
 	
 	public VanillaCrossbowFeature(FeatureConfiguration configuration) {
@@ -69,7 +81,6 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	public void initDependencies() {
 		this.itemDamageFeature = configuration.get(FeatureType.ITEM_DAMAGE);
 		this.effectFeature = configuration.get(FeatureType.EFFECT);
-		this.enchantmentFeature = configuration.get(FeatureType.ENCHANTMENT);
 		this.projectileItemFeature = configuration.get(FeatureType.PROJECTILE_ITEM);
 	}
 	
@@ -180,8 +191,6 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 				), player);
 
 				player.setItemInHand(hand, loadedStack);
-				player.refreshActiveHand(false, hand == PlayerHand.OFF, false);
-				player.clearItemUse();
 			}
 		});
 		
@@ -202,7 +211,7 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 		int chargeDuration = getCrossbowChargeDuration(stack);
 		double power = getCrossbowPowerForTime(useTicks, stack);
 		// Vanilla loads the crossbow when use stops after the draw reaches full charge.
-		if (power < 0.99f && useTicks < chargeDuration) return;
+		if (power < 1.0) return;
 
 		stack = loadCrossbowProjectiles(player, stack);
 		if (stack == null || stack.isAir()) return;
@@ -217,17 +226,13 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	}
 	
 	protected AbstractArrow createArrow(ItemStack stack, @Nullable Entity shooter) {
-		if (stack.material() == Material.SPECTRAL_ARROW) {
-			return new SpectralArrow(shooter, enchantmentFeature);
-		} else {
-			Arrow arrow = new Arrow(shooter, effectFeature, enchantmentFeature);
-			arrow.setItemStack(stack);
-			return arrow;
-		}
+		Arrow arrow = new Arrow(shooter, effectFeature);
+		arrow.setItemStack(stack);
+		return arrow;
 	}
 	
 	protected double getCrossbowPower(ItemStack stack) {
-		return crossbowContainsProjectile(stack, Material.FIREWORK_ROCKET) ? 1.6 : 3.15;
+		return VanillaProjectileMath.CROSSBOW_ARROW_POWER;
 	}
 	
 	protected double getCrossbowPowerForTime(long ticks, ItemStack stack) {
@@ -267,12 +272,12 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	}
 	
 	protected int getCrossbowUseDuration(ItemStack stack) {
-		return getCrossbowChargeDuration(stack) + 3;
+		return 72_000;
 	}
 	
 	protected int getCrossbowChargeDuration(ItemStack stack) {
 		int quickCharge = stack.get(DataComponents.ENCHANTMENTS).level(Enchantment.QUICK_CHARGE);
-		return quickCharge == 0 ? 25 : 25 - 5 * quickCharge;
+		return Math.max(0, 25 - 5 * quickCharge);
 	}
 	
 	protected SoundEvent getCrossbowStartSound(int quickCharge) {
@@ -303,9 +308,10 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 		}
 		
 		if (multiShot) {
-			stack = setCrossbowProjectiles(stack, projectileItem, projectileItem, projectileItem);
+			ItemStack charged = getChargedProjectileCopy(projectileItem);
+			stack = setCrossbowProjectiles(stack, charged, charged, charged);
 		} else {
-			stack = setCrossbowProjectile(stack, projectileItem);
+			stack = setCrossbowProjectile(stack, getChargedProjectileCopy(projectileItem));
 		}
 		
 		if (player.getGameMode() != GameMode.CREATIVE && projectileSlot >= 0) {
@@ -346,35 +352,27 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	
 	protected void shootCrossbowProjectile(Player player, PlayerHand hand, ItemStack crossbowStack,
 	                                       ItemStack projectile, float soundPitch,
-	                                       double power, double spread, float yaw) {
-		boolean firework = projectile.material() == Material.FIREWORK_ROCKET;
-		CustomEntityProjectile launchedProjectile;
+	                                       double power, double spread, float angle) {
+		AbstractArrow launchedProjectile = getCrossbowArrow(player, crossbowStack, projectile);
 
-		if (firework) {
-			launchedProjectile = new FireworkRocketProjectile(player, projectile);
-		} else {
-			launchedProjectile = getCrossbowArrow(player, crossbowStack, projectile);
-		}
-
-		if (player.getGameMode() == GameMode.CREATIVE || yaw != 0.0) {
-			if (launchedProjectile instanceof AbstractArrow arrow) {
-				arrow.setPickupMode(AbstractArrow.PickupMode.CREATIVE_ONLY);
-			}
+		if (shouldForceCreativeOnlyPickup(player.getGameMode(), angle)) {
+			launchedProjectile.setPickupMode(AbstractArrow.PickupMode.CREATIVE_ONLY);
 		}
 		
 		// Shoot from eye position
 		Pos position = player.getPosition().add(0, player.getEyeHeight() - 0.1, 0);
 		launchedProjectile.setInstance(Objects.requireNonNull(player.getInstance()), position);
 		
-		// Vanilla 1.21 Crossbow: Apply yaw offset for multishot
-		float finalYaw = position.yaw() + yaw;
-		float finalPitch = position.pitch();
-		
-		// Firework rockets have a different power scaling in vanilla (usually 1.6 for velocity)
-		launchedProjectile.shootFromRotation(finalPitch, finalYaw, 0.0F, power, spread);
+		// Vanilla rotates the view vector around the player's pitch-relative up
+		// vector. Adding the angle to yaw is only equivalent at zero pitch.
+		Vec view = VanillaProjectileMath.rotationVector(position.pitch(), position.yaw());
+		Vec up = VanillaProjectileMath.rotationVector(position.pitch() - 90.0F, position.yaw());
+		Vec shot = VanillaProjectileMath.rotateAroundAxis(view, up, angle);
+		launchedProjectile.shootFromDirection(shot, power, spread);
 		
 		itemDamageFeature.damageEquipment(player, hand == PlayerHand.MAIN ?
-				EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND, firework ? 3 : 1);
+				EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND,
+				getCrossbowProjectileDurabilityDamage());
 		
 		ViewUtil.viewersAndSelf(player).playSound(Sound.sound(
 				SoundEvent.ITEM_CROSSBOW_SHOOT, Sound.Source.PLAYER,

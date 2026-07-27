@@ -1,7 +1,6 @@
 package io.github.togar2.pvp.entity.projectile;
 
 import io.github.togar2.pvp.events.PickupEntityEvent;
-import io.github.togar2.pvp.feature.enchantment.EnchantmentFeature;
 import io.github.togar2.pvp.utils.EntityUtil;
 import net.kyori.adventure.sound.Sound;
 import net.minestom.server.ServerFlag;
@@ -41,12 +40,8 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 	private final Set<Integer> piercingIgnore = new HashSet<>();
 	private int fireTicksLeft = 0;
 	
-	protected final EnchantmentFeature enchantmentFeature;
-	
-	public AbstractArrow(@Nullable Entity shooter, @NotNull EntityType entityType,
-	                     EnchantmentFeature enchantmentFeature) {
+	public AbstractArrow(@Nullable Entity shooter, @NotNull EntityType entityType) {
 		super(shooter, entityType);
-		this.enchantmentFeature = enchantmentFeature;
 		
 		if (shooter instanceof Player) {
 			pickupMode = ((Player) shooter).getGameMode() == GameMode.CREATIVE ? PickupMode.CREATIVE_ONLY : PickupMode.ALLOWED;
@@ -55,7 +50,7 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 	
 	@Override
 	public void update(long time) {
-		if (onGround) {
+		if (isStuck()) {
 			stuckTime++;
 		} else {
 			stuckTime = 0;
@@ -104,20 +99,29 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
                     });
         }
 
-		//TODO water (also for other projectiles?)
-		
+		if (io.github.togar2.pvp.utils.FluidUtil.isTouchingWater(this)) {
+			setFireTicksLeft(0);
+		}
 		tickRemoval();
 	}
 	
+	protected float getWaterInertia() {
+		return 0.6f;
+	}
+
 	public void setFireTicksLeft(int fireTicksLeft) {
 		this.fireTicksLeft = fireTicksLeft;
 		if (fireTicksLeft > 0) entityMeta.setOnFire(true);
 	}
 	
 	protected void tickRemoval() {
-		ticks++;
-		if (ticks >= 1200) {
-			remove();
+		if (isStuck()) {
+			ticks++;
+			if (ticks >= 1200) {
+				remove();
+			}
+		} else {
+			ticks = 0;
 		}
 	}
 	
@@ -136,6 +140,11 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 	@Override
 	protected boolean canHit(Entity entity) {
 		return super.canHit(entity) && !piercingIgnore.contains(entity.getEntityId());
+	}
+
+	@Override
+	protected boolean canHitMultipleEntitiesPerTick() {
+		return getPiercingLevel() > 0;
 	}
 	
 	@Override
@@ -173,7 +182,10 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 			if (entity.getEntityType() == EntityType.ENDERMAN) return false;
 			
 			if (isOnFire()) {
-				living.setFireTicks(5 * ServerFlag.SERVER_TICKS_PER_SECOND);
+				int fireTicks = 5 * ServerFlag.SERVER_TICKS_PER_SECOND;
+				if (living.getFireTicks() < fireTicks) {
+					living.setFireTicks(fireTicks);
+				}
 			}
 			
 			if (getPiercingLevel() <= 0) {
@@ -188,11 +200,6 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 					Vec newVel = living.getVelocity().add(knockbackVec);
 					living.setVelocity(newVel);
 				}
-			}
-			
-			if (shooter instanceof LivingEntity livingShooter && enchantmentFeature != null) {
-				enchantmentFeature.onUserDamaged(living, livingShooter);
-				enchantmentFeature.onTargetDamaged(livingShooter, living);
 			}
 			
 			onHurt(living);
@@ -248,7 +255,7 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 	}
 	
 	public boolean canBePickedUp(@Nullable Player player) {
-		if (!(onGround || hasNoGravity()) || pickupDelay > 0) {
+		if (!(isStuck() || isNoClip()) || pickupDelay > 0) {
 			return false;
 		}
 		

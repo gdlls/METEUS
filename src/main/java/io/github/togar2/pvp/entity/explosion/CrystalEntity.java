@@ -12,6 +12,7 @@ import net.minestom.server.instance.block.Block;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 
 public class CrystalEntity extends LivingEntity {
+	public static final float EXPLOSION_POWER = 6.0f;
 	private final boolean fire;
 	
 	public CrystalEntity(boolean fire, boolean showingBottom) {
@@ -32,11 +33,21 @@ public class CrystalEntity extends LivingEntity {
 			instance.setBlock(position, Block.FIRE);
 	}
 	
+	public static boolean canBeDamagedBy(Damage damage) {
+		if (io.github.togar2.pvp.damage.DamageTypeInfo.of(damage.getType()).fire()) {
+			return false;
+		}
+		if (damage.getAttacker() != null && damage.getAttacker().getEntityType() == EntityType.ENDER_DRAGON) {
+			return false;
+		}
+		return true;
+	}
+
 	@Override
 	public boolean damage(@NotNull Damage damage) {
-		if (isDead() || isRemoved())
-			return false;
-		if (isInvulnerable() || isImmune(damage.getType())) {
+		if (isDead() || isRemoved()) return false;
+		if (isInvulnerable() || isImmune(damage.getType())) return false;
+		if (!canBeDamagedBy(damage)) {
 			return false;
 		}
 
@@ -54,7 +65,7 @@ public class CrystalEntity extends LivingEntity {
 			} else if (damage.getSource() != null) {
 				data.putInt("causingEntityId", damage.getSource().getEntityId());
 			}
-			instance.explode((float) position.x(), (float) position.y(), (float) position.z(), 6.0f, data.build());
+			instance.explode((float) position.x(), (float) position.y(), (float) position.z(), EXPLOSION_POWER, data.build());
 		}
 
 		return true;

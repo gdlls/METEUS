@@ -139,8 +139,7 @@ public class KitCustomizationGUI {
     }
 
     private static ItemStack preparePreviewItem(PVPKit kit, ItemStack item) {
-        if (item == null || item.isAir()) return item;
-        return kit.applyAutoEnchants(item, true);
+        return item;
     }
 
     private static ItemStack addFixedLabel(ItemStack item, String label) {

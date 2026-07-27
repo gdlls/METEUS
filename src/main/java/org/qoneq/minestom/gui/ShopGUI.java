@@ -18,12 +18,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ShopGUI {
-    private final PlayerDataManager playerDataManager;
-    private final EconomyManager economyManager;
+    private PlayerDataManager playerDataManager;
+    private EconomyManager economyManager;
 
     public ShopGUI(PlayerDataManager playerDataManager, EconomyManager economyManager) {
         this.playerDataManager = playerDataManager;
         this.economyManager = economyManager;
+    }
+
+    private RankShopGUI rankShopGUI;
+    private org.qoneq.minestom.manager.RankManager rankManager;
+
+    public void setRankShopGUI(RankShopGUI rankShopGUI) {
+        this.rankShopGUI = rankShopGUI;
+    }
+
+    public void setRankManager(org.qoneq.minestom.manager.RankManager rankManager) {
+        this.rankManager = rankManager;
     }
 
     public void open(Player player) {

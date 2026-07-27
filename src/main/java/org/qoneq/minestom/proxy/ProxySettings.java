@@ -17,6 +17,12 @@ public record ProxySettings(
         String lobbyServer,
         int gracefulShutdownSeconds
 ) {
+    public ProxySettings withForwardingSecret(String secret) {
+        return new ProxySettings(mode, secret, haproxyProtocol, tcpShieldEnabled,
+                trustedProxyCidrs, clusterEnabled, clusterRole, serverId, lobbyServer,
+                gracefulShutdownSeconds);
+    }
+
     public static ProxySettings fromConfig(Config config) {
         String legacyVelocitySecret = config.getString("proxy.velocity-secret", "");
         String forwardingSecret = config.getString("proxy.forwarding-secret", legacyVelocitySecret);

@@ -31,6 +31,28 @@ public class CombatManager {
 					.hoverEvent(HoverEvent.showText(Component.text("MCPE-28723"))))
 			.append(Component.text("]"));
 	
+	public static final int RESET_DAMAGE_STATUS_TIME_TICKS = 100;
+	public static final int RESET_COMBAT_STATUS_TIME_TICKS = 300;
+	public static final int LAST_DAMAGER_MEMORY_TICKS = 100;
+
+	public static boolean isFallVariantDeathMessage(DamageType damageType) {
+		return "fall_variants".equals(damageType.deathMessageType());
+	}
+
+	public static int getResetStatusTimeTicks(boolean inCombat) {
+		return inCombat ? RESET_COMBAT_STATUS_TIME_TICKS : RESET_DAMAGE_STATUS_TIME_TICKS;
+	}
+
+	public static boolean shouldResetDamageStatus(boolean inCombat, boolean takingDamage, boolean isDead, int ticksSinceLastDamage, int currentTick) {
+		if (!takingDamage) return false;
+		if (isDead) return true;
+		return ticksSinceLastDamage - currentTick > getResetStatusTimeTicks(inCombat);
+	}
+
+	public static boolean hasLastDamagerExpired(int ticksSinceLastDamage, int currentTick) {
+		return ticksSinceLastDamage - currentTick > LAST_DAMAGER_MEMORY_TICKS;
+	}
+
 	private final List<CombatEntry> entries = new ArrayList<>();
 	private final Player player;
 	private int lastDamagedBy = -1;
@@ -47,7 +69,9 @@ public class CombatManager {
 	public @Nullable String getFallLocation(PlayerStateFeature playerStateFeature) {
 		Block lastClimbedBlock = playerStateFeature.getLastClimbedBlock(player);
 		if (lastClimbedBlock == null) {
-			//TODO check for water at feet
+			if (io.github.togar2.pvp.utils.FluidUtil.isTouchingWater(player)) {
+				return "water";
+			}
 			return null;
 		}
 		

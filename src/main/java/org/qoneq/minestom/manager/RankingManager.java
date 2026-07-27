@@ -88,7 +88,7 @@ public class RankingManager {
                 list.add(new RankingEntry(name, value, formatter.apply(value)));
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return list;
     }
@@ -109,7 +109,7 @@ public class RankingManager {
                 list.add(new RankingEntry(name, (long) (kd * 100), String.format("%.2f", kd)));
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return list;
     }
@@ -130,7 +130,7 @@ public class RankingManager {
                 list.add(new RankingEntry(clan, totalKills, totalKills + " 킬 (합계)"));
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
         return list;
     }

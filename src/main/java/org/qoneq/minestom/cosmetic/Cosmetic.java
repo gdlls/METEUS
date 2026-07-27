@@ -5,6 +5,7 @@ import net.minestom.server.particle.Particle;
 import org.qoneq.minestom.rank.Rank;
 
 public enum Cosmetic {
+	ITEM_SKIN_DIAMOND_NETHER("네더 다이아몬드", CosmeticType.ITEM_SKIN, 2000, Rank.VIP, Material.DIAMOND_SWORD, null),
     // ===== TRAIL PARTICLES =====
     TRAIL_HEARTS("하트", CosmeticType.TRAIL, 1000, Rank.DEFAULT, Material.RED_DYE, Particle.HEART),
     TRAIL_FLAMES("불꽃", CosmeticType.TRAIL, 1500, Rank.DEFAULT, Material.BLAZE_POWDER, Particle.FLAME),

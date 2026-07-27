@@ -3,6 +3,7 @@ package org.qoneq.minestom.database;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -15,9 +16,12 @@ public class DatabaseManager {
                 config.setJdbcUrl("jdbc:sqlite:" + path);
                 config.setPoolName("METEUS-Pool");
                 
-                // Optimized for SQLite: Too many connections cause contention
-                config.setMaximumPoolSize(10);
-                config.setMinimumIdle(2);
+                // SQLite serializes writes. Scale readers with the machine, but cap the
+                // pool so a high-core host does not turn write contention into latency.
+                int processors = Runtime.getRuntime().availableProcessors();
+                int poolSize = Math.clamp(processors / 2, 2, 8);
+                config.setMaximumPoolSize(poolSize);
+                config.setMinimumIdle(1);
                 config.setConnectionTimeout(10000);
                 config.setIdleTimeout(600000);
                 config.setMaxLifetime(1800000);
@@ -29,6 +33,7 @@ public class DatabaseManager {
                 config.addDataSourceProperty("mmap_size", "268435456"); // 256MB
                 config.addDataSourceProperty("cache_size", "10000");
                 config.addDataSourceProperty("busy_timeout", "5000");
+                config.setConnectionInitSql("PRAGMA foreign_keys = ON;");
 
                 dataSource = new HikariDataSource(config);
                 
@@ -73,21 +78,36 @@ public class DatabaseManager {
                                         "equipped_cosmetics TEXT DEFAULT ''," +
                                         "first_join INTEGER DEFAULT 1," + // 1:1 Parity: First join flag
                                         "emergency_enabled INTEGER DEFAULT 1," +
-                                        "only_same_kit INTEGER DEFAULT 1" +
+                                        "only_same_kit INTEGER DEFAULT 1," +
+                                        "show_tier INTEGER DEFAULT 1," +
+                                        "show_guild INTEGER DEFAULT 0," +
+                                        "kit_daily_streaks TEXT DEFAULT ''," +
+                                        "kit_best_streaks TEXT DEFAULT ''," +
+                                        "recent_elo_gains TEXT DEFAULT ''" +
                                         ")");
 
-                        // Add columns if they don't exist
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN emergency_enabled INTEGER DEFAULT 1"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN only_same_kit INTEGER DEFAULT 1"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN show_tier INTEGER DEFAULT 1"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN show_guild INTEGER DEFAULT 0"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN kit_elos TEXT DEFAULT ''"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE player_stats ADD COLUMN elo_calibrated INTEGER DEFAULT 0"); } catch (SQLException ignore) {}
+                        // Explicitly inspect the schema. Suppressing every ALTER
+                        // failure used to hide disk corruption, permission errors,
+                        // and malformed databases as if a column merely existed.
+                        addColumnIfMissing(stmt, "player_stats", "emergency_enabled",
+                                        "INTEGER DEFAULT 1");
+                        addColumnIfMissing(stmt, "player_stats", "only_same_kit",
+                                        "INTEGER DEFAULT 1");
+                        addColumnIfMissing(stmt, "player_stats", "show_tier",
+                                        "INTEGER DEFAULT 1");
+                        addColumnIfMissing(stmt, "player_stats", "show_guild",
+                                        "INTEGER DEFAULT 0");
+                        addColumnIfMissing(stmt, "player_stats", "kit_elos",
+                                        "TEXT DEFAULT ''");
+                        addColumnIfMissing(stmt, "player_stats", "elo_calibrated",
+                                        "INTEGER DEFAULT 0");
+                        addColumnIfMissing(stmt, "player_stats", "kit_daily_streaks",
+                                        "TEXT DEFAULT ''");
+                        addColumnIfMissing(stmt, "player_stats", "kit_best_streaks",
+                                        "TEXT DEFAULT ''");
+                        addColumnIfMissing(stmt, "player_stats", "recent_elo_gains",
+                                        "TEXT DEFAULT ''");
                         
-                        // Add guild stats columns if they don't exist
-                        try { stmt.execute("ALTER TABLE guilds ADD COLUMN kills INTEGER DEFAULT 0"); } catch (SQLException ignore) {}
-                        try { stmt.execute("ALTER TABLE guilds ADD COLUMN deaths INTEGER DEFAULT 0"); } catch (SQLException ignore) {}
-
                         // Guilds table
                         stmt.execute("CREATE TABLE IF NOT EXISTS guilds (" +
                                         "name TEXT PRIMARY KEY," +
@@ -97,6 +117,10 @@ public class DatabaseManager {
                                         "deaths INTEGER DEFAULT 0," +
                                         "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP" +
                                         ")");
+                        addColumnIfMissing(stmt, "guilds", "kills",
+                                        "INTEGER DEFAULT 0");
+                        addColumnIfMissing(stmt, "guilds", "deaths",
+                                        "INTEGER DEFAULT 0");
 
                         // Guild members table
                         stmt.execute("CREATE TABLE IF NOT EXISTS guild_members (" +
@@ -128,6 +152,7 @@ public class DatabaseManager {
                                         "status TEXT," + // 'FRIEND', 'PENDING'
                                         "PRIMARY KEY(player_uuid, friend_uuid)" +
                                         ")");
+                        stmt.execute("CREATE INDEX IF NOT EXISTS idx_friends_incoming ON friends(friend_uuid, status)");
 
                         // Ban/Mute data table
                         stmt.execute("CREATE TABLE IF NOT EXISTS ban_data (" +
@@ -168,8 +193,33 @@ public class DatabaseManager {
                                         ")");
 
                 } catch (SQLException e) {
-                        e.printStackTrace();
+                        org.qoneq.minestom.util.SafeLog.warn("Database table initialization failed", e);
+                        throw new RuntimeException("Failed to initialize database tables", e);
                 }
+        }
+
+        private static void addColumnIfMissing(Statement statement,
+                                               String table,
+                                               String column,
+                                               String declaration)
+                        throws SQLException {
+                if (!table.matches("[a-z_]+")
+                                || !column.matches("[a-z_]+")
+                                || declaration.indexOf(';') >= 0) {
+                        throw new IllegalArgumentException(
+                                        "Unsafe schema migration identifier");
+                }
+
+                try (ResultSet columns =
+                                statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+                        while (columns.next()) {
+                                if (column.equalsIgnoreCase(columns.getString("name"))) {
+                                        return;
+                                }
+                        }
+                }
+                statement.execute("ALTER TABLE " + table + " ADD COLUMN "
+                                + column + " " + declaration);
         }
 
         public Connection getConnection() throws SQLException {
@@ -181,6 +231,15 @@ public class DatabaseManager {
         }
 
         public void close() {
+                dbExecutor.shutdown();
+                try {
+                        if (!dbExecutor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                                dbExecutor.shutdownNow();
+                        }
+                } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        dbExecutor.shutdownNow();
+                }
                 if (dataSource != null) {
                         dataSource.close();
                 }

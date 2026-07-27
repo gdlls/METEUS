@@ -50,7 +50,7 @@ public class GuildManager {
                 guildCache.put(name.toLowerCase(), guild);
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
 
         String memberSql = "SELECT guild_name, player_uuid FROM guild_members";
@@ -67,7 +67,7 @@ public class GuildManager {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
 
         String adminSql = "SELECT guild_name, player_uuid FROM guild_admins";
@@ -83,7 +83,7 @@ public class GuildManager {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
 
         String allySql = "SELECT guild1, guild2 FROM guild_allies";
@@ -99,7 +99,7 @@ public class GuildManager {
                 if (g2 != null) g2.addAlly(guild1);
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
         }
     }
 
@@ -184,7 +184,7 @@ public class GuildManager {
                     if (player != null) player.sendMessage(Component.text("생성 중 오류가 발생했습니다.", NamedTextColor.RED));
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -234,7 +234,7 @@ public class GuildManager {
                     owner.sendMessage(Component.text("이름 변경 중 오류가 발생했습니다.", NamedTextColor.RED));
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -252,7 +252,7 @@ public class GuildManager {
                 ps.setString(2, guildName);
                 ps.executeUpdate();
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -280,7 +280,7 @@ public class GuildManager {
                 guild.addMember(player);
                 playerGuildMap.put(player, guildName);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -316,7 +316,7 @@ public class GuildManager {
                     }).schedule();
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -332,7 +332,7 @@ public class GuildManager {
                     ps1.executeUpdate();
                     guild.getMembers().forEach(playerGuildMap::remove);
                 } catch (Exception e) {
-                    e.printStackTrace();
+                    org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
                 }
             });
         }
@@ -350,7 +350,7 @@ public class GuildManager {
                 ps.setString(2, guild.getName());
                 ps.executeUpdate();
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -367,7 +367,7 @@ public class GuildManager {
                 ps.setString(2, guild.getName());
                 ps.executeUpdate();
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -394,7 +394,7 @@ public class GuildManager {
                 ps.executeUpdate();
                 guild.addAdmin(player);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -410,7 +410,7 @@ public class GuildManager {
                 ps.executeUpdate();
                 guild.removeAdmin(player);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -429,7 +429,7 @@ public class GuildManager {
                 g1.addAlly(guild2);
                 g2.addAlly(guild1);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
@@ -450,7 +450,7 @@ public class GuildManager {
                 g1.removeAlly(guild2);
                 g2.removeAlly(guild1);
             } catch (Exception e) {
-                e.printStackTrace();
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
             }
         });
     }
