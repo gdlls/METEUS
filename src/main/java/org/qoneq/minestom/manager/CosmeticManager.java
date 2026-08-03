@@ -22,7 +22,7 @@ public class CosmeticManager {
                 || item.material() != net.minestom.server.item.Material.DIAMOND_SWORD) {
             return item;
         }
-        return item.with(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:netherite_sword")
+        return item.withMaterial(net.minestom.server.item.Material.NETHERITE_SWORD)
                 .withTag(ITEM_SKIN_ID, cosmetic.name());
     }
 
@@ -32,8 +32,7 @@ public class CosmeticManager {
         if (item.material() == net.minestom.server.item.Material.NETHERITE_SWORD) {
             item = item.withMaterial(net.minestom.server.item.Material.DIAMOND_SWORD);
         }
-        return item.without(net.minestom.server.component.DataComponents.ITEM_MODEL)
-                .withTag(ITEM_SKIN_ID, null);
+        return item.withTag(ITEM_SKIN_ID, null);
     }
 
     private final PlayerDataManager playerDataManager;

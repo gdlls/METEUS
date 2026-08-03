@@ -52,8 +52,8 @@ public enum PVPKit {
     }
 
     public net.minestom.server.item.ItemStack.Builder getDisplayItemBuilder() {
-        return net.minestom.server.item.ItemStack.builder(Material.PAPER)
-                .set(DataComponents.ITEM_MODEL, "minecraft:" + icon.name().toLowerCase());
+        return net.minestom.server.item.ItemStack.builder(icon)
+                .set(net.minestom.server.component.DataComponents.ATTRIBUTE_MODIFIERS, net.minestom.server.item.component.AttributeList.EMPTY);
     }
 
     public boolean isMapDamaging() {

@@ -76,11 +76,8 @@ public class LobbyManager {
                 org.qoneq.minestom.util.PlayerUtils.clearEquipment(player);
 
                 // Kit Selector - Slot 0 (1번)
-                // PAPER로 유지해서 데미지/공속 툴팁이 안 뜨게 한다. 우클릭 식별은
-                // CUSTOM_DATA 태그 (LOBBY_ITEM_ID)로 한다 — UtilityListener.isLobbyItem()이
-                // PAPER + 태그 조합을 인식한다. ITEM_MODEL로 시각만 검처럼 보여준다.
-                ItemStack kitSelector = ItemStack.builder(Material.PAPER)
-                                .set(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:iron_sword")
+                ItemStack kitSelector = ItemStack.builder(Material.IRON_SWORD)
+                                .set(net.minestom.server.component.DataComponents.ATTRIBUTE_MODIFIERS, net.minestom.server.item.component.AttributeList.EMPTY)
                                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, legacy("§b§l킷 선택"))
                                 .set(net.minestom.server.component.DataComponents.LORE,
                                                 List.of(legacy("§7우클릭하여 킷을 선택하세요.")))
@@ -109,10 +106,8 @@ public class LobbyManager {
         }
 
         public void updateDuelItem(Player player) {
-                // Lobby Duel item — PAPER로 유지 (데미지/공속 툴팁 안 뜨게).
-                // 우클릭 식별은 CUSTOM_DATA 태그 (LOBBY_ITEM_ID)로 한다.
-                ItemStack duelItem = ItemStack.builder(Material.PAPER)
-                                .set(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:diamond_sword")
+                ItemStack duelItem = ItemStack.builder(Material.DIAMOND_SWORD)
+                                .set(net.minestom.server.component.DataComponents.ATTRIBUTE_MODIFIERS, net.minestom.server.item.component.AttributeList.EMPTY)
                                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, legacy("§d§l듀얼"))
                                 .set(net.minestom.server.component.DataComponents.LORE,
                                                 List.of(legacy("§7우클릭하여 듀얼에 참가하세요.")))
