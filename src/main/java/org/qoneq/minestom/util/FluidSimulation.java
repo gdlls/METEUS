@@ -26,7 +26,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class FluidSimulation {
 	public static final int LAVA_OVERWORLD_SPREAD_DELAY_TICKS = 30;
 
-    // 30-1 fix: 모든 mutable static을 단일 lock 아래에 둔다. PriorityQueue / HashSet /
+    // 모든 mutable static을 단일 lock 아래에 둔다. PriorityQueue / HashSet /
     // long 모두 non-thread-safe. Main은 현재 단일 tick 스레드에서만 호출하지만
     // FluidSimulation을 호출하는 다른 listener(FluidDamageListener, FluidPhysicsListener
     // 등)가 비동기 이벤트에서 trigger할 가능성에 대비. lock을 instance 단위로 쪼개면

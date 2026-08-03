@@ -30,7 +30,6 @@ public class BubbleColumnHandler {
                 }
             }
         } else {
-            // Create bubble columns upwards
             String drag = isBubbleColumn ? base.getProperty("drag") : isSoulSand ? "false" : "true";
             if (drag == null) drag = "true"; // vanilla default bubble-column state is drag-down.
             while (true) {

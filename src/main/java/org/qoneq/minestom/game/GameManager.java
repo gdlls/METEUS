@@ -202,16 +202,15 @@ public class GameManager {
             if (!pendingVisibilityRefreshes.isEmpty()) {
                 scheduleVisibilityRefresh();
             }
-            // Clear instance tracking
             instanceRefreshes.clear();
         }
     }
 
     private void applyVisibilityRule(Player player) {
-        // [Optimization] Cache states outside the predicate
+        // Cache states outside the predicate so the per-viewer callback stays O(1).
         final boolean isStealthed = stealthManager != null && stealthManager.isStealthed(player);
         final UUID playerUuid = player.getUuid();
-        
+
         // 1. 내가 남에게 어떻게 보이는가 (ViewableRule)
         player.updateViewableRule(viewer -> {
             if (!(viewer instanceof Player other)) return true;

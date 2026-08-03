@@ -26,7 +26,6 @@ public class GuildManager {
 
     private void loadGuilds() {
         try (Connection conn = db.getConnection()) {
-            // Load guilds
             try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM guilds")) {
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {
@@ -44,7 +43,6 @@ public class GuildManager {
                 }
             }
 
-            // Load members
             try (PreparedStatement ps = conn.prepareStatement("SELECT * FROM guild_members")) {
                 ResultSet rs = ps.executeQuery();
                 while (rs.next()) {

@@ -145,7 +145,6 @@ public class KitCustomizationManager {
     public void applyLayout(Player player, PVPKit kit, Map<Integer, net.minestom.server.item.ItemStack> items) {
         Map<Integer, Integer> layout = getLayout(player.getUuid(), kit);
         if (layout == null || layout.isEmpty()) {
-            // Apply default layout
             items.forEach((slot, item) -> player.getInventory().setItemStack(slot, item));
             return;
         }

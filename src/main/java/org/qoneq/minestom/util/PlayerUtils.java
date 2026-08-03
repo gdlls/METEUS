@@ -13,7 +13,7 @@ public final class PlayerUtils {
     private PlayerUtils() {}
 
     public static Player getOnlinePlayerByUsername(String username) {
-        // 3-8: O(N) → O(1). PlayerIndex는 join/quit 시 map 갱신.
+        // O(N) → O(1). PlayerIndex는 join/quit 시 map 갱신.
         if (username == null || username.isBlank()) return null;
         Player indexed = PlayerIndex.byName(username);
         if (indexed != null && indexed.isOnline()) return indexed;

@@ -149,7 +149,7 @@ public class GuildManager {
             if (player != null) player.sendMessage(Component.text("길드 이름은 2~12자의 한글, 영문, 숫자만 사용 가능합니다.", NamedTextColor.RED));
             return;
         }
-        // 5-7: cache check + put을 synchronized로 묶어 race 방지.
+        // cache check + put을 synchronized로 묶어 race 방지.
         // 두 명이 동시에 같은 이름으로 createGuild 호출 시 한 쪽만 통과.
         synchronized (guildCache) {
             if (playerGuildMap.containsKey(owner)) {
@@ -208,7 +208,7 @@ public class GuildManager {
             owner.sendMessage(Component.text("길드 이름은 2~12자의 한글, 영문, 숫자만 사용 가능합니다.", NamedTextColor.RED));
             return;
         }
-        // 5-7: cache check + lock을 synchronized로 묶음.
+        // cache check + lock을 synchronized로 묶음.
         // rename 중 다른 player가 newName으로 createGuild 시도 → 차단.
         Guild guild;
         synchronized (guildCache) {
@@ -269,7 +269,7 @@ public class GuildManager {
     }
 
     public void transferLeader(String guildName, UUID newOwnerUuid) {
-        // 5-7: memory-first + DB-after 패턴은 DB 실패 시 memory가 잘못된 채 남음.
+        // memory-first + DB-after 패턴은 DB 실패 시 memory가 잘못된 채 남음.
         // 검증 → DB 성공 → memory 업데이트 → 실패 시 memory 롤백.
         Guild guild;
         UUID previousOwner;
@@ -313,7 +313,7 @@ public class GuildManager {
     }
 
     public void addMember(String guildName, UUID player) {
-        // 5-7: 동시 가입 race + 이미 다른 길드원인 경우 검사.
+        // 동시 가입 race + 이미 다른 길드원인 경우 검사.
         // PRIMARY KEY (guild_name, player_uuid)로 중복 DB insert는 거부되지만
         // memory는 그대로면 phantom membership. 검증 + synchronized.
         Guild guild;
@@ -348,7 +348,7 @@ public class GuildManager {
     }
 
     public void removeMember(UUID player) {
-        // 5-7: disband된 guild의 member가 removeMember 호출 시 null check 추가.
+        // disband된 guild의 member가 removeMember 호출 시 null check 추가.
         // 또한 race로 두 번 동시 removeMember 시 두 번째는 no-op.
         String guildName = playerGuildMap.get(player);
         if (guildName == null) return;
@@ -394,7 +394,7 @@ public class GuildManager {
     }
 
     public void disbandGuild(String name) {
-        // 5-7: cache.remove → DB delete 순서. DB 실패 시 phantom guild 위험.
+        // cache.remove → DB delete 순서. DB 실패 시 phantom guild 위험.
         // DB 성공 후 cache + member map 정리. 실패 시 cache는 그대로 유지.
         Guild guild;
         Set<UUID> membersSnapshot;

@@ -22,7 +22,7 @@ public class RegionManager {
     // 기존 point-based (lobby 보호 등)
     private final Map<Instance, Set<Point>> protectedBlocks = new ConcurrentHashMap<>();
 
-    // 5-9: AABB-based regions (lobby / arena / spawn 등)
+    // AABB-based regions (lobby / arena / spawn 등)
     private final Map<UUID, AabbRegion> aabbRegions = new ConcurrentHashMap<>();
     private final Map<Instance, List<AabbRegion>> instanceRegions = new ConcurrentHashMap<>();
     private final AtomicInteger prioritySequence = new AtomicInteger(0);
@@ -172,7 +172,7 @@ public class RegionManager {
     }
 
     public boolean isProtected(Instance instance, Point point) {
-        // 5-9: AABB region check (highest priority) → point-based check 순.
+        // AABB region check (highest priority) → point-based check 순.
         if (findHighestPriorityRegion(instance, point) != null) return true;
         Set<Point> worldProtected = protectedBlocks.get(instance);
         if (worldProtected == null)

@@ -125,7 +125,6 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 				|| (target instanceof LivingEntity living && living.isDead())) {
 			return false;
 		}
-		// EventDispatcher.call(new EntityAttackEvent(attacker, target));
 		return true;
 	}
 	public static boolean skipsAttackInteraction(LivingEntity attacker, Entity target) {
@@ -180,11 +179,12 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 
 	@Override
 	public void init(EventNode<EntityInstanceEvent> node) {
+		// VanillaCombatEngine handles attack authorization and execution; this
+		// listener stays registered for compatibility with features that observe
+		// EntityAttackEvent but performs no attack itself.
 		node.addListener(EntityAttackEvent.class, event -> {
 			if (event.getEntity() instanceof Player player && player.getGameMode() != GameMode.SPECTATOR && !player.isDead()) {
-				// Entity target = event.getTarget();
-				// if (isAttackInRange(player, target))
-					// performAttack(player, target); // Disabled for VanillaCombatEngine parity
+				// No-op: see VanillaCombatEngine.
 			}
 		});
 	}
@@ -334,10 +334,11 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 				}
 			}
 
-			// 32-1 fix: Bane of Arthropods??Slowness IV(amplifier 3)�?arthropod victim?�게
-			// ?�용?�다. vanilla 1.21.11 공식: spider/cave_spider??20*level ticks(?�벨 비�?),
-			// �???arthropod(bee, silverfish, endermite)??80 ticks(4�?고정).
-			// (DamageEnchantment#doPostDamage ??공식 그�?�?)
+			// Bane of Arthropods applies Slowness IV (amplifier 3) to arthropod
+			// victims. vanilla 1.21.11: spider/cave_spider 20*level ticks
+			// (level-proportional), other arthropods (bee, silverfish, endermite)
+			// 80 ticks (4 s fixed). (DamageEnchantment#doPostDamage is the
+			// canonical implementation; this call mirrors it.)
 			int baneLevel = enchantmentFeature.getEquipmentLevel(attacker, Enchantment.BANE_OF_ARTHROPODS);
 			if (baneLevel > 0 && io.github.togar2.pvp.enchantment.enchantments.DamageEnchantment
 					.isArthropod(affectedEntity)) {
@@ -378,9 +379,9 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		clearMaceSmash(attacker);
 
 		float damage = (float) attacker.getAttributeValue(Attribute.ATTACK_DAMAGE);
-		// 31-1 fix: Smite / Bane of Arthropods??victim 종류???�라 보너???��?지가
-		// ?�해진다. enchantmentFeature.getAttackDamage??target ?�자�???받으므�?
-		// CombatTargetCache�?victim???�달?�다.
+		// Smite / Bane of Arthropods add bonus damage based on victim type.
+		// enchantmentFeature.getAttackDamage takes the target argument, so
+		// route the victim through CombatTargetCache for the lookup.
 		float magicalDamage;
 		if (target instanceof LivingEntity livingTarget) {
 			try (io.github.togar2.pvp.utils.CombatTargetCache ignored =

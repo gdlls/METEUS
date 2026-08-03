@@ -41,13 +41,13 @@ public final class FoodPolicyListener {
             PVPKit kit = currentKit(player, gameManager, duelManager, partyBattleManager);
             if (kit == null) return;  // 로비/메뉴 등에서는 라이브러리가 자체 차단
 
-            // 29-1: no-food kit에서 음식 차단
+            // no-food kit에서 음식 차단
             if (shouldLockFood(player, gameManager, duelManager, partyBattleManager)
                     && event.getItemStack().has(DataComponents.FOOD)) {
                 event.setCancelled(true);
                 return;
             }
-            // 29-1: no-potion kit에서 splash potion 차단. SWORD/AXE는 순수 검/도끼 kit.
+            // no-potion kit에서 splash potion 차단. SWORD/AXE는 순수 검/도끼 kit.
             if (!kit.hasPotion()
                     && (event.getItemStack().material() == net.minestom.server.item.Material.SPLASH_POTION
                     || event.getItemStack().material() == net.minestom.server.item.Material.LINGERING_POTION)) {

@@ -275,7 +275,7 @@ public class PlayerStats {
     }
 
     public void calibrateInitialKitElosFromStats() {
-        // 12-1: 중복 구현 제거. EloCalculator가 단일 진실의 원천.
+        // 중복 구현 제거. EloCalculator가 단일 진실의 원천.
         int calibratedElo = EloCalculator.initialEloFromStats(
                 kills, deaths, duelWins, duelLosses, bestKillstreak, bestDuelWinStreak);
         kitElos.clear();
@@ -680,7 +680,7 @@ public class PlayerStats {
         this.tokens = 0;
         this.elo = 1000;
         this.kitElos.clear();
-        // 3-5: 명시적 1000 추가. calibrateElo()와 일관성. getOrDefault(kit, elo)가
+        // 명시적 1000 추가. calibrateElo()와 일관성. getOrDefault(kit, elo)가
         // global elo로 fallback하므로 동작은 같지만, map 사이즈가 PVPKit.values().length
         // 로 유지되어 직렬화/디버깅 시 일관됨.
         for (PVPKit kit : PVPKit.values()) {

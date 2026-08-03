@@ -239,7 +239,7 @@ public final class NickManager {
     private void refreshDisplay(Player player) {
         nameTagManager.updateNameTag(player);
         
-        // Bug 20: 닉네임 변경 시 내 스코어보드만 갱신되는 문제 수정.
+        // 닉네임 변경 시 내 스코어보드만 갱신되는 문제 수정.
         // 다른 플레이어들의 스코어보드(상대 이름 등)에도 반영되도록 모든 플레이어를 dirty 마킹.
         for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             scoreboardManager.markDirty(p.getUuid());

@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class CosmeticListener {
-    // 30-3 fix (이전 버그: "걸을 땐 안 보이다가 점프할 때만 보임")
+    // 이전 버그: "걸을 땐 안 보이다가 점프할 때만 보임"
     //
     // 원인: 거리 임계값이 0.4 블록 + Y축을 포함한 3D 거리. 점프 시 Y 변화가 더해져서
     // 임계값을 쉽게 넘기지만, 평지 걸음(속도 4.3 m/s = 0.22 m/tick)은 0.4를 넘기까지
@@ -173,7 +173,7 @@ public class CosmeticListener {
                 offset, offset, offset,
                 0.05f, count);
 
-        // 30-3 fix: 200m 거리 안 viewer에게만 보냄. self-skip은
+        // 200m 거리 안 viewer에게만 보냄. self-skip은
         // sneak/trail=자기 발 아래가 1인칭에서 안 보이는 문제 때문. 그래서
         // trail은 항상 자기 자신에게도 보내서 3인칭 가시성을 유지.
         net.minestom.server.instance.Instance instance = player.getInstance();

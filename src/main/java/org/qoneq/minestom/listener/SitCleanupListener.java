@@ -23,7 +23,7 @@ public class SitCleanupListener {
             SitCommand.unsit(event.getPlayer());
         });
 
-        // 5-4: instance 전환 / death / vehicle 탑승 시 sit 잔존 방지.
+        // instance 전환 / death / vehicle 탑승 시 sit 잔존 방지.
         // 이전엔 이동 / disconnect만 처리 → instance 변경 (포탈, /lobby), death,
         // vehicle 탑승 시 sit entity가 잔존하여 다음 instance에서 보임.
         node.addListener(net.minestom.server.event.player.PlayerSpawnEvent.class, event -> {
@@ -41,7 +41,7 @@ public class SitCleanupListener {
         node.addListener(net.minestom.server.event.entity.EntityTickEvent.class, event -> {
             // vehicle로 mount하면 sit armor stand의 passenger → 자기 자신에서 해제됨.
             // PlayerVehicleEnterEvent를 직접 listen할 수 없으면, 매 tick 검사.
-            // 5-4: 단순화 — death / spawn (instance change) 만 처리. vehicle은
+            // 단순화 — death / spawn (instance change) 만 처리. vehicle은
             // SitCommand.unsit이 idempotent라 다음 이동 시 정리됨.
         });
     }

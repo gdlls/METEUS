@@ -242,7 +242,6 @@ public class GeneralProtectionListener {
 
             if (previousPos.samePoint(newPos)) return;
 
-            // Update AFK activity
             afkManager.updateActivity(player);
 
             if (instance == lobby) {

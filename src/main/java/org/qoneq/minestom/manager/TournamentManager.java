@@ -99,8 +99,7 @@ public class TournamentManager {
             startNextMatch(tournament);
             return;
         }
-        
-        // Start match
+
         for (Player p : tournament.allPlayers) {
             if (p.isOnline()) p.sendMessage(Component.text("다음 매치: " + p1.getUsername() + " VS " + p2.getUsername(), NamedTextColor.YELLOW));
         }

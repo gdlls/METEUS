@@ -142,7 +142,6 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 			if (!(entity instanceof LivingEntity)) continue;
 			if (!io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, entity)) continue;
 
-			// Calculate direction and distance
 			Vec entityImpactPoint = getExplosionImpactPoint(entity);
 			Vec direction = entityImpactPoint.sub(pos.asVec());
 			double distance = direction.length();

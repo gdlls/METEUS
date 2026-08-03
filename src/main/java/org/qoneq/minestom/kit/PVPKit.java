@@ -109,9 +109,7 @@ public enum PVPKit {
         org.qoneq.minestom.util.FoodPolicy.applyForKit(player, this);
     }
 
-    // ---------------------------------------------------------------
     // Armor
-    // ---------------------------------------------------------------
     public boolean isDuelOnly() {
         return false;
     }
@@ -238,9 +236,7 @@ public enum PVPKit {
         return armor;
     }
 
-    // ---------------------------------------------------------------
     // Off-hand
-    // ---------------------------------------------------------------
     public ItemStack getOffHand() {
         switch (this) {
             case SWORD:
@@ -272,9 +268,7 @@ public enum PVPKit {
         }
     }
 
-    // ---------------------------------------------------------------
     // Inventory (slots 0–35)
-    // ---------------------------------------------------------------
     public ItemStack[] getItems() {
         ItemStack[] items = new ItemStack[36];
 
@@ -369,15 +363,15 @@ public enum PVPKit {
                 //     7: Oak Plank ×64 (Stack 2 of 2)
                 //     8: Cobweb ×8 (1 of 8)
                 //   인벤토리 9-26 (공식 디코 캡처 — Bow/Crossbow/Arrows + 추가 자원):
-                //     9-11: Water Bucket ×3 (총 4 buckets)
+                // Water Bucket ×3 (총 4 buckets)
                 //     12: Lava Bucket (총 2 buckets)
                 //     13: Bow (Power I)
                 //     14: Crossbow (Piercing I)
                 //     15: 10 Arrows
-                //     16-23: 8 Golden Heads ×8 (커스텀) — 공식 "2 Golden Heads"는 표기 그대로
+                // 8 Golden Heads ×8 (커스텀) — 공식 "2 Golden Heads"는 표기 그대로
                 //            2개로 변경 (각 1개 카운트로 2 슬롯 점유)
                 //   인벤토리 24-32 (남은 Cobweb ×7):
-                //     24-30: Cobweb ×7 (총 8 = 1 + 7)
+                // Cobweb ×7 (총 8 = 1 + 7)
                 //   인벤토리 33-35: 비어있음
                 items[0] = createItem(Material.DIAMOND_SWORD, ench("sharpness", 3));
                 items[1] = createItem(Material.DIAMOND_AXE, ench("efficiency", 3));
@@ -428,13 +422,13 @@ public enum PVPKit {
                 items[5] = ItemStack.builder(Material.ENCHANTED_GOLDEN_APPLE).amount(64).build();
                 items[6] = ItemStack.builder(Material.ENDER_PEARL).amount(16).build();
                 items[7] = ItemStack.builder(Material.ENDER_PEARL).amount(16).build();
-                // 8-19: 12 Strength II Potions
+                // 12 Strength II Potions
                 for (int i = 8; i <= 13; i++) items[i] = createSplashStrengthPotion();
                 for (int i = 14; i <= 19; i++) items[i] = createSplashStrengthPotion();
-                // 20-31: 12 Speed II Potions
+                // 12 Speed II Potions
                 for (int i = 20; i <= 25; i++) items[i] = createSplashSpeedPotion();
                 for (int i = 26; i <= 31; i++) items[i] = createSplashSpeedPotion();
-                // 32-34: 3 Fire Resistance Potions (8 Minute = LONG_FIRE_RESISTANCE)
+                // 3 Fire Resistance Potions (8 Minute = LONG_FIRE_RESISTANCE)
                 items[32] = createSplashFireResPotion();
                 items[33] = createSplashFireResPotion();
                 items[34] = createSplashFireResPotion();
@@ -444,13 +438,13 @@ public enum PVPKit {
             case MACE:
                 // mctiers mace:
                 //   0: 엔더 진주 ×16
-                //   1-7: Strength II (1:30) ×7
+                // Strength II (1:30) ×7
                 //   8: Shulker Box (14× Speed II + 13× Strength II, 1:30 splash)
                 //   9: 엔더 진주 ×16
-                //   10-16: Speed II (1:30) ×7
+                // Speed II (1:30) ×7
                 //   17: 노치사과 ×64
                 //   18: 엔더 진주 ×16
-                //   19-24: Strength/Speed 번갈아 ×6
+                // Strength/Speed 번갈아 ×6
                 //   25: Wind Charge ×64
                 //   26: Elytra (Unbreaking III + Mending I)
                 //   27: 네더 소드 (Sharp V + Unbreaking III + Mending I)
@@ -469,7 +463,7 @@ public enum PVPKit {
                 for (int i = 10; i <= 16; i++) items[i] = createSplashSpeedPotion();
                 items[17] = ItemStack.builder(Material.ENCHANTED_GOLDEN_APPLE).amount(64).build();
                 items[18] = ItemStack.builder(Material.ENDER_PEARL).amount(16).build();
-                // 19-24: str/spd alternating (4 str, 3 spd)
+                // str/spd alternating (4 str, 3 spd)
                 for (int i = 19; i <= 24; i++) {
                     items[i] = (i % 2 == 0) ? createSplashSpeedPotion() : createSplashStrengthPotion();
                 }
@@ -548,9 +542,7 @@ public enum PVPKit {
         return items;
     }
 
-    // ---------------------------------------------------------------
     // Item / Enchant helpers
-    // ---------------------------------------------------------------
     private ItemStack createItem(Material mat) {
         return ItemStack.builder(mat).build();
     }
@@ -602,9 +594,7 @@ public enum PVPKit {
         return item.with(DataComponents.ENCHANTMENTS, current.with(enchKey, level));
     }
 
-    // ---------------------------------------------------------------
     // Potion helpers (모두 공식 1:30 / Strong II)
-    // ---------------------------------------------------------------
     private ItemStack createSplashHealPotion() {
         return ItemStack.builder(Material.SPLASH_POTION)
                 .set(DataComponents.POTION_CONTENTS, new PotionContents(PotionType.STRONG_HEALING))
@@ -753,9 +743,7 @@ public enum PVPKit {
                 .build();
     }
 
-    // ---------------------------------------------------------------
     // Misc helpers
-    // ---------------------------------------------------------------
     public boolean hasFood() {
         return this == DPOT || this == NPOT || this == UHC || this == SMP || this == MACE || this == CRYSTAL;
     }

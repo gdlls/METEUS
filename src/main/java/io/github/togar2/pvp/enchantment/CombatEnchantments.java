@@ -57,7 +57,7 @@ public class CombatEnchantments {
 				new CombatEnchantment(Enchantment.AQUA_AFFINITY, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.DEPTH_STRIDER, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.SOUL_SPEED, EquipmentSlot.BOOTS),
-				// 31-1 fix: Smite와 Bane of Arthropods가 등록되지 않아 보너스 데미지가
+				// Smite와 Bane of Arthropods가 등록되지 않아 보너스 데미지가
 				// 0으로 계산됐던 버그. vanilla 1.21.11과 정확히 일치하도록 추가.
 				new DamageEnchantment(Enchantment.SHARPNESS, DamageEnchantment.Bonus.SHARPNESS, EquipmentSlot.MAIN_HAND),
 				new DamageEnchantment(Enchantment.SMITE, DamageEnchantment.Bonus.SMITE, EquipmentSlot.MAIN_HAND),

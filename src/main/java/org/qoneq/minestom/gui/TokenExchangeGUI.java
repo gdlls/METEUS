@@ -56,7 +56,6 @@ public class TokenExchangeGUI {
                                 .append(Component.text("100 코인", NamedTextColor.YELLOW))))
                 .build());
 
-        // Convert options
         inventory.setItemStack(11, createConvertItem(100, 1, Material.GOLD_NUGGET));
         inventory.setItemStack(13, createConvertItem(1000, 10, Material.GOLD_INGOT));
         inventory.setItemStack(15, createConvertItem(10000, 100, Material.GOLD_BLOCK));

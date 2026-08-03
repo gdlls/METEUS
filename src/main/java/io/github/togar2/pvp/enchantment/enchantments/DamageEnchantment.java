@@ -126,7 +126,7 @@ public class DamageEnchantment extends CombatEnchantment {
                 || n.equals("endermite");
     }
 
-    // 32-1: Bane of Arthropods의 Slowness effect 포뮬러.
+    // Bane of Arthropods의 Slowness effect 포뮬러.
     // vanilla 1.21.11 DamageEnchantment#doPostDamage:
     //   - spider/cave_spider: 20 * level ticks (1초/레벨)
     //   - 그 외 arthropod(bee, silverfish, endermite): 80 ticks (4초 고정)

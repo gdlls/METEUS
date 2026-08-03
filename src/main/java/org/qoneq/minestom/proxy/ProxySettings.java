@@ -16,7 +16,7 @@ public record ProxySettings(
         String serverId,
         String lobbyServer,
         int gracefulShutdownSeconds,
-        // 5-1: secret rotation window. previousSecret는 rotation 중 양립 기간 동안만 유효.
+        // secret rotation window. previousSecret는 rotation 중 양립 기간 동안만 유효.
         // Minestom Auth.Velocity는 single secret만 지원하므로 실제 swap은 서버 재시작 필요.
         // 이 필드는 rotation 시점 추적 + CLI 명령에 사용.
         String previousSecret,

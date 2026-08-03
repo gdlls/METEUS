@@ -77,12 +77,10 @@ public class Main {
     private static final int SERVER_ICON_MAX_SOURCE_SIZE = 512;
 
     public static void main(String[] args) {
-        // [Refactor: Multithreading & Performance]
         System.setProperty("minestom.chunk-view-distance", "6");
         System.setProperty("minestom.entity-view-distance", "6");
         System.setProperty("minestom.tps", "20");
-        
-        // Load Configuration early for Proxy Setup
+
         org.qoneq.minestom.config.Config config = new org.qoneq.minestom.config.Config();
         io.github.togar2.pvp.feature.block.VanillaBlockFeature.setAxeShieldDisableEnabled(
                 config.getBoolean("combat.axe-shield-disable", true));
@@ -94,12 +92,10 @@ public class Main {
         Auth auth = ProxyAuthFactory.createAuth(
                 proxySettings, config.getBoolean("server.online-mode", true));
 
-        // Initialize the server with Auth
         MinecraftServer minecraftServer = MinecraftServer.init(auth);
         MinecraftServer.setDifficulty(net.minestom.server.world.Difficulty.HARD);
         GlobalEventHandler globalEventHandler = MinecraftServer.getGlobalEventHandler();
 
-        // Register Placement Rules for Fences, Walls, Panes, Stairs
         net.minestom.server.instance.block.BlockManager placementBlockManager = MinecraftServer.getBlockManager();
         for (Block block : Block.values()) {
             String name = block.name();
@@ -108,7 +104,6 @@ public class Main {
             }
         }
 
-        // Initialize MinestomPvP
         MinestomPvP.init();
         org.qoneq.minestom.combat.VanillaCombatVerifier.verifyVanillaParity();
         // Minestom only dispatches EntityAttackEvent for an attack packet; the
@@ -130,7 +125,6 @@ public class Main {
         // never mutate Minestom's global block registry.
         org.qoneq.minestom.util.BlockHandlerUtils.registerDefaultHandlers();
 
-        // Initialize Database and Managers
         DatabaseManager databaseManager = new DatabaseManager();
         databaseManager.init("meteus.db");
         BanManager banManager = new BanManager(databaseManager);
@@ -322,7 +316,6 @@ public class Main {
         MiscCommands.register();
         org.qoneq.minestom.security.SecurityManager.register(globalEventHandler);
 
-        // Handle MOTD
         byte[] serverIcon = loadServerIcon();
         int maxPlayers = config.getInt("server.max-players", 2026);
         globalEventHandler.addListener(ServerListPingEvent.class, event -> {
@@ -336,7 +329,6 @@ public class Main {
             event.setStatus(statusBuilder.build());
         });
 
-        // Handle player pre-login (ban check + username validation)
         globalEventHandler.addListener(AsyncPlayerPreLoginEvent.class, event -> {
             UUID uuid = event.getPlayerUuid();
             if (banManager.isBanned(uuid)) {
@@ -345,7 +337,7 @@ public class Main {
                 event.getConnection().kick(banManager.formatBanMessage(reason, expiry));
                 return;
             }
-            // 3-1: username 형식 검증. proxy 우회로 비정상 username이 들어오면 차단.
+            // username 형식 검증. proxy 우회로 비정상 username이 들어오면 차단.
             String username = event.getUsername();
             if (!org.qoneq.minestom.security.SecurityManager.isValidUsername(username)) {
                 event.getConnection().kick(Component.text(
@@ -363,7 +355,7 @@ public class Main {
             java.util.concurrent.CompletableFuture<net.minestom.server.entity.PlayerSkin> skinFuture =
                     skinManager.fetchSkin(player.getUsername());
             try {
-                // 1-10: 명시적 0.5초 타임아웃. 5초 block은 PvP 로그인 UX에 치명적.
+                // 명시적 0.5초 타임아웃. 5초 block은 PvP 로그인 UX에 치명적.
                 // 실패시 catch 블록에서 디폴트 stats + 안내 메시지 (이미 구현됨).
                 java.util.concurrent.CompletableFuture.allOf(
                         playerDataManager.preloadStats(player.getUuid()),
@@ -413,7 +405,7 @@ public class Main {
             // Respawn mode is handled manually in listeners via player.respawn()
         });
 
-        // Track previous instances for cooldown reset
+        // Previous-instance map used to reset item cooldowns when a player changes instances.
         java.util.Map<UUID, net.minestom.server.instance.Instance> playerPreviousInstance = new java.util.concurrent.ConcurrentHashMap<>();
 
         globalEventHandler.addListener(PlayerSpawnEvent.class, event -> {
@@ -421,7 +413,7 @@ public class Main {
 
             if (event.isFirstSpawn()) {
                 System.out.println("[JOIN] " + player.getUsername() + " (" + player.getUuid() + ") joined the server");
-                // 3-8: PlayerIndex 갱신 (O(1) username → Player lookup)
+                // PlayerIndex 갱신 (O(1) username → Player lookup)
                 org.qoneq.minestom.util.PlayerIndex.onJoin(player);
                 PlayerStats stats = playerDataManager.getStats(player.getUuid());
                 stats.setName(player.getUsername());
@@ -501,7 +493,6 @@ public class Main {
             net.minestom.server.instance.Instance currentInstance = player.getInstance();
             net.minestom.server.instance.Instance previousInstance = playerPreviousInstance.get(player.getUuid());
             if (previousInstance != null && previousInstance != currentInstance) {
-                // Player changed instance - clear all item cooldowns
                 java.util.Map<String, Long> cooldownMap = player.getTag(
                     io.github.togar2.pvp.feature.cooldown.VanillaItemCooldownFeature.COOLDOWN_END);
                 if (cooldownMap != null && !cooldownMap.isEmpty()) {
@@ -550,11 +541,12 @@ public class Main {
                 return;
             }
             if (partyBattleManager.isInBattle(player)) {
-                return; // Managed internally via onPlayerDeath called by DeathMessageListener
+                return; // DeathMessageListener handles internal party-battle flow.
             }
 
-            // Immediate respawn to prevent death screen from showing
-            // Added 1-tick delay to ensure state processing
+            // 1-tick delay keeps the death screen from showing and ensures
+            // dependent state (e.g. matchResult snapshot) is fully written
+            // before the respawn event fires.
             MinecraftServer.getSchedulerManager().buildTask(player::respawn)
                     .delay(net.minestom.server.timer.TaskSchedule.tick(1))
                     .schedule();
@@ -568,13 +560,11 @@ public class Main {
 
         globalEventHandler.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
             Player player = event.getPlayer();
-            // 3-8: PlayerIndex 갱신
+            // PlayerIndex 갱신
             org.qoneq.minestom.util.PlayerIndex.onQuit(player);
-            // System.out.println("[LEAVE] " + player.getUsername() + " (" + player.getUuid() + ") left the server");
             if (gameManager.isInCombat(player)) {
                 Player opponent = gameManager.getCombatOpponent(player);
                 if (opponent != null) {
-                    // banManager.handleCombatDisconnect(player); // Removed as requested
                     gameManager.endCombat(player, opponent);
                 }
             }
@@ -609,17 +599,14 @@ public class Main {
             playerPreviousInstance.remove(player.getUuid());
             partyManager.onDisconnect(player);
             guildManager.onDisconnect(player);
-            // 3-1: SecurityManager의 flood/spam 추적 정리
+            // SecurityManager의 flood/spam 추적 정리
             org.qoneq.minestom.security.SecurityManager.clearPlayer(player.getUuid());
             playerDataManager.saveStats(playerDataManager.getStats(player.getUuid()));
             playerDataManager.unload(player.getUuid());
         });
 
-        // Register Listeners
         combatListener.register(globalEventHandler);
-        // Note: CosmeticListener and SitCleanupListener are already registered above (lines 193, 201)
 
-        // Register Commands
         var commandManager = MinecraftServer.getCommandManager();
         
         // Unknown command logging
@@ -659,7 +646,7 @@ public class Main {
         commandManager.register(new LobbyCommand(gameManager, duelManager, partyBattleManager, lobbyManager, scoreboardManager));
         commandManager.register(new SpawnCommand(worldManager));
         commandManager.register(new StopCommand());
-        // 5-1: Proxy secret rotation (admin only)
+        // Proxy secret rotation (admin only)
         commandManager.register(new org.qoneq.minestom.command.ProxyRotateSecretCommand(opManager));
         commandManager.register(new LeaveCommand(gameManager, duelManager, partyBattleManager));
 

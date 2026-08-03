@@ -19,7 +19,7 @@ import org.qoneq.minestom.model.PlayerStats;
 import java.util.Map;
 
 public class DeathMessageListener {
-    // 3-1: System.out → SLF4J. 통합 로깅, prod 환경에서 log level 동적 변경 가능.
+    // System.out → SLF4J. 통합 로깅, prod 환경에서 log level 동적 변경 가능.
     private static final Logger LOG = LoggerFactory.getLogger(DeathMessageListener.class);
     private final PlayerDataManager playerDataManager;
     private final org.qoneq.minestom.manager.QuestManager questManager;
@@ -123,7 +123,7 @@ public class DeathMessageListener {
             questManager.checkKillQuests(killer);
         }
 
-        // 4-1: 킬/데스 즉시 scoreboard refresh — 이전엔 다음 dynamic tick(<=1s)까지
+        // 킬/데스 즉시 scoreboard refresh — 이전엔 다음 dynamic tick(<=1s)까지
         // 점수판이 stale 상태로 남아 있어서, 킬 직후에도 KD가 옛날 값으로 보였음.
         if (Main.getNameTagManager() != null) {
             Main.getNameTagManager().updateNameTag(killer);
@@ -155,7 +155,7 @@ public class DeathMessageListener {
             victimStats.setCurrentKillstreak(0);
         }
 
-        // 4-1: 비-PvP 사망(낙사, 화염, 익사 등)도 즉시 scoreboard refresh
+        // 비-PvP 사망(낙사, 화염, 익사 등)도 즉시 scoreboard refresh
         var sb = org.qoneq.minestom.Main.getScoreboardManager();
         if (sb != null) {
             sb.markDirty(victim.getUuid());

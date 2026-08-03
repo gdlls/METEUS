@@ -27,7 +27,6 @@ public class RankManager {
         stats.setRank(rank);
         updatePlayerDisplay(uuid);
         
-        // Update permission level immediately
         Player player = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
         if (player != null) {
             int level = 0;

@@ -281,7 +281,6 @@ public class FFAMode extends AbstractGameMode {
         giveKit(p1);
         giveKit(p2);
 
-        // Mark players as in countdown
         org.qoneq.minestom.manager.CountdownManager.startCountdown(p1.getUuid());
         org.qoneq.minestom.manager.CountdownManager.startCountdown(p2.getUuid());
 

@@ -62,7 +62,6 @@ public class FriendManager {
                     new IllegalStateException("Failed to load friends for " + uuid, e));
         }
 
-        // Load incoming requests
         String incomingSql = "SELECT player_uuid FROM friends WHERE friend_uuid = ? AND status = 'PENDING'";
         try (Connection conn = databaseManager.getConnection();
                 PreparedStatement ps = conn.prepareStatement(incomingSql)) {
@@ -198,7 +197,6 @@ public class FriendManager {
 
                     conn.commit();
 
-                    // Update cache
                     friendCache.computeIfAbsent(accepterUuid, k -> ConcurrentHashMap.newKeySet()).add(requesterUuid);
                     friendCache.computeIfAbsent(requesterUuid, k -> ConcurrentHashMap.newKeySet()).add(accepterUuid);
 

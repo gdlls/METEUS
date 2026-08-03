@@ -37,7 +37,6 @@ public class KitCustomizationGUI {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
                 Component.text("§6§l킷 커스터마이징: " + kit.getDisplayName()));
 
-        // Get kit items
         ItemStack[] kitItems = kit.getItems();
         for (int i = 0; i < kitItems.length; i++) {
             if (kitItems[i] != null) {

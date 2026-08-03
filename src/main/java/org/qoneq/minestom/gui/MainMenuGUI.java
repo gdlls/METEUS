@@ -59,7 +59,6 @@ public class MainMenuGUI {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
                                 Component.text("§8§l✦ 메인 메뉴 ✦", NamedTextColor.GOLD, TextDecoration.BOLD));
 
-                // 디자인 아이템
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
@@ -70,7 +69,6 @@ public class MainMenuGUI {
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
 
-                // 테두리 및 배경 설정
                 for (int i = 0; i < 54; i++) {
                         int row = i / 9;
                         int col = i % 9;
@@ -239,7 +237,6 @@ public class MainMenuGUI {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
                                 Component.text("§8§l⚔ 듀얼 킷 선택 ⚔", NamedTextColor.GOLD, TextDecoration.BOLD));
                 
-                // 배경 디자인
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
@@ -249,8 +246,7 @@ public class MainMenuGUI {
                 ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                
-                // 전체 배경 설정
+
                 for (int i = 0; i < 54; i++) {
                         int row = i / 9;
                         int col = i % 9;

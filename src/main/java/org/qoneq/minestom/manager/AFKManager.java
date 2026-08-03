@@ -15,7 +15,7 @@ public class AFKManager {
     private static final long AFK_TIMEOUT = 5 * 60 * 1000L; // 5 minutes
     private final OpManager opManager;
 
-    // 5-4: 생성자에서 opManager 주입. setOpManager 후 초기화 race 방지.
+    // 생성자에서 opManager 주입. setOpManager 후 초기화 race 방지.
     public AFKManager(OpManager opManager) {
         this.opManager = opManager;
     }

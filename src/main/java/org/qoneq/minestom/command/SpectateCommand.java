@@ -24,7 +24,7 @@ public class SpectateCommand extends Command {
                 return;
             }
 
-            // 5-5: 권한 검사. OP만 관전 가능 (stealth 우회 방지 + privacy).
+            // 권한 검사. OP만 관전 가능 (stealth 우회 방지 + privacy).
             if (opManager == null || !opManager.isOp(player)) {
                 player.sendMessage(Component.text("§c관전은 관리자만 사용할 수 있습니다.", NamedTextColor.RED));
                 return;
@@ -41,7 +41,7 @@ public class SpectateCommand extends Command {
                 return;
             }
 
-            // 5-5: stealth player는 관전 불가 (은신 가시성 보호).
+            // stealth player는 관전 불가 (은신 가시성 보호).
             PlayerStats targetStats = playerDataManager.getStats(target.getUuid());
             if (targetStats != null && targetStats.isStealthed()) {
                 player.sendMessage(Component.text("§c해당 플레이어는 은신 상태로 관전할 수 없습니다.", NamedTextColor.RED));

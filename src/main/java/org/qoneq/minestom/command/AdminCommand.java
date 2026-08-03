@@ -334,7 +334,7 @@ public class AdminCommand extends Command {
                 if (org.qoneq.minestom.Main.getNameTagManager() != null) {
                     org.qoneq.minestom.Main.getNameTagManager().updateNameTag(target);
                 }
-                // 4-1: 어드민 ELO 변경도 scoreboard 즉시 반영
+                // 어드민 ELO 변경도 scoreboard 즉시 반영
                 var sb = org.qoneq.minestom.Main.getScoreboardManager();
                 if (sb != null && target.isOnline()) {
                     sb.markDirty(target.getUuid());

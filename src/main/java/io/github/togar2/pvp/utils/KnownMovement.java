@@ -43,7 +43,7 @@ public final class KnownMovement {
 	/**
 	 * The player's REAL velocity in Minestom per-second units, derived from the client's per-tick
 	 * position delta (vanilla getKnownMovement). Minestom keeps no authoritative velocity for
-	 * client-driven players ??{@code getVelocity()} holds whatever was last set (a lingering
+	 * client-driven players — {@code getVelocity()} holds whatever was last set (a lingering
 	 * knockback, or accumulated server-side gravity), which corrupts the {@code velocity/2} term in
 	 * the knockback formula. Feeding this real velocity in makes a standing player read ~0, so each
 	 * hit produces a clean vanilla knockback instead of a compounded / garbage one.

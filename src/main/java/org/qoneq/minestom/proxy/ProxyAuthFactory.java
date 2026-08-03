@@ -43,7 +43,7 @@ public final class ProxyAuthFactory {
                             + "Set proxy.forwarding-secret, enable the embedded proxy runtime, "
                             + "or use proxy.type: none for standalone mode.");
         }
-        // 1-12: 16자 미만은 무차별 대입에 취약 (특히 LAN/내부망). 표준은
+        // 16자 미만은 무차별 대입에 취약 (특히 LAN/내부망). 표준은
         // `openssl rand -base64 32`로 생성된 44자 base64.
         if (secret.length() < 16) {
             throw new IllegalStateException(

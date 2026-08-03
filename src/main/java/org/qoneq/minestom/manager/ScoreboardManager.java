@@ -181,7 +181,7 @@ public class ScoreboardManager {
         }
 
         PlayerStats stats = playerDataManager.getStats(player.getUuid());
-        // 30-1: stats null 방어. login 직후 preload 전에 update가 호출되면 null.
+        // stats null 방어. login 직후 preload 전에 update가 호출되면 null.
         // 다음 tick에서 재시도. NPE 방지.
         if (stats == null) {
             return;
@@ -302,7 +302,7 @@ public class ScoreboardManager {
             kitName = kit.getDisplayName();
         }
 
-        // 30-1 fix: best_streak과 empty4가 score 7에 동시에 배치되어 sidebar 충돌 →
+        // best_streak과 empty4가 score 7에 동시에 배치되어 sidebar 충돌 →
         // 최상단 줄이 사라져 보이는 버그. best_streak을 7, empty4를 6.5 사이로
         // 분리해서 안정적으로 두 줄이 모두 노출되게 한다.
         setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 15);
@@ -572,7 +572,7 @@ public class ScoreboardManager {
 
     private void setLine(Sidebar sidebar, SidebarState state, String id, String renderKey, Component content, int score) {
         LineState previous = state.lines.get(id);
-        // 30-2 fix: dedup에서 score 변경을 무시하면 컨텍스트(lobby↔game↔kit ffa) 변경 시
+        // dedup에서 score 변경을 무시하면 컨텍스트(lobby↔game↔kit ffa) 변경 시
         // 동일 값을 가진 라인이 이전 위치에 그대로 남는다. KD가 안 변하는 시점에 컨텍스트가
         // 바뀌면 줄이 잘못된 위치에 박혀 "킬뎃이 갑자기 내려가 보인다" 증상이 발생한다.
         // score가 다르면 renderKey가 같아도 강제로 갱신해야 한다.
@@ -613,7 +613,7 @@ public class ScoreboardManager {
     }
 
     private static class SidebarState {
-        // 28-1: HashMap → ConcurrentHashMap. updateAllDirty는 단일 scheduler 스레드
+        // HashMap → ConcurrentHashMap. updateAllDirty는 단일 scheduler 스레드
         // 에서 호출되지만, markDirty() / forceUpdate() / initPlayer()는
         // 메인 tick + login 스레드에서 동시 호출 가능. lines에 대한 동시 put/get
         // 시 NPE 방지를 위해 ConcurrentHashMap 사용.

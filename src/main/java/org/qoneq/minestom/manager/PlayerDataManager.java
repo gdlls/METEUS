@@ -159,7 +159,6 @@ public class PlayerDataManager {
                 try { stats.setLobbyFlyEnabled(rs.getInt("lobby_fly_enabled") == 1); } catch (SQLException ignore) {}
                 try { stats.setOnlySeeSameKit(rs.getInt("only_same_kit") == 1); } catch (SQLException ignore) {}
 
-                // Load owned cosmetics
                 String cosmetics = rs.getString("cosmetics");
                 if (cosmetics != null && !cosmetics.isEmpty()) {
                     for (String name : cosmetics.split(",")) {
@@ -167,7 +166,6 @@ public class PlayerDataManager {
                     }
                 }
 
-                // Load equipped cosmetics
                 String equipped = rs.getString("equipped_cosmetics");
                 if (equipped != null && !equipped.isEmpty()) {
                     for (String entry : equipped.split(",")) {
@@ -378,7 +376,6 @@ public class PlayerDataManager {
         ps.setInt(i++, stats.getDuelWinStreak());
         ps.setInt(i++, stats.getBestDuelWinStreak());
 
-        // Optimized Cosmetics serialization
         String cosmeticsStr = stats.getCosmetics().getOwnedCosmetics().stream()
                 .map(Enum::name).collect(java.util.stream.Collectors.joining(","));
         ps.setString(i++, cosmeticsStr);

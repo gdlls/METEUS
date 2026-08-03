@@ -57,7 +57,6 @@ public class CosmeticMovementStateTest {
         db.init("target/test-db-cosmetics.db");
         dataManager = new PlayerDataManager(db);
 
-        // Register CosmeticListener on global event handler
         CosmeticListener.register(globalEventHandler, dataManager, null);
     }
 
@@ -110,7 +109,6 @@ public class CosmeticMovementStateTest {
         player.setInstance(instance, spawnPos).join();
         player.setGameMode(GameMode.SURVIVAL);
 
-        // Initialize PlayerStats with equipped trail
         PlayerStats stats = dataManager.getStats(player.getUuid());
         stats.setName(name);
         stats.getCosmetics().addCosmetic(Cosmetic.TRAIL_HEARTS);
@@ -262,11 +260,9 @@ public class CosmeticMovementStateTest {
         PlayerMoveEvent move1 = new PlayerMoveEvent(player, new Pos(20.5, 60, 20), true);
         globalEventHandler.call(move1);
 
-        // Call disconnect event
         PlayerDisconnectEvent disconnectEvent = new PlayerDisconnectEvent(player);
         assertDoesNotThrow(() -> globalEventHandler.call(disconnectEvent), "Disconnect event must not throw exception");
 
-        // Call spawn event for rejoin
         PlayerSpawnEvent spawnEvent = new PlayerSpawnEvent(player, instance, true);
         assertDoesNotThrow(() -> globalEventHandler.call(spawnEvent), "First spawn event must not throw exception");
 

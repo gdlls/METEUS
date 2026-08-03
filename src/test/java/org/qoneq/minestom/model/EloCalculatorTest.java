@@ -22,7 +22,7 @@ class EloCalculatorTest {
     @Test
     void perfectWinRate_withSamples_returnsMax() {
         // kills=100, deaths=0, duel=0 → performance=1.0, score = (1-0.5)*3200=1600
-        // 5-8: MAX_ELO cap이 5000. sample+streak bonus 포함 시 1600+sample+streak ≤ 2200.
+        // MAX_ELO cap이 5000. sample+streak bonus 포함 시 1600+sample+streak ≤ 2200.
         int elo = EloCalculator.initialEloFromStats(100, 0, 0, 0, 50, 10);
         assertTrue(elo > 1000, "100% winrate with samples should be > 1000, got " + elo);
         assertTrue(elo <= EloCalculator.MAX_ELO, "should be <= MAX_ELO");

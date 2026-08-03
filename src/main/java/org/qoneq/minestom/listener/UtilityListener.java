@@ -55,7 +55,6 @@ public class UtilityListener {
                 org.qoneq.minestom.util.CombatEntityOwnership.mark(itemEntity, player);
                 itemEntity.setTag(net.minestom.server.tag.Tag.Boolean("combat_drop"), true);
                 
-                // Set velocity in direction of player's gaze
                 net.minestom.server.coordinate.Pos playerPos = player.getPosition();
                 net.minestom.server.coordinate.Vec dir = playerPos.direction().mul(6);
                 itemEntity.setInstance(player.getInstance(), playerPos.add(0, player.getEyeHeight() - 0.3, 0));
@@ -72,7 +71,7 @@ public class UtilityListener {
         handler.addListener(InventoryPreClickEvent.class, event -> {
             Player player = event.getPlayer();
             
-            // Bug 17: 연타 방지 (Spam click prevention)
+            // 연타 방지 (Spam click prevention)
             long now = System.currentTimeMillis();
             if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 150) {
                 event.setCancelled(true);
@@ -80,7 +79,7 @@ public class UtilityListener {
             }
             lastInteractTime.put(player.getUuid(), now);
             
-            // Bug 16: 더블클릭, 숫자키, 드롭 방지 (Exploit prevention)
+            // 더블클릭, 숫자키, 드롭 방지 (Exploit prevention)
             String clickName = event.getClick().getClass().getSimpleName();
             if (clickName.contains("Double") || clickName.contains("Number") || clickName.contains("Drop")) {
                 
@@ -97,7 +96,7 @@ public class UtilityListener {
 
             // Check if clicking player inventory (armor slots 36-39: boots, leggings, chestplate, helmet)
             if (!(abstractInv instanceof Inventory)) {
-                // Bug 15: 커스텀 GUI가 열려있을 때 하단(플레이어 인벤토리) 클릭 방지 (쉬프트클릭 복제/버그 방지)
+                // 커스텀 GUI가 열려있을 때 하단(플레이어 인벤토리) 클릭 방지 (쉬프트클릭 복제/버그 방지)
                 if (player.getOpenInventory() instanceof net.minestom.server.inventory.Inventory inv && inv.getInventoryType() != net.minestom.server.inventory.InventoryType.ANVIL) {
                     event.setCancelled(true);
                     return;
@@ -183,7 +182,6 @@ public class UtilityListener {
                     return;
                 }
 
-                // Handle buttons
                 if (slot == 45 || slot == 48 || slot == 49 || slot == 50) {
                     event.setCancelled(true);
                     Object parent = kitCustomizationManager.getEditingParent(player);
@@ -256,7 +254,7 @@ public class UtilityListener {
         });
 
         handler.addListener(InventoryCloseEvent.class, event -> {
-            // Bug 18: GUI 닫기 처리 (KitCustomization 편집 상태 해제 등)
+            // GUI 닫기 처리 (KitCustomization 편집 상태 해제 등)
             Player player = event.getPlayer();
             if (kitCustomizationManager.getEditingKit(player) != null) {
                 kitCustomizationManager.clearEditingKit(player);
@@ -266,7 +264,7 @@ public class UtilityListener {
         handler.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
             Player player = event.getPlayer();
             
-            // Bug 19: 동시 열기 / 연타 방지
+            // 동시 열기 / 연타 방지
             long now = System.currentTimeMillis();
             if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 200) {
                 event.setCancelled(true);
@@ -295,7 +293,7 @@ public class UtilityListener {
         handler.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             Player player = event.getPlayer();
             
-            // Bug 19: 동시 열기 / 연타 방지
+            // 동시 열기 / 연타 방지
             long now = System.currentTimeMillis();
             if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 200) {
                 return;

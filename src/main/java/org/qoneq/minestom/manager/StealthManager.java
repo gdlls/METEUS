@@ -36,7 +36,6 @@ public class StealthManager {
             player.sendMessage(Component.text("§e[!] 은신(Stealth) 모드가 비활성화되었습니다."));
         }
 
-        // Update database
         playerDataManager.save(player.getUuid());
     }
 

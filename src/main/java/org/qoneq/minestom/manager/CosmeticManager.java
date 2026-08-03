@@ -155,7 +155,7 @@ public class CosmeticManager {
     }
 
     public void setParticle(Player player, String type) {
-        // 3-4: 이전엔 Cosmetic.valueOf("TRAIL_" + type + "S") + 예외 catch.
+        // 이전엔 Cosmetic.valueOf("TRAIL_" + type + "S") + 예외 catch.
         // 복수형 가정 ("FLAME" → "TRAIL_FLAMES")은 단수형 cosmetic enum에 대해
         // 매번 InvalidEnumConstantException 던지고 다시 찾음 → O(N) lookup + GC 압박.
         // enum map으로 O(1) lookup.
@@ -172,7 +172,7 @@ public class CosmeticManager {
         equipCosmetic(player, cosmetic);
     }
 
-    // 3-4: TRAIL_* 만 enum map. 소문자 키.
+    // TRAIL_* 만 enum map. 소문자 키.
     private static final java.util.Map<String, Cosmetic> TRAIL_BY_KEY = new java.util.HashMap<>();
     static {
         for (Cosmetic c : Cosmetic.values()) {

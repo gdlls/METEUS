@@ -30,7 +30,7 @@ public class WhereCommand extends Command {
                 return;
             }
 
-            // 5-5: 권한 검사. 자기 자신 또는 OP만 다른 player의 위치 조회 가능.
+            // 권한 검사. 자기 자신 또는 OP만 다른 player의 위치 조회 가능.
             // stealth 우회 + privacy 보호.
             if (sender instanceof Player requester && requester != target
                     && (opManager == null || !opManager.isOp(requester))) {

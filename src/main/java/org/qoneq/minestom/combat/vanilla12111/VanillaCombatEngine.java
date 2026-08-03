@@ -135,9 +135,7 @@ public final class VanillaCombatEngine {
 
     private VanillaCombatEngine() {}
 
-    // ============================================================
     //  Registry lookup
-    // ============================================================
     public static RegistryKey<DamageType> damageTypeKey(String name) {
         return DAMAGE_TYPE_KEYS.computeIfAbsent(name, n -> RegistryKey.unsafeOf("minecraft:" + n));
     }
@@ -159,9 +157,7 @@ public final class VanillaCombatEngine {
         return SOUNDS.computeIfAbsent(name, n -> SoundEvent.fromKey(Key.key("minecraft:" + n)));
     }
 
-    // ============================================================
     //  Listener wiring
-    // ============================================================
     public static EventNode<Event> buildListener(CombatAuthorization auth) {
         EventNode<Event> node = EventNode.all("vanilla12111-combat");
         node.setPriority(100);
@@ -174,12 +170,12 @@ public final class VanillaCombatEngine {
             // Vanilla 1.21.11 Player.attack — all internal handling done here.
             performAttack(player, victim);
         });
-        // 2-4: 매 tick MinecraftServer.getConnectionManager().getOnlinePlayers()는
+        // 매 tick MinecraftServer.getConnectionManager().getOnlinePlayers()는
         // 새 Collection을 만들고 모든 connection을 순회. 100+ 동시접속 시 MSPT에 영향.
         // instance별로 순회 + instance가 null인 player는 (대기실에서 instance 없는 상태)
         // skip. instance.getPlayers()는 이미 instance 단위 Collection이므로 더 가벼움.
         //
-        // 30-1 추가 최적화: instance.getPlayers() 순회 중 ATTACK_STRENGTH_TICKER +
+        // 추가 최적화: instance.getPlayers() 순회 중 ATTACK_STRENGTH_TICKER +
         // INVULNERABLE_TICKS + HURT_TIME 세 태그를 매 tick 건드리는데, 이 태그가
         // 0인 플레이어의 경우 touch 불필요. ATTACK_STRENGTH_TICKER는 사실 0에서
         // 시작해서 매번 +1되므로 절대 0이 아님. INVULNERABLE_TICKS와 HURT_TIME만
@@ -246,9 +242,7 @@ public final class VanillaCombatEngine {
         boolean canAttack(Player attacker, LivingEntity victim);
     }
 
-    // ============================================================
     //  Player.attack 1:1 (Player.java:967-1021)
-    // ============================================================
     public static boolean performAttack(Player attacker, Entity target) {
         if (!canAttack(attacker, target)) return false;
         if (!isWithinMeleeAttackRange(attacker, target)) return false;
@@ -403,9 +397,7 @@ public final class VanillaCombatEngine {
         return (float) damage;
     }
 
-    // ============================================================
     //  LivingEntity.hurtServer 1:1
-    // ============================================================
     public static boolean applyDamage(Entity target, Damage source, float amount, ItemStack weapon) {
         if (!(target instanceof LivingEntity victim)) return false;
         if (victim.isInvulnerable() || victim.getHealth() <= 0.0F) return false;
@@ -482,9 +474,7 @@ public final class VanillaCombatEngine {
         return !fullyBlocked;
     }
 
-    // ============================================================
     //  Math helpers
-    // ============================================================
     public static float getAttackStrengthScale(Player player, float adjustTicks) {
         return getAttackStrengthScale(player, adjustTicks, player.getAttributeValue(Attribute.ATTACK_SPEED));
     }
@@ -503,7 +493,7 @@ public final class VanillaCombatEngine {
 
     public static boolean canCriticalAttack(Player attacker, LivingEntity target) {
         if (target == null) return false;
-        // 7-1 vanilla 1.21.11 (Player.canCriticalAttack, Player.java:1046-1055):
+        // vanilla 1.21.11 (Player.canCriticalAttack, Player.java:1046-1055):
         //   fallDistance > 0 && !onGround && !onClimbable && !inWater
         //   && !isMobilityRestricted(실명) && !isPassenger && LivingEntity && !isSprinting
         // fallDistance는 togar2 VanillaFallFeature가 같은 tag key("fallDistance")로
@@ -686,9 +676,7 @@ public final class VanillaCombatEngine {
         return level;
     }
 
-    // ============================================================
     //  Attack pipeline helpers
-    // ============================================================
 
     /**
      * Vanilla 1.21.11 attack reach.  ServerboundInteractPacket.isWithinRange
@@ -1154,9 +1142,7 @@ public final class VanillaCombatEngine {
         if (player instanceof Player pl) pl.sendPacket(packet);
     }
 
-    // ============================================================
     //  Damage flow helpers
-    // ============================================================
     private static boolean isFire(Damage d) {
         if (d == null || d.getType() == null) return false;
         String key = d.getType().key().asString();
@@ -1201,7 +1187,7 @@ public final class VanillaCombatEngine {
         if (damage <= 0.0F) return 0.0F;
         if (isBypassesShield(source)) return 0.0F;
         if (!(victim instanceof Player p)) return 0.0F;
-        // 7-4: shield_disable_end tag 확인. vanilla 1.21.11은 axe / melee hit
+        // shield_disable_end tag 확인. vanilla 1.21.11은 axe / melee hit
         // 으로 shield가 disable된 후 5초 동안은 block 안 됨. 이전 구현은
         // disableShieldIfActive()로 tag만 set하고 check를 안 해서
         // disable된 shield로 block 가능한 버그가 있었음.
@@ -1227,7 +1213,7 @@ public final class VanillaCombatEngine {
         else if (main.material() != null && main.material().key().asString().equals("minecraft:shield")) blocking = main;
         if (blocking == null) return 0.0F;
         
-        // 4-4: 방향 체크 (전면 180도). vanilla 1.21.11은 sourcePosition이 null이면
+        // 방향 체크 (전면 180도). vanilla 1.21.11은 sourcePosition이 null이면
         // angle = π 로 처리해 방어 불가 (LivingEntity.applyItemBlocking:1302-1311).
         Vec attackerPos = null;
         if (source.getSourcePosition() != null) {
@@ -1254,7 +1240,7 @@ public final class VanillaCombatEngine {
         boolean projectile = isProjectile(source);
         float absorbed = damage; // 1-1: 100% 차단 (기본 damage_reductions: base 0, factor 1)
         
-        // 1-2: 방패 내구도 차감. vanilla 1.21.11 (BlocksAttacks.ItemDamageFunction.DEFAULT
+        // 방패 내구도 차감. vanilla 1.21.11 (BlocksAttacks.ItemDamageFunction.DEFAULT
         // threshold 1.0, base 0, factor 1 → floor(차단량), 차단량 < 1.0 이면 0)
         // — 이전 `1 + floor(damage)` 는 전체 데미지 기준 +1 이라 내구도가 2배로 닳았음.
         int shieldDamage = absorbed >= 1.0F ? (int) Math.floor(absorbed) : 0;
@@ -1336,7 +1322,7 @@ public final class VanillaCombatEngine {
         
         if (damageEvent.isCancelled()) return;
 
-        // 23-1: vanilla 1.21.11 absorption. Minestom의 PotionEffect.ABSORPTION
+        // vanilla 1.21.11 absorption. Minestom의 PotionEffect.ABSORPTION
         // (amplifier + 1 = absorption level, 1 level = 2 hearts = 4 HP)을 활용.
         // togar2 AbsorptionPotionEffect는 MAX_ABSORPTION attribute에 amplifier당
         // 4.0 HP를 더하므로 (Absorption I = 4 HP, Absorption II = 8 HP). 이전
@@ -1461,9 +1447,7 @@ public final class VanillaCombatEngine {
         }
     }
 
-    // ============================================================
     //  Tag-based tests
-    // ============================================================
     private static boolean isUndead(LivingEntity target) {
         if (target == null) return false;
         String name = target.getEntityType().key().asString();

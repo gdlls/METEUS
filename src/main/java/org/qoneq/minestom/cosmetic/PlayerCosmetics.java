@@ -32,7 +32,7 @@ public class PlayerCosmetics {
     }
 
     public Cosmetic getEquipped(CosmeticType type) {
-        // 15-1: getEquipped는 CosmeticListener.spawnParticle에서 hot path.
+        // getEquipped는 CosmeticListener.spawnParticle에서 hot path.
         // Lock-free concurrent hash map for max performance.
         return equippedCosmetics.get(type);
     }

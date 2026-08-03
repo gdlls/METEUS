@@ -212,12 +212,11 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 			event.setCancelled(true);
 			return;
 		}
-		
-		// Register damage to tracking feature
+
 		boolean register = amount > 0;
 		if (register && entity instanceof Player player)
 			trackingFeature.recordDamage(player, attacker, damage);
-		
+
 		// Vanilla applies damage exhaustion only when damage remains after
 		// blocking, armor/effects and absorption hearts.
 		if (entity instanceof Player player
@@ -238,7 +237,6 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 				// Shield status
 				entity.triggerStatus((byte) 29);
 			} else if (finalDamageEvent.shouldAnimate()) {
-				// Send damage animation
 				entity.sendPacketToViewersAndSelf(new DamageEventPacket(
 						entity.getEntityId(),
 						MinecraftServer.getDamageTypeRegistry().getId(damage.getType()),

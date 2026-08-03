@@ -76,7 +76,7 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			
 			boolean creative = player.getGameMode() == GameMode.CREATIVE;
 			
-			// 31-2 fix: vanilla 1.21.11 INFINITY — bow with Infinity doesn't consume
+			// vanilla 1.21.11 INFINITY — bow with Infinity doesn't consume
 			// regular arrows (spectral/ tipped arrows still consumed).
 			int infinityLevel = enchantmentList.level(Enchantment.INFINITY);
 			
@@ -109,7 +109,7 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			int punchEnchantment = enchantmentList.level(Enchantment.PUNCH);
 			if (punchEnchantment > 0) arrow.setKnockback(punchEnchantment);
 
-			// 31-2 fix: vanilla 1.21.11 FLAME — bow with Flame ignites the arrow.
+			// vanilla 1.21.11 FLAME — bow with Flame ignites the arrow.
 			// Arrow takes 100 ticks of fire (5 sec) which is then applied to the hit
 			// target via the AbstractArrow.onHurt fire application path.
 			if (enchantmentList.level(Enchantment.FLAME) > 0) {
@@ -135,7 +135,7 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			), player);
 			
 			if (!creative && projectileSlot >= 0) {
-				// 31-2 fix: vanilla 1.21.11 INFINITY — only regular arrows (Material.ARROW)
+				// vanilla 1.21.11 INFINITY — only regular arrows (Material.ARROW)
 				// are preserved. Spectral / tipped arrows still consume even with
 				// Infinity. We approximate "regular arrow" by checking the projectile
 				// material against the ARROW material; the projectile item is the

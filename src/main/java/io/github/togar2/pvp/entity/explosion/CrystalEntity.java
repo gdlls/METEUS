@@ -53,7 +53,6 @@ public class CrystalEntity extends LivingEntity {
 		// Set the last damage type since the event is not cancelled
 		this.lastDamage = damage;
 
-		// Save this.instance locally
 		Instance instance = this.instance;
 		remove();
 		if (instance.getExplosionSupplier() != null

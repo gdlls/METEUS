@@ -12,10 +12,10 @@ public final class HaproxyProtocol {
             0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A
     };
 
-    // 2-2: V1 헤더는 "PROXY <family> <src> <dst> <sport> <dport>" 형식.
+    // V1 헤더는 "PROXY <family> <src> <dst> <sport> <dport>" 형식.
     // family는 TCP4 / TCP6 / UNIX. UNIX는 inet 스택에서 의미 없음.
     // V2 헤더는 family/transport 1바이트: 상위 4비트가 family (AF_INET=1, AF_INET6=2, AF_UNIX=3? AF_UNIX=10).
-    // 2-2: allowlist 적용. spoofing 시도 (예: V1에 "PROXY TCP4 1.2.3.4 1.1.1.1 1234 80"로
+    // allowlist 적용. spoofing 시도 (예: V1에 "PROXY TCP4 1.2.3.4 1.1.1.1 1234 80"로
     // 가짜 src IP) → 일단 통과시키되 호출자가 ProxySettings.trustedProxyCidrs와 교차검증할 수 있게
     // family 정보 노출.
     private static final List<String> ALLOWED_V1_FAMILIES = List.of("TCP4", "TCP6");
@@ -64,7 +64,7 @@ public final class HaproxyProtocol {
         }
         String family = parts[1];
         if (!ALLOWED_V1_FAMILIES.contains(family)) {
-            // 2-2: TCP4/TCP6이 아니면 reject. UNIX나 알 수 없는 family는 spoofing 시도로 간주.
+            // TCP4/TCP6이 아니면 reject. UNIX나 알 수 없는 family는 spoofing 시도로 간주.
             throw new IOException("Disallowed HAProxy V1 family: " + family);
         }
         String sourceAddress = parts[2];

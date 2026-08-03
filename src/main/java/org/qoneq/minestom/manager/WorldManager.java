@@ -27,10 +27,10 @@ public class WorldManager {
     
     // FFA SharedInstances for isolating players by Kit
     private final Map<PVPKit, net.minestom.server.instance.SharedInstance> ffaKitInstances = new ConcurrentHashMap<>();
-    // 2-7: kit별 shared instance player count. 0이 되면 releaseKitInstance로 unregister.
+    // kit별 shared instance player count. 0이 되면 releaseKitInstance로 unregister.
     private final Map<PVPKit, java.util.concurrent.atomic.AtomicInteger> ffaPlayerCountPerKit =
             new ConcurrentHashMap<>();
-    // 5-3: warm cache — release 후 5분 이내 재요청 시 즉시 재사용 (cold start 5-10초 절약).
+    // warm cache — release 후 5분 이내 재요청 시 즉시 재사용 (cold start 5-10초 절약).
     private static final long WARM_CACHE_TTL_MILLIS = 5 * 60 * 1000L;
     private final Map<PVPKit, Long> lastReleaseTimestamp = new ConcurrentHashMap<>();
     
@@ -296,7 +296,7 @@ public class WorldManager {
     public net.minestom.server.instance.Instance getFfaInstance(PVPKit kit) {
         if (kit == null) return instances.get("ffa");
 
-        // 2-7: count가 0이고 instance가 cache에 있으면 stale → release
+        // count가 0이고 instance가 cache에 있으면 stale → release
         java.util.concurrent.atomic.AtomicInteger count = ffaPlayerCountPerKit.get(kit);
         if (count != null && count.get() <= 0 && ffaKitInstances.containsKey(kit)) {
             releaseKitInstance(kit);
@@ -411,7 +411,7 @@ public class WorldManager {
      */
     public void onPlayerJoinInstance(InstanceContainer instance) {
         instancePlayerCount.computeIfAbsent(instance, k -> new AtomicInteger(0)).incrementAndGet();
-        // 2-7: kit refcount 갱신
+        // kit refcount 갱신
         net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
         String kitName = instance.getTag(kitTag);
         if (kitName != null) {
@@ -430,7 +430,7 @@ public class WorldManager {
         if (count != null) {
             count.decrementAndGet();
         }
-        // 2-7: kit refcount 감소
+        // kit refcount 감소
         net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
         String kitName = instance.getTag(kitTag);
         if (kitName != null) {

@@ -25,7 +25,7 @@ public class QuestManager {
         for (Quest quest : Quest.values()) {
             if (quest.getType() == Quest.QuestType.OVERALL) {
                 if (!stats.getCompletedQuests().contains(quest.name()) && totalKills >= quest.getKillRequirement()) {
-                    // 5-6: save → reward 순서. mark만 먼저, save 후 reward.
+                    // save → reward 순서. mark만 먼저, save 후 reward.
                     stats.getCompletedQuests().add(quest.name());
                     changed = true;
                     totalReward += quest.getReward();
@@ -41,7 +41,7 @@ public class QuestManager {
         }
 
         if (changed) {
-            // 5-6: mark → save → reward 순서. save 실패 시 mark rollback.
+            // mark → save → reward 순서. save 실패 시 mark rollback.
             // memory는 mark됐지만 DB는 안 됨 → 다음 킬에서 재시도 가능.
             // 이전엔 reward 먼저 → save 실패 시 reward 사라짐 (이중 지급 위험).
             boolean saved = playerDataManager.saveSync(player.getUuid());

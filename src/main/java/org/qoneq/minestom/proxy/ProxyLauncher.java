@@ -56,7 +56,7 @@ public final class ProxyLauncher {
 
     private static volatile Process child;
 
-    // 5-10: auto-restart 한계. 1분 내 3회까지만 재시작 (infinite loop 방지).
+    // auto-restart 한계. 1분 내 3회까지만 재시작 (infinite loop 방지).
     private static final int MAX_RESTARTS_PER_WINDOW = 3;
     private static final long RESTART_WINDOW_NANOS = 60_000_000_000L; // 1분
     private static long lastRestartNanos = 0L;
@@ -450,7 +450,7 @@ public final class ProxyLauncher {
             p.onExit().thenAccept(proc -> {
                 int exitCode = proc.exitValue();
                 System.out.println("[PROXY] Velocity child exited (code " + exitCode + "); see " + log.getPath());
-                // 5-10: auto-restart on crash (1분 내 3회 한계).
+                // auto-restart on crash (1분 내 3회 한계).
                 // exit 0 = 정상 종료 (shutdown 호출) → 재시작 안 함.
                 // exit != 0 = crash → 5초 후 재시작, 한도 초과 시 포기.
                 if (exitCode == 0 || restartRequested || proc != child) {
@@ -484,7 +484,7 @@ public final class ProxyLauncher {
 
     /** Stops the child proxy if one is running. Invoked by the shutdown hook. */
     public static void shutdown() {
-        // 5-10: 정상 종료 시 restartRequested = true로 표시 → onExit에서 재시작 안 함.
+        // 정상 종료 시 restartRequested = true로 표시 → onExit에서 재시작 안 함.
         restartRequested = true;
         Process p = child;
         if (p != null && p.isAlive()) {

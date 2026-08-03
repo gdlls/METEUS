@@ -17,11 +17,9 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class CombatMathTest {
 
-    // ----------------------------------------------------------
     //  Armor / toughness formula
     //  formula: capped = min(20, max(armor/5, armor - damage/(2 + toughness/4)))
     //           damage_after = damage * (1 - capped/25)
-    // ----------------------------------------------------------
 
     @Test
     void armor_zero_armor_passes_through_unchanged() {
@@ -57,10 +55,8 @@ class CombatMathTest {
         assertEquals(2.0F, CombatMath.getDamageAfterArmorAbsorb(10.0F, 40.0F, 0.0F), 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  EPF (enchantment protection factor)
     //  formula: damage_after = damage * (1 - min(20, epf)/25)
-    // ----------------------------------------------------------
 
     @Test
     void epf_zero_passes_through() {
@@ -91,9 +87,7 @@ class CombatMathTest {
         assertEquals(10.0F, CombatMath.getDamageAfterMagicAbsorb(10.0F, -5.0F), 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Critical hit multiplier
-    // ----------------------------------------------------------
 
     @Test
     void crit_multiplier_is_one_point_five() {
@@ -102,9 +96,7 @@ class CombatMathTest {
         assertEquals(1.5F, CombatMath.CRIT_MULTIPLIER, 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Knockback
-    // ----------------------------------------------------------
 
     @Test
     void base_knockback_is_zero_point_four() {
@@ -117,9 +109,7 @@ class CombatMathTest {
         assertEquals(0.5F, CombatMath.SPRINT_KNOCKBACK_BONUS, 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Invulnerable duration
-    // ----------------------------------------------------------
 
     @Test
     void invulnerable_duration_is_twenty_ticks_one_second() {
@@ -133,9 +123,7 @@ class CombatMathTest {
         assertEquals(10, CombatMath.HURT_DURATION_TICKS);
     }
 
-    // ----------------------------------------------------------
     //  EPF / armor caps
-    // ----------------------------------------------------------
 
     @Test
     void epf_cap_is_twenty() {
@@ -153,9 +141,7 @@ class CombatMathTest {
         assertEquals(5, CombatMath.RESISTANCE_REDUCTION_PER_LEVEL);
     }
 
-    // ----------------------------------------------------------
     //  Edge: armor with 0 damage input
-    // ----------------------------------------------------------
 
     @Test
     void armor_with_zero_damage_still_zero() {
@@ -164,13 +150,11 @@ class CombatMathTest {
         assertEquals(0.0F, CombatMath.getDamageAfterMagicAbsorb(0.0F, 20.0F), 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Cumulative armor + EPF behavior (combined reduction)
     //  This is the actual sequence Vanilla executes in actuallyHurt:
     //    damage = armor_reduce(damage)
     //    damage = resistance_reduce(damage)
     //    damage = epf_reduce(damage)
-    // ----------------------------------------------------------
 
     @Test
     void combined_armor_then_epf_reductions_compose() {
@@ -183,10 +167,8 @@ class CombatMathTest {
         assertEquals(6.4F, afterEPF, 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Breach (breach.json: armor effectiveness −0.15 per level,
     //  clamp(armorFraction − 0.15×level, 0, 1), damage × (1 − fraction))
-    // ----------------------------------------------------------
 
     @Test
     void breach_level_zero_matches_base_formula() {
@@ -225,9 +207,7 @@ class CombatMathTest {
         assertEquals(5.0F, CombatMath.getDamageAfterArmorAbsorb(10.0F, 40.0F, 0.0F, 2.0F), 1e-5F);
     }
 
-    // ----------------------------------------------------------
     //  Sweeping Edge (1.21.11 sweeping_edge.json: level/(level+1))
-    // ----------------------------------------------------------
 
     @Test
     void sweeping_ratio_is_level_over_level_plus_one() {
@@ -237,9 +217,7 @@ class CombatMathTest {
         assertEquals(0.75F, CombatMath.getSweepingDamageRatio(3), 1e-6F);
     }
 
-    // ----------------------------------------------------------
     //  Knockback (1.21.11 knockback.json: add 1.0 per level)
-    // ----------------------------------------------------------
 
     @Test
     void knockback_bonus_is_one_per_level() {

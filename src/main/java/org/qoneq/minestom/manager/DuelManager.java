@@ -222,7 +222,6 @@ public class DuelManager {
         closeDuelInventories(p1, p2);
         p1.setInvulnerable(false);
         p2.setInvulnerable(false);
-        // Get instance based on kit type
         net.minestom.server.instance.Instance instance;
         boolean isSharedInstance = false;
 
@@ -479,7 +478,7 @@ public class DuelManager {
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
 
-                // 4-1: 듀얼 종료 시 scoreboard 즉시 갱신 (KD/Elo/coins 변동 반영)
+                // 듀얼 종료 시 scoreboard 즉시 갱신 (KD/Elo/coins 변동 반영)
                 var sb = org.qoneq.minestom.Main.getScoreboardManager();
                 if (sb != null) {
                     sb.markDirty(winner.getUuid());

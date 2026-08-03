@@ -24,13 +24,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  */
 public final class SecurityManager {
-    // 3-1: vanilla mc 1.21.11에서 채팅 256자, 명령어 256자 정도가 합리적 상한.
+    // vanilla mc 1.21.11에서 채팅 256자, 명령어 256자 정도가 합리적 상한.
     private static final int MAX_CHAT_LENGTH = 256;
     private static final int MAX_COMMAND_LENGTH = 256;
-    // 3-1: 1초 안에 5회 이상 채팅 → flood 의심
+    // 1초 안에 5회 이상 채팅 → flood 의심
     private static final long CHAT_FLOOD_WINDOW_MS = 1000L;
     private static final int CHAT_FLOOD_LIMIT = 5;
-    // 3-1: 5초 안에 같은 텍스트 3회 → spam 봇 의심
+    // 5초 안에 같은 텍스트 3회 → spam 봇 의심
     private static final long DUPLICATE_CHAT_WINDOW_MS = 5000L;
     private static final int DUPLICATE_CHAT_LIMIT = 3;
 
@@ -53,7 +53,7 @@ public final class SecurityManager {
                         Component.text("채팅이 비어 있거나 너무 길거나 허용되지 않는 문자가 포함되어 있습니다.", NamedTextColor.RED));
                 return;
             }
-            // 3-1: 채팅 flood / 중복 spam 감지
+            // 채팅 flood / 중복 spam 감지
             if (isChatFlooding(event.getPlayer().getUuid(), event.getRawMessage())) {
                 event.setCancelled(true);
                 event.getPlayer().sendMessage(
@@ -62,7 +62,7 @@ public final class SecurityManager {
             }
         });
 
-        // Map Size & Out of bounds check & NaN/Infinity injection defense
+        // NaN/Infinity injection defense + map-bounds clamp.
         globalEventHandler.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
             net.minestom.server.coordinate.Pos pos = event.getNewPosition();
             if (Double.isNaN(pos.x()) || Double.isNaN(pos.y()) || Double.isNaN(pos.z())
@@ -76,7 +76,6 @@ public final class SecurityManager {
             }
         });
 
-        // Cleanup tracking maps on disconnect to prevent memory leaks
         globalEventHandler.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
             clearPlayer(event.getPlayer().getUuid());
         });
@@ -138,14 +137,13 @@ public final class SecurityManager {
         return sanitized == null ? input : sanitized.toString();
     }
 
-    // === 3-1: 채팅 flood / 중복 추적 ===
+    // 채팅 flood / 중복 추적
     private static final Map<UUID, long[]> chatTimestamps = new ConcurrentHashMap<>();
     private static final Map<UUID, java.util.Deque<String>> recentMessages = new ConcurrentHashMap<>();
 
     private static boolean isChatFlooding(UUID uuid, String message) {
         long now = System.currentTimeMillis();
 
-        // Flood window
         long[] timestamps = chatTimestamps.computeIfAbsent(uuid, k -> new long[CHAT_FLOOD_LIMIT]);
         synchronized (timestamps) {
             int dropCount = 0;
@@ -154,23 +152,20 @@ public final class SecurityManager {
                 else break;
             }
             if (dropCount > 0) {
-                // shift left
+                // Shift expired entries left, then zero-fill the tail.
                 System.arraycopy(timestamps, dropCount, timestamps, 0, timestamps.length - dropCount);
                 for (int i = timestamps.length - dropCount; i < timestamps.length; i++) timestamps[i] = 0L;
             }
-            // find empty slot
             int slot = -1;
             for (int i = 0; i < timestamps.length; i++) {
                 if (timestamps[i] == 0L) { slot = i; break; }
             }
             if (slot == -1) {
-                // window 가득 참 → flood
-                return true;
+                return true; // window 가득 참 → flood
             }
             timestamps[slot] = now;
         }
 
-        // 중복 spam
         java.util.Deque<String> deque = recentMessages.computeIfAbsent(uuid, k -> new java.util.ArrayDeque<>(DUPLICATE_CHAT_LIMIT));
         synchronized (deque) {
             deque.addLast(message);

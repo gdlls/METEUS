@@ -46,7 +46,7 @@ public class NameTagManager {
         TeamManager teamManager = MinecraftServer.getTeamManager();
         
         // 1. 팀 이름 생성 (마인크래프트 16자 제한 준수)
-        // 2-8: username 기반 → uuid hash 기반. 충돌 불가 + 16자 이내.
+        // username 기반 → uuid hash 기반. 충돌 불가 + 16자 이내.
         // 64bit XOR → 16 hex char → "T" + 15 hex = 16자.
         String teamName = "T" + Long.toHexString(
                 player.getUuid().getMostSignificantBits()
