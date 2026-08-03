@@ -56,13 +56,12 @@ public class MainMenuGUI {
         }
 
         public void open(Player player) {
-                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("메인 메뉴", NamedTextColor.WHITE));
+                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("메인 메뉴"));
 
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
                 for (int i = 0; i < 54; i++) {
@@ -155,7 +154,7 @@ public class MainMenuGUI {
                                 .build());
 
                 // 닫기 (49)
-                inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
+                inventory.setItemStack(50, ItemStack.builder(Material.BARRIER)
                                 .set(DataComponents.CUSTOM_NAME, Component.text("§c§l닫기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                                 .build());
 
@@ -216,7 +215,7 @@ public class MainMenuGUI {
                                 // 설정
                                 settingsGUI.open(player);
                                 break;
-                        case 49:
+                        case 50:
                                 // 닫기
                                 player.closeInventory();
                                 break;
@@ -228,13 +227,12 @@ public class MainMenuGUI {
          * Clean 6-row layout with centered kit grid.
          */
         public void openDuelKitGrid(Player player) {
-                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("듀얼 킷 선택", NamedTextColor.WHITE));
+                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("듀얼 킷 선택"));
                 
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
                 for (int i = 0; i < 54; i++) {
@@ -300,7 +298,7 @@ public class MainMenuGUI {
                 // === 하단 컨트롤 ===
                 
                 // 뒤로가기 (49)
-                inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
+                inventory.setItemStack(50, ItemStack.builder(Material.BARRIER)
                                 .set(DataComponents.CUSTOM_NAME, Component.text("§c§l뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                                 .build());
                 

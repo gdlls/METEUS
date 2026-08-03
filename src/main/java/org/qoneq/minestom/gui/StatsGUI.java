@@ -51,7 +51,7 @@ public class StatsGUI {
                                 .set(DataComponents.CUSTOM_NAME,
                                                 Component.empty().decoration(TextDecoration.ITALIC, false))
                                 .build();
-                ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME,
                                                 Component.empty().decoration(TextDecoration.ITALIC, false))
                                 .build();

@@ -36,14 +36,13 @@ public class PartyGUI {
     }
 
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("파티 메뉴", NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("파티 메뉴"));
 
         // Background
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
 

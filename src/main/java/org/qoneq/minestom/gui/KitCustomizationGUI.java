@@ -34,8 +34,7 @@ public class KitCustomizationGUI {
         if (kit == null)
             return;
         manager.setEditingKit(player, kit, parent);
-        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("킷 커스터마이징: " + kit.getDisplayName(), NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("킷 커스터마이징: " + kit.getDisplayName()));
 
         ItemStack[] kitItems = kit.getItems();
         for (int i = 0; i < kitItems.length; i++) {
@@ -91,7 +90,7 @@ public class KitCustomizationGUI {
         inventory.setItemStack(41, getFixedItemOrBarrier(kit, offHand, "오프핸드"));
 
         // Dividers
-        ItemStack divider = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack divider = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§0"))
                 .build();
         inventory.setItemStack(36, divider);

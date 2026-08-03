@@ -34,7 +34,7 @@ public class TokenExchangeGUI {
         PlayerStats stats = playerDataManager.getStats(player.getUuid());
 
         // Background
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
         for (int i = 0; i < 27; i++) {

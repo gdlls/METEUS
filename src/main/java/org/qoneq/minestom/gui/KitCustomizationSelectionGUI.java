@@ -28,12 +28,12 @@ public class KitCustomizationSelectionGUI {
 
     public void open(Player player) {
         // Unify title and size with KitSelectorGUI
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("킷 커스터마이징 선택", NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("킷 커스터마이징 선택"));
         
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 

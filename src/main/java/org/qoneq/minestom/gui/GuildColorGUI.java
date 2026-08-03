@@ -24,11 +24,10 @@ public class GuildColorGUI {
     }
 
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("길드 색상 변경", NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("길드 색상 변경"));
 
         // Background
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
         for (int i = 0; i < 27; i++)

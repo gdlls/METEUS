@@ -29,11 +29,10 @@ public class PlayerInteractGUI {
     private static final int CLOSE_SLOT = 40;
 
     public static void open(Player viewer, Player target) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
-                Component.text(TITLE_PREFIX + target.getUsername(), NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text(TITLE_PREFIX + target.getUsername()));
 
         ItemStack border = pane(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack filler = pane(Material.GRAY_STAINED_GLASS_PANE);
+        ItemStack filler = pane(Material.BLACK_STAINED_GLASS_PANE);
         ItemStack accent = pane(Material.LIGHT_BLUE_STAINED_GLASS_PANE);
 
         for (int slot = 0; slot < 45; slot++) {

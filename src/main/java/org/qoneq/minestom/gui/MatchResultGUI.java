@@ -85,11 +85,10 @@ public final class MatchResultGUI {
             snap = new ItemStack[MatchResult.SNAPSHOT_SIZE];
         }
 
-        Inventory inv = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("매치 결과", NamedTextColor.WHITE));
+        Inventory inv = new Inventory(InventoryType.CHEST_6_ROW, Component.text("매치 결과"));
         inv.setTag(GUI_ID, GUI_SUMMARY);
 
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty().decoration(TextDecoration.ITALIC, false)).build();
         for (int i = 0; i < 54; i++) inv.setItemStack(i, filler);
 

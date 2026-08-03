@@ -48,11 +48,10 @@ public class DuelInviteGUI {
         InviteDraft draft = new InviteDraft(target.getUsername(), kit, clampWinningScore(winningScore));
         drafts.put(player.getUuid(), draft);
 
-        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text(TITLE_PREFIX + target.getUsername(), NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text(TITLE_PREFIX + target.getUsername()));
 
         ItemStack border = pane(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack filler = pane(Material.GRAY_STAINED_GLASS_PANE);
+        ItemStack filler = pane(Material.BLACK_STAINED_GLASS_PANE);
         ItemStack accent = pane(Material.LIGHT_BLUE_STAINED_GLASS_PANE);
 
         for (int slot = 0; slot < 54; slot++) {

@@ -22,7 +22,7 @@ public class FFAKitMenu {
     public FFAKitMenu(PlayerDataManager playerDataManager, FFAMode ffaMode) {
         this.playerDataManager = playerDataManager;
         this.ffaMode = ffaMode;
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", net.kyori.adventure.text.format.NamedTextColor.WHITE));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택"));
         setup();
     }
 
@@ -30,7 +30,7 @@ public class FFAKitMenu {
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 

@@ -30,7 +30,7 @@ public class KitSelectorGUI {
         this.nameTagManager = nameTagManager;
         this.gameManager = gameManager;
         // Legacy Title: §8[ §lFFA 킷 선택 §8]
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", NamedTextColor.WHITE));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택"));
         setup();
     }
 
@@ -38,10 +38,10 @@ public class KitSelectorGUI {
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
-        ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
+        ItemStack lightFiller = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 

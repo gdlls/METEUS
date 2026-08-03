@@ -12,8 +12,7 @@ import org.qoneq.minestom.manager.CosmeticManager;
 
 public class CosmeticGUI {
     public static void open(Player player, CosmeticManager cosmeticManager) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("코스메틱 메뉴", NamedTextColor.WHITE));
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("코스메틱 메뉴"));
 
         ItemStack flame = ItemStack.builder(Material.FLINT_AND_STEEL)
                 .set(DataComponents.CUSTOM_NAME, Component.text("불꽃 파티클", NamedTextColor.RED))
