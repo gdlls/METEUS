@@ -48,6 +48,7 @@ public final class BlockDropListener {
             if (player.getGameMode() == GameMode.CREATIVE) return;
 
             Instance instance = event.getInstance();
+            if (instance == null) return;
             Boolean canBuild = instance.getTag(CAN_BUILD_TAG);
             if (canBuild == null || !canBuild) return;
 

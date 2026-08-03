@@ -330,10 +330,21 @@ public class UtilityListener {
 
     private static boolean isLobbyItem(net.minestom.server.item.ItemStack item) {
         if (item == null || item.isAir()) return false;
-        return item.material() == net.minestom.server.item.Material.IRON_SWORD ||
+        // 기존: 머티리얼 기반 (IRON_SWORD / DIAMOND_SWORD / NETHER_STAR / CHEST)
+        if (item.material() == net.minestom.server.item.Material.IRON_SWORD ||
                 item.material() == net.minestom.server.item.Material.DIAMOND_SWORD ||
                 item.material() == net.minestom.server.item.Material.NETHER_STAR ||
-                item.material() == net.minestom.server.item.Material.CHEST;
+                item.material() == net.minestom.server.item.Material.CHEST) {
+            return true;
+        }
+        // 추가: PAPER 기반 메뉴 아이템. 데미지/공속 툴팁이 안 뜨게 PAPER로 유지하면서
+        // UtilityListener가 식별할 수 있도록 LobbyManager가 LOBBY_ITEM_ID 태그를 박는다.
+        if (item.material() == net.minestom.server.item.Material.PAPER) {
+            String id = item.getTag(org.qoneq.minestom.manager.LobbyManager.LOBBY_ITEM_ID);
+            return org.qoneq.minestom.manager.LobbyManager.LOBBY_ID_KIT_SELECTOR.equals(id)
+                    || org.qoneq.minestom.manager.LobbyManager.LOBBY_ID_DUEL.equals(id);
+        }
+        return false;
     }
 
     private static void handleLobbyItemClick(Player player, net.minestom.server.item.ItemStack item,
@@ -346,11 +357,11 @@ public class UtilityListener {
         if (gameManager.isInCombat(player)) {
             return;
         }
-        
+
         // Add small delay to prevent GUI from closing immediately due to subsequent events
         net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
             if (!player.isOnline()) return;
-            
+
             if (item.material() == net.minestom.server.item.Material.IRON_SWORD) {
                 kitSelectorGUI.open(player);
             } else if (item.material() == net.minestom.server.item.Material.DIAMOND_SWORD) {
@@ -360,6 +371,14 @@ public class UtilityListener {
                 mainMenuGUI.open(player);
             } else if (item.material() == net.minestom.server.item.Material.CHEST) {
                 cosmeticMenuGUI.open(player);
+            } else if (item.material() == net.minestom.server.item.Material.PAPER) {
+                // PAPER 메뉴: LOBBY_ITEM_ID 태그로 분기
+                String id = item.getTag(org.qoneq.minestom.manager.LobbyManager.LOBBY_ITEM_ID);
+                if (org.qoneq.minestom.manager.LobbyManager.LOBBY_ID_KIT_SELECTOR.equals(id)) {
+                    kitSelectorGUI.open(player);
+                } else if (org.qoneq.minestom.manager.LobbyManager.LOBBY_ID_DUEL.equals(id)) {
+                    mainMenuGUI.openDuelKitGrid(player);
+                }
             }
         }).delay(net.minestom.server.timer.TaskSchedule.tick(2)).schedule();
     }

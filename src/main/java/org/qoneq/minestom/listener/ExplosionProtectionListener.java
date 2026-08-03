@@ -9,10 +9,11 @@ public class ExplosionProtectionListener {
     public static void register(EventNode<Event> node) {
         node.addListener(ExplosionEvent.class, event -> {
             Instance instance = event.getInstance();
-            
+            if (instance == null) return;
+
             // Check if this instance allows building (map damaging kits like UHC/Crystal/MACE)
             Boolean canBuild = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
-            
+
             // If can_build is null or false, this is a protected FFA map - cancel explosion block damage
             if (canBuild == null || !canBuild) {
                 event.getAffectedBlocks().clear();

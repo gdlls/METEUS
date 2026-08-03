@@ -219,7 +219,7 @@ public class PlayerDataManager {
         if (stats == null) return false;
         if (!stats.isDirty()) return true;
         long rev = stats.getChangeRevision();
-        // 기존 saveStatsInternal 사용 — INSERT OR UPDATE 한 방.
+
         boolean ok = saveStatsInternal(stats);
         if (ok) {
             stats.clearDirtyIfRevision(rev);

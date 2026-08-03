@@ -97,6 +97,7 @@ public class GeneralProtectionListener {
             }
 
             Instance instance = event.getInstance();
+            if (instance == null) return;
             Boolean canBuild = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
             boolean canBuildValue = canBuild != null && canBuild;
 
@@ -137,6 +138,7 @@ public class GeneralProtectionListener {
             }
 
             Instance instance = event.getInstance();
+            if (instance == null) return;
             Boolean canBuild = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
             boolean canBuildValue = canBuild != null && canBuild;
 
@@ -272,6 +274,7 @@ public class GeneralProtectionListener {
     }
 
     private static Pos getBorderCenter(WorldManager worldManager, Instance instance) {
+        if (instance == null) return new Pos(0, 0, 0);
         Boolean canBuild = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
         if (canBuild != null && canBuild) {
             return new Pos(0, 2.0, 0);

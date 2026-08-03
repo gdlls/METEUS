@@ -41,8 +41,9 @@ public class KitProtectionListener {
 
     private static boolean isLobby(Instance instance) {
         // Simple check, can be improved with InstanceManager or tags
-        return instance.getTag(net.minestom.server.tag.Tag.String("world_type")) != null &&
-                instance.getTag(net.minestom.server.tag.Tag.String("world_type")).equals("lobby");
+        if (instance == null) return false;
+        net.minestom.server.tag.Tag<String> worldTypeTag = net.minestom.server.tag.Tag.String("world_type");
+        return "lobby".equals(instance.getTag(worldTypeTag));
     }
 
     private static boolean canBuild(Instance instance) {

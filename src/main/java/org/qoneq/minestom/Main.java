@@ -599,9 +599,10 @@ public class Main {
             playerPreviousInstance.remove(player.getUuid());
             partyManager.onDisconnect(player);
             guildManager.onDisconnect(player);
-            // SecurityManager의 flood/spam 추적 정리
-            org.qoneq.minestom.security.SecurityManager.clearPlayer(player.getUuid());
-            playerDataManager.saveStats(playerDataManager.getStats(player.getUuid()));
+        // SecurityManager flood/spam track clear
+        org.qoneq.minestom.security.SecurityManager.clearPlayer(player.getUuid());
+        // Immediate save: putting it in batch queue only might cause data loss on server stop before 3-second flush.
+            playerDataManager.saveImmediate(player.getUuid());
             playerDataManager.unload(player.getUuid());
         });
 

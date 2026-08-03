@@ -10,7 +10,7 @@ The primary objective is achieving 100% theory & feel parity with Vanilla 1.20+/
 |---|------|-------|-------------|--------|
 | 1 | Vanilla 1.20+/1.21+ Combat & Physics Parity | Direct manual analysis of decompiled vanilla code (`.vanilla-reference-20260726/decompiled`) for knockback, velocity, attack cooldown, hitbox computation, reach calculation, and tick scheduling. Implement and verify 100% parity. | none | DONE |
 | 2 | Multi-threaded Performance Optimization & Security Hardening | Minestom multi-threading & async pipelines optimization maintaining player feel and tick accuracy; server security hardening (packet manipulation validation, vulnerability patches, chunk/entity deloading, memory leak prevention). | M1 | IN_PROGRESS |
-| 3 | Engine Bug Fixes (KDR, Particle Cosmetics) | Fix KDR calculation overflow/logic bug where kills decrease KDR; fix particle cosmetic movement state bug (working on walking vs jumping across movement states). | M1 | PLANNED |
+| 3 | Engine Bug Fixes (KDR, Particle Cosmetics, Edge Cases) | Fix KDR calculation logic bug; fix particle cosmetic movement state bug; resolve deadlock risks, memory leaks, and missing listeners across various managers. | M1 | DONE |
 | 4 | Engine-tailored Custom AntiCheat Overhaul | Custom anti-cheat (Movement/Combat Validation) integrated into Minestom PvP pipeline. | M1, M2 | CANCELLED (2026-08-03 — anti-cheat scope removed; general security preserved in `org.qoneq.minestom.security`) |
 | 5 | Final E2E Pass, Adversarial Hardening & Final Report | Run Tier 1-4 E2E tests, Tier 5 white-box adversarial testing, write comprehensive Korean report (`REPORT.md`), and notify Sentinel. | M1, M2, M3 | PLANNED |
 

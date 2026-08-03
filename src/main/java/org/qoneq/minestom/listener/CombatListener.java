@@ -183,10 +183,9 @@ public class CombatListener {
             
             if (!(event.getEntity() instanceof Player victim)) return;
 
-            // 로비에서는 모든 데미지 취소
             Damage damage = event.getDamage();
 
-            // 로비에서는 폭발 피해 포함 모든 데미지 취소 (보호)
+
             if (victim.getInstance() == worldManager.getLobby()) {
                 event.setCancelled(true);
                 return;
@@ -365,9 +364,9 @@ public class CombatListener {
                     double dx = event.getNewPosition().x() - center.x();
                     double dz = event.getNewPosition().z() - center.z();
                     double distSq = dx * dx + dz * dz;
-                    double deathRadius = 13.0; // 반지름 10m 경기장에서 조금 벗어나면 탈락 (약 3블럭 여유)
+                    double deathRadius = 13.0;
 
-                    // 경기장에서 몇블럭 벗어나거나 아래로 떨어지면 사망
+
                     if (distSq > deathRadius * deathRadius || event.getNewPosition().y() < center.y() - 4.0) {
                         if (player.getHealth() > 0) {
                             player.setHealth(0f);
@@ -569,14 +568,14 @@ public class CombatListener {
     public void endCombat(Player p1, Player p2) {
         if (p1 != null) removeSessionInternal(p1.getUuid());
         if (p2 != null) removeSessionInternal(p2.getUuid());
-        
+
         if (p1 != null) {
             clearGlobalLastAttacker(p1.getUuid());
         }
         if (p2 != null) {
             clearGlobalLastAttacker(p2.getUuid());
         }
-        p1.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
+        if (p1 != null) p1.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
         if (p2 != null) p2.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
     }
 
