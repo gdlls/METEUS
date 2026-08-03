@@ -77,8 +77,8 @@ public class Main {
     private static final int SERVER_ICON_MAX_SOURCE_SIZE = 512;
 
     public static void main(String[] args) {
-        System.setProperty("minestom.chunk-view-distance", "6");
-        System.setProperty("minestom.entity-view-distance", "6");
+        System.setProperty("minestom.chunk-view-distance", "10");
+        System.setProperty("minestom.entity-view-distance", "10");
         System.setProperty("minestom.tps", "20");
 
         org.qoneq.minestom.config.Config config = new org.qoneq.minestom.config.Config();
