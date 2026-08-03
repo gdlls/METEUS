@@ -292,7 +292,7 @@ public class Main {
         PlacementAuthorityListener.register(globalEventHandler);
         // Register post-protection effects after cancellation rules so denied mutations never
         // create drops, sounds, or particles.
-        BlockDropListener.register(globalEventHandler);
+        BlockDropListener.register(globalEventHandler, gameManager);
         BlockEffectListener.register(globalEventHandler);
         DrowningListener.register(globalEventHandler);
         FluidPhysicsListener.register(globalEventHandler);

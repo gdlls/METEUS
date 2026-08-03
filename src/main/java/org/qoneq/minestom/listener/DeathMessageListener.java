@@ -89,9 +89,9 @@ public class DeathMessageListener {
                 victimStats.addDeath();
                 if (offlineKillerStats != null) {
                     offlineKillerStats.addKill();
-                    playerDataManager.saveStats(offlineKillerStats);
+                    playerDataManager.saveImmediate(offlineKillerStats.getUuid());
                 }
-                playerDataManager.saveStats(victimStats);
+                playerDataManager.saveImmediate(victimStats.getUuid());
             }
             String killerName = offlineKillerStats != null ? offlineKillerStats.getName() : "Unknown";
             LOG.info("[DEATH] {} was killed by (offline) {}", victim.getUsername(), killerName);

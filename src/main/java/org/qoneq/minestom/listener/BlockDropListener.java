@@ -40,7 +40,7 @@ public final class BlockDropListener {
     private BlockDropListener() {
     }
 
-    public static void register(EventNode<Event> node) {
+    public static void register(EventNode<Event> node, org.qoneq.minestom.game.GameManager gameManager) {
         node.addListener(PlayerBlockBreakEvent.class, event -> {
             if (event.isCancelled()) return;
             Player player = event.getPlayer();
@@ -68,6 +68,7 @@ public final class BlockDropListener {
 
         node.addListener(PickupItemEvent.class, event -> {
             if (!(event.getLivingEntity() instanceof Player player)
+                    || (gameManager != null && gameManager.isWaitingInFFA(player))
                     || !org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getItemEntity(), player)
                     || player.isDead()
                     || player.getGameMode() == GameMode.SPECTATOR

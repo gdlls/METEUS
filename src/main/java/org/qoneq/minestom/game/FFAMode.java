@@ -166,13 +166,13 @@ public class FFAMode extends AbstractGameMode {
             if (org.qoneq.minestom.Main.getQuestManager() != null) {
                 org.qoneq.minestom.Main.getQuestManager().checkKillQuests(winner);
             }
-            playerDataManager.saveStats(winnerStats);
+            playerDataManager.saveImmediate(winnerStats.getUuid());
         }
         if (leaverStats != null) {
             int previousKillstreak = leaverStats.getCurrentKillstreak();
             leaverStats.addDeath();
             org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(leaver, previousKillstreak);
-            playerDataManager.saveStats(leaverStats);
+            playerDataManager.saveImmediate(leaverStats.getUuid());
         }
 
         if (gameManager != null) {
@@ -408,8 +408,8 @@ public class FFAMode extends AbstractGameMode {
             winner.sendMessage(legacy("§a[!] 듀얼에서 승리했습니다! " + kit.name() + " ELO: " + oldWinnerElo + " -> " + winnerStats.getKitElo(kit) + " (" + (winnerStats.getKitElo(kit) - oldWinnerElo) + ")"));
             loser.sendMessage(legacy("§c[!] 듀얼에서 패배했습니다! " + kit.name() + " ELO: " + oldLoserElo + " -> " + loserStats.getKitElo(kit) + " (" + (loserStats.getKitElo(kit) - oldLoserElo) + ")"));
 
-            playerDataManager.saveStats(winnerStats);
-            playerDataManager.saveStats(loserStats);
+            playerDataManager.saveImmediate(winnerStats.getUuid());
+            playerDataManager.saveImmediate(loserStats.getUuid());
             
             org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
             org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
@@ -420,13 +420,13 @@ public class FFAMode extends AbstractGameMode {
                 if (org.qoneq.minestom.Main.getQuestManager() != null) {
                     org.qoneq.minestom.Main.getQuestManager().checkKillQuests(winner);
                 }
-                playerDataManager.saveStats(winnerStats);
+                playerDataManager.saveImmediate(winnerStats.getUuid());
             }
             if (loserStats != null) {
                 int previousKillstreak = loserStats.getCurrentKillstreak();
                 loserStats.addDeath();
                 org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(loser, previousKillstreak);
-                playerDataManager.saveStats(loserStats);
+                playerDataManager.saveImmediate(loserStats.getUuid());
             }
         }
 

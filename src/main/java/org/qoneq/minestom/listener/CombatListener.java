@@ -325,18 +325,6 @@ public class CombatListener {
             }
         });
 
-        node.addListener(net.minestom.server.event.item.PickupItemEvent.class, event -> {
-            if (event.getLivingEntity() instanceof Player player) {
-                if (gameManager.isWaitingInFFA(player)) {
-                    event.setCancelled(true);
-                    return;
-                }
-                if (!org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getItemEntity(), player)) {
-                    event.setCancelled(true);
-                }
-            }
-        });
-
 
         node.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
             Player player = event.getPlayer();

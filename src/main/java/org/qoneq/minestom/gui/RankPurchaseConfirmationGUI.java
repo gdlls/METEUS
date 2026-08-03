@@ -87,7 +87,7 @@ public class RankPurchaseConfirmationGUI {
             if (stats.getTokens() >= targetRank.getTokenPrice()) {
                 stats.setTokens(stats.getTokens() - targetRank.getTokenPrice());
                 stats.setRank(targetRank);
-                dataManager.saveStats(stats);
+                dataManager.saveImmediate(stats.getUuid());
 
                 player.sendMessage(
                         Component.text("축하합니다! " + targetRank.name() + " 랭크를 구매했습니다.", NamedTextColor.GREEN));
