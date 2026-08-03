@@ -670,29 +670,6 @@ public class DuelManager {
         return base.add(0, 4, 0);
     }
 
-    public void emergencyStopAllDuels() {
-        for (DuelArena arena : playerArenas.values()) {
-            if (arena.getState() != DuelArena.ArenaState.IN_PROGRESS)
-                continue;
-
-            Player p1 = arena.getPlayer1();
-            Player p2 = arena.getPlayer2();
-
-            boolean stop = false;
-            if (p1 != null && playerDataManager.getStats(p1.getUuid()).isEmergencyEnabled())
-                stop = true;
-            if (p2 != null && playerDataManager.getStats(p2.getUuid()).isEmergencyEnabled())
-                stop = true;
-
-            if (stop) {
-                endDuel(arena, null);
-                if (p1 != null)
-                    p1.sendMessage(legacy("§c[Emergency] 비상정지 기능이 켜져 있어 듀얼을 중지합니다."));
-                if (p2 != null)
-                    p2.sendMessage(legacy("§c[Emergency] 비상정지 기능이 켜져 있어 듀얼을 중지합니다."));
-            }
-        }
-    }
 
     public void onDisconnect(Player player) {
         leaveQueue(player, false);

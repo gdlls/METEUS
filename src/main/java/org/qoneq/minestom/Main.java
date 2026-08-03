@@ -636,7 +636,7 @@ public class Main {
         commandManager.register(new AFKCommand(afkManager));
         commandManager.register(new SitCommand());
         commandManager.register(new SpectateCommand(gameManager, opManager, playerDataManager));
-        commandManager.register(new EmergencyCommand(playerDataManager));
+
         commandManager.register(new KitCommand(kitSelectorGUI, kitCustomizationManager));
         commandManager.register(new ExchangeCommand(tokenExchangeGUI));
         commandManager.register(new ListCommand(friendManager));

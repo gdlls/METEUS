@@ -181,10 +181,7 @@ public final class Messages {
                 "§c진행 중인 듀얼이 없습니다.",
                 "§cYou are not in a duel.",
                 "§c進行中のデュエルはありません。");
-        put("duel.emergency_stop",
-                "§c[비상정지] 설정이 켜져 있어 듀얼을 중지합니다.",
-                "§c[Emergency] Duel stopped (emergency stop enabled).",
-                "§c[緊急停止] 設定が有効のため、デュエルを中止します。");
+
 
         // ── 카운트다운 ───────────────────────────────────────────────────
         put("countdown.freeze",
@@ -401,11 +398,7 @@ public final class Messages {
                 "§7Click to open",
                 "§7クリックで開く");
         put("settings.back", "§c뒤로가기", "§cBack", "§c戻る");
-        put("settings.emergency.name", "§e§l비상 정지", "§e§lEmergency Stop", "§e§l緊急停止");
-        put("settings.emergency.lore",
-                "§7서버 비상 시 진행 중인 매치를|§7자동으로 중단합니다.",
-                "§7Automatically stops your match|§7during a server emergency.",
-                "§7サーバー緊急時に進行中のマッチを|§7自動的に中断します。");
+
         put("settings.samekit.name", "§e§l같은 킷만 보기", "§e§lSame-Kit Only", "§e§l同キットのみ表示");
         put("settings.samekit.lore",
                 "§7Kit FFA에서 같은 킷 플레이어만|§7보이도록 합니다.",

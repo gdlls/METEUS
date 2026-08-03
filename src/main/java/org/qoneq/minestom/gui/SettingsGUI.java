@@ -48,10 +48,10 @@ public class SettingsGUI {
         PlayerStats stats = dataManager.getStats(player.getUuid());
 
         // Background
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.CYAN_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
-        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
 
@@ -65,20 +65,6 @@ public class SettingsGUI {
             }
         }
 
-        // Emergency Toggle (20)
-        boolean emergencyEnabled = stats.isEmergencyEnabled();
-        inventory.setItemStack(20, ItemStack.builder(emergencyEnabled ? Material.LIME_DYE : Material.GRAY_DYE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("비상 정지 시스템", NamedTextColor.RED, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("서버 종료/리로드 시", NamedTextColor.GRAY),
-                        Component.text("게임 자동 중단 여부", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("현재 상태: ", NamedTextColor.WHITE)
-                                .append(Component.text(emergencyEnabled ? "켜짐" : "꺼짐",
-                                        emergencyEnabled ? NamedTextColor.GREEN : NamedTextColor.RED)),
-                        Component.empty(),
-                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
-                .build());
 
         // Same Kit Visibility Toggle (31)
         boolean onlySameKit = stats.isOnlySeeSameKit();
@@ -165,13 +151,7 @@ public class SettingsGUI {
         }
 
         PlayerStats stats = dataManager.getStats(player.getUuid());
-        if (slot == 20) {
-            boolean newState = !stats.isEmergencyEnabled();
-            stats.setEmergencyEnabled(newState);
-            player.sendMessage(Component.text("[!] 비상 정지 시스템이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
-                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-            setupMenu(inventory, player);
-        } else if (slot == 31) {
+        if (slot == 31) {
             boolean newState = !stats.isOnlySeeSameKit();
             stats.setOnlySeeSameKit(newState);
             player.sendMessage(Component.text("[!] 같은 킷 플레이어만 보기 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 

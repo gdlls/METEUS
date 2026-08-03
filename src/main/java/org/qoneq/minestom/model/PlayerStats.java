@@ -106,7 +106,7 @@ public class PlayerStats {
     private int totalWins;
 
     private boolean stealthed = false;
-    private boolean emergencyEnabled = true;
+    private boolean cosmeticsEffectsEnabled = true;
     private boolean lobbyFlyEnabled = true;
     private boolean inCombat = false;
     private long combatTagExpiry;
@@ -637,12 +637,12 @@ public class PlayerStats {
         this.stealthed = stealthed;
     }
 
-    public boolean isEmergencyEnabled() {
-        return emergencyEnabled;
+    public boolean isCosmeticsEffectsEnabled() {
+        return cosmeticsEffectsEnabled;
     }
 
-    public void setEmergencyEnabled(boolean emergencyEnabled) {
-        this.emergencyEnabled = emergencyEnabled;
+    public void setCosmeticsEffectsEnabled(boolean enabled) {
+        this.cosmeticsEffectsEnabled = enabled;
         markDirty();
     }
 

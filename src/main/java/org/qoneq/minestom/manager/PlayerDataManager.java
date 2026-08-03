@@ -155,7 +155,6 @@ public class PlayerDataManager {
                 stats.setBestDuelWinStreak(rs.getInt("best_duel_win_streak"));
                 stats.setFirstJoin(rs.getInt("first_join") == 1);
                 
-                try { stats.setEmergencyEnabled(rs.getInt("emergency_enabled") == 1); } catch (SQLException ignore) {}
                 try { stats.setLobbyFlyEnabled(rs.getInt("lobby_fly_enabled") == 1); } catch (SQLException ignore) {}
                 try { stats.setOnlySeeSameKit(rs.getInt("only_same_kit") == 1); } catch (SQLException ignore) {}
 
@@ -390,7 +389,7 @@ public class PlayerDataManager {
         }
         ps.setString(i++, equippedStr.toString());
         ps.setInt(i++, stats.isFirstJoin() ? 1 : 0);
-        ps.setInt(i++, stats.isEmergencyEnabled() ? 1 : 0);
+        ps.setInt(i++, 1); // emergency_enabled legacy placeholder
         ps.setInt(i++, stats.isLobbyFlyEnabled() ? 1 : 0);
         ps.setInt(i++, stats.isOnlySeeSameKit() ? 1 : 0);
         ps.setInt(i++, stats.isShowTier() ? 1 : 0);
