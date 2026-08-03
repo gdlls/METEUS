@@ -2,7 +2,6 @@ package org.qoneq.minestom.security;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.minestom.server.MinecraftServer;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.player.PlayerChatEvent;
 import net.minestom.server.event.player.PlayerCommandEvent;
@@ -14,12 +13,11 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 보안 매니저 — input 검증, 채팅 flood 가드, username 검증.
  *
- * <p>3-1 확장: 기존 제어문자 필터에 더해
+ * <p>역할:
  * <ul>
  *   <li>명령어 / 채팅 길이 제한 (DOS 방지)</li>
  *   <li>username 화이트리스트 (mojang username 형식)</li>
  *   <li>동일 uuid의 짧은 시간 내 다중 채팅 flood 감지</li>
- *   <li>하트비트 비정상 시 connection-level 처리 (MinestomAuth 검증 후)</li>
  * </ul>
  * </p>
  */
@@ -62,20 +60,7 @@ public final class SecurityManager {
             }
         });
 
-        // NaN/Infinity injection defense + map-bounds clamp.
-        globalEventHandler.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
-            net.minestom.server.coordinate.Pos pos = event.getNewPosition();
-            if (Double.isNaN(pos.x()) || Double.isNaN(pos.y()) || Double.isNaN(pos.z())
-                    || Double.isInfinite(pos.x()) || Double.isInfinite(pos.y()) || Double.isInfinite(pos.z())) {
-                event.setCancelled(true);
-                return;
-            }
-            if (Math.abs(pos.x()) > 50000 || pos.y() < -500 || pos.y() > 50000 || Math.abs(pos.z()) > 50000) {
-                event.setNewPosition(new net.minestom.server.coordinate.Pos(0, 100, 0));
-                event.getPlayer().sendMessage(Component.text("맵의 경계를 벗어날 수 없습니다!", NamedTextColor.RED));
-            }
-        });
-
+        // 플레이어 disconnect 시 flood/spam 추적 데이터 정리
         globalEventHandler.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
             clearPlayer(event.getPlayer().getUuid());
         });

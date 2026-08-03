@@ -267,7 +267,7 @@ public class Milestone2GateVerificationTest {
 
     @Test
     @DisplayName("Check: SecurityManager Concurrent Validation & Memory Safety")
-    void testConcurrentAntiCheatMemoryVisibility() throws Exception {
+    void testConcurrentSecurityValidationMemoryVisibility() throws Exception {
         int threads = 8;
         int iterations = 300;
         ExecutorService executor = Executors.newFixedThreadPool(threads);
