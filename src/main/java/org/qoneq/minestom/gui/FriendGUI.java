@@ -32,7 +32,7 @@ public class FriendGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("친구 목록", NamedTextColor.GREEN, TextDecoration.BOLD));
+                Component.text("친구 목록", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
         Set<UUID> friends = friendManager.getFriends(player.getUuid());
         Set<UUID> pending = friendManager.getIncomingRequests(player.getUuid());

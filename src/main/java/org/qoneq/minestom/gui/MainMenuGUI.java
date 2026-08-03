@@ -57,25 +57,19 @@ public class MainMenuGUI {
 
         public void open(Player player) {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("§8§l✦ 메인 메뉴 ✦", NamedTextColor.GOLD, TextDecoration.BOLD));
+                                Component.text("메인 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
-                ItemStack border = ItemStack.builder(Material.ORANGE_STAINED_GLASS_PANE)
+                ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+                ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                ItemStack lightFiller = ItemStack.builder(Material.YELLOW_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-
                 for (int i = 0; i < 54; i++) {
                         int row = i / 9;
                         int col = i % 9;
                         if (row == 0 || row == 5 || col == 0 || col == 8) {
                                 inventory.setItemStack(i, border);
-                        } else if (row == 1 || row == 4) {
-                                inventory.setItemStack(i, lightFiller);
                         } else {
                                 inventory.setItemStack(i, filler);
                         }
@@ -235,7 +229,7 @@ public class MainMenuGUI {
          */
         public void openDuelKitGrid(Player player) {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("§8§l⚔ 듀얼 킷 선택 ⚔", NamedTextColor.GOLD, TextDecoration.BOLD));
+                                Component.text("듀얼 킷 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
                 
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
@@ -243,17 +237,11 @@ public class MainMenuGUI {
                 ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                                 .build();
-                ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-
                 for (int i = 0; i < 54; i++) {
                         int row = i / 9;
                         int col = i % 9;
                         if (row == 0 || row == 5 || col == 0 || col == 8) {
                                 inventory.setItemStack(i, border);
-                        } else if (row == 1 || row == 4) {
-                                inventory.setItemStack(i, lightFiller);
                         } else {
                                 inventory.setItemStack(i, filler);
                         }

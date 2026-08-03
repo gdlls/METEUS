@@ -33,7 +33,7 @@ public class RankingGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("§8» §6§l순위표", NamedTextColor.GOLD));
+                Component.text("랭킹", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
         setupMenu(inventory);
         player.openInventory(inventory);
@@ -43,7 +43,7 @@ public class RankingGUI {
         inventory.clear();
 
         // 1. Background Design
-        ItemStack border = ItemStack.builder(Material.ORANGE_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)

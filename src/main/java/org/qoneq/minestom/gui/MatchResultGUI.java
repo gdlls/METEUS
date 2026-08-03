@@ -86,7 +86,7 @@ public final class MatchResultGUI {
         }
 
         Inventory inv = new Inventory(InventoryType.CHEST_6_ROW,
-                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§8[ §e§l매치 결과 §8]"));
+                Component.text("매치 결과", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
         inv.setTag(GUI_ID, GUI_SUMMARY);
 
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)

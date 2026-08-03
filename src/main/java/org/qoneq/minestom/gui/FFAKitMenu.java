@@ -22,17 +22,26 @@ public class FFAKitMenu {
     public FFAKitMenu(PlayerDataManager playerDataManager, FFAMode ffaMode) {
         this.playerDataManager = playerDataManager;
         this.ffaMode = ffaMode;
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("§8[ §lFFA Kit Selection §8]"));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY, net.kyori.adventure.text.format.TextDecoration.BOLD));
         setup();
     }
 
     private void setup() {
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+                .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 
         for (int i = 0; i < inventory.getSize(); i++) {
-            inventory.setItemStack(i, filler);
+            int row = i / 9;
+            int col = i % 9;
+            if (row == 0 || row == 4 || col == 0 || col == 8) {
+                inventory.setItemStack(i, border);
+            } else {
+                inventory.setItemStack(i, filler);
+            }
         }
 
         PVPKit[] kits = PVPKit.values();

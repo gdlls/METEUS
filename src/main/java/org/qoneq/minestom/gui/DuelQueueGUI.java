@@ -30,7 +30,7 @@ public class DuelQueueGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
-                Component.text("§8[ §l듀얼 메뉴 §8]"));
+                Component.text("듀얼 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
         setupMenu(inventory);
         player.playSound(Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.MASTER, 1f, 1f));
@@ -46,17 +46,11 @@ public class DuelQueueGUI {
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
-        ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
-
         for (int i = 0; i < inventory.getSize(); i++) {
             int row = i / 9;
             int col = i % 9;
             if (row == 0 || row == 4 || col == 0 || col == 8) {
                 inventory.setItemStack(i, border);
-            } else if (row == 1 || row == 3) {
-                inventory.setItemStack(i, lightFiller);
             } else {
                 inventory.setItemStack(i, filler);
             }

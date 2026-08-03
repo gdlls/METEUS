@@ -37,7 +37,7 @@ public class SettingsGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("개인 설정", NamedTextColor.BLACK, TextDecoration.BOLD));
+                Component.text("설정", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
         setupMenu(inventory, player);
         player.openInventory(inventory);
@@ -48,10 +48,10 @@ public class SettingsGUI {
         PlayerStats stats = dataManager.getStats(player.getUuid());
 
         // Background
-        ItemStack border = ItemStack.builder(Material.CYAN_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
 

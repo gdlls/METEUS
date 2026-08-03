@@ -28,14 +28,23 @@ public class KitCustomizationSelectionGUI {
 
     public void open(Player player) {
         // Unify title and size with KitSelectorGUI
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("§8[ §l킷 커스터마이징 선택 §8]"));
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("킷 커스터마이징 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
         
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 
         for (int i = 0; i < inventory.getSize(); i++) {
-            inventory.setItemStack(i, filler);
+            int row = i / 9;
+            int col = i % 9;
+            if (row == 0 || row == 4 || col == 0 || col == 8) {
+                inventory.setItemStack(i, border);
+            } else {
+                inventory.setItemStack(i, filler);
+            }
         }
 
         PVPKit[] allKits = PVPKit.values();

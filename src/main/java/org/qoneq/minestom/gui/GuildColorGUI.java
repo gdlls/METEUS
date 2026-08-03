@@ -25,7 +25,7 @@ public class GuildColorGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("길드 색상 변경", NamedTextColor.GREEN, TextDecoration.BOLD));
+                Component.text("길드 색상 변경", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
         // Background
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)

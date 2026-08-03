@@ -41,9 +41,9 @@ public class StatsGUI {
                         return;
 
                 Component title = viewer.equals(target) ? 
-                        Component.text("§6§l내 통계") :
-                        Component.text("통계: ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                                .append(Component.text(target.getUsername(), NamedTextColor.WHITE));
+                        Component.text("내 통계", NamedTextColor.DARK_GRAY, TextDecoration.BOLD) :
+                        Component.text("통계: ", NamedTextColor.DARK_GRAY, TextDecoration.BOLD)
+                                .append(Component.text(target.getUsername(), NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
 
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, title);
 
