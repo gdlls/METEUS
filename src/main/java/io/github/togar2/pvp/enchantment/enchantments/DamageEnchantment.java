@@ -112,6 +112,13 @@ public class DamageEnchantment extends CombatEnchantment {
 
     /**
      * vanilla 1.21.11의 {@code EntityType#isArthropod} 정의에 맞춘 판정.
+     *
+     * <p><b>⚠️ ENDERMITE 금지:</b> 엔드마이트는 이 프로젝트에서 의도적으로
+     * 제외됨. PvP 서버는 엔더마이트 스폰/관리 로직을 일절 구현하지 않으며,
+     * 이 판정에서도 엔드마이트를 arthropod로 취급하지 않음. 역엔지니어링
+     * 도중 딸려온 코드로 추정되며, 향후 어떤 형태로도 엔드마이트 지원을
+     * 다시 추가하지 말 것 (Bane 인챈트 효율, 테스트, 데이터 파일, 어드밴스먼트
+     * 등 모든 경로 포함).</p>
      */
     public static boolean isArthropod(LivingEntity entity) {
         var type = entity.getEntityType();
@@ -122,14 +129,13 @@ public class DamageEnchantment extends CombatEnchantment {
         return n.equals("spider")
                 || n.equals("cave_spider")
                 || n.equals("bee")
-                || n.equals("silverfish")
-                || n.equals("endermite");
+                || n.equals("silverfish");
     }
 
     // Bane of Arthropods의 Slowness effect 포뮬러.
     // vanilla 1.21.11 DamageEnchantment#doPostDamage:
     //   - spider/cave_spider: 20 * level ticks (1초/레벨)
-    //   - 그 외 arthropod(bee, silverfish, endermite): 80 ticks (4초 고정)
+    //   - 그 외 arthropod(bee, silverfish): 80 ticks (4초 고정)
     // amplifier는 항상 3 (Slowness IV).
     public static final int BANE_SLOWNESS_AMPLIFIER = 3;
     public static final int BANE_SLOWNESS_DURATION_NON_SPIDER_TICKS = 80;

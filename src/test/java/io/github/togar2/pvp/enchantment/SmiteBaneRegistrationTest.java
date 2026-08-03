@@ -100,12 +100,11 @@ public class SmiteBaneRegistrationTest {
         java.lang.reflect.Method isArthropod = DamageEnchantment.class
                 .getDeclaredMethod("isArthropod", net.minestom.server.entity.LivingEntity.class);
         isArthropod.setAccessible(true);
-        // 1.21.11 arthropods
+        // 1.21.11 arthropods (endermite intentionally excluded — see DamageEnchantment#isArthropod)
         assertTrue((Boolean) isArthropod.invoke(null, makeLiving(EntityType.SPIDER)), "spider is arthropod");
         assertTrue((Boolean) isArthropod.invoke(null, makeLiving(EntityType.CAVE_SPIDER)), "cave_spider is arthropod");
         assertTrue((Boolean) isArthropod.invoke(null, makeLiving(EntityType.BEE)), "bee is arthropod");
         assertTrue((Boolean) isArthropod.invoke(null, makeLiving(EntityType.SILVERFISH)), "silverfish is arthropod");
-        assertTrue((Boolean) isArthropod.invoke(null, makeLiving(EntityType.ENDERMITE)), "endermite is arthropod");
         // Non-arthropod
         assertFalse((Boolean) isArthropod.invoke(null, makeLiving(EntityType.PLAYER)), "player is NOT arthropod");
         assertFalse((Boolean) isArthropod.invoke(null, makeLiving(EntityType.ZOMBIE)), "zombie is NOT arthropod");
@@ -116,7 +115,7 @@ public class SmiteBaneRegistrationTest {
     void bane_slownessDuration_isCorrect() {
         // vanilla 1.21.11 Bane of Arthropods postHit:
         //   - spider/cave_spider: 20*level ticks (level 비례)
-        //   - bee/silverfish/endermite: 80 ticks (4초 고정)
+        //   - bee/silverfish (endermite 제외): 80 ticks (4초 고정)
         // amplifier는 항상 3 (Slowness IV).
         assertEquals(3, DamageEnchantment.BANE_SLOWNESS_AMPLIFIER, "Slowness IV 고정");
 
@@ -135,8 +134,6 @@ public class SmiteBaneRegistrationTest {
                 "Bane I bee: 4초 고정");
         assertEquals(80, DamageEnchantment.baneSlownessDurationTicks(5, EntityType.SILVERFISH),
                 "Bane V silverfish: 4초 고정");
-        assertEquals(80, DamageEnchantment.baneSlownessDurationTicks(1, EntityType.ENDERMITE),
-                "Bane I endermite: 4초 고정");
 
         // level 0 → 0
         assertEquals(0, DamageEnchantment.baneSlownessDurationTicks(0, EntityType.SPIDER),

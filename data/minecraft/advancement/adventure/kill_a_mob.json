@@ -155,20 +155,6 @@
       },
       "trigger": "minecraft:player_killed_entity"
     },
-    "minecraft:endermite": {
-      "conditions": {
-        "entity": [
-          {
-            "condition": "minecraft:entity_properties",
-            "entity": "this",
-            "predicate": {
-              "type": "minecraft:endermite"
-            }
-          }
-        ]
-      },
-      "trigger": "minecraft:player_killed_entity"
-    },
     "minecraft:evoker": {
       "conditions": {
         "entity": [
@@ -601,7 +587,6 @@
       "minecraft:elder_guardian",
       "minecraft:ender_dragon",
       "minecraft:enderman",
-      "minecraft:endermite",
       "minecraft:evoker",
       "minecraft:ghast",
       "minecraft:guardian",

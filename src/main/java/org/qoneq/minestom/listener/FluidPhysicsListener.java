@@ -27,7 +27,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Fluid motion for the non-player entities this server can actually spawn:
  * combat projectiles, drops, experience orbs, primed TNT, end crystals,
- * endermites and the invisible /sit armor stand. Player fluid motion remains
+ * and the invisible /sit armor stand. Player fluid motion remains
  * client-authored, as in the vanilla protocol.
  */
 public final class FluidPhysicsListener {

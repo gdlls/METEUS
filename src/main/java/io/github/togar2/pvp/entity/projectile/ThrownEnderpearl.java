@@ -2,10 +2,8 @@ package io.github.togar2.pvp.entity.projectile;
 
 import io.github.togar2.pvp.feature.fall.FallFeature;
 import net.kyori.adventure.sound.Sound;
-import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EntityCreature;
 import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
@@ -18,17 +16,12 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.sound.SoundEvent;
-import net.minestom.server.world.Difficulty;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
-import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHoldingProjectile {
-	public static final float ENDERMITE_SPAWN_CHANCE = 0.05f;
-	public static final int ENDERMITE_DESPAWN_TICKS = 2400;
 	public static final float TELEPORT_DAMAGE = 5.0f;
 	public static final boolean VANILLA_DEFAULT_VANISH_ON_DEATH = true;
 
@@ -91,7 +84,6 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 		io.github.togar2.pvp.utils.ViewUtil.viewersAndSelf(owner).playSound(Sound.sound(
 				SoundEvent.ENTITY_PLAYER_TELEPORT, getTeleportSoundSource(), 1.0f, 1.0f),
 				destination.x(), destination.y(), destination.z());
-		spawnEndermiteIfNeeded(owner);
 
 		Pos ownerPosition = owner.getPosition();
 		destination = destination.withPitch(ownerPosition.pitch()).withYaw(ownerPosition.yaw());
@@ -110,34 +102,6 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 		if (fallFeature != null) fallFeature.resetFallDistance(player);
 		io.github.togar2.pvp.feature.fall.VanillaFallFeature.resetImpulseContext(player);
 		player.damage(DamageType.ENDER_PEARL, TELEPORT_DAMAGE);
-	}
-
-	private void spawnEndermiteIfNeeded(Entity owner) {
-		Instance instance = getInstance();
-		Pos spawnPosition = getEndermiteSpawnPosition(owner);
-		if (instance == null || spawnPosition == null || !areMonstersEnabled()
-				|| !shouldSpawnEndermite(ThreadLocalRandom.current())) return;
-		EntityCreature endermite = new EntityCreature(EntityType.ENDERMITE);
-		org.qoneq.minestom.util.CombatEntityOwnership.mark(endermite, owner);
-		org.qoneq.minestom.util.PlayerUtils.completeOnServerThread(
-				endermite.setInstance(instance, spawnPosition)).thenRun(() ->
-				endermite.scheduleRemove(Duration.ofSeconds(ENDERMITE_DESPAWN_TICKS / 20L)));
-	}
-
-	public static boolean shouldSpawnEndermite(@NotNull Random random) {
-		return random.nextFloat() < ENDERMITE_SPAWN_CHANCE;
-	}
-
-	public static boolean shouldSpawnEndermite(@NotNull Random random, boolean monstersEnabled) {
-		return monstersEnabled && shouldSpawnEndermite(random);
-	}
-
-	public static boolean areMonstersEnabled() {
-		return MinecraftServer.getDifficulty() != Difficulty.PEACEFUL;
-	}
-
-	public static @Nullable Pos getEndermiteSpawnPosition(@Nullable Entity owner) {
-		return owner instanceof Player ? owner.getPosition() : null;
 	}
 
 	public static boolean shouldDiscardWhenPlayerOwnerDies(@Nullable Entity owner, boolean vanishOnDeath) {

@@ -1460,8 +1460,10 @@ public final class VanillaCombatEngine {
     private static boolean isArthropod(LivingEntity target) {
         if (target == null) return false;
         String name = target.getEntityType().key().asString();
+        // ⚠️ ENDERMITE 금지: PvP 서버는 엔드마이트를 arthropod로 취급하지 않음.
+        // 자세한 사유는 DamageEnchantment#isArthropod 의 javadoc 참고.
         return name.contains("spider") || name.contains("bee")
-                || name.contains("silverfish") || name.contains("endermite");
+                || name.contains("silverfish");
     }
     private static boolean isInWater(Entity entity) {
         if (entity == null || entity.getInstance() == null) return false;

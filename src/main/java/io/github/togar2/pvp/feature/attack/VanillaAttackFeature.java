@@ -336,7 +336,7 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 
 			// Bane of Arthropods applies Slowness IV (amplifier 3) to arthropod
 			// victims. vanilla 1.21.11: spider/cave_spider 20*level ticks
-			// (level-proportional), other arthropods (bee, silverfish, endermite)
+			// (level-proportional), other arthropods (bee, silverfish)
 			// 80 ticks (4 s fixed). (DamageEnchantment#doPostDamage is the
 			// canonical implementation; this call mirrors it.)
 			int baneLevel = enchantmentFeature.getEquipmentLevel(attacker, Enchantment.BANE_OF_ARTHROPODS);
