@@ -38,11 +38,18 @@ public class KitCustomizationSelectionGUI {
             inventory.setItemStack(i, filler);
         }
 
-        PVPKit[] kits = PVPKit.values();
-        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+        PVPKit[] allKits = PVPKit.values();
+        List<PVPKit> customizableKits = new java.util.ArrayList<>();
+        for (PVPKit k : allKits) {
+            if (k != PVPKit.SUMO) {
+                customizableKits.add(k);
+            }
+        }
+        
+        int[] slots = GuiLayoutUtils.getCenteredSlots(customizableKits.size(), 5);
 
-        for (int i = 0; i < kits.length && i < slots.length; i++) {
-            PVPKit kit = kits[i];
+        for (int i = 0; i < customizableKits.size() && i < slots.length; i++) {
+            PVPKit kit = customizableKits.get(i);
             ItemStack icon = kit.getDisplayItemBuilder()
                     .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName()))
                     .set(DataComponents.LORE, List.of(
@@ -72,12 +79,19 @@ public class KitCustomizationSelectionGUI {
             return;
         }
 
-        PVPKit[] kits = PVPKit.values();
-        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+        PVPKit[] allKits = PVPKit.values();
+        List<PVPKit> customizableKits = new java.util.ArrayList<>();
+        for (PVPKit k : allKits) {
+            if (k != PVPKit.SUMO) {
+                customizableKits.add(k);
+            }
+        }
+        
+        int[] slots = GuiLayoutUtils.getCenteredSlots(customizableKits.size(), 5);
 
-        for (int i = 0; i < kits.length && i < slots.length; i++) {
+        for (int i = 0; i < customizableKits.size() && i < slots.length; i++) {
             if (slot == slots[i]) {
-                PVPKit kit = kits[i];
+                PVPKit kit = customizableKits.get(i);
                 KitCustomizationGUI.open(player, playerDataManager.getKitCustomizationManager(), kit, this);
                 return;
             }

@@ -82,17 +82,13 @@ public class KitCustomizationGUI {
 
         // --- Show Armor & Off-hand (Fixed Slots 37-41) ---
         ItemStack[] armor = kit.getArmor();
-        inventory.setItemStack(37, addFixedLabel(preparePreviewItem(kit, armor[0]), "투구"));
-        inventory.setItemStack(38, addFixedLabel(preparePreviewItem(kit, armor[1]), "갑옷"));
-        inventory.setItemStack(39, addFixedLabel(preparePreviewItem(kit, armor[2]), "바지"));
-        inventory.setItemStack(40, addFixedLabel(preparePreviewItem(kit, armor[3]), "장화"));
+        inventory.setItemStack(37, getFixedItemOrBarrier(kit, armor[0], "투구"));
+        inventory.setItemStack(38, getFixedItemOrBarrier(kit, armor[1], "갑옷"));
+        inventory.setItemStack(39, getFixedItemOrBarrier(kit, armor[2], "바지"));
+        inventory.setItemStack(40, getFixedItemOrBarrier(kit, armor[3], "장화"));
         
         ItemStack offHand = kit.getOffHand();
-        if (offHand != null) {
-            inventory.setItemStack(41, addFixedLabel(preparePreviewItem(kit, offHand), "오프핸드"));
-        } else {
-            inventory.setItemStack(41, ItemStack.builder(Material.BARRIER).set(DataComponents.CUSTOM_NAME, Component.text("§c오프핸드 없음")).build());
-        }
+        inventory.setItemStack(41, getFixedItemOrBarrier(kit, offHand, "오프핸드"));
 
         // Dividers
         ItemStack divider = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
@@ -139,6 +135,15 @@ public class KitCustomizationGUI {
 
     private static ItemStack preparePreviewItem(PVPKit kit, ItemStack item) {
         return item;
+    }
+
+    private static ItemStack getFixedItemOrBarrier(PVPKit kit, ItemStack item, String label) {
+        if (item == null || item.isAir()) {
+            return ItemStack.builder(Material.BARRIER)
+                    .set(DataComponents.CUSTOM_NAME, Component.text("§c" + label + " 없음", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false))
+                    .build();
+        }
+        return addFixedLabel(preparePreviewItem(kit, item), label);
     }
 
     private static ItemStack addFixedLabel(ItemStack item, String label) {
