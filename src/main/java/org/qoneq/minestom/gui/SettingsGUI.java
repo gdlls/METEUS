@@ -37,7 +37,7 @@ public class SettingsGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("설정", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("설정", NamedTextColor.WHITE));
 
         setupMenu(inventory, player);
         player.openInventory(inventory);
@@ -126,7 +126,7 @@ public class SettingsGUI {
                 .set(DataComponents.CUSTOM_NAME, Component.text("로비 비행", NamedTextColor.AQUA, TextDecoration.BOLD))
                 .set(DataComponents.LORE, List.of(
                         Component.text("로비에서 비행 기능을 사용합니다.", NamedTextColor.GRAY),
-                        Component.text("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.DARK_GRAY),
+                        Component.text("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.WHITE),
                         Component.empty(),
                         Component.text("현재 상태: ", NamedTextColor.WHITE)
                                 .append(Component.text(lobbyFly ? "켜짐" : "꺼짐",

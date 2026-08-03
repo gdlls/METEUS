@@ -30,7 +30,7 @@ public class KitSelectorGUI {
         this.nameTagManager = nameTagManager;
         this.gameManager = gameManager;
         // Legacy Title: §8[ §lFFA 킷 선택 §8]
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", NamedTextColor.WHITE));
         setup();
     }
 

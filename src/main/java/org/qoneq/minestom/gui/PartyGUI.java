@@ -37,7 +37,7 @@ public class PartyGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("파티 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("파티 메뉴", NamedTextColor.WHITE));
 
         // Background
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)

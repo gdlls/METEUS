@@ -32,7 +32,7 @@ public class CosmeticMenuGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("치장품 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("치장품 메뉴", NamedTextColor.WHITE));
 
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())

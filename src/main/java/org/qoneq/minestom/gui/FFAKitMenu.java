@@ -22,7 +22,7 @@ public class FFAKitMenu {
     public FFAKitMenu(PlayerDataManager playerDataManager, FFAMode ffaMode) {
         this.playerDataManager = playerDataManager;
         this.ffaMode = ffaMode;
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY, net.kyori.adventure.text.format.TextDecoration.BOLD));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택", net.kyori.adventure.text.format.NamedTextColor.WHITE));
         setup();
     }
 

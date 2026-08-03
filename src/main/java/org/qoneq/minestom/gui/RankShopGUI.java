@@ -32,7 +32,7 @@ public class RankShopGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
-                Component.text("랭크 상점", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("랭크 상점", NamedTextColor.WHITE));
 
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())

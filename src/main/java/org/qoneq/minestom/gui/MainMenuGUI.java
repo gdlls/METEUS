@@ -57,7 +57,7 @@ public class MainMenuGUI {
 
         public void open(Player player) {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("메인 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                                Component.text("메인 메뉴", NamedTextColor.WHITE));
 
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())
@@ -229,7 +229,7 @@ public class MainMenuGUI {
          */
         public void openDuelKitGrid(Player player) {
                 Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                                Component.text("듀얼 킷 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                                Component.text("듀얼 킷 선택", NamedTextColor.WHITE));
                 
                 ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.empty())

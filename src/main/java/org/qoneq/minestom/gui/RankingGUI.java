@@ -33,7 +33,7 @@ public class RankingGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("랭킹", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("랭킹", NamedTextColor.WHITE));
 
         setupMenu(inventory);
         player.openInventory(inventory);

@@ -25,7 +25,7 @@ public class GuildColorGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("길드 색상 변경", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("길드 색상 변경", NamedTextColor.WHITE));
 
         // Background
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
@@ -46,7 +46,7 @@ public class GuildColorGUI {
         addColorItem(inventory, 19, Material.PURPLE_DYE, NamedTextColor.DARK_PURPLE, "보라색");
         addColorItem(inventory, 20, Material.WHITE_DYE, NamedTextColor.WHITE, "흰색");
         addColorItem(inventory, 21, Material.LIGHT_GRAY_DYE, NamedTextColor.GRAY, "회색");
-        addColorItem(inventory, 22, Material.GRAY_DYE, NamedTextColor.DARK_GRAY, "진회색");
+        addColorItem(inventory, 22, Material.GRAY_DYE, NamedTextColor.WHITE, "진회색");
         addColorItem(inventory, 23, Material.BLACK_DYE, NamedTextColor.BLACK, "검은색");
 
         // Back
@@ -81,7 +81,7 @@ public class GuildColorGUI {
             case 19 -> selected = NamedTextColor.DARK_PURPLE;
             case 20 -> selected = NamedTextColor.WHITE;
             case 21 -> selected = NamedTextColor.GRAY;
-            case 22 -> selected = NamedTextColor.DARK_GRAY;
+            case 22 -> selected = NamedTextColor.WHITE;
             case 23 -> selected = NamedTextColor.BLACK;
         }
 

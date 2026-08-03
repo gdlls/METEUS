@@ -32,7 +32,7 @@ public class GuildGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("길드 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("길드 메뉴", NamedTextColor.WHITE));
 
         // Fill background
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)

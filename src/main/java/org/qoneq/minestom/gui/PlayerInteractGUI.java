@@ -30,7 +30,7 @@ public class PlayerInteractGUI {
 
     public static void open(Player viewer, Player target) {
         Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
-                Component.text(TITLE_PREFIX + target.getUsername(), NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text(TITLE_PREFIX + target.getUsername(), NamedTextColor.WHITE));
 
         ItemStack border = pane(Material.BLACK_STAINED_GLASS_PANE);
         ItemStack filler = pane(Material.GRAY_STAINED_GLASS_PANE);
@@ -47,7 +47,7 @@ public class PlayerInteractGUI {
         inventory.setItemStack(INFO_SLOT, infoItem(target));
         inventory.setItemStack(DUEL_SLOT, action(Material.DIAMOND_SWORD, "듀얼 신청", NamedTextColor.RED, List.of(
                 line("킷과 라운드를 정한 뒤 1대1을 요청합니다.", NamedTextColor.GRAY),
-                line("상대가 수락하면 선택한 설정으로 시작됩니다.", NamedTextColor.DARK_GRAY),
+                line("상대가 수락하면 선택한 설정으로 시작됩니다.", NamedTextColor.WHITE),
                 Component.empty().decoration(TextDecoration.ITALIC, false),
                 line("클릭해서 설정 열기", NamedTextColor.YELLOW))));
         inventory.setItemStack(STATS_SLOT, action(Material.BOOK, "전적 보기", NamedTextColor.AQUA, List.of(

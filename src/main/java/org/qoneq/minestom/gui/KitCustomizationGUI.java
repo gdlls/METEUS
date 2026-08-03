@@ -35,7 +35,7 @@ public class KitCustomizationGUI {
             return;
         manager.setEditingKit(player, kit, parent);
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("킷 커스터마이징: " + kit.getDisplayName(), NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("킷 커스터마이징: " + kit.getDisplayName(), NamedTextColor.WHITE));
 
         ItemStack[] kitItems = kit.getItems();
         for (int i = 0; i < kitItems.length; i++) {

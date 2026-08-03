@@ -86,7 +86,7 @@ public final class MatchResultGUI {
         }
 
         Inventory inv = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text("매치 결과", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("매치 결과", NamedTextColor.WHITE));
         inv.setTag(GUI_ID, GUI_SUMMARY);
 
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)

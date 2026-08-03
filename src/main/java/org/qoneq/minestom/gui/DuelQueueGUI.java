@@ -30,7 +30,7 @@ public class DuelQueueGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
-                Component.text("듀얼 메뉴", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("듀얼 메뉴", NamedTextColor.WHITE));
 
         setupMenu(inventory);
         player.playSound(Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.MASTER, 1f, 1f));

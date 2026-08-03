@@ -21,7 +21,7 @@ public class GameMenu {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("게임 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text("게임 선택", NamedTextColor.WHITE));
 
         ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())

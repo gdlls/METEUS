@@ -28,7 +28,7 @@ public class CosmeticCategoryGUI {
 
     public void open(Player player) {
         Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                Component.text(type.getDisplayName() + " 선택", NamedTextColor.DARK_GRAY, TextDecoration.BOLD));
+                Component.text(type.getDisplayName() + " 선택", NamedTextColor.WHITE));
 
         ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.empty())
@@ -90,7 +90,7 @@ public class CosmeticCategoryGUI {
                     lore.add(Component.text("가격: ", NamedTextColor.GRAY)
                             .append(Component.text(originalPrice + " 코인", NamedTextColor.GOLD, TextDecoration.STRIKETHROUGH))
                             .append(Component.text(" -> " + finalPrice + " 코인", NamedTextColor.YELLOW)));
-                    lore.add(Component.text("(" + stats.getRank().name() + " 랭크 " + discount + "% 할인 적용)", NamedTextColor.DARK_GRAY));
+                    lore.add(Component.text("(" + stats.getRank().name() + " 랭크 " + discount + "% 할인 적용)", NamedTextColor.WHITE));
                 } else {
                     lore.add(Component.text("가격: " + originalPrice + " 코인", NamedTextColor.GOLD));
                 }
