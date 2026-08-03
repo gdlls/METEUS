@@ -307,6 +307,8 @@ public class Main {
         FoodPolicyListener.register(globalEventHandler, gameManager, duelManager, partyBattleManager);
         ExplosionProtectionListener.register(globalEventHandler);
         FluidDamageListener.register(globalEventHandler);
+        new org.qoneq.minestom.listener.FallDamagePolicy(duelManager, gameManager, partyBattleManager)
+                .register(globalEventHandler);
         org.qoneq.minestom.listener.ItemInteractionListener itemInteractionListener = new org.qoneq.minestom.listener.ItemInteractionListener(worldManager);
         itemInteractionListener.setCombatListener(combatListener);
         itemInteractionListener.register(globalEventHandler);

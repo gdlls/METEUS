@@ -143,10 +143,17 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 		Instance instance = entity.getInstance();
 		if (instance != null) {
 			Point feetPos = newPos.add(0, 0, 0);
-			Block feetBlock = instance.getBlock(feetPos);
-			Block aboveBlock = instance.getBlock(feetPos.add(0, 1, 0));
+			// Boundary/void teleports can move the entity into a chunk that was
+			// never sent to the client. Block.Getter.getBlock() throws NPE for
+			// unloaded chunks, so guard the lookup. Unloaded → treat as air.
+			Block feetBlock = null;
+			Block aboveBlock = null;
+			if (instance.isChunkLoaded(feetPos.blockX() >> 4, feetPos.blockZ() >> 4)) {
+				feetBlock = instance.getBlock(feetPos);
+				aboveBlock = instance.getBlock(feetPos.add(0, 1, 0));
+			}
 
-			if (feetBlock.compare(Block.COBWEB) || aboveBlock.compare(Block.COBWEB)) {
+			if (feetBlock != null && (feetBlock.compare(Block.COBWEB) || aboveBlock.compare(Block.COBWEB))) {
 				entity.setTag(FALL_DISTANCE, 0.0);
 				if (entity instanceof Player player) tryResetImpulseContext(player);
 				return;
@@ -202,7 +209,16 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 		}
 		
 		Point landingPos = getLandingPos(entity, newPos);
-		Block block = entity.getInstance().getBlock(landingPos);
+		// Same chunk-load guard as above: if the clamped landing position sits
+		// outside the loaded region we cannot resolve a block. Bail out and
+		// reset the accumulator instead of letting Block.Getter throw.
+		if (instance == null
+				|| !instance.isChunkLoaded(landingPos.blockX() >> 4, landingPos.blockZ() >> 4)) {
+			entity.setTag(FALL_DISTANCE, 0.0);
+			if (entity instanceof Player player) resetImpulseContext(player);
+			return;
+		}
+		Block block = instance.getBlock(landingPos);
 		
 		if (entity.hasTag(EXTRA_FALL_PARTICLES) && entity.getTag(EXTRA_FALL_PARTICLES) && fallDistance > 0.0) {
 			Vec position = Vec.fromPoint(landingPos).apply(Vec.Operator.FLOOR).add(0.5, 1, 0.5);
@@ -304,9 +320,12 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 		Instance instance = livingEntity.getInstance();
 		
 		if (instance == null) return offset;
+		// Defensive: same NPE-on-unloaded-chunk reason as handleFallDamage.
+		if (!instance.isChunkLoaded(offset.blockX() >> 4, offset.blockZ() >> 4)) return offset;
 		if (!instance.getBlock(offset).isAir()) return offset;
 		
 		Point offsetDown = offset.add(0, -1, 0);
+		if (!instance.isChunkLoaded(offsetDown.blockX() >> 4, offsetDown.blockZ() >> 4)) return offset;
 		Block block = instance.getBlock(offsetDown);
 		
 		Registries registries = MinecraftServer.process();
