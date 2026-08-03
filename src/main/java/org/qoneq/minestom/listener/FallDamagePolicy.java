@@ -11,13 +11,14 @@ import org.qoneq.minestom.manager.PartyBattleManager;
 import net.minestom.server.entity.damage.DamageType;
 
 /**
- * Fall-damage policy: players only take vanilla fall damage while they are
- * actively in a duel / FFA game / party battle. Outside of those managed
- * matches the fall damage event is cancelled outright so jumping around in
- * the lobby, an empty FFA waiting state, or a free instance cannot kill
- * anyone. VanillaFallFeature still updates the fall-distance tag in the
- * background so the rest of the combat pipeline (critical hits, mace smash)
- * keeps working unchanged.
+ * Fall-damage policy: by default, players are protected from vanilla fall
+ * damage. Protection is lifted only while the player is in an actual fight —
+ * a duel, a party battle, or a FFA round where they are actively tagged
+ * (GameManager.isInCombat). Standing in the FFA waiting pool or merely
+ * having joined the lobby does not count, so the typical "I dropped from
+ * spawn and died" loop is impossible. VanillaFallFeature still updates the
+ * fall-distance tag in the background, so critical hits and mace smash
+ * bookkeeping keep working unchanged.
  */
 public final class FallDamagePolicy {
     private final DuelManager duelManager;
@@ -43,16 +44,22 @@ public final class FallDamagePolicy {
             RegistryKey<DamageType> type = event.getDamage().getType();
             if (type != DamageType.FALL) return;
 
-            if (isInManagedMatch(player)) return;
-
-            event.setCancelled(true);
+            // Default = protected. Only unprotect inside an active fight.
+            if (!isInActiveCombat(player)) {
+                event.setCancelled(true);
+            }
         });
     }
 
-    private boolean isInManagedMatch(Player player) {
+    private boolean isInActiveCombat(Player player) {
+        // Duels are always live combat.
         if (duelManager != null && duelManager.isInDuel(player)) return true;
-        if (gameManager != null && gameManager.isInGame(player)) return true;
+        // Party battles run while the team is in the match.
         if (partyBattleManager != null && partyBattleManager.isInBattle(player)) return true;
+        // FFA: the player must actually be tagged, not just sitting in the
+        // waiting pool. isInGame() also covers the warmup / queueing state
+        // and is too permissive on its own.
+        if (gameManager != null && gameManager.isInCombat(player)) return true;
         return false;
     }
 }
