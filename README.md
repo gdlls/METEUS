@@ -14,7 +14,6 @@
 - **멀티스레드 성능 최적화** — Minestom 비동기 파이프라인을 살리면서도
   플레이어 체감을 깨지 않는 선에서 처리량 극대화.
 - **보안 강화** — 패켓 위변조 검증, 청크/엔티티 델로딩, 메모리 누수 방지.
-- **커스텀 안티치트** — 엔진 파이프라인에 직접 통합된 Movement/Combat 검증.
 - **PvP 메타 시스템** — 키트, 코스메틱, 길드, 파티, 랭킹, 퀘스트, 듀얼, 토너먼트.
 
 ## 요구 사항
@@ -50,7 +49,6 @@ java -jar target/minestom-pvp-1.0-SNAPSHOT.jar
 |------|------|
 | `server` | 바인드 호스트/포트, 최대 인원, 온라인 모드 |
 | `cluster` | 로비/백엔드 분산 모드 |
-| `anticheat` | 안티치트 on/off, 경계값, setback |
 | `combat` | 도끼 쉴드 무효화 등 컴뱃 룰 |
 | `proxy` | Velocity/ViaVersion 설정, 자동 실행 |
 | `performance` | MSPT 로깅, 디스패처 스레드 수 |
@@ -70,7 +68,6 @@ src/main/java/
 └── org/qoneq/minestom/          # METEUS 커스텀 레이어
     ├── Main.java                # 부트스트랩
     ├── combat/                  # 1.21.11 컴뱃 엔진 (넉백/탐지/리스너)
-    ├── anticheat/               # 커스텀 안티치트 (체크/매니저/예측)
     ├── command/                 # 명령어 38종 (관리자/일반/유틸)
     ├── cosmetic/                # 파티클 코스메틱
     ├── database/                # HikariCP + SQLite 영속화
