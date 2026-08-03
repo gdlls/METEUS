@@ -29,6 +29,7 @@ public class DuelManager {
     private MatchResultManager matchResultManager;
     private final Map<UUID, DuelArena> playerArenas = new ConcurrentHashMap<>();
     private final Map<PVPKit, Queue<Player>> matchmakingQueues = new ConcurrentHashMap<>();
+    private final Map<PVPKit, java.util.concurrent.atomic.AtomicInteger> kitPlayingCounts = new ConcurrentHashMap<>();
     private final Map<UUID, DuelInvite> pendingInvites = new ConcurrentHashMap<>();
 
     public DuelManager(PlayerDataManager playerDataManager, WorldManager worldManager,
@@ -42,6 +43,7 @@ public class DuelManager {
         this.lobbyManager = lobbyManager;
         for (PVPKit kit : PVPKit.values()) {
             matchmakingQueues.put(kit, new java.util.concurrent.ConcurrentLinkedQueue<>());
+            kitPlayingCounts.put(kit, new java.util.concurrent.atomic.AtomicInteger(0));
         }
     }
 
@@ -54,23 +56,25 @@ public class DuelManager {
     }
 
     public int getPlayingCount(PVPKit kit) {
-        int count = 0;
-        for (DuelArena arena : playerArenas.values()) {
-            if (arena.getKit() == kit) {
-                count++;
-            }
-        }
-        return count;
+        return kitPlayingCounts.get(kit).get();
     }
+
+    private final Object matchmakingLock = new Object();
 
     public int getQueueCount(PVPKit kit) {
         Queue<Player> q = matchmakingQueues.get(kit);
-        return q != null ? q.size() : 0;
+        if (q == null) return 0;
+        synchronized (matchmakingLock) {
+            return q.size();
+        }
     }
     
     public boolean isInQueue(Player player, PVPKit kit) {
         Queue<Player> q = matchmakingQueues.get(kit);
-        return q != null && q.contains(player);
+        if (q == null) return false;
+        synchronized (matchmakingLock) {
+            return q.contains(player);
+        }
     }
 
     public boolean joinQueue(Player player, PVPKit kit) {
@@ -79,40 +83,40 @@ public class DuelManager {
             return false;
         }
 
-        Queue<Player> queue = matchmakingQueues.get(kit);
-        if (queue.contains(player)) {
-            queue.remove(player);
-            player.sendMessage(legacy("§c대기열에서 나갔습니다."));
-            // 효과음 (취소 - 약간 낮은음)
+        synchronized (matchmakingLock) {
+            Queue<Player> queue = matchmakingQueues.get(kit);
+            if (queue.contains(player)) {
+                queue.remove(player);
+                player.sendMessage(legacy("§c대기열에서 나갔습니다."));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.minestom.server.sound.SoundEvent.BLOCK_NOTE_BLOCK_PLING,
+                        net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 0.5f));
+                lobbyManager.updateAllLobbyDuelItems();
+                return true;
+            }
+
+            // Remove from all queues
+            for (Queue<Player> q : matchmakingQueues.values()) {
+                q.remove(player);
+            }
+
+            queue.add(player);
+            player.sendMessage(legacy("§a" + kit.getDisplayName() + " 대기열에 입장했습니다 (현재 대기자: 1명)"));
             player.playSound(net.kyori.adventure.sound.Sound.sound(
                     net.minestom.server.sound.SoundEvent.BLOCK_NOTE_BLOCK_PLING,
-                    net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 0.5f));
+                    net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 1.0f));
+
             lobbyManager.updateAllLobbyDuelItems();
-            return true;
-        }
 
-        // Remove from other queues
-        for (Queue<Player> q : matchmakingQueues.values()) {
-            q.remove(player);
-        }
+            if (queue.size() >= 2) {
+                Player p1 = queue.poll();
+                Player p2 = queue.poll();
 
-        queue.add(player);
-        player.sendMessage(legacy("§a" + kit.getDisplayName() + " 대기열에 입장했습니다 (현재 대기자: 1명)"));
-        // 효과음 (입장음)
-        player.playSound(net.kyori.adventure.sound.Sound.sound(
-                net.minestom.server.sound.SoundEvent.BLOCK_NOTE_BLOCK_PLING,
-                net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 1.0f));
-
-        lobbyManager.updateAllLobbyDuelItems();
-
-        if (queue.size() >= 2) {
-            Player p1 = queue.poll();
-            Player p2 = queue.poll();
-
-            if (p1 != null && p2 != null && p1.isOnline() && p2.isOnline()) {
-                startDuel(p1, p2, kit, 1, true);
+                if (p1 != null && p2 != null && p1.isOnline() && p2.isOnline()) {
+                    startDuel(p1, p2, kit, 1, true);
+                }
+                lobbyManager.updateAllLobbyDuelItems();
             }
-            lobbyManager.updateAllLobbyDuelItems();
         }
         return true;
     }
@@ -148,12 +152,25 @@ public class DuelManager {
         
         target.sendMessage(legacy("§b----------------------------------------"));
 
+        UUID targetUuid = target.getUuid();
+        UUID senderUuid = sender.getUuid();
+        String senderName = sender.getUsername();
+        String targetName = target.getUsername();
+        
         // Timeout after 60s
         MinecraftServer.getSchedulerManager().buildTask(() -> {
-            if (pendingInvites.get(target.getUuid()) == invite) {
-                pendingInvites.remove(target.getUuid());
-                sender.sendMessage(legacy("§c" + target.getUsername() + "님이 응답하지 않아 초대가 만료되었습니다."));
-                target.sendMessage(legacy("§c" + sender.getUsername() + "님의 초대가 만료되었습니다."));
+            DuelInvite currentInvite = pendingInvites.get(targetUuid);
+            if (currentInvite != null && currentInvite == invite) {
+                pendingInvites.remove(targetUuid);
+                Player onlineSender = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(senderUuid);
+                Player onlineTarget = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(targetUuid);
+                
+                if (onlineSender != null) {
+                    onlineSender.sendMessage(legacy("§c" + targetName + "님이 응답하지 않아 초대가 만료되었습니다."));
+                }
+                if (onlineTarget != null) {
+                    onlineTarget.sendMessage(legacy("§c" + senderName + "님의 초대가 만료되었습니다."));
+                }
             }
         }).delay(java.time.Duration.ofSeconds(60)).schedule();
 
@@ -209,24 +226,33 @@ public class DuelManager {
         net.minestom.server.instance.Instance instance;
         boolean isSharedInstance = false;
 
-        boolean useFlatInstance = usesFlatDuelInstance(kit);
+        boolean usesIndependent = kit != null && kit.usesIndependentInstance();
+        boolean needsFlatMap = kit != null && kit.needsFlatMap();
 
-        if (useFlatInstance) {
-            // UHC/CRYSTAL/MACE: Use an individual flat instance.
-            instance = instancePoolManager.acquireInstance();
-            instance.setTag(net.minestom.server.tag.Tag.Boolean("can_build"), kit != null && kit.isMapDamaging());
+        if (usesIndependent) {
+            // UHC/CRYSTAL/MACE: Use an individual instance from the pool.
+            instance = instancePoolManager.acquireInstance(kit);
+            instance.setTag(net.minestom.server.tag.Tag.Boolean("can_build"), kit.isMapDamaging());
             worldManager.markInstanceAsDuel((InstanceContainer) instance);
+        } else if (needsFlatMap) {
+            // SUMO: SharedInstance of circular platform
+            instance = worldManager.createSumoDuelSharedInstance(kit);
+            isSharedInstance = true;
         } else {
-            // SWORD/BOW/AXE etc.: Create a new SharedInstance to isolate players
+            // SWORD/BOW/AXE etc.: Create a new SharedInstance of boxed arena
             instance = worldManager.createDuelSharedInstance(kit);
             isSharedInstance = true;
         }
 
         Pos spawn1;
         Pos spawn2;
-        if (useFlatInstance) {
+        if (usesIndependent) {
             spawn1 = new Pos(0, 2.0, -20.0, 0, 0);
             spawn2 = new Pos(0, 2.0, 20.0, 180, 0);
+        } else if (needsFlatMap) {
+            // Sumo arena spawn points (Platform is at Y=64, radius 10)
+            spawn1 = new Pos(0, 65.0, -8.0, 0, 0);
+            spawn2 = new Pos(0, 65.0, 8.0, 180, 0);
         } else {
             Pos base = worldManager.getPvpArenaSpawn();
             spawn1 = base.add(0, 1.0, -20.0).withYaw(0).withPitch(0);
@@ -245,9 +271,9 @@ public class DuelManager {
         playerArenas.put(p1.getUuid(), arena);
         playerArenas.put(p2.getUuid(), arena);
 
-        p1.setInstance(instance, spawn1);
-        p2.setInstance(instance, spawn2);
-        
+        org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p1, instance, spawn1);
+        org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p2, instance, spawn2);
+
         lobbyManager.updateAllLobbyDuelItems();
 
         closeDuelInventories(p1, p2);
@@ -279,9 +305,7 @@ public class DuelManager {
         beginRoundCountdown(arena, p1, p2);
     }
 
-    private boolean usesFlatDuelInstance(PVPKit kit) {
-        return kit != null && (kit.isMapDamaging() || kit == PVPKit.MACE);
-    }
+
 
     private void beginRoundCountdown(DuelArena arena, Player p1, Player p2) {
         arena.setState(DuelArena.ArenaState.COUNTDOWN);
@@ -366,6 +390,8 @@ public class DuelManager {
         player.setFireTicks(0);
         player.setInvulnerable(true);
         setInvisible(player, false);
+
+
         lobbyManager.sendToLobby(player).thenRun(() -> {
             if (player.isOnline() && player.getInstance() == worldManager.getLobby()) {
                 lobbyManager.giveLobbyItems(player);
@@ -382,9 +408,11 @@ public class DuelManager {
     }
 
     public void endDuel(DuelArena arena, Player winner) {
-        if (arena.getState() == DuelArena.ArenaState.FINISHED)
-            return;
-        arena.setState(DuelArena.ArenaState.FINISHED);
+        synchronized (arena) {
+            if (arena.getState() == DuelArena.ArenaState.FINISHED)
+                return;
+            arena.setState(DuelArena.ArenaState.FINISHED);
+        }
 
         Player p1 = arena.getPlayer1();
         Player p2 = arena.getPlayer2();
@@ -450,6 +478,13 @@ public class DuelManager {
                 
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
                 org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
+
+                // 4-1: 듀얼 종료 시 scoreboard 즉시 갱신 (KD/Elo/coins 변동 반영)
+                var sb = org.qoneq.minestom.Main.getScoreboardManager();
+                if (sb != null) {
+                    sb.markDirty(winner.getUuid());
+                    if (loser != null) sb.markDirty(loser.getUuid());
+                }
             }
             if (loser != null && matchResultManager != null) {
                 int winnerScore = winner.equals(p1) ? arena.getPlayer1Score() : arena.getPlayer2Score();
@@ -660,14 +695,23 @@ public class DuelManager {
         }
     }
 
+    public void onDisconnect(Player player) {
+        leaveQueue(player, false);
+        pendingInvites.remove(player.getUuid());
+        pendingInvites.values().removeIf(invite -> invite.sender.equals(player));
+        leaveDuel(player);
+    }
+
     // 1:1 Parity: Leave all queues on disconnect
     public void leaveQueue(Player player, boolean sendMessage) {
         boolean removed = false;
-        for (Queue<Player> queue : matchmakingQueues.values()) {
-            if (queue.remove(player)) {
-                removed = true;
-                if (sendMessage) {
-                    player.sendMessage(legacy("§c대기열에서 나갔습니다."));
+        synchronized (matchmakingLock) {
+            for (Queue<Player> queue : matchmakingQueues.values()) {
+                if (queue.remove(player)) {
+                    removed = true;
+                    if (sendMessage) {
+                        player.sendMessage(legacy("§c대기열에서 나갔습니다."));
+                    }
                 }
             }
         }

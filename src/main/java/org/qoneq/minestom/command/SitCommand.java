@@ -10,12 +10,8 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.metadata.other.ArmorStandMeta;
 
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
 public class SitCommand extends Command {
-    public static final Map<UUID, Entity> SITTING_PLAYERS = new ConcurrentHashMap<>();
+    public static final net.minestom.server.tag.Tag<Boolean> SIT_TAG = net.minestom.server.tag.Tag.Boolean("is_sitting");
 
     public SitCommand() {
         super("sit");
@@ -26,7 +22,7 @@ public class SitCommand extends Command {
                 return;
             }
 
-            if (SITTING_PLAYERS.containsKey(player.getUuid())) {
+            if (Boolean.TRUE.equals(player.getTag(SIT_TAG))) {
                 unsit(player);
                 return;
             }
@@ -52,15 +48,18 @@ public class SitCommand extends Command {
         armorStand.addViewer(player);
         armorStand.addPassenger(player);
 
-        SITTING_PLAYERS.put(player.getUuid(), armorStand);
+        player.setTag(SIT_TAG, true);
         player.sendMessage(Component.text("§a앉았습니다! 다시 /sit을 입력하거나 움직이면 일어납니다."));
     }
 
     public static void unsit(Player player) {
-        Entity armorStand = SITTING_PLAYERS.remove(player.getUuid());
-        if (armorStand != null) {
-            armorStand.removePassenger(player);
-            armorStand.remove();
+        if (Boolean.TRUE.equals(player.getTag(SIT_TAG))) {
+            player.removeTag(SIT_TAG);
+            Entity vehicle = player.getVehicle();
+            if (vehicle != null && vehicle.getEntityType() == EntityType.ARMOR_STAND) {
+                vehicle.removePassenger(player);
+                vehicle.remove();
+            }
         }
     }
 }

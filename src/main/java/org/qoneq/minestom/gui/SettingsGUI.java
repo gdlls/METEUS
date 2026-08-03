@@ -18,15 +18,17 @@ import java.util.List;
 public class SettingsGUI {
     private final PlayerDataManager dataManager;
     private final GameManager gameManager;
+    private org.qoneq.minestom.manager.LobbyManager lobbyManager;
     private MainMenuGUI mainMenuGUI;
 
-    public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager) {
+    public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager, org.qoneq.minestom.manager.LobbyManager lobbyManager) {
         this.dataManager = dataManager;
         this.gameManager = gameManager;
+        this.lobbyManager = lobbyManager;
     }
 
     public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager, org.qoneq.minestom.manager.NameTagManager nameTagManager, org.qoneq.minestom.manager.ScoreboardManager scoreboardManager, org.qoneq.minestom.manager.LobbyManager lobbyManager) {
-        this(dataManager, gameManager);
+        this(dataManager, gameManager, lobbyManager);
     }
 
     public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
@@ -132,6 +134,21 @@ public class SettingsGUI {
                         Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
                 .build());
 
+        // Lobby Fly Toggle (34)
+        boolean lobbyFly = stats.isLobbyFlyEnabled();
+        inventory.setItemStack(34, ItemStack.builder(lobbyFly ? Material.FEATHER : Material.STRUCTURE_VOID)
+                .set(DataComponents.CUSTOM_NAME, Component.text("로비 비행", NamedTextColor.AQUA, TextDecoration.BOLD))
+                .set(DataComponents.LORE, List.of(
+                        Component.text("로비에서 비행 기능을 사용합니다.", NamedTextColor.GRAY),
+                        Component.text("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.DARK_GRAY),
+                        Component.empty(),
+                        Component.text("현재 상태: ", NamedTextColor.WHITE)
+                                .append(Component.text(lobbyFly ? "켜짐" : "꺼짐",
+                                        lobbyFly ? NamedTextColor.GREEN : NamedTextColor.RED)),
+                        Component.empty(),
+                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
+                .build());
+
         // Back (49)
         inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
                 .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
@@ -181,6 +198,21 @@ public class SettingsGUI {
             player.sendMessage(Component.text("[!] 네임태그 길드 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
                 newState ? NamedTextColor.GREEN : NamedTextColor.RED));
             org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
+            setupMenu(inventory, player);
+        } else if (slot == 34) {
+            boolean newState = !stats.isLobbyFlyEnabled();
+            stats.setLobbyFlyEnabled(newState);
+            player.sendMessage(Component.text("[!] 로비 비행 기능이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
+                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
+            
+            // 즉시 비행 상태 업데이트 (로비에 있을 경우)
+            if (player.getInstance() != null && gameManager != null && player.getInstance().equals(gameManager.getWorldManager().getLobby())) {
+                boolean canFly = stats.getRank().canFly() && newState;
+                player.setAllowFlying(canFly);
+                if (!canFly) {
+                    player.setFlying(false);
+                }
+            }
             setupMenu(inventory, player);
         }
     }

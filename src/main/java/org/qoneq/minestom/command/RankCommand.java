@@ -1,46 +1,34 @@
 package org.qoneq.minestom.command;
 
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.entity.Player;
-import org.qoneq.minestom.manager.RankManager;
-import org.qoneq.minestom.rank.Rank;
+import org.qoneq.minestom.gui.RankingGUI;
+import org.qoneq.minestom.gui.RankShopGUI;
 
 public class RankCommand extends Command {
-    public RankCommand(RankManager rankManager, org.qoneq.minestom.manager.OpManager opManager) {
-        super("rank");
+    public RankCommand(RankingGUI rankingGUI, RankShopGUI rankShopGUI) {
+        super("rank", "랭크");
 
-        setCondition((sender, commandString) -> {
-            if (sender instanceof Player p) {
-                return opManager.hasAdminPermission(p, rankManager.getPlayerDataManager());
-            }
-            return true;
+        setDefaultExecutor((sender, context) -> {
+            if (!(sender instanceof Player player))
+                return;
+            // By default, open ranking GUI, or send help message. Let's open ranking GUI.
+            rankingGUI.open(player);
         });
 
-        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
-        var rankArg = ArgumentType.Word("rank_name").from(Rank.names());
-
+        // /rank list
         addSyntax((sender, context) -> {
-            Player target = context.get(playerArg).findFirstPlayer(sender);
-            if (target == null) {
-                sender.sendMessage(Component.text("§c플레이어를 찾을 수 없습니다."));
+            if (!(sender instanceof Player player))
                 return;
-            }
+            rankingGUI.open(player);
+        }, ArgumentType.Literal("list"));
 
-            Rank rank;
-            try {
-                rank = Rank.valueOf(context.get(rankArg).toUpperCase());
-            } catch (Exception e) {
-                sender.sendMessage(Component.text("§c존재하지 않는 랭크입니다."));
+        // /rank shop
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player))
                 return;
-            }
-
-            rankManager.setPlayerRank(target.getUuid(), rank);
-            sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 랭크를 " + rank.name() + "로 설정했습니다."));
-            target.sendMessage(Component.text("§a귀하의 랭크가 ").append(rank.getPrefixComponent())
-                    .append(Component.text("§a로 변경되었습니다.")));
-        }, playerArg, rankArg);
+            rankShopGUI.open(player);
+        }, ArgumentType.Literal("shop"));
     }
 }

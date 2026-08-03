@@ -17,19 +17,22 @@ import net.minestom.server.event.player.PlayerDeathEvent;
 
 public class AutoGGListener {
 
-    public static void register(GlobalEventHandler eventHandler, PlayerDataManager playerDataManager, org.qoneq.minestom.manager.RankingManager rankingManager) {
+    public static void register(GlobalEventHandler eventHandler, PlayerDataManager playerDataManager, org.qoneq.minestom.manager.RankingManager rankingManager, org.qoneq.minestom.manager.MuteManager muteManager) {
         eventHandler.addListener(PlayerDeathEvent.class, event -> {
-            handleAutoGG(event.getPlayer(), playerDataManager, rankingManager);
+            handleAutoGG(event.getPlayer(), playerDataManager, rankingManager, muteManager);
         });
     }
 
-    public static void handleAutoGG(Player victim, PlayerDataManager playerDataManager, org.qoneq.minestom.manager.RankingManager rankingManager) {
+    public static void handleAutoGG(Player victim, PlayerDataManager playerDataManager, org.qoneq.minestom.manager.RankingManager rankingManager, org.qoneq.minestom.manager.MuteManager muteManager) {
         UUID killerUuid = org.qoneq.minestom.listener.CombatListener.getGlobalLastAttacker(victim.getUuid());
         if (killerUuid == null)
             return;
 
         Player killer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(killerUuid);
         if (killer == null)
+            return;
+
+        if (muteManager.isMuted(killer.getUuid()))
             return;
 
         PlayerStats killerStats = playerDataManager.getStats(killer.getUuid());

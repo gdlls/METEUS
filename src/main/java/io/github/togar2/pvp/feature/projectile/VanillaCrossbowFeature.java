@@ -11,6 +11,8 @@ import org.jetbrains.annotations.Nullable;
 
 import io.github.togar2.pvp.entity.projectile.AbstractArrow;
 import io.github.togar2.pvp.entity.projectile.Arrow;
+import io.github.togar2.pvp.entity.projectile.FireworkRocketEntity;
+import io.github.togar2.pvp.entity.projectile.SpectralArrow;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
@@ -46,10 +48,6 @@ import net.minestom.server.tag.Tag;
 public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeature {
 	public static SoundEvent getCrossbowMidLoadSound(int quickChargeLevel) {
 		return quickChargeLevel == 0 ? SoundEvent.ITEM_CROSSBOW_LOADING_MIDDLE : null;
-	}
-
-	public static int getCrossbowProjectileDurabilityDamage() {
-		return 1;
 	}
 
 	public static ItemStack getChargedProjectileCopy(ItemStack projectile) {
@@ -226,6 +224,11 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	}
 	
 	protected AbstractArrow createArrow(ItemStack stack, @Nullable Entity shooter) {
+		if (stack.material() == Material.SPECTRAL_ARROW) {
+			SpectralArrow arrow = new SpectralArrow(shooter, effectFeature);
+			arrow.setItemStack(stack);
+			return arrow;
+		}
 		Arrow arrow = new Arrow(shooter, effectFeature);
 		arrow.setItemStack(stack);
 		return arrow;
@@ -326,9 +329,16 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 		List<ItemStack> projectiles = stack.get(DataComponents.CHARGED_PROJECTILES);
 		if (projectiles == null || projectiles.isEmpty()) return ItemStack.AIR;
 		
-		ItemStack projectile = projectiles.getFirst();
+		// Vanilla CrossbowItem.getShootingPower: fireworks get 1.6, arrows 3.15.
+		// Multishot always loads the same projectile type, so the first entry decides.
+		ItemStack firstProjectile = projectiles.getFirst();
+		double shotPower = firstProjectile.material() == Material.FIREWORK_ROCKET
+				? VanillaProjectileMath.CROSSBOW_FIREWORK_POWER
+				: power;
+		
+		ItemStack projectile = firstProjectile;
 		if (!projectile.isAir()) {
-			shootCrossbowProjectile(player, hand, stack, projectile, 1.0F, power, spread, 0.0F);
+			shootCrossbowProjectile(player, hand, stack, projectile, 1.0F, shotPower, spread, 0.0F);
 		}
 		
 		if (projectiles.size() > 2) {
@@ -339,11 +349,11 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 			
 			projectile = projectiles.get(1);
 			if (!projectile.isAir()) {
-				shootCrossbowProjectile(player, hand, stack, projectile, firstPitch, power, spread, -10.0F);
+				shootCrossbowProjectile(player, hand, stack, projectile, firstPitch, shotPower, spread, -10.0F);
 			}
 			projectile = projectiles.get(2);
 			if (!projectile.isAir()) {
-				shootCrossbowProjectile(player, hand, stack, projectile, secondPitch, power, spread, 10.0F);
+				shootCrossbowProjectile(player, hand, stack, projectile, secondPitch, shotPower, spread, 10.0F);
 			}
 		}
 		
@@ -353,26 +363,48 @@ public class VanillaCrossbowFeature implements CrossbowFeature, RegistrableFeatu
 	protected void shootCrossbowProjectile(Player player, PlayerHand hand, ItemStack crossbowStack,
 	                                       ItemStack projectile, float soundPitch,
 	                                       double power, double spread, float angle) {
-		AbstractArrow launchedProjectile = getCrossbowArrow(player, crossbowStack, projectile);
-
-		if (shouldForceCreativeOnlyPickup(player.getGameMode(), angle)) {
-			launchedProjectile.setPickupMode(AbstractArrow.PickupMode.CREATIVE_ONLY);
-		}
-		
-		// Shoot from eye position
 		Pos position = player.getPosition().add(0, player.getEyeHeight() - 0.1, 0);
-		launchedProjectile.setInstance(Objects.requireNonNull(player.getInstance()), position);
-		
 		// Vanilla rotates the view vector around the player's pitch-relative up
 		// vector. Adding the angle to yaw is only equivalent at zero pitch.
 		Vec view = VanillaProjectileMath.rotationVector(position.pitch(), position.yaw());
 		Vec up = VanillaProjectileMath.rotationVector(position.pitch() - 90.0F, position.yaw());
 		Vec shot = VanillaProjectileMath.rotateAroundAxis(view, up, angle);
+		
+		// Vanilla CrossbowItem.createProjectile: fireworks spawn at eyeY - 0.15 and
+		// are shot with FIREWORK_POWER (1.6); they cost 3 durability instead of 1.
+		boolean firework = projectile.material() == Material.FIREWORK_ROCKET;
+		int durabilityDamage = firework ? 3 : 1;
+		
+		if (firework) {
+			FireworkRocketEntity rocket = new FireworkRocketEntity(player, projectile, true);
+			Pos rocketPosition = player.getPosition().add(0, player.getEyeHeight() - 0.15, 0);
+			rocket.setInstance(Objects.requireNonNull(player.getInstance()), rocketPosition);
+			rocket.shootFromDirection(shot, power, spread);
+			
+			itemDamageFeature.damageEquipment(player, hand == PlayerHand.MAIN ?
+					EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND,
+					durabilityDamage);
+			
+			ViewUtil.viewersAndSelf(player).playSound(Sound.sound(
+					SoundEvent.ITEM_CROSSBOW_SHOOT, Sound.Source.PLAYER,
+					1.0f, soundPitch
+			), player);
+			return;
+		}
+		
+		AbstractArrow launchedProjectile = getCrossbowArrow(player, crossbowStack, projectile);
+		
+		if (shouldForceCreativeOnlyPickup(player.getGameMode(), angle)) {
+			launchedProjectile.setPickupMode(AbstractArrow.PickupMode.CREATIVE_ONLY);
+		}
+		
+		// Shoot from eye position
+		launchedProjectile.setInstance(Objects.requireNonNull(player.getInstance()), position);
 		launchedProjectile.shootFromDirection(shot, power, spread);
 		
 		itemDamageFeature.damageEquipment(player, hand == PlayerHand.MAIN ?
 				EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND,
-				getCrossbowProjectileDurabilityDamage());
+				durabilityDamage);
 		
 		ViewUtil.viewersAndSelf(player).playSound(Sound.sound(
 				SoundEvent.ITEM_CROSSBOW_SHOOT, Sound.Source.PLAYER,

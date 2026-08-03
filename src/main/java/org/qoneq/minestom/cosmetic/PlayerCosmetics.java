@@ -1,14 +1,16 @@
 package org.qoneq.minestom.cosmetic;
 
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerCosmetics {
-    private final Set<Cosmetic> ownedCosmetics = new HashSet<>();
-    private final Map<CosmeticType, Cosmetic> equippedCosmetics = new EnumMap<>(CosmeticType.class);
+    private final Set<Cosmetic> ownedCosmetics = ConcurrentHashMap.newKeySet();
+    private final Map<CosmeticType, Cosmetic> equippedCosmetics = new ConcurrentHashMap<>();
 
     public boolean owns(Cosmetic cosmetic) {
         return ownedCosmetics.contains(cosmetic);
@@ -19,7 +21,7 @@ public class PlayerCosmetics {
     }
 
     public void equip(Cosmetic cosmetic) {
-        if (!owns(cosmetic)) {
+        if (!ownedCosmetics.contains(cosmetic)) {
             return;
         }
         equippedCosmetics.put(cosmetic.getType(), cosmetic);
@@ -30,6 +32,8 @@ public class PlayerCosmetics {
     }
 
     public Cosmetic getEquipped(CosmeticType type) {
+        // 15-1: getEquipped는 CosmeticListener.spawnParticle에서 hot path.
+        // Lock-free concurrent hash map for max performance.
         return equippedCosmetics.get(type);
     }
 

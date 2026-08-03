@@ -1,11 +1,14 @@
 package org.qoneq.minestom.listener;
 
+import org.qoneq.minestom.Main;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.event.player.PlayerDeathEvent;
 import net.minestom.server.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.qoneq.minestom.cosmetic.Cosmetic;
 import org.qoneq.minestom.cosmetic.CosmeticType;
 import org.qoneq.minestom.manager.KillMessageManager;
@@ -16,6 +19,8 @@ import org.qoneq.minestom.model.PlayerStats;
 import java.util.Map;
 
 public class DeathMessageListener {
+    // 3-1: System.out → SLF4J. 통합 로깅, prod 환경에서 log level 동적 변경 가능.
+    private static final Logger LOG = LoggerFactory.getLogger(DeathMessageListener.class);
     private final PlayerDataManager playerDataManager;
     private final org.qoneq.minestom.manager.QuestManager questManager;
     private final PartyBattleManager partyBattleManager;
@@ -23,6 +28,7 @@ public class DeathMessageListener {
     private final org.qoneq.minestom.manager.RankingManager rankingManager;
     private final org.qoneq.minestom.manager.DuelManager duelManager;
     private final org.qoneq.minestom.game.GameManager gameManager;
+    private final org.qoneq.minestom.manager.MuteManager muteManager;
     private static final Map<Integer, Integer> KILLSTREAK_REWARDS = Map.of(
             3, 50,
             5, 100,
@@ -38,7 +44,8 @@ public class DeathMessageListener {
             KillMessageManager killMessageManager,
             org.qoneq.minestom.manager.RankingManager rankingManager,
             org.qoneq.minestom.manager.DuelManager duelManager,
-            org.qoneq.minestom.game.GameManager gameManager) {
+            org.qoneq.minestom.game.GameManager gameManager,
+            org.qoneq.minestom.manager.MuteManager muteManager) {
         this.playerDataManager = playerDataManager;
         this.questManager = questManager;
         this.partyBattleManager = partyBattleManager;
@@ -46,6 +53,7 @@ public class DeathMessageListener {
         this.rankingManager = rankingManager;
         this.duelManager = duelManager;
         this.gameManager = gameManager;
+        this.muteManager = muteManager;
     }
 
     public void handleDeath(PlayerDeathEvent event) {
@@ -53,7 +61,7 @@ public class DeathMessageListener {
         event.setDeathText(null);
 
         Player victim = event.getPlayer();
-        System.out.println("[DEATH] " + victim.getUsername() + " (" + victim.getUuid() + ") died");
+        LOG.info("[DEATH] {} ({}) died", victim.getUsername(), victim.getUuid());
 
         partyBattleManager.onPlayerDeath(victim);
 
@@ -67,11 +75,33 @@ public class DeathMessageListener {
                 || (partyBattleManager != null && partyBattleManager.isInBattle(victim));
 
         if (killer != null) {
-            System.out.println("[DEATH] " + victim.getUsername() + " was killed by " + killer.getUsername());
+            LOG.info("[DEATH] {} was killed by {}", victim.getUsername(), killer.getUsername());
             if (!managedMatch) {
-                AutoGGListener.handleAutoGG(victim, playerDataManager, rankingManager);
+                AutoGGListener.handleAutoGG(victim, playerDataManager, rankingManager, muteManager);
             }
             handlePlayerKill(killer, victim, !managedMatch);
+        } else if (killerUuid != null) {
+            // Killer logged out before death processed
+            PlayerStats offlineKillerStats = playerDataManager.getStats(killerUuid);
+            PlayerStats victimStats = playerDataManager.getStats(victim.getUuid());
+            if (!managedMatch && victimStats != null) {
+                int previousKillstreak = victimStats.getCurrentKillstreak();
+                victimStats.addDeath();
+                if (offlineKillerStats != null) {
+                    offlineKillerStats.addKill();
+                    playerDataManager.saveStats(offlineKillerStats);
+                }
+                playerDataManager.saveStats(victimStats);
+            }
+            String killerName = offlineKillerStats != null ? offlineKillerStats.getName() : "Unknown";
+            LOG.info("[DEATH] {} was killed by (offline) {}", victim.getUsername(), killerName);
+            Component deathMessage = Component.empty()
+                    .append(Component.text("☠ ", NamedTextColor.RED))
+                    .append(Component.text(victim.getUsername(), NamedTextColor.RED))
+                    .append(Component.text("님이 ", NamedTextColor.WHITE))
+                    .append(Component.text(killerName, NamedTextColor.YELLOW))
+                    .append(Component.text("님에게 처치당했습니다", NamedTextColor.WHITE));
+            MinecraftServer.getConnectionManager().getOnlinePlayers().forEach(p -> p.sendMessage(deathMessage));
         } else {
             handleNonPlayerDeath(victim, !managedMatch);
         }
@@ -85,24 +115,31 @@ public class DeathMessageListener {
             int previousKillstreak = victimStats.getCurrentKillstreak();
             victimStats.addDeath();
             killerStats.addKill();
+            killerStats.addCoins(10); // Reward 10 coins per kill
+            killer.sendMessage(Component.text("킬 보상으로 10 코인을 획득했습니다!", NamedTextColor.GREEN));
 
             checkKillstreakMilestone(killer, killerStats.getCurrentKillstreak());
             checkKillstreakLoss(victim, previousKillstreak);
             questManager.checkKillQuests(killer);
         }
 
-        Cosmetic killEffect = killerStats.getCosmetics().getEquipped(CosmeticType.KILL_EFFECT);
-        if (killEffect == null) {
-            killEffect = killerStats.getCosmetics().getEquipped(CosmeticType.TRAIL);
+        // 4-1: 킬/데스 즉시 scoreboard refresh — 이전엔 다음 dynamic tick(<=1s)까지
+        // 점수판이 stale 상태로 남아 있어서, 킬 직후에도 KD가 옛날 값으로 보였음.
+        if (Main.getNameTagManager() != null) {
+            Main.getNameTagManager().updateNameTag(killer);
         }
+        var sb = org.qoneq.minestom.Main.getScoreboardManager();
+        if (sb != null) {
+            sb.markDirty(killer.getUuid());
+            sb.markDirty(victim.getUuid());
+        }
+
+        Cosmetic killEffect = killerStats.getCosmetics().getEquipped(CosmeticType.KILL_EFFECT);
         if (killEffect != null) {
             CosmeticListener.spawnParticle(killer, victim.getPosition().add(0, 1, 0), killEffect, 50);
         }
 
         Cosmetic deathEffect = victimStats.getCosmetics().getEquipped(CosmeticType.DEATH_EFFECT);
-        if (deathEffect == null) {
-            deathEffect = victimStats.getCosmetics().getEquipped(CosmeticType.TRAIL);
-        }
         if (deathEffect != null) {
             CosmeticListener.spawnParticle(victim, victim.getPosition().add(0, 1, 0), deathEffect, 50);
         }
@@ -116,6 +153,12 @@ public class DeathMessageListener {
         if (applyStats) {
             victimStats.addDeath();
             victimStats.setCurrentKillstreak(0);
+        }
+
+        // 4-1: 비-PvP 사망(낙사, 화염, 익사 등)도 즉시 scoreboard refresh
+        var sb = org.qoneq.minestom.Main.getScoreboardManager();
+        if (sb != null) {
+            sb.markDirty(victim.getUuid());
         }
 
         Cosmetic deathEffect = victimStats.getCosmetics().getEquipped(CosmeticType.DEATH_EFFECT);

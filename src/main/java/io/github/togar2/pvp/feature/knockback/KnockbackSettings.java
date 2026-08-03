@@ -31,7 +31,10 @@ public record KnockbackSettings(double horizontal, double vertical,
 	public static class Builder {
 		private double horizontal = 0.4, vertical = 0.4;
 		private double verticalLimit = 0.4;
-		private double extraHorizontal = 0.5, extraVertical = 0.1;
+		// Vanilla 1.21.11: causeExtraKnockback passes knockbackAmount = enchantmentLevel + (sprint ? 0.5 : 0)
+		// directly as the power to LivingEntity.knockback(). Each enchantment level adds 1.0 to the power,
+		// so the per-level multiplier must be 1.0 (not 0.5) to match vanilla.
+		private double extraHorizontal = 1.0, extraVertical = 1.0;
 		
 		public Builder horizontal(double horizontal) {
 			this.horizontal = horizontal;

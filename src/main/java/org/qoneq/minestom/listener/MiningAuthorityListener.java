@@ -20,6 +20,7 @@ import net.minestom.server.utils.block.BlockBreakCalculation;
 public final class MiningAuthorityListener {
     private static final Tag<Boolean> CAN_BUILD = Tag.Boolean("can_build");
     private static final Map<UUID, MiningSession> SESSIONS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Long> LAST_BREAK = new ConcurrentHashMap<>();
 
     private record MiningSession(Instance instance, BlockVec position, int stateId,
                                  long startTick, int requiredTicks) {
@@ -50,7 +51,18 @@ public final class MiningAuthorityListener {
                 return;
             }
             switch (packet.status()) {
-                case STARTED_DIGGING -> start(player, instance, position);
+                case STARTED_DIGGING -> {
+                    long lastBreak = LAST_BREAK.getOrDefault(uuid, 0L);
+                    if (player.getAliveTicks() - lastBreak < 5) {
+                        event.setCancelled(true);
+                        player.sendPacket(new AcknowledgeBlockChangePacket(packet.sequence()));
+                        if (instance.isChunkLoaded(position)) {
+                            player.sendPacket(new BlockChangePacket(position, instance.getBlock(position)));
+                        }
+                    } else {
+                        start(player, instance, position);
+                    }
+                }
                 case CANCELLED_DIGGING -> SESSIONS.computeIfPresent(uuid,
                         (ignored, session) -> session.instance == instance && session.position.equals(position)
                                 ? null : session);
@@ -62,6 +74,8 @@ public final class MiningAuthorityListener {
                         if (instance.isChunkLoaded(position)) {
                             player.sendPacket(new BlockChangePacket(position, instance.getBlock(position)));
                         }
+                    } else {
+                        LAST_BREAK.put(uuid, player.getAliveTicks());
                     }
                 }
                 default -> {
@@ -115,6 +129,9 @@ public final class MiningAuthorityListener {
     }
 
     public static void clear(UUID playerUuid) {
-        if (playerUuid != null) SESSIONS.remove(playerUuid);
+        if (playerUuid != null) {
+            SESSIONS.remove(playerUuid);
+            LAST_BREAK.remove(playerUuid);
+        }
     }
 }

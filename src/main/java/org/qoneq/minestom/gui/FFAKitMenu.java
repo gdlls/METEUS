@@ -35,20 +35,17 @@ public class FFAKitMenu {
             inventory.setItemStack(i, filler);
         }
 
-        // Layout Slots for Kits (Center them in middle rows)
-        int[] slots = {
-                10, 11, 12, 13, 14, 15, 16,
-                19, 20, 21, 22, 23, 24, 25
-        };
-
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+
         for (int i = 0; i < kits.length && i < slots.length; i++) {
-            inventory.setItemStack(slots[i], createKitItem(kits[i]));
+            PVPKit kit = kits[i];
+            inventory.setItemStack(slots[i], createKitItem(kit));
         }
     }
 
     private ItemStack createKitItem(PVPKit kit) {
-        return ItemStack.builder(kit.getIcon())
+        return kit.getDisplayItemBuilder()
                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName()))
                 .set(net.minestom.server.component.DataComponents.LORE, List.of(
                         Component.text("§8§m                       "),
@@ -62,15 +59,13 @@ public class FFAKitMenu {
     }
 
     public void handleClick(Player player, int slot, Click click) {
-        int[] slots = {
-                10, 11, 12, 13, 14, 15, 16,
-                19, 20, 21, 22, 23, 24, 25
-        };
-
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             if (slot == slots[i]) {
                 PVPKit kit = kits[i];
+
                 if (click instanceof Click.RightShift) {
                     // Reset Kit Customization
                     playerDataManager.getKitCustomizationManager().clearLayout(player.getUuid(), kit);

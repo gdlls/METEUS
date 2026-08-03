@@ -2,8 +2,8 @@ param(
     [string]$ProxyDir = "proxy-runtime",
     [string]$BackendJar = "target/minestom-pvp-1.0-SNAPSHOT.jar",
     [string]$BackendHost = "127.0.0.1",
-    [int]$BackendPort = 25566,
-    [int]$ProxyPort = 25565,
+    [int]$BackendPort = 48029,
+    [int]$ProxyPort = 48108,
     [ValidateSet("release", "beta", "alpha")]
     [string]$ViaVersionChannel = "beta",
     [ValidateSet("release", "beta", "alpha")]

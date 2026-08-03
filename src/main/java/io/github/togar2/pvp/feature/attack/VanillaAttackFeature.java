@@ -37,6 +37,8 @@ import net.minestom.server.network.packet.server.play.EntityAnimationPacket;
 import net.minestom.server.network.packet.server.play.ParticlePacket;
 import net.minestom.server.network.packet.server.play.WorldEventPacket;
 import net.minestom.server.particle.Particle;
+import net.minestom.server.potion.Potion;
+import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.registry.RegistryKey;
 import net.minestom.server.sound.SoundEvent;
 import net.minestom.server.tag.Tag;
@@ -123,7 +125,7 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 				|| (target instanceof LivingEntity living && living.isDead())) {
 			return false;
 		}
-		EventDispatcher.call(new EntityAttackEvent(attacker, target));
+		// EventDispatcher.call(new EntityAttackEvent(attacker, target));
 		return true;
 	}
 	public static boolean skipsAttackInteraction(LivingEntity attacker, Entity target) {
@@ -180,9 +182,9 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 	public void init(EventNode<EntityInstanceEvent> node) {
 		node.addListener(EntityAttackEvent.class, event -> {
 			if (event.getEntity() instanceof Player player && player.getGameMode() != GameMode.SPECTATOR && !player.isDead()) {
-				Entity target = event.getTarget();
-				if (isAttackInRange(player, target))
-					performAttack(player, target);
+				// Entity target = event.getTarget();
+				// if (isAttackInRange(player, target))
+					// performAttack(player, target); // Disabled for VanillaCombatEngine parity
 			}
 		});
 	}
@@ -331,6 +333,22 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 					affectedEntity.setFireTicks(fireTicks);
 				}
 			}
+
+			// 32-1 fix: Bane of Arthropods??Slowness IV(amplifier 3)�?arthropod victim?�게
+			// ?�용?�다. vanilla 1.21.11 공식: spider/cave_spider??20*level ticks(?�벨 비�?),
+			// �???arthropod(bee, silverfish, endermite)??80 ticks(4�?고정).
+			// (DamageEnchantment#doPostDamage ??공식 그�?�?)
+			int baneLevel = enchantmentFeature.getEquipmentLevel(attacker, Enchantment.BANE_OF_ARTHROPODS);
+			if (baneLevel > 0 && io.github.togar2.pvp.enchantment.enchantments.DamageEnchantment
+					.isArthropod(affectedEntity)) {
+				int durationTicks = io.github.togar2.pvp.enchantment.enchantments.DamageEnchantment
+						.baneSlownessDurationTicks(baneLevel, affectedEntity.getEntityType());
+				affectedEntity.addEffect(new Potion(
+						PotionEffect.SLOWNESS,
+						io.github.togar2.pvp.enchantment.enchantments.DamageEnchantment.BANE_SLOWNESS_AMPLIFIER,
+						durationTicks
+				));
+			}
 		}
 
 		// Damage item
@@ -360,7 +378,18 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		clearMaceSmash(attacker);
 
 		float damage = (float) attacker.getAttributeValue(Attribute.ATTACK_DAMAGE);
-		float magicalDamage = enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+		// 31-1 fix: Smite / Bane of Arthropods??victim 종류???�라 보너???��?지가
+		// ?�해진다. enchantmentFeature.getAttackDamage??target ?�자�???받으므�?
+		// CombatTargetCache�?victim???�달?�다.
+		float magicalDamage;
+		if (target instanceof LivingEntity livingTarget) {
+			try (io.github.togar2.pvp.utils.CombatTargetCache ignored =
+					io.github.togar2.pvp.utils.CombatTargetCache.push(livingTarget)) {
+				magicalDamage = enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+			}
+		} else {
+			magicalDamage = enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+		}
 
 		ItemStack mainHand = attacker.getItemInMainHand();
 		double cooldownProgress = 1;
@@ -407,7 +436,8 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		// Vanilla 1.21.11 treats an attack as charged only above 90%.
 		boolean strongAttack = cooldownProgress > CHARGED_ATTACK_THRESHOLD;
 		boolean sprintAttack = attacker.isSprinting() && strongAttack;
-		int knockback = enchantmentFeature.getKnockback(attacker);
+		// Vanilla 1.21.11: causeExtraKnockback uses float knockbackAmount = getKnockback() + (sprint ? 0.5 : 0)
+		double knockback = enchantmentFeature.getKnockback(attacker);
 		int fireAspect = enchantmentFeature.getFireAspect(attacker);
 
 		// Use features to determine critical and sweeping
@@ -444,7 +474,8 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		if (critical) damage = criticalFeature.applyToDamage(damage);
 		damage += magicalDamage;
 		
-		if (sprintAttack) knockback++;
+		// Vanilla 1.21.11: sprint adds 0.5 to the knockback strength (not +1 to the level)
+		if (sprintAttack) knockback += 0.5;
 
 		return new AttackValues.Final(
 			damage, sweepingBaseDamage, cooldownProgress,
@@ -674,7 +705,17 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		double distance = Math.sqrt(distanceSquaredToExpandedHitbox(player, target, 0.0));
 		double min = reach.minReach() - reach.hitboxMargin() - 3.0;
 		double max = reach.maxReach() + reach.hitboxMargin() + 3.0;
-		return distance >= min && distance <= max;
+		if (distance < min || distance > max) return false;
+
+		net.minestom.server.instance.Instance instance = player.getInstance();
+		if (instance == null || instance != target.getInstance()) return false;
+
+		Pos eyePos = player.getPosition().add(0, player.getEyeHeight(), 0);
+		Pos targetCenter = target.getPosition().add(0, target.getBoundingBox().height() * 0.5, 0);
+		Pos targetEye = target.getPosition().add(0, target.getEyeHeight(), 0);
+
+		return net.minestom.server.collision.CollisionUtils.isLineOfSightReachingShape(instance, null, eyePos, targetCenter, new BoundingBox(0.05, 0.05, 0.05), targetCenter)
+				|| net.minestom.server.collision.CollisionUtils.isLineOfSightReachingShape(instance, null, eyePos, targetEye, new BoundingBox(0.05, 0.05, 0.05), targetEye);
 	}
 
 	private static AttackReach getAttackReach(LivingEntity attacker, ItemStack weapon) {
@@ -764,3 +805,4 @@ public class VanillaAttackFeature implements AttackFeature, RegistrableFeature {
 		entity.removeTag(MACE_SMASH_ATTACK);
 	}
 }
+

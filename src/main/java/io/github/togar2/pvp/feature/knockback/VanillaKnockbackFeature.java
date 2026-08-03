@@ -6,6 +6,7 @@ import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
 import io.github.togar2.pvp.player.CombatPlayer;
 import io.github.togar2.pvp.entity.projectile.CustomEntityProjectile;
+import io.github.togar2.pvp.entity.projectile.FireworkRocketEntity;
 import io.github.togar2.pvp.entity.projectile.ThrownPotion;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -39,21 +40,10 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 		Entity attacker = damage.getAttacker();
 		Entity source = damage.getSource();
 		
-		double dx;
-		double dz;
-		if (source instanceof CustomEntityProjectile projectile && !(projectile instanceof ThrownPotion)) {
-			// Vanilla projectiles use the direction in which the direct
-			// projectile was moving, not the shooter's current position.
-			dx = -projectile.getVelocity().x();
-			dz = -projectile.getVelocity().z();
-		} else {
-			var sourcePosition = damage.getSourcePosition();
-			if (sourcePosition == null && source != null) sourcePosition = source.getPosition();
-			if (sourcePosition == null && attacker != null) sourcePosition = attacker.getPosition();
-			if (sourcePosition == null) return false;
-			dx = sourcePosition.x() - target.getPosition().x();
-			dz = sourcePosition.z() - target.getPosition().z();
-		}
+		Vec direction = computeDamageKnockbackDirection(damage, target);
+		if (direction == null) return false;
+		double dx = direction.x();
+		double dz = direction.z();
 		
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		while (dx * dx + dz * dz < MIN_DIRECTION_LENGTH_SQUARED) {
@@ -70,7 +60,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 	}
 	
 	@Override
-	public boolean applyAttackKnockback(LivingEntity attacker, LivingEntity target, int knockback) {
+	public boolean applyAttackKnockback(LivingEntity attacker, LivingEntity target, double knockback) {
 		if (knockback <= 0) return false;
 		
 		double dx = Math.sin(Math.toRadians(attacker.getPosition().yaw()));
@@ -108,7 +98,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 	) {}
 	
 	protected @Nullable KnockbackValues prepareKnockback(LivingEntity target, Entity attacker, @Nullable Entity source,
-	                                                     EntityKnockbackEvent.KnockbackType type, int extraKnockback,
+	                                                     EntityKnockbackEvent.KnockbackType type, double extraKnockback,
 	                                                     double dx, double dz) {
 		var animationType = type == EntityKnockbackEvent.KnockbackType.DAMAGE
 				? EntityKnockbackEvent.AnimationType.DIRECTIONAL
@@ -126,7 +116,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 			vertical = settings.vertical();
 		} else {
 			horizontal = settings.extraHorizontal() * extraKnockback;
-			vertical = (settings.vertical() + settings.extraVertical()) * extraKnockback;
+			vertical = settings.extraVertical() * extraKnockback;
 		}
 		
 		horizontal *= (1 - kbResistance);
@@ -138,7 +128,7 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 	}
 	
 	protected boolean applyKnockback(LivingEntity target, Entity attacker, @Nullable Entity source,
-	                                 EntityKnockbackEvent.KnockbackType type, int extraKnockback,
+	                                 EntityKnockbackEvent.KnockbackType type, double extraKnockback,
 	                                 double dx, double dz) {
 		KnockbackValues values = prepareKnockback(target, attacker, source, type, extraKnockback, dx, dz);
 		if (values == null) return false;
@@ -167,6 +157,32 @@ public class VanillaKnockbackFeature implements KnockbackFeature, io.github.toga
 		
 		return true;
 	}
+
+	static @Nullable Vec computeDamageKnockbackDirection(Damage damage, LivingEntity target) {
+		Entity source = damage.getSource();
+		if (source instanceof FireworkRocketEntity firework) {
+			// Vanilla FireworkRocketEntity.calculateHorizontalHurtKnockbackDirection
+			// returns (target - rocket); LivingEntity.hurt() negates it, so the effective
+			// knockback direction is (rocket - target): away from the rocket position.
+			return new Vec(
+				firework.getPosition().x() - target.getPosition().x(),
+				0.0,
+				firework.getPosition().z() - target.getPosition().z());
+		}
+		if (source instanceof CustomEntityProjectile projectile && !(projectile instanceof ThrownPotion)) {
+			// Vanilla projectiles use the direction in which the direct projectile is moving.
+			return new Vec(-projectile.getVelocity().x(), 0.0, -projectile.getVelocity().z());
+		}
+		Entity attacker = damage.getAttacker();
+		var sourcePosition = damage.getSourcePosition();
+		if (sourcePosition == null && source != null) sourcePosition = source.getPosition();
+		if (sourcePosition == null && attacker != null) sourcePosition = attacker.getPosition();
+		if (sourcePosition == null) return null;
+		return new Vec(
+				sourcePosition.x() - target.getPosition().x(),
+				0.0,
+				sourcePosition.z() - target.getPosition().z());
+		}
 
 	static double calculateModernVerticalVelocity(double currentY, double vertical, double verticalLimit, boolean onGround) {
 		return onGround ? Math.min(verticalLimit, currentY / 2d + vertical) : currentY;

@@ -62,6 +62,7 @@ public class AdminCommand extends Command {
             sender.sendMessage(Component.text("§e/a mute §7<P> <K> <S> §f| §e/a clanstatedit §7<길드> <A> <S> <V>"));
             sender.sendMessage(Component.text("§e/a motd §7<T>       §f| §e/a stealth §f(은신)"));
             sender.sendMessage(Component.text("§e/a boost §f(메뉴)    §f| §e/a map §7<이름>"));
+            sender.sendMessage(Component.text("§e/a perf §f(성능)     §f| §e/a axeshield §f(토글)"));
             sender.sendMessage(Component.text("§e/a elo §7<P> <set/add> <KIT> <Score>"));
             sender.sendMessage(Component.text("§8§l━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"));
         });
@@ -333,7 +334,12 @@ public class AdminCommand extends Command {
                 if (org.qoneq.minestom.Main.getNameTagManager() != null) {
                     org.qoneq.minestom.Main.getNameTagManager().updateNameTag(target);
                 }
-                
+                // 4-1: 어드민 ELO 변경도 scoreboard 즉시 반영
+                var sb = org.qoneq.minestom.Main.getScoreboardManager();
+                if (sb != null && target.isOnline()) {
+                    sb.markDirty(target.getUuid());
+                }
+
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 " + kit.name() + " ELO를 " + action + " 완료 (새 점수: " + stats.getKitElo(kit) + ")"));
             }, playerArg, eloActionArg, kitEnumArg, scoreArg);
         }});
@@ -403,6 +409,15 @@ public class AdminCommand extends Command {
             });
             setDefaultExecutor((sender, context) -> {
                 if (sender instanceof Player p) boostManager.openBoostMenu(p);
+            });
+        }});
+        addSubcommand(new Command("perf") {{
+            setCondition((sender, commandString) -> {
+                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
+                return true;
+            });
+            setDefaultExecutor((sender, context) -> {
+                sender.sendMessage(Component.text(org.qoneq.minestom.manager.PerformanceMonitor.getCurrentStats(), NamedTextColor.YELLOW));
             });
         }});
         addSubcommand(new Command("axeshield") {{

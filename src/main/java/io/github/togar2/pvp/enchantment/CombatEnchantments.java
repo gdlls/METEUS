@@ -51,11 +51,17 @@ public class CombatEnchantments {
 				new ProtectionEnchantment(Enchantment.PROTECTION, ProtectionEnchantment.Type.ALL, ALL_ARMOR_SLOTS),
 				new ProtectionEnchantment(Enchantment.FEATHER_FALLING, ProtectionEnchantment.Type.FALL, ALL_ARMOR_SLOTS),
 				new ProtectionEnchantment(Enchantment.BLAST_PROTECTION, ProtectionEnchantment.Type.EXPLOSION, ALL_ARMOR_SLOTS),
+				new ProtectionEnchantment(Enchantment.PROJECTILE_PROTECTION, ProtectionEnchantment.Type.PROJECTILE, ALL_ARMOR_SLOTS),
+				new ProtectionEnchantment(Enchantment.FIRE_PROTECTION, ProtectionEnchantment.Type.FIRE, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.RESPIRATION, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.AQUA_AFFINITY, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.DEPTH_STRIDER, ALL_ARMOR_SLOTS),
 				new CombatEnchantment(Enchantment.SOUL_SPEED, EquipmentSlot.BOOTS),
-				new DamageEnchantment(Enchantment.SHARPNESS, EquipmentSlot.MAIN_HAND),
+				// 31-1 fix: Smite와 Bane of Arthropods가 등록되지 않아 보너스 데미지가
+				// 0으로 계산됐던 버그. vanilla 1.21.11과 정확히 일치하도록 추가.
+				new DamageEnchantment(Enchantment.SHARPNESS, DamageEnchantment.Bonus.SHARPNESS, EquipmentSlot.MAIN_HAND),
+				new DamageEnchantment(Enchantment.SMITE, DamageEnchantment.Bonus.SMITE, EquipmentSlot.MAIN_HAND),
+				new DamageEnchantment(Enchantment.BANE_OF_ARTHROPODS, DamageEnchantment.Bonus.BANE_OF_ARTHROPODS, EquipmentSlot.MAIN_HAND),
 				new CombatEnchantment(Enchantment.KNOCKBACK, EquipmentSlot.MAIN_HAND),
 				new CombatEnchantment(Enchantment.FIRE_ASPECT, EquipmentSlot.MAIN_HAND),
 				new CombatEnchantment(Enchantment.SWEEPING_EDGE, EquipmentSlot.MAIN_HAND),

@@ -3,16 +3,17 @@ package org.qoneq.minestom.party;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class Party {
-    private UUID leader;
+    private volatile UUID leader;
     private final List<UUID> members;
     private final int maxSize;
-    private boolean isPublic = false;
+    private volatile boolean isPublic = false;
 
     public Party(UUID leader, int maxSize) {
         this.leader = leader;
-        this.members = new ArrayList<>();
+        this.members = new CopyOnWriteArrayList<>();
         this.members.add(leader);
         this.maxSize = maxSize;
     }
@@ -29,13 +30,15 @@ public class Party {
         return new ArrayList<>(members);
     }
 
-    public void addMember(UUID uuid) {
+    public synchronized boolean addMember(UUID uuid) {
         if (!members.contains(uuid) && members.size() < maxSize) {
             members.add(uuid);
+            return true;
         }
+        return false;
     }
 
-    public void removeMember(UUID uuid) {
+    public synchronized void removeMember(UUID uuid) {
         if (!uuid.equals(leader)) {
             members.remove(uuid);
         }

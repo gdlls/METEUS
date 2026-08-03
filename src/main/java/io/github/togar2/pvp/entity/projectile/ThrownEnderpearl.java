@@ -88,7 +88,7 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 		}
 		if (isRemoved()) return;
 
-		instance.playSound(Sound.sound(
+		io.github.togar2.pvp.utils.ViewUtil.viewersAndSelf(owner).playSound(Sound.sound(
 				SoundEvent.ENTITY_PLAYER_TELEPORT, getTeleportSoundSource(), 1.0f, 1.0f),
 				destination.x(), destination.y(), destination.z());
 		spawnEndermiteIfNeeded(owner);
@@ -106,12 +106,10 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 		if (!isAllowedToTeleportOwner(player, instance)) return;
 		if (player.getVehicle() != null) player.getVehicle().removePassenger(player);
 		player.setVelocity(net.minestom.server.coordinate.Vec.ZERO);
-		org.qoneq.minestom.util.PlayerUtils.completeOnServerThread(
-				player.teleport(destination)).thenRun(() -> {
-			if (fallFeature != null) fallFeature.resetFallDistance(player);
-			io.github.togar2.pvp.feature.fall.VanillaFallFeature.resetImpulseContext(player);
-			player.damage(DamageType.ENDER_PEARL, TELEPORT_DAMAGE);
-		});
+		player.teleport(destination);
+		if (fallFeature != null) fallFeature.resetFallDistance(player);
+		io.github.togar2.pvp.feature.fall.VanillaFallFeature.resetImpulseContext(player);
+		player.damage(DamageType.ENDER_PEARL, TELEPORT_DAMAGE);
 	}
 
 	private void spawnEndermiteIfNeeded(Entity owner) {
@@ -120,6 +118,7 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 		if (instance == null || spawnPosition == null || !areMonstersEnabled()
 				|| !shouldSpawnEndermite(ThreadLocalRandom.current())) return;
 		EntityCreature endermite = new EntityCreature(EntityType.ENDERMITE);
+		org.qoneq.minestom.util.CombatEntityOwnership.mark(endermite, owner);
 		org.qoneq.minestom.util.PlayerUtils.completeOnServerThread(
 				endermite.setInstance(instance, spawnPosition)).thenRun(() ->
 				endermite.scheduleRemove(Duration.ofSeconds(ENDERMITE_DESPAWN_TICKS / 20L)));

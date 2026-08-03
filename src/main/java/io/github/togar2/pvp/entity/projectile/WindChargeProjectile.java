@@ -113,7 +113,7 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 		return true;
 	}
 
-	private void explode() {
+	public void explode() {
 		Instance instance = getInstance();
 		if (instance == null) return;
 
@@ -124,7 +124,7 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 		hitParticle(pos);
 
 		// Play burst sound
-		instance.playSound(Sound.sound(
+		io.github.togar2.pvp.utils.ViewUtil.viewersAndSelf(shooter != null ? shooter : this).playSound(Sound.sound(
 			SoundEvent.ENTITY_WIND_CHARGE_WIND_BURST,
 			Sound.Source.NEUTRAL,
 			1.0f, 1.0f
@@ -159,7 +159,10 @@ public class WindChargeProjectile extends CustomEntityProjectile {
 
 			if (impact <= 0) continue;
 
-			double knockbackStrength = impact * KNOCKBACK_SCALING;
+			LivingEntity living = (LivingEntity) entity;
+			double resistance = Math.clamp(living.getAttributeValue(net.minestom.server.entity.attribute.Attribute.KNOCKBACK_RESISTANCE), 0.0, 1.0);
+			double knockbackStrength = impact * KNOCKBACK_SCALING * (1.0 - resistance);
+			if (knockbackStrength <= 0) continue;
 			Vec velocity = direction.mul(knockbackStrength * tps);
 
 			if (entity instanceof Player player) {

@@ -11,8 +11,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RankingManager {
     private final DatabaseManager databaseManager;
     private final Map<String, List<RankingEntry>> caches = new ConcurrentHashMap<>();
-    private long lastUpdate = 0;
+    private volatile long lastUpdate = 0;
     private static final long CACHE_DURATION = 300000; // 5 minutes
+    // 3-6: in-flight flag. 동시에 refresh 요청이 와도 한 번만 DB 쿼리.
+    private final java.util.concurrent.atomic.AtomicBoolean refreshInFlight =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public RankingManager(DatabaseManager databaseManager) {
         this.databaseManager = databaseManager;
@@ -47,23 +50,38 @@ public class RankingManager {
         }
     }
 
-    private static final List<String> ALLOWED_COLUMNS = Arrays.asList("kills", "deaths", "total_play_time");
+    private static final List<String> ALLOWED_COLUMNS = Arrays.asList("kills", "deaths", "total_play_time", "elo");
 
     public void refreshRankings() {
         if (System.currentTimeMillis() - lastUpdate < CACHE_DURATION && !caches.isEmpty()) {
             return;
         }
+        // 3-6: 이미 in-flight면 skip. 같은 5분 window에 동시 다발 호출되어도
+        // DB 쿼리는 1번만.
+        if (!refreshInFlight.compareAndSet(false, true)) {
+            return;
+        }
 
         databaseManager.getExecutor().execute(() -> {
-            Map<String, List<RankingEntry>> newCaches = new HashMap<>();
-            newCaches.put("KILLS", fetchRanking("kills", "%d 킬"));
-            newCaches.put("DEATHS", fetchRanking("deaths", "%d 데스"));
-            newCaches.put("KD", fetchKDRanking());
-            newCaches.put("PLAYTIME", fetchRanking("total_play_time", val -> (val / (1000 * 60 * 60)) + " 시간"));
-            newCaches.put("GUILD", fetchGuildRanking());
+            try {
+                Map<String, List<RankingEntry>> newCaches = new HashMap<>();
+                newCaches.put("KILLS", fetchRanking("kills", "%d 킬"));
+                newCaches.put("DEATHS", fetchRanking("deaths", "%d 데스"));
+                newCaches.put("KD", fetchKDRanking());
+                newCaches.put("PLAYTIME", fetchRanking("total_play_time", val -> (val / (1000 * 60 * 60)) + " 시간"));
+                newCaches.put("GUILD", fetchGuildRanking());
+                newCaches.put("ELO", fetchRanking("elo", "%d 점"));
 
-            caches.putAll(newCaches);
-            lastUpdate = System.currentTimeMillis();
+                // 3-6: 원자성. caches 갱신 + lastUpdate 갱신을 synchronized로 묶음.
+                // putAll이 진행되는 동안 다른 스레드가 getCachedRanking으로
+                // partial cache를 읽을 수 있는 window 차단.
+                synchronized (caches) {
+                    caches.putAll(newCaches);
+                    lastUpdate = System.currentTimeMillis();
+                }
+            } finally {
+                refreshInFlight.set(false);
+            }
         });
     }
 

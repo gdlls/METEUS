@@ -15,7 +15,6 @@ import org.qoneq.minestom.kit.PVPKit;
 
 public class WorldManager {
     private static final String LOBBY_WORLD = "lobby";
-    private static final String PVP_ARENA_WORLD = "pvp_arena";
     private static final String KIT_ARENA_WORLD = "kit_arena";
 
     private final Map<String, InstanceContainer> instances = new ConcurrentHashMap<>();
@@ -28,11 +27,17 @@ public class WorldManager {
     
     // FFA SharedInstances for isolating players by Kit
     private final Map<PVPKit, net.minestom.server.instance.SharedInstance> ffaKitInstances = new ConcurrentHashMap<>();
+    // 2-7: kit별 shared instance player count. 0이 되면 releaseKitInstance로 unregister.
+    private final Map<PVPKit, java.util.concurrent.atomic.AtomicInteger> ffaPlayerCountPerKit =
+            new ConcurrentHashMap<>();
+    // 5-3: warm cache — release 후 5분 이내 재요청 시 즉시 재사용 (cold start 5-10초 절약).
+    private static final long WARM_CACHE_TTL_MILLIS = 5 * 60 * 1000L;
+    private final Map<PVPKit, Long> lastReleaseTimestamp = new ConcurrentHashMap<>();
     
-    // Spawn points for Minecraft Anvil worlds.
-    public static final Pos LOBBY_SPAWN = new Pos(0.5, 100.0, 0.5, -180f, 0f);
-    public static final Pos PVP_ARENA_SPAWN = new Pos(2.5, 2.0, 6.5);
-    public static final Pos KIT_ARENA_SPAWN = new Pos(123.0, -51.0, 28.0);
+    // Spawn points for Minecraft worlds.
+    public static final Pos LOBBY_SPAWN = new Pos(584.5, 89.0, -39.5, -90f, 0f);
+    public static final Pos PVP_ARENA_SPAWN = new Pos(0.5, 1.0, 0.5);
+    public static final Pos KIT_ARENA_SPAWN = new Pos(311.5, 65.0, 497.5, 0f, 0f);
     
     // Kit-based instance load balancing
     private final Map<PVPKit, List<InstanceContainer>> kitInstances = new ConcurrentHashMap<>();
@@ -88,6 +93,7 @@ public class WorldManager {
         // Use LightingChunk for better lighting performance and to avoid black spots
         instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
         instance.setChunkLoader(new org.qoneq.minestom.util.SafeAnvilLoader(Paths.get(path)));
+        instance.setGenerator(unit -> {});
         
         instance.setTimeRate(0);
         instance.setTime(6000);
@@ -95,20 +101,30 @@ public class WorldManager {
         configureExplosion(instance);
 
         // Pre-load chunks around spawn synchronously to prevent NPE on unloaded chunks
-        Pos spawnPos = path.equals(LOBBY_WORLD) ? LOBBY_SPAWN : (path.equals(KIT_ARENA_WORLD) ? KIT_ARENA_SPAWN : PVP_ARENA_SPAWN);
+        Pos spawnPos = path.equals(LOBBY_WORLD) ? LOBBY_SPAWN : getKitArenaSpawn();
         preloadSpawnChunks(instance, spawnPos);
+        
+        org.qoneq.minestom.util.VanillaBlockUpdater.updateInstance(instance);
 
         return instance;
     }
 
     private InstanceContainer createSchematicInstance(String resourcePath, String fallbackWorld,
             boolean lobbyMap) {
+        java.io.File fallback = new java.io.File(fallbackWorld);
+        if (fallback.exists() && fallback.isDirectory()) {
+            System.out.println("[METEUS] Found local Anvil map for " + fallbackWorld + ", using it instead of bundled schematic.");
+            return loadAnvilInstance(fallbackWorld);
+        }
+
         if (WorldManager.class.getResource(resourcePath) == null) {
             return loadAnvilInstance(fallbackWorld);
         }
 
         InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
+        instance.setChunkLoader(new org.qoneq.minestom.util.SafeAnvilLoader(Paths.get(fallbackWorld)));
+        instance.setGenerator(unit -> {});
         instance.setTimeRate(0);
         instance.setTime(6000);
         configureExplosion(instance);
@@ -116,15 +132,21 @@ public class WorldManager {
             Pos computedSpawn = org.qoneq.minestom.util.SchematicLoader
                     .installFromResource(resourcePath, instance);
             if (lobbyMap) {
-                lobbySpawn = computedSpawn;
+                lobbySpawn = LOBBY_SPAWN;
             } else {
                 kitArenaSpawn = computedSpawn;
             }
             preloadSpawnChunks(instance, computedSpawn);
+            
+            org.qoneq.minestom.util.VanillaBlockUpdater.updateInstance(instance);
+            
+            // Save the newly loaded schematic to Anvil format right away
+            instance.saveChunksToStorage().join();
+            System.out.println("[METEUS] Saved schematic " + resourcePath + " to Anvil folder " + fallbackWorld);
+            
             return instance;
         } catch (java.io.IOException | RuntimeException e) {
             MinecraftServer.getInstanceManager().unregisterInstance(instance);
-            java.io.File fallback = new java.io.File(fallbackWorld);
             if (fallback.isDirectory()) {
                 org.qoneq.minestom.util.SafeLog.warn(
                         "Failed to load " + resourcePath + "; using Anvil fallback", e);
@@ -231,7 +253,7 @@ public class WorldManager {
     }
 
     private void preloadSpawnChunks(InstanceContainer instance, Pos spawn) {
-        int radius = 6; // Load 13x13 chunks around spawn
+        int radius = 8; // Load 17x17 chunks around spawn (272x272 blocks area)
         int centerX = (int) spawn.x() >> 4;
         int centerZ = (int) spawn.z() >> 4;
 
@@ -267,10 +289,19 @@ public class WorldManager {
     /**
      * Get FFA instance with smart load balancing - distributes players evenly across instances.
      * 50 players max per instance, creates new instances as needed for even distribution.
+     *
+     * <p>2-7: refcount 기반 release. kit 인스턴스가 0명이면 1 tick 뒤 unregister.
+     * 100개 kit을 동시에 쓰는 일은 없으므로 refcount만으로 충분.</p>
      */
     public net.minestom.server.instance.Instance getFfaInstance(PVPKit kit) {
         if (kit == null) return instances.get("ffa");
-        
+
+        // 2-7: count가 0이고 instance가 cache에 있으면 stale → release
+        java.util.concurrent.atomic.AtomicInteger count = ffaPlayerCountPerKit.get(kit);
+        if (count != null && count.get() <= 0 && ffaKitInstances.containsKey(kit)) {
+            releaseKitInstance(kit);
+        }
+
         return ffaKitInstances.computeIfAbsent(kit, k -> {
             InstanceContainer base = instances.get("ffa");
             net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
@@ -278,33 +309,44 @@ public class WorldManager {
             shared.setTag(net.minestom.server.tag.Tag.String("kit"), kit.name());
             configureExplosion(shared);
             ffaInstances.add(shared);
+            ffaPlayerCountPerKit.put(k, new java.util.concurrent.atomic.AtomicInteger(0));
             return shared;
         });
     }
 
     /**
-     * Creates a private SharedInstance for two players fighting in FFA (to isolate them from waiting players).
+     * 2-7: kit instance release. refcount가 0인 instance를 unregister.
+     * 다음 getFfaInstance 호출 시 새로 생성됨.
      */
-    public net.minestom.server.instance.SharedInstance createFfaCombatInstance() {
-        InstanceContainer base = instances.get("ffa");
-        net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
-        shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
-        shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa_combat"), true);
-        configureExplosion(shared);
-        ffaInstances.add(shared);
-        return shared;
+    public void releaseKitInstance(PVPKit kit) {
+        net.minestom.server.instance.SharedInstance shared = ffaKitInstances.remove(kit);
+        if (shared == null) return;
+        ffaInstances.remove(shared);
+        // instance가 등록 해제되려면 모든 player가 떠난 상태여야 함.
+        // 안전하게 다음 tick에 unregister.
+        MinecraftServer.getSchedulerManager().scheduleTask(() -> {
+            if (shared.getPlayers().isEmpty()) {
+                MinecraftServer.getInstanceManager().unregisterInstance(shared);
+            }
+            return net.minestom.server.timer.TaskSchedule.stop();
+        }, net.minestom.server.timer.TaskSchedule.tick(1));
     }
 
     /**
-     * Releases a private FFA combat instance. Minestom will automatically clean up entities inside.
+     * 2-7: kit instance refcount 갱신. AddEntity/RemoveEntity 이벤트가
+     * SharedInstance인 경우에도 동작하도록 listener에서 호출.
      */
-    public void releaseFfaCombatInstance(net.minestom.server.instance.SharedInstance instance) {
-        if (instance != null) {
-            ffaInstances.remove(instance);
-            MinecraftServer.getInstanceManager().unregisterInstance(instance);
-        }
+    public void incrementKitPlayerCount(PVPKit kit) {
+        ffaPlayerCountPerKit.computeIfAbsent(kit, k -> new java.util.concurrent.atomic.AtomicInteger(0))
+                .incrementAndGet();
     }
-    
+
+    public void decrementKitPlayerCount(PVPKit kit) {
+        java.util.concurrent.atomic.AtomicInteger count = ffaPlayerCountPerKit.get(kit);
+        if (count != null) count.decrementAndGet();
+    }
+
+
     /**
      * Creates a lightweight SharedInstance for non-map-damaging duels.
      * This ensures players in different duels don't see each other on the same map.
@@ -316,11 +358,47 @@ public class WorldManager {
         
         List<InstanceContainer> list = duelInstances.computeIfAbsent(kit, k -> new ArrayList<>());
         if (list.isEmpty()) {
-            InstanceContainer inst = loadAnvilInstance(PVP_ARENA_WORLD);
+            InstanceContainer inst = MinecraftServer.getInstanceManager().createInstanceContainer();
+            inst.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
+            inst.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
+            inst.setTimeRate(0);
+            inst.setTime(6000);
+            inst.setWorldBorder(inst.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
+            configureExplosion(inst);
+            preloadSpawnChunks(inst, PVP_ARENA_SPAWN);
             list.add(inst);
         }
         
         // Use the first container as the base for the SharedInstance
+        InstanceContainer base = list.get(0);
+        net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
+        shared.setTag(net.minestom.server.tag.Tag.Boolean("duel"), true);
+        configureExplosion(shared);
+        return shared;
+    }
+
+    /**
+     * Creates a lightweight SharedInstance of a circular platform for SUMO.
+     */
+    public net.minestom.server.instance.SharedInstance createSumoDuelSharedInstance(PVPKit kit) {
+        if (kit == null || kit.isMapDamaging()) {
+            return null; // Must use InstancePoolManager to prevent block sharing
+        }
+
+        List<InstanceContainer> list = duelInstances.computeIfAbsent(kit, k -> new ArrayList<>());
+        if (list.isEmpty()) {
+            InstanceContainer inst = MinecraftServer.getInstanceManager().createInstanceContainer();
+            inst.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
+            inst.setGenerator(org.qoneq.minestom.util.SumoArenaGenerator.create());
+            inst.setTimeRate(0);
+            inst.setTime(6000);
+            inst.setWorldBorder(inst.getWorldBorder().withCenter(0, 0).withDiameter(200));
+            configureExplosion(inst);
+            // Spawn is around (0, 65, 0)
+            preloadSpawnChunks(inst, new Pos(0, 65, 0));
+            list.add(inst);
+        }
+
         InstanceContainer base = list.get(0);
         net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
         shared.setTag(net.minestom.server.tag.Tag.Boolean("duel"), true);
@@ -333,8 +411,17 @@ public class WorldManager {
      */
     public void onPlayerJoinInstance(InstanceContainer instance) {
         instancePlayerCount.computeIfAbsent(instance, k -> new AtomicInteger(0)).incrementAndGet();
+        // 2-7: kit refcount 갱신
+        net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
+        String kitName = instance.getTag(kitTag);
+        if (kitName != null) {
+            try {
+                PVPKit kit = PVPKit.valueOf(kitName);
+                incrementKitPlayerCount(kit);
+            } catch (IllegalArgumentException ignored) { /* 미지의 kit 이름 */ }
+        }
     }
-    
+
     /**
      * Track player leaving an instance.
      */
@@ -342,6 +429,15 @@ public class WorldManager {
         AtomicInteger count = instancePlayerCount.get(instance);
         if (count != null) {
             count.decrementAndGet();
+        }
+        // 2-7: kit refcount 감소
+        net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
+        String kitName = instance.getTag(kitTag);
+        if (kitName != null) {
+            try {
+                PVPKit kit = PVPKit.valueOf(kitName);
+                decrementKitPlayerCount(kit);
+            } catch (IllegalArgumentException ignored) { /* 미지의 kit 이름 */ }
         }
     }
     
@@ -433,18 +529,44 @@ public class WorldManager {
     }
 
     private InstanceContainer createMapInstance(String kitName) {
-        InstanceContainer instance = loadAnvilInstance(PVP_ARENA_WORLD);
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
+        instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
+        instance.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
+        instance.setTimeRate(0);
+        instance.setTime(6000);
+        instance.setWorldBorder(instance.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
+        configureExplosion(instance);
+        preloadSpawnChunks(instance, PVP_ARENA_SPAWN);
         activeMaps.get(kitName).add(instance);
         return instance;
     }
 
     public void deleteMap(InstanceContainer instance) {
-        MinecraftServer.getInstanceManager().unregisterInstance(instance);
-        for (List<InstanceContainer> list : activeMaps.values()) {
-            list.remove(instance);
+        if (instance != null) {
+            instancePlayerCount.remove(instance);
+            MinecraftServer.getInstanceManager().unregisterInstance(instance);
+            for (List<InstanceContainer> list : activeMaps.values()) {
+                list.remove(instance);
+            }
+        }
+    }
+
+    public void removeInstanceTracking(Instance instance) {
+        if (instance != null) {
+            instancePlayerCount.remove(instance);
         }
     }
 
     public void setSpawnPoint(String mapName, Pos position) {
+    }
+
+    public void saveAllInstances() {
+        for (InstanceContainer instance : instances.values()) {
+            if (instance.getChunkLoader() != null) {
+                System.out.println("[METEUS] Saving chunks for instance...");
+                instance.saveChunksToStorage().join();
+                System.out.println("[METEUS] Chunks saved.");
+            }
+        }
     }
 }

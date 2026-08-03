@@ -343,11 +343,25 @@ public class GuildCommand extends Command {
     }
 
     private void sendHelp(Player player) {
-        player.sendMessage(Component.text("=== 길드 명령어 ===", NamedTextColor.GOLD));
-        player.sendMessage(Component.text("/guild create <이름> - 길드 생성", NamedTextColor.WHITE));
-        player.sendMessage(Component.text("/guild invite <플레이어> - 길드 초대", NamedTextColor.WHITE));
-        player.sendMessage(Component.text("/guild list - 길드 정보", NamedTextColor.WHITE));
-        player.sendMessage(Component.text("/guild chat - 길드 채팅", NamedTextColor.WHITE));
-        player.sendMessage(Component.text("/guild ally add/remove <길드> - 동맹 관리", NamedTextColor.WHITE));
+        player.sendMessage(Component.text(""));
+        player.sendMessage(Component.text("========== [ 길드 명령어 ] ==========", NamedTextColor.GOLD));
+        player.sendMessage(Component.text("/guild create <이름> - 길드 생성", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild invite <플레이어> - 길드 초대 (관리자 이상)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild accept/deny - 길드 초대 수락/거절", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild leave - 길드 탈퇴", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild kick <플레이어> - 길드원 추방 (관리자 이상)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild list - 길드 정보 확인", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild chat - 길드 채팅 토글", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild stats <길드명> - 특정 길드 전적 확인", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild promote <플레이어> - 관리자로 승급 (길드장 전용)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild demote <플레이어> - 일반 멤버로 강등 (길드장 전용)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild transfer <플레이어> - 길드장 위임 (길드장 전용)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild delete - 길드 삭제 (길드장 전용)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild ally add/remove <길드> - 동맹 추가/해제 (관리자 이상)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild ally accept/deny - 동맹 요청 수락/거절 (관리자 이상)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild ally chat - 동맹 채팅 토글", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/guild set rename <새이름> - 길드 이름 변경 (길드장 전용)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("=====================================", NamedTextColor.GOLD));
+        player.sendMessage(Component.text(""));
     }
 }

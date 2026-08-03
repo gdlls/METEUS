@@ -2,13 +2,14 @@ package org.qoneq.minestom.manager;
 
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.instance.InstanceContainer;
-import net.minestom.server.instance.block.Block;
 import net.minestom.server.timer.TaskSchedule;
 import org.qoneq.minestom.combat.Vanilla121ExplosionSupplier;
+import org.qoneq.minestom.kit.PVPKit;
 import org.qoneq.minestom.util.SafeLog;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -18,122 +19,107 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Resource-aware pool of preloaded, isolated flat arenas.
- *
- * <p>Minestom already parallelizes chunk loading and generation. This class
- * therefore never creates a second world-mutation executor: instance lifecycle
- * changes are serialized through the server scheduler, while the futures
- * returned by {@link InstanceContainer#loadChunk(int, int)} do the expensive
- * work. Only fully loaded instances are published to the reusable pool.</p>
+ * Resource-aware pool of preloaded, isolated flat arenas, per kit type.
  */
 public final class InstancePoolManager {
     private static final int PROCESSORS = Runtime.getRuntime().availableProcessors();
-    private static final long MAX_HEAP_MIB =
-            Runtime.getRuntime().maxMemory() / (1024L * 1024L);
-    private static final int POOL_SIZE = calculatePoolSize(PROCESSORS, MAX_HEAP_MIB);
-    private static final int MAX_CONCURRENT_INITIALIZATIONS =
-            Math.clamp(PROCESSORS / 2, 1, 4);
-
-    private static final int BORDER_RADIUS = 75;
+    private static final int PER_KIT_POOL_SIZE = 5;
+    private static final int MAX_CONCURRENT_INITIALIZATIONS = Math.clamp(PROCESSORS / 2, 1, 4);
+    private static final PVPKit[] POOLED_KITS = {PVPKit.UHC, PVPKit.CRYSTAL, PVPKit.MACE};
     private static final int PRELOAD_RADIUS = 75;
 
-    private final Queue<InstanceContainer> pool = new ConcurrentLinkedQueue<>();
+    private final Map<PVPKit, Queue<InstanceContainer>> pools = new ConcurrentHashMap<>();
     private final Set<InstanceContainer> acquired = ConcurrentHashMap.newKeySet();
-    private final Set<InstanceContainer> pendingRelease =
-            ConcurrentHashMap.newKeySet();
-    private final AtomicInteger initializing = new AtomicInteger();
-    private final AtomicInteger completedInitializations = new AtomicInteger();
+    private final Set<InstanceContainer> pendingRelease = ConcurrentHashMap.newKeySet();
+    private final Map<PVPKit, AtomicInteger> initializing = new ConcurrentHashMap<>();
+    private final Map<InstanceContainer, PVPKit> instanceKits = new ConcurrentHashMap<>();
+
     private final AtomicInteger totalAcquired = new AtomicInteger();
     private final AtomicBoolean pumpScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public InstancePoolManager() {
-        System.out.println("[METEUS] Instance pool initializing (UHC/CRYSTAL/MACE): size="
-                + POOL_SIZE + ", concurrent-loads=" + MAX_CONCURRENT_INITIALIZATIONS
-                + ", processors=" + PROCESSORS + ", maxHeapMiB=" + MAX_HEAP_MIB);
+        System.out.println("[METEUS] Instance pool initializing for kits: UHC, CRYSTAL, MACE. 5 instances each.");
 
-        // Main has not started the network/tick loop yet, so configuring the
-        // first bounded batch here is deterministic and avoids a cold first tick.
+        for (PVPKit kit : POOLED_KITS) {
+            pools.put(kit, new ConcurrentLinkedQueue<>());
+            initializing.put(kit, new AtomicInteger(0));
+        }
+
         pumpInitializers();
-    }
-
-    static int calculatePoolSize(int processors, long maxHeapMiB) {
-        int cpuBound = Math.max(4, processors * 2);
-        int heapBound = (int) Math.max(4L, (maxHeapMiB - 512L) / 128L);
-        return Math.clamp(Math.min(cpuBound, heapBound), 4, 50);
     }
 
     private void pumpInitializers() {
         pumpScheduled.set(false);
         if (closed.get()) return;
 
-        while (initializing.get() < MAX_CONCURRENT_INITIALIZATIONS
-                && pool.size() + initializing.get() < POOL_SIZE) {
-            initializing.incrementAndGet();
+        int currentLoading = initializing.values().stream().mapToInt(AtomicInteger::get).sum();
 
-            final InstanceContainer instance;
-            try {
-                instance = configureNewInstance();
-            } catch (Throwable failure) {
-                initializing.decrementAndGet();
-                SafeLog.warn("Failed to configure a pooled arena", failure);
-                break;
+        for (PVPKit kit : POOLED_KITS) {
+            Queue<InstanceContainer> pool = pools.get(kit);
+            AtomicInteger initCount = initializing.get(kit);
+
+            while (currentLoading < MAX_CONCURRENT_INITIALIZATIONS && pool.size() + initCount.get() < PER_KIT_POOL_SIZE) {
+                initCount.incrementAndGet();
+                currentLoading++;
+
+                final InstanceContainer instance;
+                try {
+                    instance = configureNewInstance(kit);
+                    instanceKits.put(instance, kit);
+                } catch (Throwable failure) {
+                    initCount.decrementAndGet();
+                    currentLoading--;
+                    SafeLog.warn("Failed to configure a pooled arena for " + kit, failure);
+                    break;
+                }
+
+                preloadChunks(instance).whenComplete((ignored, failure) ->
+                        scheduleOnServerThread(() -> finishInitialization(kit, instance, failure)));
             }
-
-            preloadChunks(instance).whenComplete((ignored, failure) ->
-                    scheduleOnServerThread(() ->
-                            finishInitialization(instance, failure)));
         }
     }
 
-    private InstanceContainer configureNewInstance() {
-        InstanceContainer instance =
-                MinecraftServer.getInstanceManager().createInstanceContainer();
+    private InstanceContainer configureNewInstance(PVPKit kit) {
+        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
         instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
-        instance.setGenerator(unit -> {
-            unit.modifier().fillBiome(
-                    net.minestom.server.world.biome.Biome.PLAINS);
-            unit.modifier().fillHeight(-64, -63, Block.BEDROCK);
-            unit.modifier().fillHeight(-63, 0, Block.DIRT);
-            unit.modifier().fillHeight(0, 1, Block.GRASS_BLOCK);
-        });
+
+        instance.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
+
         instance.setTimeRate(0);
         instance.setTime(6000);
-        instance.setWorldBorder(instance.getWorldBorder()
-                .withCenter(0, 0)
-                .withDiameter(BORDER_RADIUS * 2));
-        configureExplosion(instance);
+        instance.setWorldBorder(instance.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
+        instance.setExplosionSupplier(new Vanilla121ExplosionSupplier());
         return instance;
     }
 
     private CompletableFuture<Void> preloadChunks(InstanceContainer instance) {
         int chunkRadius = PRELOAD_RADIUS / 16 + 1;
-        List<CompletableFuture<?>> loads =
-                new ArrayList<>((chunkRadius * 2 + 1) * (chunkRadius * 2 + 1));
+        List<CompletableFuture<?>> loads = new ArrayList<>((chunkRadius * 2 + 1) * (chunkRadius * 2 + 1));
         for (int x = -chunkRadius; x <= chunkRadius; x++) {
             for (int z = -chunkRadius; z <= chunkRadius; z++) {
                 loads.add(instance.loadChunk(x, z));
             }
         }
-        return CompletableFuture.allOf(
-                loads.toArray(CompletableFuture[]::new));
+        return CompletableFuture.allOf(loads.toArray(CompletableFuture[]::new));
     }
 
-    private void finishInitialization(InstanceContainer instance,
-                                      Throwable failure) {
-        initializing.decrementAndGet();
+    private void finishInitialization(PVPKit kit, InstanceContainer instance, Throwable failure) {
+        AtomicInteger initCount = initializing.get(kit);
+        initCount.decrementAndGet();
 
-        if (closed.get() || failure != null || pool.size() >= POOL_SIZE) {
+        Queue<InstanceContainer> pool = pools.get(kit);
+
+        if (closed.get() || failure != null || pool.size() >= PER_KIT_POOL_SIZE) {
             if (failure != null) {
-                SafeLog.warn("Failed to preload a pooled arena", failure);
+                SafeLog.warn("Failed to preload a pooled arena for " + kit, failure);
             }
+            instanceKits.remove(instance);
             unregisterIfEmpty(instance);
         } else {
             pool.add(instance);
-            int completed = completedInitializations.incrementAndGet();
-            if (completed % 5 == 0 || pool.size() == POOL_SIZE) {
-                System.out.println("[METEUS] Arena pool ready: "
-                        + pool.size() + "/" + POOL_SIZE);
+            if (pool.size() == PER_KIT_POOL_SIZE) {
+                System.out.println("[METEUS] Arena pool for " + kit.name() + " ready: " + pool.size() + "/" + PER_KIT_POOL_SIZE);
             }
         }
 
@@ -150,40 +136,34 @@ public final class InstancePoolManager {
         scheduleOnServerThread(this::pumpInitializers);
     }
 
-    private void configureExplosion(InstanceContainer instance) {
-        instance.setExplosionSupplier(new Vanilla121ExplosionSupplier());
-    }
+    public InstanceContainer acquireInstance(PVPKit requestedKit) {
+        final PVPKit kit;
+        if (!pools.containsKey(requestedKit)) {
+            SafeLog.warn("acquireInstance called for unpooled kit: " + requestedKit + ". Using MACE pool fallback.", null);
+            kit = PVPKit.MACE;
+        } else {
+            kit = requestedKit;
+        }
 
-    /**
-     * Returns a ready arena without ever blocking a gameplay thread.
-     *
-     * <p>If a burst temporarily consumes the preloaded reserve, an emergency
-     * arena is configured synchronously and its surrounding chunks continue
-     * loading through Minestom's own asynchronous loader. Player placement
-     * already waits for the destination chunk, so this is safe; it only loses
-     * the latency advantage of preloading for that one match.</p>
-     */
-    public InstanceContainer acquireInstance() {
+        Queue<InstanceContainer> pool = pools.get(kit);
         InstanceContainer instance;
         while ((instance = pool.poll()) != null) {
-            if (MinecraftServer.getInstanceManager().getInstances()
-                    .contains(instance)) {
+            if (MinecraftServer.getInstanceManager().getInstances().contains(instance)) {
                 break;
             }
         }
 
         if (instance == null) {
-            System.err.println("[WARN] Arena pool exhausted; using a "
-                    + "nonblocking emergency arena.");
-            instance = configureNewInstance();
-            InstanceContainer emergency = instance;
-            preloadChunks(emergency).exceptionally(failure -> {
-                SafeLog.warn("Emergency arena preload failed", failure);
+            System.err.println("[WARN] Arena pool exhausted for " + kit + "; using emergency arena.");
+            instance = configureNewInstance(kit);
+            instanceKits.put(instance, kit);
+            preloadChunks(instance).exceptionally(failure -> {
+                SafeLog.warn("Emergency arena preload failed for " + kit, failure);
                 return null;
             });
-            requestReplenish();
         }
 
+        requestReplenish();
         totalAcquired.incrementAndGet();
         acquired.add(instance);
         return instance;
@@ -198,52 +178,48 @@ public final class InstancePoolManager {
         releaseEmptyInstance(instance, recycle);
     }
 
-    private void deferReleaseUntilEmpty(InstanceContainer instance,
-                                        boolean recycle) {
+    private void deferReleaseUntilEmpty(InstanceContainer instance, boolean recycle) {
         if (!acquired.contains(instance) || !pendingRelease.add(instance)) return;
 
-        MinecraftServer.getSchedulerManager().submitTask(
-                new java.util.function.Supplier<>() {
-                    private int attempts;
+        MinecraftServer.getSchedulerManager().submitTask(new java.util.function.Supplier<>() {
+            private int attempts;
 
-                    @Override
-                    public TaskSchedule get() {
-                        if (!acquired.contains(instance)) {
-                            pendingRelease.remove(instance);
-                            return TaskSchedule.stop();
-                        }
-                        if (instance.getPlayers().isEmpty()) {
-                            pendingRelease.remove(instance);
-                            releaseEmptyInstance(instance, recycle);
-                            return TaskSchedule.stop();
-                        }
-                        if (++attempts >= 200) {
-                            pendingRelease.remove(instance);
-                            System.err.println("[WARN] Arena release timed out "
-                                    + "with players still inside; keeping it isolated.");
-                            return TaskSchedule.stop();
-                        }
-                        return TaskSchedule.tick(1);
-                    }
-                });
+            @Override
+            public TaskSchedule get() {
+                if (!acquired.contains(instance)) {
+                    pendingRelease.remove(instance);
+                    return TaskSchedule.stop();
+                }
+                if (instance.getPlayers().isEmpty()) {
+                    pendingRelease.remove(instance);
+                    releaseEmptyInstance(instance, recycle);
+                    return TaskSchedule.stop();
+                }
+                if (++attempts >= 200) {
+                    pendingRelease.remove(instance);
+                    System.err.println("[WARN] Arena release timed out with players still inside; keeping it isolated.");
+                    return TaskSchedule.stop();
+                }
+                return TaskSchedule.tick(1);
+            }
+        });
     }
 
-    private void releaseEmptyInstance(InstanceContainer instance,
-                                      boolean recycle) {
+    private void releaseEmptyInstance(InstanceContainer instance, boolean recycle) {
         if (!acquired.remove(instance)) return;
 
         instance.getEntities().forEach(entity -> {
             if (!(entity instanceof net.minestom.server.entity.Player)) {
+                if (entity instanceof io.github.togar2.pvp.entity.projectile.CustomEntityProjectile projectile) {
+                    projectile.setShooter(null);
+                }
                 entity.remove();
             }
         });
 
-        if (recycle && !closed.get() && pool.size() < POOL_SIZE) {
-            pool.add(instance);
-        } else {
-            unregisterIfEmpty(instance);
-            requestReplenish();
-        }
+        instanceKits.remove(instance);
+        unregisterIfEmpty(instance);
+        requestReplenish();
     }
 
     private void unregisterIfEmpty(InstanceContainer instance) {
@@ -256,7 +232,7 @@ public final class InstancePoolManager {
     }
 
     public int getPoolSize() {
-        return pool.size();
+        return pools.values().stream().mapToInt(Queue::size).sum();
     }
 
     public int getTotalAcquired() {
@@ -266,6 +242,8 @@ public final class InstancePoolManager {
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
         pendingRelease.clear();
-        pool.clear();
+        for (Queue<InstanceContainer> pool : pools.values()) {
+            pool.clear();
+        }
     }
 }

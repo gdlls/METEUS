@@ -10,6 +10,7 @@ import java.sql.Statement;
 public class DatabaseManager {
         private HikariDataSource dataSource;
         private final java.util.concurrent.ExecutorService dbExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+        private final java.util.concurrent.ExecutorService dbWriteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
 
         public void init(String path) {
                 HikariConfig config = new HikariConfig();
@@ -31,7 +32,7 @@ public class DatabaseManager {
                 config.addDataSourceProperty("synchronous", "NORMAL");
                 config.addDataSourceProperty("temp_store", "memory");
                 config.addDataSourceProperty("mmap_size", "268435456"); // 256MB
-                config.addDataSourceProperty("cache_size", "10000");
+                config.addDataSourceProperty("cache_size", "-16384");
                 config.addDataSourceProperty("busy_timeout", "5000");
                 config.setConnectionInitSql("PRAGMA foreign_keys = ON;");
 
@@ -97,6 +98,8 @@ public class DatabaseManager {
                                         "INTEGER DEFAULT 1");
                         addColumnIfMissing(stmt, "player_stats", "show_guild",
                                         "INTEGER DEFAULT 0");
+                        addColumnIfMissing(stmt, "player_stats", "lobby_fly_enabled",
+                                        "INTEGER DEFAULT 1");
                         addColumnIfMissing(stmt, "player_stats", "kit_elos",
                                         "TEXT DEFAULT ''");
                         addColumnIfMissing(stmt, "player_stats", "elo_calibrated",
@@ -230,15 +233,24 @@ public class DatabaseManager {
                 return dbExecutor;
         }
 
+        public java.util.concurrent.ExecutorService getWriteExecutor() {
+                return dbWriteExecutor;
+        }
+
         public void close() {
                 dbExecutor.shutdown();
+                dbWriteExecutor.shutdown();
                 try {
                         if (!dbExecutor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
                                 dbExecutor.shutdownNow();
                         }
+                        if (!dbWriteExecutor.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                                dbWriteExecutor.shutdownNow();
+                        }
                 } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         dbExecutor.shutdownNow();
+                        dbWriteExecutor.shutdownNow();
                 }
                 if (dataSource != null) {
                         dataSource.close();

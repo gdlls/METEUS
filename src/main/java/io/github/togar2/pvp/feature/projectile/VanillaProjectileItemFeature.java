@@ -24,7 +24,13 @@ public class VanillaProjectileItemFeature implements ProjectileItemFeature {
 	
 	public static final Predicate<ItemStack> ARROW_PREDICATE = stack ->
 			stack.material() == Material.ARROW
-					|| stack.material() == Material.TIPPED_ARROW;
+					|| stack.material() == Material.TIPPED_ARROW
+					|| stack.material() == Material.SPECTRAL_ARROW;
+	
+	// Vanilla 1.21.11: fireworks are supported only from the held hands (CrossbowItem.getSupportedHeldProjectiles),
+	// never from the inventory (getAllSupportedProjectiles is arrow-only).
+	public static final Predicate<ItemStack> CROSSBOW_HELD_PREDICATE = stack ->
+			ARROW_PREDICATE.test(stack) || stack.material() == Material.FIREWORK_ROCKET;
 	
 	@Override
 	public @Nullable ProjectileItem getBowProjectile(Player player) {
@@ -33,7 +39,7 @@ public class VanillaProjectileItemFeature implements ProjectileItemFeature {
 	
 	@Override
 	public @Nullable ProjectileItem getCrossbowProjectile(Player player) {
-		return getProjectile(player, ARROW_PREDICATE, ARROW_PREDICATE);
+		return getProjectile(player, CROSSBOW_HELD_PREDICATE, ARROW_PREDICATE);
 	}
 	
 	public static @Nullable ProjectileItem getProjectile(Player player, Predicate<ItemStack> heldSupportedPredicate,

@@ -25,12 +25,12 @@ public record ProxyRuntimeConfig(
         }
 
         if (endpoints.isEmpty()) {
-            endpoints.add(new BackendEndpoint("pvp-1", "127.0.0.1", 25566, "lobby"));
+            endpoints.add(new BackendEndpoint("pvp-1", "127.0.0.1", 48029, "lobby"));
         }
 
         return new ProxyRuntimeConfig(
                 config.getString("proxy.bind-host", "0.0.0.0"),
-                config.getInt("proxy.bind-port", 25565),
+                config.getInt("proxy.bind-port", 48108),
                 config.getString("proxy.default-backend-group", "lobby"),
                 config.getBoolean("proxy.haproxy-protocol", false),
                 config.getInt("proxy.connect-timeout-millis", 2000),

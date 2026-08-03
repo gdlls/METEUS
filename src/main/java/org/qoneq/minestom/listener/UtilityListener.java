@@ -42,17 +42,17 @@ public class UtilityListener {
         // Item dropping logic
         handler.addListener(ItemDropEvent.class, event -> {
             Player player = event.getPlayer();
-            // Allow dropping if in duel or combat
+            // Allow dropping if in duel
             boolean canDrop = false;
             if (duelManager != null && duelManager.isInDuel(player)) canDrop = true;
-            if (gameManager != null && gameManager.isInCombat(player)) canDrop = true;
 
             if (canDrop) {
                 // Do not cancel event, but we need to spawn ItemEntity because Minestom doesn't do it automatically
                 net.minestom.server.entity.ItemEntity itemEntity = new net.minestom.server.entity.ItemEntity(event.getItemStack());
                 itemEntity.setPickupDelay(java.time.Duration.ofMillis(500));
                 
-                // Tag the item with the player's UUID to know who dropped it (optional) or just mark it as combat_drop
+                // Tag the item with the player's UUID to know who dropped it
+                org.qoneq.minestom.util.CombatEntityOwnership.mark(itemEntity, player);
                 itemEntity.setTag(net.minestom.server.tag.Tag.Boolean("combat_drop"), true);
                 
                 // Set velocity in direction of player's gaze
@@ -66,13 +66,43 @@ public class UtilityListener {
             }
         });
 
+        // Map to track last interaction time for debounce (Bug 17, 19)
+        final java.util.Map<java.util.UUID, Long> lastInteractTime = new java.util.concurrent.ConcurrentHashMap<>();
+
         handler.addListener(InventoryPreClickEvent.class, event -> {
             Player player = event.getPlayer();
+            
+            // Bug 17: 연타 방지 (Spam click prevention)
+            long now = System.currentTimeMillis();
+            if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 150) {
+                event.setCancelled(true);
+                return;
+            }
+            lastInteractTime.put(player.getUuid(), now);
+            
+            // Bug 16: 더블클릭, 숫자키, 드롭 방지 (Exploit prevention)
+            String clickName = event.getClick().getClass().getSimpleName();
+            if (clickName.contains("Double") || clickName.contains("Number") || clickName.contains("Drop")) {
+                
+                // Allow number key/drop if the player is just in their own inventory (no custom GUI open)
+                net.minestom.server.inventory.AbstractInventory openInv = player.getOpenInventory();
+                if (openInv instanceof net.minestom.server.inventory.Inventory inv && inv.getInventoryType() != net.minestom.server.inventory.InventoryType.ANVIL) {
+                    event.setCancelled(true);
+                    return;
+                }
+            }
+
             AbstractInventory abstractInv = event.getInventory();
             int slot = event.getSlot();
 
             // Check if clicking player inventory (armor slots 36-39: boots, leggings, chestplate, helmet)
             if (!(abstractInv instanceof Inventory)) {
+                // Bug 15: 커스텀 GUI가 열려있을 때 하단(플레이어 인벤토리) 클릭 방지 (쉬프트클릭 복제/버그 방지)
+                if (player.getOpenInventory() instanceof net.minestom.server.inventory.Inventory inv && inv.getInventoryType() != net.minestom.server.inventory.InventoryType.ANVIL) {
+                    event.setCancelled(true);
+                    return;
+                }
+
                 // Armor slot restriction - only allow armor items in armor slots
                 if (slot >= 36 && slot <= 39) {
                     net.minestom.server.item.ItemStack clickedItem = event.getClickedItem();
@@ -226,15 +256,27 @@ public class UtilityListener {
         });
 
         handler.addListener(InventoryCloseEvent.class, event -> {
-            // Logic removed to prevent potential item duplication/bugs
+            // Bug 18: GUI 닫기 처리 (KitCustomization 편집 상태 해제 등)
+            Player player = event.getPlayer();
+            if (kitCustomizationManager.getEditingKit(player) != null) {
+                kitCustomizationManager.clearEditingKit(player);
+            }
         });
 
         handler.addListener(net.minestom.server.event.player.PlayerUseItemEvent.class, event -> {
             Player player = event.getPlayer();
+            
+            // Bug 19: 동시 열기 / 연타 방지
+            long now = System.currentTimeMillis();
+            if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 200) {
+                event.setCancelled(true);
+                return;
+            }
+            
             net.minestom.server.item.ItemStack item = event.getItemStack();
             if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
-                // Cancel event so PvP features don't process it
                 event.setCancelled(true);
+                lastInteractTime.put(player.getUuid(), now);
                 handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
             }
         });
@@ -244,23 +286,34 @@ public class UtilityListener {
             net.minestom.server.item.ItemStack item = player.getItemInHand(event.getHand());
             if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
                 event.setCancelled(true);
+                long now = System.currentTimeMillis();
+                lastInteractTime.put(player.getUuid(), now);
                 handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
             }
         });
 
         handler.addListener(net.minestom.server.event.player.PlayerEntityInteractEvent.class, event -> {
             Player player = event.getPlayer();
+            
+            // Bug 19: 동시 열기 / 연타 방지
+            long now = System.currentTimeMillis();
+            if (now - lastInteractTime.getOrDefault(player.getUuid(), 0L) < 200) {
+                return;
+            }
+            
             net.minestom.server.item.ItemStack item = player.getItemInHand(event.getHand());
             
             if (event.getTarget() instanceof Player targetPlayer) {
                 if (!gameManager.isInCombat(player) && !duelManager.isInDuel(player) &&
                     !gameManager.isInCombat(targetPlayer) && !duelManager.isInDuel(targetPlayer)) {
+                    lastInteractTime.put(player.getUuid(), now);
                     org.qoneq.minestom.gui.PlayerInteractGUI.open(player, targetPlayer);
                     return; // Menu opened, skip lobby item check
                 }
             }
 
             if (shouldHandleLobbyItem(player, item, worldManager, gameManager, duelManager)) {
+                lastInteractTime.put(player.getUuid(), now);
                 handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
             }
         });

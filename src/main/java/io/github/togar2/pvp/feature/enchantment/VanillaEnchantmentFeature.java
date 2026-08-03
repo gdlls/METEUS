@@ -7,6 +7,7 @@ import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
+import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.LivingEntity;
@@ -24,10 +25,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 
+import org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine;
+
 /**
  * Vanilla implementation of {@link EnchantmentFeature}
  * <p>
  * Utilizes the enchantment classes in the {@link io.github.togar2.pvp.enchantment} package.
+ * Delegates EPF calculation to VanillaCombatEngine for parity with melee path.
  */
 public class VanillaEnchantmentFeature implements EnchantmentFeature, RegistrableFeature {
 	public static boolean shouldUnbreakingPreventDamage(int level, boolean armor, Random random) {
@@ -91,18 +95,11 @@ public class VanillaEnchantmentFeature implements EnchantmentFeature, Registrabl
 	
 	@Override
 	public int getProtectionAmount(LivingEntity entity, DamageType damageType) {
-		AtomicInteger result = new AtomicInteger();
-		
-		List<ItemStack> armorItems = new ArrayList<>();
-		for (EquipmentSlot slot : EquipmentSlot.armors()) {
-			if (slot.isArmor() && !entity.getEquipment(slot).isAir()) {
-				armorItems.add(entity.getEquipment(slot));
-			}
-		}
-		
-		forEachEnchantment(armorItems, (enchantment, level) ->
-				result.addAndGet(enchantment.getProtectionAmount(level, damageType, this, configuration)));
-		return result.get();
+		// Delegate to VanillaCombatEngine for single source of truth (EPF calculation)
+		RegistryKey<DamageType> typeKey = MinecraftServer.getDamageTypeRegistry().getKey(damageType);
+		var source = new net.minestom.server.entity.damage.Damage(typeKey, null, null, null, 0);
+		float epf = VanillaCombatEngine.getEnchantmentProtectionFactor(entity, source);
+		return (int) epf;
 	}
 	
 	@Override

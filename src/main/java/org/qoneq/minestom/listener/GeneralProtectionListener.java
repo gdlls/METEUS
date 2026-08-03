@@ -79,9 +79,7 @@ public class GeneralProtectionListener {
     public static void register(EventNode<Event> node, WorldManager worldManager, RegionManager regionManager, GameManager gameManager, AFKManager afkManager) {
         Instance lobby = worldManager.getLobby();
 
-        node.addListener(PlayerRegenerateEvent.class, event -> {
-            event.setCancelled(true);
-        });
+
 
 
 
@@ -173,7 +171,13 @@ public class GeneralProtectionListener {
         });
 
         node.addListener(PlayerSpawnEvent.class, event -> {
-            org.qoneq.minestom.util.FoodPolicy.lock(event.getPlayer());
+            Player player = event.getPlayer();
+            org.qoneq.minestom.util.FoodPolicy.lock(player);
+            if (event.getInstance() == lobby) {
+                player.setInvulnerable(true);
+            } else {
+                player.setInvulnerable(false);
+            }
         });
 
         // Fluid bucket pickup for UHC/Crystal (can_build instances)

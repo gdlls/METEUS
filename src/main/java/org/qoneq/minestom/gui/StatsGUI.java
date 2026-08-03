@@ -184,6 +184,28 @@ public class StatsGUI {
                                                                 .decoration(TextDecoration.ITALIC, false)))
                                 .build());
 
+                // Tier & ELO (31)
+                List<Component> tierLore = new java.util.ArrayList<>();
+                tierLore.add(Component.text("대표 티어: ", NamedTextColor.GRAY)
+                                .append(stats.getTier().getPrefixComponent())
+                                .append(Component.text(" (" + stats.getAverageKitElo() + " 점)", NamedTextColor.WHITE))
+                                .decoration(TextDecoration.ITALIC, false));
+                tierLore.add(Component.empty().decoration(TextDecoration.ITALIC, false));
+                tierLore.add(Component.text("--- 킷별 티어 ---", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
+                for (org.qoneq.minestom.kit.PVPKit kit : org.qoneq.minestom.kit.PVPKit.values()) {
+                        tierLore.add(Component.text(kit.getDisplayName() + ": ", NamedTextColor.GRAY)
+                                        .append(stats.getKitTier(kit).getPrefixComponent())
+                                        .append(Component.text(" (" + stats.getKitElo(kit) + " 점)", NamedTextColor.WHITE))
+                                        .decoration(TextDecoration.ITALIC, false));
+                }
+
+                inventory.setItemStack(31, ItemStack.builder(Material.DIAMOND)
+                                .set(DataComponents.CUSTOM_NAME,
+                                                Component.text("티어 정보", NamedTextColor.AQUA, TextDecoration.BOLD)
+                                                                .decoration(TextDecoration.ITALIC, false))
+                                .set(DataComponents.LORE, tierLore)
+                                .build());
+
                 // Back Button (49)
                 inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
                                 .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))

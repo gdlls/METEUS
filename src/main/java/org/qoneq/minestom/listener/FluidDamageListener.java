@@ -100,11 +100,19 @@ public final class FluidDamageListener {
 
     private static boolean isStandingOnMagma(LivingEntity entity) {
         if (!entity.isOnGround() || entity.getInstance() == null) return false;
+        if (hasFrostWalker(entity)) return false;
         var pos = entity.getPosition();
         return entity.getInstance().getBlock(
                 pos.blockX(),
-                (int) Math.floor(pos.y() - 0.5000001D),
+                (int) Math.floor(pos.y() - 1.0E-5D),
                 pos.blockZ()
         ).compare(Block.MAGMA_BLOCK);
+    }
+
+    private static boolean hasFrostWalker(LivingEntity entity) {
+        net.minestom.server.item.ItemStack boots = entity.getEquipment(net.minestom.server.entity.EquipmentSlot.BOOTS);
+        if (boots.isAir()) return false;
+        net.minestom.server.item.component.EnchantmentList ench = boots.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+        return ench != null && ench.level(net.minestom.server.registry.RegistryKey.unsafeOf("minecraft:frost_walker")) > 0;
     }
 }

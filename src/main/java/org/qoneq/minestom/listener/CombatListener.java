@@ -34,6 +34,18 @@ public class CombatListener {
 
     private final Map<UUID, Long> combatTags = new ConcurrentHashMap<>(); // Expiry time
     private final Map<UUID, CombatSession> activeSessions = new ConcurrentHashMap<>();
+    
+    // 64 striped locks for fine-grained locking based on UUID hashcode
+    private final Object[] sessionLocks = new Object[64];
+    {
+        for (int i = 0; i < sessionLocks.length; i++) {
+            sessionLocks[i] = new Object();
+        }
+    }
+    
+    private Object getLockFor(UUID uuid) {
+        return sessionLocks[Math.abs(uuid.hashCode()) % sessionLocks.length];
+    }
 
     private final long combatTagDurationMillis;
 
@@ -50,9 +62,10 @@ public class CombatListener {
 
     public void onDisconnect(Player player) {
         UUID uuid = player.getUuid();
-        removeSession(uuid);
+        removeSessionInternal(uuid);
         combatTags.remove(uuid);
         GLOBAL_LAST_ATTACKER.remove(uuid);
+        GLOBAL_LAST_ATTACKER.values().removeIf(attackerId -> attackerId.equals(uuid));
     }
 
     public CombatListener(PartyManager partyManager, WorldManager worldManager,
@@ -173,28 +186,36 @@ public class CombatListener {
             // 로비에서는 모든 데미지 취소
             Damage damage = event.getDamage();
 
-            // Keep normal lobby protection, but do not swallow crystal/anchor explosion damage.
-            if (victim.getInstance() == worldManager.getLobby()
-                    && !DamageTypeInfo.of(damage.getType()).explosive()) {
+            // 로비에서는 폭발 피해 포함 모든 데미지 취소 (보호)
+            if (victim.getInstance() == worldManager.getLobby()) {
                 event.setCancelled(true);
                 return;
             }
             
             Entity attackerEntity = damage.getAttacker();
             
-            // Extract actual shooter from projectiles (arrows, tridents, etc.)
-            Player actualAttacker = null;
-            if (attackerEntity instanceof Player) {
-                actualAttacker = (Player) attackerEntity;
-            } else if (attackerEntity instanceof io.github.togar2.pvp.entity.projectile.CustomEntityProjectile projectile) {
-                Entity shooter = projectile.getShooter();
-                if (shooter instanceof Player) {
-                    actualAttacker = (Player) shooter;
-                }
-            }
+            // Extract actual attacker from projectiles, crystals, TNT, etc.
+            Player actualAttacker = resolvePlayer(attackerEntity);
 
             if (actualAttacker != null && actualAttacker == victim) {
                 return;
+            }
+
+            if (actualAttacker != null) {
+                if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(actualAttacker) ||
+                        org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
+                    event.setCancelled(true);
+                    return;
+                }
+                if (partyManager.areInSameParty(actualAttacker.getUuid(), victim.getUuid())) {
+                    event.setCancelled(true);
+                    return;
+                }
+                if (blockManager != null && (blockManager.isBlocked(actualAttacker.getUuid(), victim.getUuid()) || 
+                                           blockManager.isBlocked(victim.getUuid(), actualAttacker.getUuid()))) {
+                    event.setCancelled(true);
+                    return;
+                }
             }
 
             Boolean canBuild = victim.getInstance() == null ? null
@@ -204,14 +225,6 @@ public class CombatListener {
                     tagPair(actualAttacker, victim);
                 }
                 return;
-            }
-            
-            if (actualAttacker != null) {
-                if (blockManager != null && (blockManager.isBlocked(actualAttacker.getUuid(), victim.getUuid()) || 
-                                           blockManager.isBlocked(victim.getUuid(), actualAttacker.getUuid()))) {
-                    event.setCancelled(true);
-                    return;
-                }
             }
             
             // Check if players are in a duel - duel takes precedence over FFA logic
@@ -284,6 +297,111 @@ public class CombatListener {
             victim.clearEffects();
             victim.setFireTicks(0);
         });
+
+        node.addListener(io.github.togar2.pvp.events.FinalDamageEvent.class, event -> {
+            if (!(event.getEntity() instanceof Player victim)) return;
+            
+            org.qoneq.minestom.kit.PVPKit victimKit = getPlayerKit(victim);
+            if (victimKit == org.qoneq.minestom.kit.PVPKit.SUMO) {
+                event.getDamage().setAmount(0f);
+            }
+            
+            Entity attackerEntity = event.getDamage().getAttacker();
+            Player actualAttacker = resolvePlayer(attackerEntity);
+            if (actualAttacker != null) {
+                org.qoneq.minestom.kit.PVPKit attackerKit = getPlayerKit(actualAttacker);
+                if (attackerKit == org.qoneq.minestom.kit.PVPKit.ONEHIT) {
+                    event.getDamage().setAmount(9999f);
+                }
+            }
+        });
+        node.addListener(io.github.togar2.pvp.events.PickupEntityEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (gameManager.isWaitingInFFA(player)) {
+                event.setCancelled(true);
+                return;
+            }
+            if (!org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getEntity(), player)) {
+                event.setCancelled(true);
+            }
+        });
+
+        node.addListener(net.minestom.server.event.item.PickupItemEvent.class, event -> {
+            if (event.getLivingEntity() instanceof Player player) {
+                if (gameManager.isWaitingInFFA(player)) {
+                    event.setCancelled(true);
+                    return;
+                }
+                if (!org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getItemEntity(), player)) {
+                    event.setCancelled(true);
+                }
+            }
+        });
+
+
+        node.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
+            Player player = event.getPlayer();
+            if (player.getInstance() == null || player.getInstance() == worldManager.getLobby()) return;
+            
+            org.qoneq.minestom.kit.PVPKit kit = getPlayerKit(player);
+            if (kit == org.qoneq.minestom.kit.PVPKit.SUMO) {
+                net.minestom.server.coordinate.Pos center = null;
+                DuelArena duelArena = getArena(player);
+                if (duelArena != null) {
+                    net.minestom.server.coordinate.Pos s1 = duelArena.getSpawn1();
+                    net.minestom.server.coordinate.Pos s2 = duelArena.getSpawn2();
+                    if (s1 != null && s2 != null) {
+                        center = new net.minestom.server.coordinate.Pos((s1.x() + s2.x()) / 2.0, (s1.y() + s2.y()) / 2.0, (s1.z() + s2.z()) / 2.0);
+                    } else if (s1 != null) {
+                        center = s1;
+                    }
+                } else if (gameManager.isInGame(player)) {
+                    center = worldManager.isFfaInstance(player.getInstance()) 
+                        ? worldManager.getKitArenaSpawn() 
+                        : worldManager.getPvpArenaSpawn();
+                }
+
+                if (center != null) {
+                    double dx = event.getNewPosition().x() - center.x();
+                    double dz = event.getNewPosition().z() - center.z();
+                    double distSq = dx * dx + dz * dz;
+                    double deathRadius = 13.0; // 반지름 10m 경기장에서 조금 벗어나면 탈락 (약 3블럭 여유)
+
+                    // 경기장에서 몇블럭 벗어나거나 아래로 떨어지면 사망
+                    if (distSq > deathRadius * deathRadius || event.getNewPosition().y() < center.y() - 4.0) {
+                        if (player.getHealth() > 0) {
+                            player.setHealth(0f);
+                        }
+                    }
+                }
+            }
+        });
+
+        node.addListener(net.minestom.server.event.instance.AddEntityToInstanceEvent.class, event -> {
+            Entity entity = event.getEntity();
+            if (entity instanceof Player) return;
+            
+            Player owner = resolvePlayer(entity);
+            if (owner != null && isFFAWorld(owner)) {
+                // If the owner is in an FFA world and is in combat, isolate their spawned entities
+                // (like projectiles, fishing hooks, etc.) so only they and their opponent can see them.
+                if (gameManager.getGameMode("ffa") instanceof FFAMode ffa) {
+                    if (ffa.isInCombat(owner)) {
+                        entity.updateViewableRule(viewer -> {
+                            if (!(viewer instanceof Player other)) return true;
+                            return owner.equals(other) || ffa.isFighting(owner, other);
+                        });
+                    } else {
+                        // If owner is not in combat (e.g. waiting in FFA), they shouldn't be spawning combat entities anyway,
+                        // but just in case, hide it from people in combat.
+                        entity.updateViewableRule(viewer -> {
+                            if (!(viewer instanceof Player other)) return true;
+                            return !ffa.isInCombat(other);
+                        });
+                    }
+                }
+            }
+        });
     }
 
     private boolean isFFAWorld(Player player) {
@@ -342,29 +460,94 @@ public class CombatListener {
         GLOBAL_LAST_ATTACKER.remove(uuid);
     }
 
-    public void tagPair(Player p1, Player p2) {
-        removeSession(p1.getUuid());
-        removeSession(p2.getUuid());
-        long expiry = System.currentTimeMillis() + combatTagDurationMillis;
-        combatTags.put(p1.getUuid(), expiry);
-        combatTags.put(p2.getUuid(), expiry);
-
-        // p1 is the attacker, p2 is the victim. Only p2's last attacker should be set to p1.
-        GLOBAL_LAST_ATTACKER.put(p2.getUuid(), p1.getUuid());
-
-        CombatSession session = new CombatSession(p1.getUuid(), p2.getUuid());
-        session.lastHitTime = System.currentTimeMillis();
-        activeSessions.put(p1.getUuid(), session);
-        activeSessions.put(p2.getUuid(), session);
+    /**
+     * Set the last attacker for {@code victim} to {@code attacker}.  Used by
+     * the vanilla 1.21.11 combat engine so {@link DeathMessageListener} can
+     * see who landed the killing blow without duplicating the bookkeeping.
+     */
+    public static void markLastAttacker(UUID victim, UUID attacker) {
+        GLOBAL_LAST_ATTACKER.put(victim, attacker);
     }
 
-    private void removeSession(UUID playerId) {
+    /**
+     * Drop a "last attacker" pointer from a single direction.  Inverse of
+     * {@link #markLastAttacker} for cleanup paths.
+     */
+    public static void clearLastAttackerFrom(UUID attacker) {
+        GLOBAL_LAST_ATTACKER.values().removeIf(attacker::equals);
+    }
+
+    public void tagPair(Player p1, Player p2) {
+        UUID u1 = p1.getUuid();
+        UUID u2 = p2.getUuid();
+        long now = System.currentTimeMillis();
+        long expiry = now + combatTagDurationMillis;
+
+        // Fast path for existing correct session without locking
+        CombatSession s1 = activeSessions.get(u1);
+        CombatSession s2 = activeSessions.get(u2);
+        if (s1 != null && s1 == s2) {
+            s1.lastHitTime = now;
+            combatTags.put(u1, expiry);
+            combatTags.put(u2, expiry);
+            GLOBAL_LAST_ATTACKER.put(u2, u1);
+            return;
+        }
+
+        // Lock ordering to prevent deadlocks
+        UUID first = u1.compareTo(u2) < 0 ? u1 : u2;
+        UUID second = u1.compareTo(u2) < 0 ? u2 : u1;
+        
+        Object lock1 = getLockFor(first);
+        Object lock2 = getLockFor(second);
+
+        // Striped locking to allow parallel combats
+        synchronized (lock1) {
+            synchronized (lock2 == lock1 ? new Object() : lock2) { // prevent re-locking same object
+                // Double check after acquiring lock
+                CombatSession currentS1 = activeSessions.get(u1);
+                CombatSession currentS2 = activeSessions.get(u2);
+                if (currentS1 != null && currentS1 == currentS2) {
+                    currentS1.lastHitTime = now;
+                    combatTags.put(u1, expiry);
+                    combatTags.put(u2, expiry);
+                    GLOBAL_LAST_ATTACKER.put(u2, u1);
+                    return;
+                }
+
+                removeSessionInternalUnsafe(u1);
+                removeSessionInternalUnsafe(u2);
+                
+                combatTags.put(u1, expiry);
+                combatTags.put(u2, expiry);
+                GLOBAL_LAST_ATTACKER.put(u2, u1);
+
+                CombatSession newSession = new CombatSession(u1, u2);
+                newSession.lastHitTime = now;
+                activeSessions.put(u1, newSession);
+                activeSessions.put(u2, newSession);
+            }
+        }
+    }
+
+    public void removeSession(UUID playerId) {
+        removeSessionInternal(playerId);
+    }
+
+    private void removeSessionInternal(UUID playerId) {
+        Object lock = getLockFor(playerId);
+        synchronized (lock) {
+            removeSessionInternalUnsafe(playerId);
+        }
+    }
+
+    private void removeSessionInternalUnsafe(UUID playerId) {
         CombatSession session = activeSessions.remove(playerId);
         if (session == null) return;
-        activeSessions.remove(session.p1, session);
-        activeSessions.remove(session.p2, session);
-        combatTags.remove(session.p1);
-        combatTags.remove(session.p2);
+        UUID opponentUuid = session.p1.equals(playerId) ? session.p2 : session.p1;
+        activeSessions.remove(opponentUuid, session);
+        combatTags.remove(playerId);
+        // Do NOT remove opponent's combat tag - let it expire naturally
     }
 
     public static UUID getGlobalLastAttacker(UUID uuid) {
@@ -384,12 +567,15 @@ public class CombatListener {
     }
 
     public void endCombat(Player p1, Player p2) {
-        activeSessions.remove(p1.getUuid());
-        if (p2 != null) activeSessions.remove(p2.getUuid());
-        combatTags.remove(p1.getUuid());
-        if (p2 != null) combatTags.remove(p2.getUuid());
-        clearGlobalLastAttacker(p1.getUuid());
-        if (p2 != null) clearGlobalLastAttacker(p2.getUuid());
+        if (p1 != null) removeSessionInternal(p1.getUuid());
+        if (p2 != null) removeSessionInternal(p2.getUuid());
+        
+        if (p1 != null) {
+            clearGlobalLastAttacker(p1.getUuid());
+        }
+        if (p2 != null) {
+            clearGlobalLastAttacker(p2.getUuid());
+        }
         p1.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
         if (p2 != null) p2.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
     }
@@ -406,6 +592,20 @@ public class CombatListener {
     public DuelArena getArena(Player player) {
         if (player == null || duelManager == null) return null;
         return duelManager.getPlayerArena(player);
+    }
+    
+    public org.qoneq.minestom.kit.PVPKit getPlayerKit(Player player) {
+        if (gameManager != null && gameManager.isInGame(player)) {
+            var mode = gameManager.getPlayerGame(player);
+            if (mode instanceof org.qoneq.minestom.game.FFAMode ffa) {
+                return ffa.getKit(player);
+            }
+        }
+        DuelArena duelArena = getArena(player);
+        if (duelArena != null) {
+            return duelArena.getKit();
+        }
+        return null;
     }
     
     /**
@@ -432,7 +632,7 @@ public class CombatListener {
         if (!(gameManager.getGameMode("ffa") instanceof FFAMode ffa)) {
             return false;
         }
-        return ffa.isFighting(p1, p2) && ffa.isFighting(p2, p1);
+        return ffa.isFighting(p1, p2);
     }
 
     private void handleFfaChallengeHit(FFAMode ffa, Player attacker, Player victim) {
@@ -461,17 +661,8 @@ public class CombatListener {
      * Check if two players are currently fighting each other.
      */
     private boolean areFightingEachOther(Player p1, Player p2) {
-        // Both must be in combat
-        if (!isInCombat(p1) || !isInCombat(p2)) {
-            return false;
-        }
-        
-        // Get their combat opponents
-        Player p1Opponent = getCombatOpponent(p1);
-        Player p2Opponent = getCombatOpponent(p2);
-        
-        // They must be fighting each other
-        return p1Opponent != null && p1Opponent.equals(p2) &&
-               p2Opponent != null && p2Opponent.equals(p1);
+        CombatSession s1 = activeSessions.get(p1.getUuid());
+        CombatSession s2 = activeSessions.get(p2.getUuid());
+        return s1 != null && s1 == s2;
     }
 }

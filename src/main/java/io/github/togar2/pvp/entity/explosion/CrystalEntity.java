@@ -34,9 +34,8 @@ public class CrystalEntity extends LivingEntity {
 	}
 	
 	public static boolean canBeDamagedBy(Damage damage) {
-		if (io.github.togar2.pvp.damage.DamageTypeInfo.of(damage.getType()).fire()) {
-			return false;
-		}
+		// Vanilla 1.21.11 EndCrystal.hurtServer: fire damage destroys the crystal
+		// (and explodes it). Only Ender Dragon damage is ignored.
 		if (damage.getAttacker() != null && damage.getAttacker().getEntityType() == EntityType.ENDER_DRAGON) {
 			return false;
 		}

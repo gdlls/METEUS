@@ -22,7 +22,11 @@ public class Arrow extends AbstractArrow {
 	private ItemStack itemStack = DEFAULT_ARROW;
 	
 	public Arrow(@Nullable Entity shooter, EffectFeature effectFeature) {
-		super(shooter, EntityType.ARROW);
+		this(shooter, EntityType.ARROW, effectFeature);
+	}
+	
+	protected Arrow(@Nullable Entity shooter, EntityType entityType, EffectFeature effectFeature) {
+		super(shooter, entityType);
 		this.effectFeature = effectFeature;
 	}
 	

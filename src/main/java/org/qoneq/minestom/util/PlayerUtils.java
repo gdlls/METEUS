@@ -13,25 +13,27 @@ public final class PlayerUtils {
     private PlayerUtils() {}
 
     public static Player getOnlinePlayerByUsername(String username) {
+        // 3-8: O(N) → O(1). PlayerIndex는 join/quit 시 map 갱신.
         if (username == null || username.isBlank()) return null;
-        return MinecraftServer.getConnectionManager().getOnlinePlayers().stream()
-                .filter(p -> p.getUsername().equalsIgnoreCase(username))
-                .findFirst()
-                .orElse(null);
+        Player indexed = PlayerIndex.byName(username);
+        if (indexed != null && indexed.isOnline()) return indexed;
+        return null;
     }
 
     public static CompletableFuture<Void> teleportOrSetInstance(Entity entity, Instance instance, Pos pos) {
-        final CompletableFuture<Void> movement;
-        if (entity.getInstance() != instance) {
-            movement = entity.setInstance(instance, pos);
-        } else {
-            movement = entity.teleport(pos);
-        }
-        if (movement == null) {
-            return CompletableFuture.failedFuture(
-                    new IllegalStateException("Entity instance change was cancelled"));
-        }
-        return completeOnServerThread(movement);
+        return instance.loadChunk(pos).thenCompose(chunk -> {
+            final CompletableFuture<Void> movement;
+            if (entity.getInstance() != instance) {
+                movement = entity.setInstance(instance, pos);
+            } else {
+                movement = entity.teleport(pos);
+            }
+            if (movement == null) {
+                return CompletableFuture.failedFuture(
+                        new IllegalStateException("Entity instance change was cancelled"));
+            }
+            return completeOnServerThread(movement);
+        });
     }
 
     /**

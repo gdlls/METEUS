@@ -111,6 +111,9 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 	}
 	
 	protected void handleDamage(EntityDamageEvent event) {
+		if (Boolean.TRUE.equals(event.getEntity().getTag(net.minestom.server.tag.Tag.Boolean("vanilla_combat_melee_processed")))) {
+			return; // 1-4: Prevent double damage from VanillaCombatEngine
+		}
 		boolean shouldAnimate = event.shouldAnimate();
 		
 		// We will handle sound and animation ourselves
@@ -162,7 +165,7 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		// Invulnerability ticks
 		boolean hurtSoundAndAnimation = true;
 		long newDamageTime = entity.hasTag(NEW_DAMAGE_TIME) ? entity.getTag(NEW_DAMAGE_TIME) : -10000;
-		if (entity.getAliveTicks() - newDamageTime < 0) {
+		if (!typeInfo.bypassesCooldown() && entity.getAliveTicks() - newDamageTime < 0) {
 			float lastDamage = entity.hasTag(LAST_DAMAGE_AMOUNT) ? entity.getTag(LAST_DAMAGE_AMOUNT) : 0;
 			
 			if (amount <= lastDamage) {
@@ -227,7 +230,9 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		entity.setTag(LAST_DAMAGE_AMOUNT, amountBeforeProcessing);
 		
 		if (hurtSoundAndAnimation) {
-			entity.setTag(NEW_DAMAGE_TIME, entity.getAliveTicks() + finalDamageEvent.getInvulnerabilityTicks());
+			if (!typeInfo.bypassesCooldown() && !fullyBlocked) {
+				entity.setTag(NEW_DAMAGE_TIME, entity.getAliveTicks() + finalDamageEvent.getInvulnerabilityTicks());
+			}
 			
 			if (fullyBlocked) {
 				// Shield status
@@ -243,16 +248,14 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 				));
 			}
 			
-			if (!DamageTypeInfo.hasNoKnockback(damage.getType())) {
-				if (attacker != null && !typeInfo.explosive()) {
-					knockbackFeature.applyDamageKnockback(damage, entity);
-					// Send immediate velocity update to prevent knockback delay
-					if (entity instanceof CombatPlayer custom)
-						custom.sendImmediateVelocityUpdate();
-				} else {
-					// Update velocity
-					entity.setVelocity(entity.getVelocity());
-				}
+			if (!fullyBlocked && !DamageTypeInfo.hasNoKnockback(damage.getType())) {
+				// Vanilla 1.21.11: LivingEntity.hurtServer applies knockback(0.4, xd, zd)
+				// regardless of whether an attacker exists. The direction comes from the
+				// projectile or source position. Explosions are excluded via NO_KNOCKBACK tag.
+				knockbackFeature.applyDamageKnockback(damage, entity);
+				// Send immediate velocity update to prevent knockback delay
+				if (entity instanceof CombatPlayer custom)
+					custom.sendImmediateVelocityUpdate();
 			}
 		}
 		

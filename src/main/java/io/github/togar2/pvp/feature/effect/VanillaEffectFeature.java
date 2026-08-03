@@ -122,6 +122,20 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 				event.setCancelled(true);
 				return;
 			}
+			
+			// vanilla 1.21.11: 인스턴트 효과(instant_health/instant_damage/saturation)는
+			// 저장하지 않고 적용 즉시 한 번만 처리 (PotionContents.applyToLivingEntity:
+			// isInstantenous() → applyInstantenousEffect(scale 1.0)).
+			// 이전에는 addEffect로 들어온 duration 0 인스턴트 효과가 체인에 쌓여
+			// applyUpdateEffect의 canApplyUpdateEffect(duration>=1)에서 걸러져
+			// 마시는 즉시 효과(치유 등)가 전혀 발동하지 않았음.
+			if (combatEffect.isInstant()) {
+				combatEffect.applyInstantEffect(
+						null, null, entity, incoming.amplifier(), 1.0,
+						exhaustionFeature, foodFeature);
+				event.setCancelled(true);
+				return;
+			}
 
 			if (Boolean.TRUE.equals(entity.getTag(INTERNAL_REPLACEMENT))) {
 				combatEffect.onApplied(entity, incoming.amplifier());
@@ -281,7 +295,8 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 			for (Potion potion : combatPotionType.getEffects()) {
 				CombatPotionEffect combatPotionEffect = CombatPotionEffects.get(potion.effect());
 				if (combatPotionEffect.isInstant()) {
-					combatPotionEffect.applyInstantEffect(arrow, null,
+					// vanilla AbstractArrow.onHitEntity: applyInstantenousEffect(level, this, this.getOwner(), ...)
+					combatPotionEffect.applyInstantEffect(arrow, arrow.getShooter(),
 							entity, potion.amplifier(), 1.0, exhaustionFeature, foodFeature);
 				} else {
 					int duration = Math.max(

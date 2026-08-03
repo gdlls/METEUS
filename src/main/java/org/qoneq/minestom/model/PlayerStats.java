@@ -9,25 +9,35 @@ public class PlayerStats {
 	private long changeRevision = 0L;
 	public long getChangeRevision() { return changeRevision; }
 	public void clearDirtyIfRevision(long r) { if (changeRevision == r) dirty = false; }
-	public String serializeRecentEloGains() {
-		StringJoiner sj = new StringJoiner(",");
+	public synchronized String serializeRecentEloGains() {
+		if (recentEloGains == null || recentEloGains.isEmpty()) return "";
+		Map<UUID, List<Long>> copy = new HashMap<>();
 		for (Map.Entry<UUID, List<Long>> entry : recentEloGains.entrySet()) {
+			copy.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+		}
+		StringJoiner sj = new StringJoiner(",");
+		for (Map.Entry<UUID, List<Long>> entry : copy.entrySet()) {
 			for (Long time : entry.getValue()) {
 				sj.add(entry.getKey().toString() + ":" + time);
 			}
 		}
 		return sj.toString();
 	}
-	public String serializeKitDailyStreaks() {
+	public synchronized String serializeKitDailyStreaks() {
+		checkAndResetDailyStreaks();
+		if (kitDailyStreaks.isEmpty()) return "";
+		Map<String, Integer> copy = new HashMap<>(kitDailyStreaks);
 		StringJoiner sj = new StringJoiner(",");
-		for (Map.Entry<String, Integer> entry : kitDailyStreaks.entrySet()) {
+		for (Map.Entry<String, Integer> entry : copy.entrySet()) {
 			sj.add(entry.getKey() + ":" + entry.getValue());
 		}
 		return sj.toString();
 	}
-	public String serializeKitBestStreaks() {
+	public synchronized String serializeKitBestStreaks() {
+		if (kitBestStreaks.isEmpty()) return "";
+		Map<String, Integer> copy = new HashMap<>(kitBestStreaks);
 		StringJoiner sj = new StringJoiner(",");
-		for (Map.Entry<String, Integer> entry : kitBestStreaks.entrySet()) {
+		for (Map.Entry<String, Integer> entry : copy.entrySet()) {
 			sj.add(entry.getKey() + ":" + entry.getValue());
 		}
 		return sj.toString();
@@ -78,8 +88,8 @@ public class PlayerStats {
 
     private int periodicKills;
     private long lastPeriodicReset;
-    private Set<String> completedPeriodicQuests = new HashSet<>();
-    private Set<String> completedQuests = new HashSet<>();
+    private Set<String> completedPeriodicQuests = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private Set<String> completedQuests = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private org.qoneq.minestom.cosmetic.PlayerCosmetics cosmetics = new org.qoneq.minestom.cosmetic.PlayerCosmetics();
 
     private String clan = "";
@@ -97,6 +107,7 @@ public class PlayerStats {
 
     private boolean stealthed = false;
     private boolean emergencyEnabled = true;
+    private boolean lobbyFlyEnabled = true;
     private boolean inCombat = false;
     private long combatTagExpiry;
     private int duelWins;
@@ -105,21 +116,21 @@ public class PlayerStats {
     private int bestDuelWinStreak;
     private boolean onlySeeSameKit = true;
     private int elo = 0;
-    private Map<PVPKit, Integer> kitElos = new EnumMap<>(PVPKit.class);
+    private Map<PVPKit, Integer> kitElos = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean eloCalibrated = false;
     private boolean showTier = true;
     private boolean showGuild = false;
     private boolean dirty = false;
     
     // Kit-specific daily streaks (resets daily)
-    private Map<String, Integer> kitDailyStreaks = new HashMap<>();
+    private Map<String, Integer> kitDailyStreaks = new java.util.concurrent.ConcurrentHashMap<>();
     private long lastStreakReset = System.currentTimeMillis();
     
     // Kit-specific best streaks (all-time)
-    private Map<String, Integer> kitBestStreaks = new HashMap<>();
+    private Map<String, Integer> kitBestStreaks = new java.util.concurrent.ConcurrentHashMap<>();
 
     // UUID of the defeated opponent -> list of kill timestamps for ELO manipulation prevention
-    private transient Map<UUID, List<Long>> recentEloGains = new HashMap<>();
+    private transient Map<UUID, List<Long>> recentEloGains = new java.util.concurrent.ConcurrentHashMap<>();
 
     public PlayerStats() {
     }
@@ -186,7 +197,6 @@ public class PlayerStats {
             setElo(elo);
             return;
         }
-        initializeMissingKitElos();
         kitElos.put(kit, Math.max(0, elo));
         this.elo = getAverageKitElo();
         markDirty();
@@ -197,12 +207,18 @@ public class PlayerStats {
     }
 
     public int getAverageKitElo() {
-        int total = 0;
-        PVPKit[] kits = PVPKit.values();
-        for (PVPKit kit : kits) {
-            total += getKitElo(kit);
+        if (kitElos.isEmpty()) {
+            return elo;
         }
-        return Math.round((float) total / kits.length);
+        int total = 0;
+        int count = 0;
+        for (Map.Entry<PVPKit, Integer> entry : kitElos.entrySet()) {
+            if (entry.getValue() != null) {
+                total += entry.getValue();
+                count++;
+            }
+        }
+        return count == 0 ? elo : Math.round((float) total / count);
     }
 
     public Map<PVPKit, Integer> getKitElos() {
@@ -259,7 +275,9 @@ public class PlayerStats {
     }
 
     public void calibrateInitialKitElosFromStats() {
-        int calibratedElo = calculateInitialEloFromStats();
+        // 12-1: 중복 구현 제거. EloCalculator가 단일 진실의 원천.
+        int calibratedElo = EloCalculator.initialEloFromStats(
+                kills, deaths, duelWins, duelLosses, bestKillstreak, bestDuelWinStreak);
         kitElos.clear();
         for (PVPKit kit : PVPKit.values()) {
             kitElos.put(kit, calibratedElo);
@@ -269,27 +287,25 @@ public class PlayerStats {
         markDirty();
     }
 
+    /**
+     * 하위 호환용. EloCalculator.initialEloFromStats로 위임.
+     * @deprecated EloCalculator.initialEloFromStats 사용.
+     */
+    @Deprecated
     public static int calculateInitialEloFromStats(int kills, int deaths, int duelWins, int duelLosses,
                                                    int bestKillstreak, int bestDuelWinStreak) {
-        int combatSamples = Math.max(0, kills) + Math.max(0, deaths);
-        int duelGames = Math.max(0, duelWins) + Math.max(0, duelLosses);
-        int samples = Math.max(combatSamples, duelGames);
-        if (samples < 10) return 0;
-
-        double killShare = combatSamples > 0 ? (double) Math.max(0, kills) / combatSamples : 0.5D;
-        double duelShare = duelGames > 0 ? (double) Math.max(0, duelWins) / duelGames : killShare;
-        double performance = duelGames > 0 ? killShare * 0.45D + duelShare * 0.55D : killShare;
-        int bestStreak = Math.max(bestKillstreak, bestDuelWinStreak);
-
-        double performanceScore = (performance - 0.5D) * 3200.0D;
-        double sampleScore = Math.min(300.0D, Math.log1p(samples) * 45.0D);
-        double streakScore = Math.min(300.0D, Math.max(0, bestStreak) * 18.0D);
-
-        return Math.clamp((int) Math.round(performanceScore + sampleScore + streakScore), 0, 5000);
+        return EloCalculator.initialEloFromStats(
+                kills, deaths, duelWins, duelLosses, bestKillstreak, bestDuelWinStreak);
     }
 
+    /**
+     * 하위 호환용. EloCalculator.initialEloFromStats로 위임.
+     * @deprecated EloCalculator.initialEloFromStats 사용.
+     */
+    @Deprecated
     public int calculateInitialEloFromStats() {
-        return calculateInitialEloFromStats(kills, deaths, duelWins, duelLosses, bestKillstreak, bestDuelWinStreak);
+        return EloCalculator.initialEloFromStats(
+                kills, deaths, duelWins, duelLosses, bestKillstreak, bestDuelWinStreak);
     }
 
     private void initializeMissingKitElos() {
@@ -322,43 +338,41 @@ public class PlayerStats {
         markDirty();
     }
 
-    public int getKills() {
+    public synchronized int getKills() {
         return kills;
     }
 
-    public void setKills(int kills) {
-        this.kills = kills;
+    public synchronized void setKills(int kills) {
+        this.kills = Math.max(0, kills);
         markDirty();
     }
 
-    public void addKill() {
-        this.kills++;
-        this.periodicKills++;
-        this.currentKillstreak++;
+    public synchronized void addKill() {
+        if (this.kills < Integer.MAX_VALUE) this.kills++;
+        if (this.periodicKills < Integer.MAX_VALUE) this.periodicKills++;
+        if (this.currentKillstreak < Integer.MAX_VALUE) this.currentKillstreak++;
         if (currentKillstreak > bestKillstreak)
             bestKillstreak = currentKillstreak;
         markDirty();
     }
 
-    public int getDeaths() {
+    public synchronized int getDeaths() {
         return deaths;
     }
 
-    public void setDeaths(int deaths) {
-        this.deaths = deaths;
+    public synchronized void setDeaths(int deaths) {
+        this.deaths = Math.max(0, deaths);
         markDirty();
     }
 
-    public void addDeath() {
-        this.deaths++;
+    public synchronized void addDeath() {
+        if (this.deaths < Integer.MAX_VALUE) this.deaths++;
         this.currentKillstreak = 0;
         markDirty();
     }
 
-    public double getKDRatio() {
-        if (deaths == 0)
-            return kills;
-        return (double) kills / deaths;
+    public synchronized double getKDRatio() {
+        return deaths == 0 ? (double) kills : (double) kills / deaths;
     }
 
     public int getCurrentKillstreak() {
@@ -439,12 +453,13 @@ public class PlayerStats {
         markDirty();
     }
 
-    public Set<String> getCompletedQuests() {
-        return completedQuests;
+    public synchronized Set<String> getCompletedQuests() {
+        return new HashSet<>(completedQuests);
     }
 
-    public void setCompletedQuests(Set<String> quests) {
-        this.completedQuests = quests;
+    public synchronized void setCompletedQuests(Set<String> quests) {
+        this.completedQuests = quests != null ? new HashSet<>(quests) : new HashSet<>();
+        markDirty();
     }
 
     public int getPeriodicKills() {
@@ -465,12 +480,13 @@ public class PlayerStats {
         markDirty();
     }
 
-    public Set<String> getCompletedPeriodicQuests() {
-        return completedPeriodicQuests;
+    public synchronized Set<String> getCompletedPeriodicQuests() {
+        return new HashSet<>(completedPeriodicQuests);
     }
 
-    public void setCompletedPeriodicQuests(Set<String> quests) {
-        this.completedPeriodicQuests = quests;
+    public synchronized void setCompletedPeriodicQuests(Set<String> quests) {
+        this.completedPeriodicQuests = quests != null ? new HashSet<>(quests) : new HashSet<>();
+        markDirty();
     }
 
     public String getClan() {
@@ -545,9 +561,9 @@ public class PlayerStats {
         markDirty();
     }
 
-    public void addWin() {
-        this.totalWins++;
-        this.currentWinStreak++;
+    public synchronized void addWin() {
+        if (this.totalWins < Integer.MAX_VALUE) this.totalWins++;
+        if (this.currentWinStreak < Integer.MAX_VALUE) this.currentWinStreak++;
         if (currentWinStreak > bestWinStreak)
             bestWinStreak = currentWinStreak;
         markDirty();
@@ -571,9 +587,9 @@ public class PlayerStats {
         markDirty();
     }
 
-    public void addDuelWin() {
-        this.duelWins++;
-        this.duelWinStreak++;
+    public synchronized void addDuelWin() {
+        if (this.duelWins < Integer.MAX_VALUE) this.duelWins++;
+        if (this.duelWinStreak < Integer.MAX_VALUE) this.duelWinStreak++;
         if (this.duelWinStreak > this.bestDuelWinStreak) {
             this.bestDuelWinStreak = this.duelWinStreak;
         }
@@ -589,8 +605,8 @@ public class PlayerStats {
         markDirty();
     }
 
-    public void addDuelLoss() {
-        this.duelLosses++;
+    public synchronized void addDuelLoss() {
+        if (this.duelLosses < Integer.MAX_VALUE) this.duelLosses++;
         this.duelWinStreak = 0;
         markDirty();
     }
@@ -630,6 +646,15 @@ public class PlayerStats {
         markDirty();
     }
 
+    public boolean isLobbyFlyEnabled() {
+        return lobbyFlyEnabled;
+    }
+
+    public void setLobbyFlyEnabled(boolean lobbyFlyEnabled) {
+        this.lobbyFlyEnabled = lobbyFlyEnabled;
+        markDirty();
+    }
+
     public boolean isInCombat() {
         return inCombat && System.currentTimeMillis() < combatTagExpiry;
     }
@@ -653,8 +678,14 @@ public class PlayerStats {
         this.periodicKills = 0;
         this.coins = 0;
         this.tokens = 0;
-        this.elo = 0;
+        this.elo = 1000;
         this.kitElos.clear();
+        // 3-5: 명시적 1000 추가. calibrateElo()와 일관성. getOrDefault(kit, elo)가
+        // global elo로 fallback하므로 동작은 같지만, map 사이즈가 PVPKit.values().length
+        // 로 유지되어 직렬화/디버깅 시 일관됨.
+        for (PVPKit kit : PVPKit.values()) {
+            this.kitElos.put(kit, 1000);
+        }
         this.eloCalibrated = true;
         this.kitDailyStreaks.clear();
         this.kitBestStreaks.clear();
@@ -663,12 +694,12 @@ public class PlayerStats {
     }
     
     // Kit streak methods
-    public int getKitDailyStreak(String kitName) {
+    public synchronized int getKitDailyStreak(String kitName) {
         checkAndResetDailyStreaks();
         return kitDailyStreaks.getOrDefault(kitName, 0);
     }
     
-    public void addKitDailyStreak(String kitName) {
+    public synchronized void addKitDailyStreak(String kitName) {
         checkAndResetDailyStreaks();
         int current = kitDailyStreaks.getOrDefault(kitName, 0);
         kitDailyStreaks.put(kitName, current + 1);
@@ -681,21 +712,21 @@ public class PlayerStats {
         markDirty();
     }
     
-    public void resetKitDailyStreak(String kitName) {
+    public synchronized void resetKitDailyStreak(String kitName) {
         kitDailyStreaks.put(kitName, 0);
         markDirty();
     }
     
-    public int getKitBestStreak(String kitName) {
+    public synchronized int getKitBestStreak(String kitName) {
         return kitBestStreaks.getOrDefault(kitName, 0);
     }
     
-    public void setKitBestStreak(String kitName, int streak) {
+    public synchronized void setKitBestStreak(String kitName, int streak) {
         kitBestStreaks.put(kitName, streak);
         markDirty();
     }
     
-    private void checkAndResetDailyStreaks() {
+    private synchronized void checkAndResetDailyStreaks() {
         long now = System.currentTimeMillis();
         long oneDay = 24 * 60 * 60 * 1000;
         if (now - lastStreakReset > oneDay) {
@@ -705,12 +736,12 @@ public class PlayerStats {
         }
     }
     
-    public Map<String, Integer> getKitDailyStreaks() {
+    public synchronized Map<String, Integer> getKitDailyStreaks() {
         checkAndResetDailyStreaks();
         return new HashMap<>(kitDailyStreaks);
     }
     
-    public Map<String, Integer> getKitBestStreaks() {
+    public synchronized Map<String, Integer> getKitBestStreaks() {
         return new HashMap<>(kitBestStreaks);
     }
     
@@ -724,24 +755,24 @@ public class PlayerStats {
     }
 
     // 1:1 Parity: Weekly quest reset
-    public void resetPeriodicStats() {
+    public synchronized void resetPeriodicStats() {
         this.periodicKills = 0;
         this.completedPeriodicQuests.clear();
         this.lastPeriodicReset = System.currentTimeMillis();
         markDirty();
     }
 
-    public boolean canGainEloFrom(UUID loserUuid) {
+    public synchronized boolean canGainEloFrom(UUID loserUuid) {
         if (recentEloGains == null) recentEloGains = new HashMap<>();
         long now = System.currentTimeMillis();
         List<Long> times = recentEloGains.computeIfAbsent(loserUuid, k -> new ArrayList<>());
-        // Remove times older than 12 hours (43200000 ms)
-        times.removeIf(t -> now - t > 43200000L);
-        // Max 3 ELO gains per player per 12 hours
-        return times.size() < 3;
+        // Remove times older than 24 hours (86400000 ms)
+        times.removeIf(t -> now - t > 86400000L);
+        // Max 2 ELO gains per player per 24 hours
+        return times.size() < 2;
     }
 
-    public void recordEloGainFrom(UUID loserUuid) {
+    public synchronized void recordEloGainFrom(UUID loserUuid) {
         if (recentEloGains == null) recentEloGains = new HashMap<>();
         recentEloGains.computeIfAbsent(loserUuid, k -> new ArrayList<>()).add(System.currentTimeMillis());
     }
@@ -764,16 +795,15 @@ public class PlayerStats {
         
         // Expected scores
         double expectedWinner = 1.0 / (1.0 + Math.pow(10, (loserElo - winnerElo) / 400.0));
-        double expectedLoser = 1.0 / (1.0 + Math.pow(10, (winnerElo - loserElo) / 400.0));
         
-        Tier winnerTier = Tier.getTierByElo(winnerElo);
-        Tier loserTier = Tier.getTierByElo(loserElo);
+        int avgElo = (winnerElo + loserElo) / 2;
+        int kFactor = getKFactor(avgElo);
 
-        int winnerChange = (int) Math.round(eloWinKFactor(winnerTier) * (1.0 - expectedWinner));
-        int loserChange = (int) Math.round(eloLossKFactor(loserTier) * (0.0 - expectedLoser));
-
-        winnerChange = Math.max(1, winnerChange);
-        loserChange = Math.min(-1, loserChange);
+        int change = (int) Math.round(kFactor * (1.0 - expectedWinner));
+        change = Math.max(1, change);
+        
+        int winnerChange = change;
+        int loserChange = -change;
         
         if (kit == null) {
             winner.setElo(Math.max(0, winnerElo + winnerChange));
@@ -784,31 +814,10 @@ public class PlayerStats {
         }
     }
 
-    private static int eloWinKFactor(Tier tier) {
-        return switch (tier) {
-            case LT5, HT5 -> 28;
-            case LT4 -> 24;
-            case HT4 -> 22;
-            case LT3 -> 18;
-            case HT3 -> 16;
-            case LT2 -> 13;
-            case HT2 -> 11;
-            case LT1 -> 9;
-            case HT1 -> 7;
-        };
-    }
-
-    private static int eloLossKFactor(Tier tier) {
-        return switch (tier) {
-            case LT5, HT5 -> 12;
-            case LT4 -> 14;
-            case HT4 -> 16;
-            case LT3 -> 20;
-            case HT3 -> 24;
-            case LT2 -> 28;
-            case HT2 -> 32;
-            case LT1 -> 36;
-            case HT1 -> 42;
-        };
+    private static int getKFactor(int elo) {
+        if (elo < 1600) return 32;
+        if (elo < 2000) return 24;
+        if (elo < 2400) return 16;
+        return 10;
     }
 }

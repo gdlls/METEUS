@@ -36,7 +36,8 @@ public class VanillaExplosionUtils {
                     double d7 = entity.getPosition().z() + bb.minZ() + (bb.maxZ() - bb.minZ()) * f2 + d4;
 
                     Pos target = new Pos(d5, d6, d7);
-                    if (isUnobstructed(instance, center.add(0.0, 1.0 / 16.0, 0.0), target)) {
+                    // Vanilla rays from the bounding box sample point toward the explosion center.
+                    if (isUnobstructed(instance, target, center)) {
                         j2++;
                     }
                     k2++;
@@ -49,26 +50,7 @@ public class VanillaExplosionUtils {
     }
 
     private static boolean isUnobstructed(Instance instance, Pos start, Pos end) {
-        var direction = end.asVec().sub(start.asVec());
-        double distance = direction.length();
-        if (distance == 0.0D) return true;
-
-        var step = direction.normalize().mul(0.1D);
-        Pos current = start;
-        int startX = start.blockX();
-        int startY = start.blockY();
-        int startZ = start.blockZ();
-
-        for (double traveled = 0.0D; traveled < distance; traveled += 0.1D) {
-            boolean startBlock = current.blockX() == startX
-                    && current.blockY() == startY
-                    && current.blockZ() == startZ;
-            if (!startBlock && instance.getBlock(current).isSolid()) {
-                return false;
-            }
-            current = current.add(step);
-        }
-
-        return true;
+        return net.minestom.server.collision.CollisionUtils.isLineOfSightReachingShape(
+                instance, null, start, end, new net.minestom.server.collision.BoundingBox(0.05, 0.05, 0.05), end);
     }
 }

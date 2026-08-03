@@ -18,8 +18,11 @@ import net.minestom.server.item.component.DeathProtection;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine;
+
 /**
  * Vanilla implementation of {@link TotemFeature}
+ * Delegates to VanillaCombatEngine for parity with melee path.
  */
 public class VanillaTotemFeature implements TotemFeature {
 	public static final DefinedFeature<VanillaTotemFeature> DEFINED = new DefinedFeature<>(
@@ -32,32 +35,45 @@ public class VanillaTotemFeature implements TotemFeature {
 				MinecraftServer.getDamageTypeRegistry().getKey(type))) return false;
 		
 		DeathProtection deathProtection = null;
+		PlayerHand totemHand = null;
+		ItemStack totemStack = null;
 		for (PlayerHand hand : PlayerHand.values()) {
 			ItemStack stack = entity.getItemInHand(hand);
-			if (stack.has(DataComponents.DEATH_PROTECTION)) {
+			if (stack.has(DataComponents.DEATH_PROTECTION) || 
+				(stack.material() != null && stack.material().key().asString().equals("minecraft:totem_of_undying"))) {
 				TotemUseEvent totemUseEvent = new TotemUseEvent(entity, hand);
 				EventDispatcher.call(totemUseEvent);
 				
 				if (totemUseEvent.isCancelled()) continue;
 				
 				deathProtection = stack.get(DataComponents.DEATH_PROTECTION);
-				entity.setItemInHand(hand, stack.withAmount(stack.amount() - 1));
+				totemHand = hand;
+				totemStack = stack;
 				break;
 			}
 		}
 		
-		if (deathProtection != null) {
-			entity.setHealth(1.0f);
+		if (totemStack != null) {
+			entity.setItemInHand(totemHand, totemStack.withAmount(totemStack.amount() - 1));
+			entity.setHealth(1.0F);
+			entity.setTag(VanillaCombatEngine.ABSORPTION, 0.0F);
+			entity.clearEffects();
 			
-			Random random = ThreadLocalRandom.current();
-			for (ConsumeEffect deathEffect : deathProtection.deathEffects()) {
-				VanillaFoodFeature.applyConsumeEffect(entity, deathEffect, random);
+			if (deathProtection != null) {
+				Random random = ThreadLocalRandom.current();
+				for (ConsumeEffect deathEffect : deathProtection.deathEffects()) {
+					VanillaFoodFeature.applyConsumeEffect(entity, deathEffect, random);
+				}
+			} else {
+				entity.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.REGENERATION, (byte) 1, 45 * 20, (byte) 0));
+				entity.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.ABSORPTION, (byte) 1, 5 * 20, (byte) 0));
+				entity.addEffect(new net.minestom.server.potion.Potion(net.minestom.server.potion.PotionEffect.FIRE_RESISTANCE, (byte) 0, 40 * 20, (byte) 0));
 			}
 			
-			// Totem particles
 			entity.triggerStatus((byte) 35);
+			return true;
 		}
 		
-		return deathProtection != null;
+		return false;
 	}
 }

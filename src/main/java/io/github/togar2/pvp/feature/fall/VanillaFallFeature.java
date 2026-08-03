@@ -4,7 +4,6 @@ import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
 import io.github.togar2.pvp.feature.config.FeatureConfiguration;
-import io.github.togar2.pvp.feature.enchantment.EnchantmentFeature;
 import io.github.togar2.pvp.feature.state.PlayerStateFeature;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -91,7 +90,7 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 	public static final DefinedFeature<VanillaFallFeature> DEFINED = new DefinedFeature<>(
 			FeatureType.FALL, VanillaFallFeature::new,
 			VanillaFallFeature::initPlayer,
-			FeatureType.PLAYER_STATE, FeatureType.ENCHANTMENT
+			FeatureType.PLAYER_STATE
 	);
 	
 	public static final Tag<Double> FALL_DISTANCE = Tag.Transient("fallDistance");
@@ -100,7 +99,6 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 	private final FeatureConfiguration configuration;
 	
 	private PlayerStateFeature playerStateFeature;
-	private EnchantmentFeature enchantmentFeature;
 	
 	public VanillaFallFeature(FeatureConfiguration configuration) {
 		this.configuration = configuration;
@@ -109,7 +107,6 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 	@Override
 	public void initDependencies() {
 		this.playerStateFeature = configuration.get(FeatureType.PLAYER_STATE);
-		this.enchantmentFeature = configuration.get(FeatureType.ENCHANTMENT);
 	}
 	
 	public static void initPlayer(Player player, boolean firstInit) {
@@ -277,12 +274,12 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 	
 	@Override
 	public int getFallDamage(LivingEntity entity, double fallDistance) {
+		// vanilla 1.21.11: Feather Falling은 순수 EPF 인챈트(3×level)일 뿐이며
+		// 안전낙하 거리 보정이 없다. (feather_falling.json: damage_protection
+		// linear base 3.0, per_level_above_first 3.0, is_fall + !bypasses_invulnerability)
+		// 이전 엔진의 safeFallDistance += FeatherFallingCalc.get(level)은 EPF와
+		// 이중 적용되는 가짜 보정이라 제거했다.
 		double safeFallDistance = entity.getAttributeValue(Attribute.SAFE_FALL_DISTANCE);
-		if (enchantmentFeature != null) {
-			int featherFalling = enchantmentFeature.getEquipmentLevel(
-					entity, net.minestom.server.item.enchant.Enchantment.FEATHER_FALLING);
-			safeFallDistance += io.github.togar2.pvp.enchantment.FeatherFallingCalc.get(featherFalling);
-		}
 		return calculateFallDamage(fallDistance, safeFallDistance, entity.getAttributeValue(Attribute.FALL_DAMAGE_MULTIPLIER));
 	}
 	

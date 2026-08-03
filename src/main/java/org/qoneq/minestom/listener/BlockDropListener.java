@@ -62,7 +62,7 @@ public final class BlockDropListener {
                     ThreadLocalRandom.current());
             if (drop.isAir()) return;
 
-            spawnBlockDrop(instance, event.getBlockPosition(), drop, ThreadLocalRandom.current());
+            spawnBlockDrop(player, instance, event.getBlockPosition(), drop, ThreadLocalRandom.current());
         });
 
         node.addListener(PickupItemEvent.class, event -> {
@@ -82,7 +82,14 @@ public final class BlockDropListener {
      * (rand*0.2 - 0.1 horizontally, 0.2 up) and the default 10-tick pickup delay.
      */
     public static void spawnBlockDrop(Instance instance, Point blockPosition, ItemStack drop, Random random) {
+        spawnBlockDrop(null, instance, blockPosition, drop, random);
+    }
+
+    public static void spawnBlockDrop(Player player, Instance instance, Point blockPosition, ItemStack drop, Random random) {
         ItemEntity item = new org.qoneq.minestom.util.VanillaItemEntity(drop);
+        if (player != null) {
+            org.qoneq.minestom.util.CombatEntityOwnership.mark(item, player);
+        }
         item.setPickupDelay(10, TimeUnit.SERVER_TICK);
         double x = blockPosition.blockX() + 0.25 + random.nextDouble() * 0.5;
         double y = blockPosition.blockY() + 0.25 + random.nextDouble() * 0.5;

@@ -67,7 +67,8 @@ public class LobbyManager {
                 org.qoneq.minestom.util.PlayerUtils.clearEquipment(player);
 
                 // Kit Selector (Iron Sword) - Slot 0 (1번)
-                ItemStack kitSelector = ItemStack.builder(Material.IRON_SWORD)
+                ItemStack kitSelector = ItemStack.builder(Material.PAPER)
+                                .set(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:iron_sword")
                                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, legacy("§b§l킷 선택"))
                                 .set(net.minestom.server.component.DataComponents.LORE,
                                                 List.of(legacy("§7우클릭하여 킷을 선택하세요.")))
@@ -96,7 +97,8 @@ public class LobbyManager {
 
         public void updateDuelItem(Player player) {
                 // Lobby Duel item is now a static menu opener
-                ItemStack duelItem = ItemStack.builder(Material.DIAMOND_SWORD)
+                ItemStack duelItem = ItemStack.builder(Material.PAPER)
+                                .set(net.minestom.server.component.DataComponents.ITEM_MODEL, "minecraft:diamond_sword")
                                 .set(net.minestom.server.component.DataComponents.CUSTOM_NAME, legacy("§d§l듀얼"))
                                 .set(net.minestom.server.component.DataComponents.LORE,
                                                 List.of(legacy("§7우클릭하여 듀얼에 참가하세요.")))

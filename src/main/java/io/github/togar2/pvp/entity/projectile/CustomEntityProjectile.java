@@ -176,7 +176,16 @@ public class CustomEntityProjectile extends Entity {
 	
 	@Override
 	public void remove() {
+		this.shooter = null;
 		super.remove();
+	}
+
+	public void setShooter(@Nullable Entity shooter) {
+		this.shooter = shooter;
+		if (getEntityMeta() instanceof ProjectileMeta) {
+			((ProjectileMeta) getEntityMeta()).setShooter(shooter);
+		}
+		org.qoneq.minestom.util.CombatEntityOwnership.mark(this, shooter);
 	}
 	
 	@Override

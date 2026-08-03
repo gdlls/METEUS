@@ -26,9 +26,7 @@ public final class SkinManager implements AutoCloseable {
     private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<PlayerSkin>> inFlight =
             new ConcurrentHashMap<>();
-    private final ExecutorService executor = Executors.newFixedThreadPool(
-            WORKERS,
-            Thread.ofPlatform().daemon().name("skin-fetch-", 0).factory());
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     public CompletableFuture<PlayerSkin> fetchSkin(String username) {
         if (username == null || !username.matches("[A-Za-z0-9_]{1,16}")) {

@@ -20,26 +20,51 @@ public class QuestManager {
         int totalKills = stats.getKills();
         int periodicKills = stats.getPeriodicKills();
         boolean changed = false;
+        int totalReward = 0; // 5-6: 누적 보상. save 실패 시 rollback.
 
         for (Quest quest : Quest.values()) {
             if (quest.getType() == Quest.QuestType.OVERALL) {
                 if (!stats.getCompletedQuests().contains(quest.name()) && totalKills >= quest.getKillRequirement()) {
+                    // 5-6: save → reward 순서. mark만 먼저, save 후 reward.
                     stats.getCompletedQuests().add(quest.name());
-                    giveQuestReward(player, quest);
                     changed = true;
+                    totalReward += quest.getReward();
                 }
             } else if (quest.getType() == Quest.QuestType.PERIODIC) {
                 if (!stats.getCompletedPeriodicQuests().contains(quest.name())
                         && periodicKills >= quest.getKillRequirement()) {
                     stats.getCompletedPeriodicQuests().add(quest.name());
-                    giveQuestReward(player, quest);
                     changed = true;
+                    totalReward += quest.getReward();
                 }
             }
         }
 
         if (changed) {
-            playerDataManager.save(player.getUuid());
+            // 5-6: mark → save → reward 순서. save 실패 시 mark rollback.
+            // memory는 mark됐지만 DB는 안 됨 → 다음 킬에서 재시도 가능.
+            // 이전엔 reward 먼저 → save 실패 시 reward 사라짐 (이중 지급 위험).
+            boolean saved = playerDataManager.saveSync(player.getUuid());
+            if (saved) {
+                // save 성공 후에만 reward 지급
+                economyManager.addCoins(player, totalReward);
+                player.sendMessage(Component.text()
+                        .append(Component.text("[퀘스트 완료] ", NamedTextColor.GREEN))
+                        .append(Component.text("'" + totalReward + "코인", NamedTextColor.YELLOW))
+                        .append(Component.text("을 획득했습니다!", NamedTextColor.WHITE))
+                        .build());
+            } else {
+                // save 실패 → mark rollback
+                for (Quest quest : Quest.values()) {
+                    if (quest.getType() == Quest.QuestType.OVERALL) {
+                        stats.getCompletedQuests().remove(quest.name());
+                    } else if (quest.getType() == Quest.QuestType.PERIODIC) {
+                        stats.getCompletedPeriodicQuests().remove(quest.name());
+                    }
+                }
+                org.qoneq.minestom.util.SafeLog.warn("Quest save failed for " + player.getUsername()
+                        + ", marks rolled back.", new RuntimeException("saveSync returned false"));
+            }
         }
     }
 

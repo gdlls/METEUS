@@ -39,58 +39,8 @@ public class EmergencyManager {
     private double currentTps = 20.0;
 
     private void startMonitor() {
-        // Simple TPS Monitor for Minestom
-        MinecraftServer.getSchedulerManager().buildTask(() -> {
-            long now = System.currentTimeMillis();
-            long elapsed = now - lastMonitorTime;
-            lastMonitorTime = now;
-
-            // Expected elapsed time for 10 seconds is 10000ms.
-            // If it took longer, TPS is proportionally lower than 20.
-            if (elapsed > 0) {
-                currentTps = 20.0 * 10000.0 / elapsed;
-            }
-            if (currentTps > 20.0)
-                currentTps = 20.0;
-
-            if (currentTps < minTPS) {
-                // Emergency Stop All Games if TPS is too low
-                if (duelManager != null) {
-                    duelManager.emergencyStopAllDuels();
-                }
-                for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-                    if (combatListener.isInCombat(player)) {
-                        Player opponent = combatListener.getCombatOpponent(player);
-                        combatListener.endCombat(player, opponent);
-                        player.sendMessage(Component.text(
-                                "§c[비상] 서버 상태 불안정(TPS: " + String.format("%.1f", currentTps) + ")으로 전투가 중단되었습니다.",
-                                NamedTextColor.RED));
-                        if (opponent != null) {
-                            opponent.sendMessage(Component.text("§c[비상] 서버 상태 불안정으로 전투가 중단되었습니다.", NamedTextColor.RED));
-                        }
-                    }
-                }
-            }
-
-            // 2. Ping Check (Individual) - only if TPS is low
-            if (currentTps < minTPS) {
-                for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-                    int ping = player.getLatency();
-                    if (ping > maxPing) {
-                        if (combatListener.isInCombat(player)) {
-                            Player opponent = combatListener.getCombatOpponent(player);
-                            combatListener.endCombat(player, opponent);
-                            player.sendMessage(Component.text("§c[비상] 핑이 너무 높습니다 (" + ping + "ms). 전투가 강제 종료되었습니다.",
-                                    NamedTextColor.RED));
-                            if (opponent != null) {
-                                opponent.sendMessage(Component.text("§c[비상] 상대방의 핑 문제로 전투가 중단되었습니다.", NamedTextColor.RED));
-                            }
-                        }
-                    }
-                }
-            }
-        }).repeat(Duration.ofSeconds(10)).schedule();
-
+        // Disabled by request: removing automatic high ping kick and TPS-based combat cancellation.
+        // We still keep the method empty if we want to add non-intrusive monitoring later.
     }
 
     public void useEmergency(Player player) {
@@ -106,6 +56,12 @@ public class EmergencyManager {
         player.setHealth((float) player.getAttributeValue(Attribute.MAX_HEALTH));
         lastUse.put(player.getUuid(), now);
         player.sendMessage(Component.text("긴급 아이템 사용: 체력이 회복되었습니다!", NamedTextColor.GREEN));
+    }
+
+    public void onDisconnect(Player player) {
+        if (player != null) {
+            lastUse.remove(player.getUuid());
+        }
     }
 
     public void emergencyStopAll() {

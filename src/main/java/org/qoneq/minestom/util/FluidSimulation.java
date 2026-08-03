@@ -17,6 +17,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Vanilla-style fluid spread for buildable PvP instances.
@@ -25,10 +26,16 @@ import java.util.concurrent.ThreadLocalRandom;
 public class FluidSimulation {
 	public static final int LAVA_OVERWORLD_SPREAD_DELAY_TICKS = 30;
 
+    // 30-1 fix: 모든 mutable static을 단일 lock 아래에 둔다. PriorityQueue / HashSet /
+    // long 모두 non-thread-safe. Main은 현재 단일 tick 스레드에서만 호출하지만
+    // FluidSimulation을 호출하는 다른 listener(FluidDamageListener, FluidPhysicsListener
+    // 등)가 비동기 이벤트에서 trigger할 가능성에 대비. lock을 instance 단위로 쪼개면
+    // future Minestom instance별 병렬화에 그대로 활용 가능.
     private static final Set<FluidKey> scheduledSpreads = ConcurrentHashMap.newKeySet();
     private static final Set<FluidKey> changedThisTick = new HashSet<>();
     private static final Queue<FluidTask> taskQueue = new PriorityQueue<>(
             Comparator.comparingLong(FluidTask::scheduledTick));
+    private static final ReentrantLock lock = new ReentrantLock();
 
     public static final int WATER_HORIZONTAL_RANGE = 7;
     public static final int LAVA_HORIZONTAL_RANGE = 3;
@@ -45,13 +52,18 @@ public class FluidSimulation {
     private record FluidTask(Instance instance, Point origin, boolean lava, long scheduledTick, FluidKey key) {}
 
     public static void tick() {
-        currentTick++;
-        changedThisTick.clear();
-        while (!taskQueue.isEmpty() && taskQueue.peek().scheduledTick() <= currentTick) {
-            FluidTask task = taskQueue.poll();
-            if (task == null) continue;
-            scheduledSpreads.remove(task.key());
-            processTask(task.instance(), task.origin(), task.lava());
+        lock.lock();
+        try {
+            currentTick++;
+            changedThisTick.clear();
+            while (!taskQueue.isEmpty() && taskQueue.peek().scheduledTick() <= currentTick) {
+                FluidTask task = taskQueue.poll();
+                if (task == null) continue;
+                scheduledSpreads.remove(task.key());
+                processTask(task.instance(), task.origin(), task.lava());
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -233,14 +245,24 @@ public class FluidSimulation {
     }
 
     public static void placeWater(Instance instance, Point pos) {
-        setFluid(instance, pos, false, 0);
-        scheduleFluidNeighbors(instance, pos, false);
+        lock.lock();
+        try {
+            setFluid(instance, pos, false, 0);
+            scheduleFluidNeighbors(instance, pos, false);
+        } finally {
+            lock.unlock();
+        }
     }
 
     public static void placeLava(Instance instance, Point pos) {
-        setFluid(instance, pos, true, 0);
-        if (isLoaded(instance, pos)) solidifyLavaAt(instance, pos, instance.getBlock(pos));
-        scheduleFluidNeighbors(instance, pos, true);
+        lock.lock();
+        try {
+            setFluid(instance, pos, true, 0);
+            if (isLoaded(instance, pos)) solidifyLavaAt(instance, pos, instance.getBlock(pos));
+            scheduleFluidNeighbors(instance, pos, true);
+        } finally {
+            lock.unlock();
+        }
     }
 
     public static void scheduleWaterSpread(Instance instance, Point origin, int remainingRange) {
@@ -261,12 +283,17 @@ public class FluidSimulation {
     }
 
     public static void removeFluid(Instance instance, Point pos) {
-        Block removed = instance.getBlock(pos);
-        boolean lava = removed.compare(Block.LAVA);
-        boolean water = removed.compare(Block.WATER);
-        instance.setBlock(pos, Block.AIR);
-        if (water || lava) {
-            recedeFlow(instance, pos, lava);
+        lock.lock();
+        try {
+            Block removed = instance.getBlock(pos);
+            boolean lava = removed.compare(Block.LAVA);
+            boolean water = removed.compare(Block.WATER);
+            instance.setBlock(pos, Block.AIR);
+            if (water || lava) {
+                recedeFlow(instance, pos, lava);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 

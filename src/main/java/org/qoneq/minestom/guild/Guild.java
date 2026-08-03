@@ -117,7 +117,6 @@ public class Guild {
     }
 
     public double getKDRatio() {
-        if (deaths == 0) return kills;
-        return (double) kills / deaths;
+        return deaths == 0 ? (double) kills : (double) kills / deaths;
     }
 }

@@ -28,13 +28,14 @@ public final class PerformanceMonitor {
 
     // Accumulated on the tick thread (both the monitor event and the report task run there);
     // guarded anyway so a future off-thread monitor can't corrupt the window.
-    private final Object lock = new Object();
-    private double sumMspt;
-    private double maxMspt;
-    private long sampleCount;
+    private static final Object lock = new Object();
+    private static double sumMspt;
+    private static double maxMspt;
+    private static long sampleCount;
+    private static String lastReport = "데이터 수집 중입니다...";
 
     /** Subscribes to the tick monitor and starts the periodic report. */
-    public void start(GlobalEventHandler handler, long reportEverySeconds) {
+    public static void start(GlobalEventHandler handler, long reportEverySeconds) {
         handler.addListener(ServerTickMonitorEvent.class, event -> {
             double mspt = event.getTickMonitor().getTickTime();
             synchronized (lock) {
@@ -44,13 +45,13 @@ public final class PerformanceMonitor {
             }
         });
 
-        MinecraftServer.getSchedulerManager().buildTask(this::report)
+        MinecraftServer.getSchedulerManager().buildTask(PerformanceMonitor::report)
                 .delay(Duration.ofSeconds(reportEverySeconds))
                 .repeat(Duration.ofSeconds(reportEverySeconds))
                 .schedule();
     }
 
-    private void report() {
+    private static void report() {
         double avg, max;
         long count;
         synchronized (lock) {
@@ -65,8 +66,25 @@ public final class PerformanceMonitor {
         int players = MinecraftServer.getConnectionManager().getOnlinePlayers().size();
         double usedPct = 100.0 * Math.min(avg, TICK_BUDGET_MS) / TICK_BUDGET_MS;
         double headroomPct = 100.0 - usedPct;
-        System.out.printf(
-                "[PERF] players=%d  avg=%.2fms  max=%.2fms  budget=%.0fms  used=%.0f%%  headroom=%.0f%%  (n=%d)%n",
+        lastReport = String.format(
+                "[PERF] players=%d  avg=%.2fms  max=%.2fms  budget=%.0fms  used=%.0f%%  headroom=%.0f%%  (n=%d)",
+                players, avg, max, TICK_BUDGET_MS, usedPct, headroomPct, count);
+    }
+    
+    public static String getCurrentStats() {
+        double avg, max;
+        long count;
+        synchronized (lock) {
+            if (sampleCount == 0) return lastReport;
+            avg = sumMspt / sampleCount;
+            max = maxMspt;
+            count = sampleCount;
+        }
+        int players = MinecraftServer.getConnectionManager().getOnlinePlayers().size();
+        double usedPct = 100.0 * Math.min(avg, TICK_BUDGET_MS) / TICK_BUDGET_MS;
+        double headroomPct = 100.0 - usedPct;
+        return String.format(
+                "[PERF] players=%d  avg=%.2fms  max=%.2fms  budget=%.0fms  used=%.0f%%  headroom=%.0f%%  (n=%d) (현재 진행중)",
                 players, avg, max, TICK_BUDGET_MS, usedPct, headroomPct, count);
     }
 }

@@ -21,6 +21,7 @@ public class GuildManager {
     private final Map<UUID, String> pendingInvites = new ConcurrentHashMap<>();
     private final Map<UUID, String> pendingAllyInvites = new ConcurrentHashMap<>();
     private final Map<UUID, String> chatModes = new ConcurrentHashMap<>(); // "CLAN" or "ALLY"
+    private final Set<String> disbandingGuilds = ConcurrentHashMap.newKeySet();
 
     public void onDisconnect(Player player) {
         pendingInvites.remove(player.getUuid());
@@ -143,21 +144,31 @@ public class GuildManager {
     }
 
     public void createGuild(String name, UUID owner) {
-        if (playerGuildMap.containsKey(owner)) {
+        if (name == null || !name.matches("^[a-zA-Z0-9가-힣]{2,12}$")) {
             Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
-            if (player != null) player.sendMessage(Component.text("이미 길드에 가입되어 있습니다.", NamedTextColor.RED));
+            if (player != null) player.sendMessage(Component.text("길드 이름은 2~12자의 한글, 영문, 숫자만 사용 가능합니다.", NamedTextColor.RED));
             return;
         }
+        // 5-7: cache check + put을 synchronized로 묶어 race 방지.
+        // 두 명이 동시에 같은 이름으로 createGuild 호출 시 한 쪽만 통과.
+        synchronized (guildCache) {
+            if (playerGuildMap.containsKey(owner)) {
+                Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
+                if (player != null) player.sendMessage(Component.text("이미 길드에 가입되어 있습니다.", NamedTextColor.RED));
+                return;
+            }
 
-        if (guildCache.containsKey(name.toLowerCase())) {
-            Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
-            if (player != null) player.sendMessage(Component.text("이미 존재하는 이름입니다.", NamedTextColor.RED));
-            return;
+            if (guildCache.containsKey(name.toLowerCase())) {
+                Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
+                if (player != null) player.sendMessage(Component.text("이미 존재하는 이름입니다.", NamedTextColor.RED));
+                return;
+            }
+
+            // cache에 미리 put. DB 실패 시 rollback (이전 코드도 동일).
+            Guild tempGuild = new Guild(name, owner);
+            guildCache.put(name.toLowerCase(), tempGuild);
+            playerGuildMap.put(owner, name);
         }
-
-        Guild tempGuild = new Guild(name, owner);
-        guildCache.put(name.toLowerCase(), tempGuild);
-        playerGuildMap.put(owner, name);
 
         databaseManager.getExecutor().execute(() -> {
             String sql = "INSERT INTO guilds (name, owner_uuid) VALUES (?, ?)";
@@ -178,8 +189,11 @@ public class GuildManager {
                     if (player != null) player.sendMessage(Component.text("'" + name + "' 길드를 생성했습니다.", NamedTextColor.GREEN));
                 } catch (Exception e) {
                     conn.rollback();
-                    guildCache.remove(name.toLowerCase());
-                    playerGuildMap.remove(owner);
+                    // DB 실패 시 cache 롤백
+                    synchronized (guildCache) {
+                        guildCache.remove(name.toLowerCase());
+                        playerGuildMap.remove(owner);
+                    }
                     Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(owner);
                     if (player != null) player.sendMessage(Component.text("생성 중 오류가 발생했습니다.", NamedTextColor.RED));
                 }
@@ -190,12 +204,22 @@ public class GuildManager {
     }
 
     public void renameGuild(String oldName, String newName, Player owner) {
-        Guild guild = getGuild(oldName);
-        if (guild == null || !guild.isOwner(owner.getUuid())) return;
-
-        if (guildCache.containsKey(newName.toLowerCase())) {
-            owner.sendMessage(Component.text("이미 존재하는 이름입니다.", NamedTextColor.RED));
+        if (newName == null || !newName.matches("^[a-zA-Z0-9가-힣]{2,12}$")) {
+            owner.sendMessage(Component.text("길드 이름은 2~12자의 한글, 영문, 숫자만 사용 가능합니다.", NamedTextColor.RED));
             return;
+        }
+        // 5-7: cache check + lock을 synchronized로 묶음.
+        // rename 중 다른 player가 newName으로 createGuild 시도 → 차단.
+        Guild guild;
+        synchronized (guildCache) {
+            guild = getGuild(oldName);
+            if (guild == null || !guild.isOwner(owner.getUuid())) return;
+
+            if (guildCache.containsKey(newName.toLowerCase())) {
+                owner.sendMessage(Component.text("이미 존재하는 이름입니다.", NamedTextColor.RED));
+                return;
+            }
+            // cache에는 아직 변경 없음 (DB 성공 후 갱신)
         }
 
         databaseManager.getExecutor().execute(() -> {
@@ -211,23 +235,28 @@ public class GuildManager {
                      PreparedStatement p3 = conn.prepareStatement(sql3);
                      PreparedStatement p4 = conn.prepareStatement(sql4);
                      PreparedStatement p5 = conn.prepareStatement(sql5)) {
-                    
+
                     p1.setString(1, newName); p1.setString(2, oldName); p1.executeUpdate();
                     p2.setString(1, newName); p2.setString(2, oldName); p2.executeUpdate();
                     p3.setString(1, newName); p3.setString(2, oldName); p3.executeUpdate();
                     p4.setString(1, newName); p4.setString(2, oldName); p4.executeUpdate();
                     p5.setString(1, newName); p5.setString(2, oldName); p5.executeUpdate();
-                    
+
                     conn.commit();
-                    
-                    guildCache.remove(oldName.toLowerCase());
-                    guild.setName(newName);
-                    guildCache.put(newName.toLowerCase(), guild);
-                    
-                    for (UUID member : guild.getMembers()) {
-                        playerGuildMap.put(member, newName);
+                    // DB 성공 후 cache 갱신
+                    synchronized (guildCache) {
+                        // race로 이미 누가 같은 newName으로 create 했으면 reject (rollback 불가)
+                        if (guildCache.containsKey(newName.toLowerCase())) {
+                            owner.sendMessage(Component.text("§c이름 변경 중 충돌이 발생했습니다.", NamedTextColor.RED));
+                            return;
+                        }
+                        guildCache.remove(oldName.toLowerCase());
+                        guild.setName(newName);
+                        guildCache.put(newName.toLowerCase(), guild);
+                        for (UUID member : guild.getMembers()) {
+                            playerGuildMap.put(member, newName);
+                        }
                     }
-                    
                     owner.sendMessage(Component.text("이름이 '" + newName + "'(으)로 변경되었습니다.", NamedTextColor.GREEN));
                 } catch (Exception e) {
                     conn.rollback();
@@ -240,10 +269,17 @@ public class GuildManager {
     }
 
     public void transferLeader(String guildName, UUID newOwnerUuid) {
-        Guild guild = getGuild(guildName);
-        if (guild == null || !guild.isMember(newOwnerUuid)) return;
+        // 5-7: memory-first + DB-after 패턴은 DB 실패 시 memory가 잘못된 채 남음.
+        // 검증 → DB 성공 → memory 업데이트 → 실패 시 memory 롤백.
+        Guild guild;
+        UUID previousOwner;
+        synchronized (guildCache) {
+            guild = getGuild(guildName);
+            if (guild == null || !guild.isMember(newOwnerUuid)) return;
+            previousOwner = guild.getOwnerUUID();
+            if (previousOwner.equals(newOwnerUuid)) return; // no-op
+        }
 
-        guild.setOwnerUUID(newOwnerUuid);
         databaseManager.getExecutor().execute(() -> {
             String sql = "UPDATE guilds SET owner_uuid = ? WHERE name = ?";
             try (Connection conn = databaseManager.getConnection();
@@ -251,8 +287,17 @@ public class GuildManager {
                 ps.setString(1, newOwnerUuid.toString());
                 ps.setString(2, guildName);
                 ps.executeUpdate();
+                // DB 성공 후 memory 업데이트
+                synchronized (guildCache) {
+                    // guild 객체가 여전히 같은지 확인 (race로 disband/rename 됐을 수 있음)
+                    Guild current = getGuild(guildName);
+                    if (current == guild) {
+                        guild.setOwnerUUID(newOwnerUuid);
+                    }
+                }
             } catch (Exception e) {
                 org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
+                // DB 실패 시 memory는 변경 없음 (previousOwner 유지) — 자동으로 정합.
             }
         });
     }
@@ -268,8 +313,16 @@ public class GuildManager {
     }
 
     public void addMember(String guildName, UUID player) {
-        Guild guild = getGuild(guildName);
-        if (guild == null) return;
+        // 5-7: 동시 가입 race + 이미 다른 길드원인 경우 검사.
+        // PRIMARY KEY (guild_name, player_uuid)로 중복 DB insert는 거부되지만
+        // memory는 그대로면 phantom membership. 검증 + synchronized.
+        Guild guild;
+        synchronized (guildCache) {
+            guild = getGuild(guildName);
+            if (guild == null || disbandingGuilds.contains(guildName.toLowerCase())) return;
+            if (playerGuildMap.containsKey(player)) return; // 이미 다른 길드원
+            if (guild.isMember(player)) return; // 이미 같은 길드원
+        }
         databaseManager.getExecutor().execute(() -> {
             String sql = "INSERT INTO guild_members (guild_name, player_uuid) VALUES (?, ?)";
             try (Connection conn = databaseManager.getConnection();
@@ -277,33 +330,52 @@ public class GuildManager {
                 ps.setString(1, guildName);
                 ps.setString(2, player.toString());
                 ps.executeUpdate();
-                guild.addMember(player);
-                playerGuildMap.put(player, guildName);
+                // DB 성공 후 memory 갱신
+                synchronized (guildCache) {
+                    Guild current = getGuild(guildName);
+                    if (current == guild && !playerGuildMap.containsKey(player)) {
+                        guild.addMember(player);
+                        playerGuildMap.put(player, guildName);
+                    }
+                }
             } catch (Exception e) {
-                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
+                // 중복 PK 위반 (이미 가입됨) — 정상 케이스로 침묵
+                if (!e.getMessage().contains("UNIQUE") && !e.getMessage().contains("PRIMARY")) {
+                    org.qoneq.minestom.util.SafeLog.warn("addMember failed for " + player, e);
+                }
             }
         });
     }
 
     public void removeMember(UUID player) {
+        // 5-7: disband된 guild의 member가 removeMember 호출 시 null check 추가.
+        // 또한 race로 두 번 동시 removeMember 시 두 번째는 no-op.
         String guildName = playerGuildMap.get(player);
         if (guildName == null) return;
+
         databaseManager.getExecutor().execute(() -> {
             String sql = "DELETE FROM guild_members WHERE player_uuid = ?";
             try (Connection conn = databaseManager.getConnection();
                     PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, player.toString());
                 ps.executeUpdate();
-                Guild guild = guildCache.get(guildName.toLowerCase());
-                if (guild != null) {
-                    guild.removeMember(player);
-                    playerGuildMap.remove(player);
-                    if (guild.isAdmin(player)) {
-                        guild.removeAdmin(player);
-                        try (PreparedStatement ps2 = conn.prepareStatement("DELETE FROM guild_admins WHERE player_uuid = ?")) {
-                            ps2.setString(1, player.toString());
-                            ps2.executeUpdate();
-                        } catch (Exception ignored) {}
+                // DB 성공 후 memory 갱신 (disband race 대비 null check)
+                synchronized (guildCache) {
+                    Guild guild = guildCache.get(guildName.toLowerCase());
+                    if (guild == null) {
+                        // disband가 먼저 진행됨. memory만 정리.
+                        playerGuildMap.remove(player);
+                    } else {
+                        guild.removeMember(player);
+                        playerGuildMap.remove(player);
+                        if (guild.isAdmin(player)) {
+                            guild.removeAdmin(player);
+                            try (PreparedStatement ps2 = conn.prepareStatement(
+                                    "DELETE FROM guild_admins WHERE player_uuid = ?")) {
+                                ps2.setString(1, player.toString());
+                                ps2.executeUpdate();
+                            } catch (Exception ignored) {}
+                        }
                     }
                 }
 
@@ -322,20 +394,55 @@ public class GuildManager {
     }
 
     public void disbandGuild(String name) {
-        Guild guild = guildCache.remove(name.toLowerCase());
-        if (guild != null) {
-            databaseManager.getExecutor().execute(() -> {
-                String sql = "DELETE FROM guilds WHERE name = ?";
-                try (Connection conn = databaseManager.getConnection();
-                     PreparedStatement ps1 = conn.prepareStatement(sql)) {
-                    ps1.setString(1, name);
-                    ps1.executeUpdate();
-                    guild.getMembers().forEach(playerGuildMap::remove);
-                } catch (Exception e) {
-                    org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
-                }
-            });
+        // 5-7: cache.remove → DB delete 순서. DB 실패 시 phantom guild 위험.
+        // DB 성공 후 cache + member map 정리. 실패 시 cache는 그대로 유지.
+        Guild guild;
+        Set<UUID> membersSnapshot;
+        synchronized (guildCache) {
+            guild = guildCache.get(name.toLowerCase());
+            if (guild == null || !disbandingGuilds.add(name.toLowerCase())) return;
+            membersSnapshot = new java.util.HashSet<>(guild.getMembers());
         }
+
+        databaseManager.getExecutor().execute(() -> {
+            // transaction으로 4개 테이블 모두 정리
+            String sqlGuilds = "DELETE FROM guilds WHERE name = ?";
+            String sqlMembers = "DELETE FROM guild_members WHERE guild_name = ?";
+            String sqlAdmins = "DELETE FROM guild_admins WHERE guild_name = ?";
+            String sqlAllies1 = "DELETE FROM guild_allies WHERE guild1 = ?";
+            String sqlAllies2 = "DELETE FROM guild_allies WHERE guild2 = ?";
+            try (Connection conn = databaseManager.getConnection()) {
+                conn.setAutoCommit(false);
+                try (PreparedStatement p1 = conn.prepareStatement(sqlGuilds);
+                     PreparedStatement p2 = conn.prepareStatement(sqlMembers);
+                     PreparedStatement p3 = conn.prepareStatement(sqlAdmins);
+                     PreparedStatement p4 = conn.prepareStatement(sqlAllies1);
+                     PreparedStatement p5 = conn.prepareStatement(sqlAllies2)) {
+                    p1.setString(1, name); p1.executeUpdate();
+                    p2.setString(1, name); p2.executeUpdate();
+                    p3.setString(1, name); p3.executeUpdate();
+                    p4.setString(1, name); p4.executeUpdate();
+                    p5.setString(1, name); p5.executeUpdate();
+                    conn.commit();
+                    // DB 성공 후 cache 정리
+                    synchronized (guildCache) {
+                        guildCache.remove(name.toLowerCase());
+                        membersSnapshot.forEach(playerGuildMap::remove);
+                    }
+                    for (UUID memberUuid : membersSnapshot) {
+                        Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(memberUuid);
+                        if (p != null) {
+                            p.sendMessage(Component.text("길드가 해산되었습니다.", NamedTextColor.RED));
+                        }
+                    }
+                } catch (Exception e) {
+                    conn.rollback();
+                    org.qoneq.minestom.util.SafeLog.warn("disbandGuild failed for " + name, e);
+                }
+            } catch (Exception e) {
+                org.qoneq.minestom.util.SafeLog.warn("Exception occurred", e);
+            }
+        });
     }
 
     public void setGuildKills(String guildName, int kills) {
@@ -384,7 +491,7 @@ public class GuildManager {
 
     public void promoteMember(String guildName, UUID player) {
         Guild guild = getGuild(guildName);
-        if (guild == null) return;
+        if (guild == null || disbandingGuilds.contains(guildName.toLowerCase())) return;
         databaseManager.getExecutor().execute(() -> {
             String sql = "INSERT OR IGNORE INTO guild_admins (guild_name, player_uuid) VALUES (?, ?)";
             try (Connection conn = databaseManager.getConnection();
@@ -401,7 +508,7 @@ public class GuildManager {
 
     public void demoteMember(String guildName, UUID player) {
         Guild guild = getGuild(guildName);
-        if (guild == null) return;
+        if (guild == null || disbandingGuilds.contains(guildName.toLowerCase())) return;
         databaseManager.getExecutor().execute(() -> {
             String sql = "DELETE FROM guild_admins WHERE player_uuid = ?";
             try (Connection conn = databaseManager.getConnection();

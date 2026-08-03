@@ -89,7 +89,7 @@ public class PartyManager {
             return;
         }
 
-        PartyInvite invite = new PartyInvite(inviter.getUuid());
+        PartyInvite invite = new PartyInvite(inviter.getUuid(), System.currentTimeMillis() + INVITE_LIFETIME.toMillis());
         pendingInvites.put(target.getUuid(), invite);
         MinecraftServer.getSchedulerManager().buildTask(() ->
                 pendingInvites.remove(target.getUuid(), invite))
@@ -113,7 +113,7 @@ public class PartyManager {
 
     public void denyInvite(Player player) {
         PartyInvite invite = pendingInvites.remove(player.getUuid());
-        if (invite == null) {
+        if (invite == null || System.currentTimeMillis() > invite.expiresAt()) {
             player.sendMessage(Component.text("받은 초대가 없습니다.", NamedTextColor.RED));
             return;
         }
@@ -127,8 +127,8 @@ public class PartyManager {
 
     public void acceptInvite(Player player) {
         PartyInvite invite = pendingInvites.remove(player.getUuid());
-        if (invite == null) {
-            player.sendMessage(Component.text("받은 초대가 없습니다.", NamedTextColor.RED));
+        if (invite == null || System.currentTimeMillis() > invite.expiresAt()) {
+            player.sendMessage(Component.text("받은 초대가 없거나 만료되었습니다.", NamedTextColor.RED));
             return;
         }
 
@@ -142,7 +142,10 @@ public class PartyManager {
             return;
         }
 
-        party.addMember(player.getUuid());
+        if (!party.addMember(player.getUuid())) {
+            player.sendMessage(Component.text("파티가 가득 찼습니다.", NamedTextColor.RED));
+            return;
+        }
         playerParties.put(player.getUuid(), party);
 
         for (UUID memberUuid : party.getMembers()) {
@@ -159,7 +162,31 @@ public class PartyManager {
             return;
 
         if (party.isLeader(player.getUuid())) {
-            disbandParty(party);
+            if (party.getSize() > 1) {
+                UUID nextLeader = null;
+                for (UUID member : party.getMembers()) {
+                    if (!member.equals(player.getUuid())) {
+                        nextLeader = member;
+                        break;
+                    }
+                }
+                if (nextLeader != null) {
+                    party.setLeader(nextLeader);
+                    party.removeMember(player.getUuid());
+                    playerParties.remove(player.getUuid());
+                    for (UUID memberUuid : party.getMembers()) {
+                        Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(memberUuid);
+                        if (p != null) {
+                            p.sendMessage(Component.text(player.getUsername() + " 님이 파티를 떠났습니다. " + p.getUsername() + " 님이 새 파티장이 되었습니다.", NamedTextColor.YELLOW));
+                        }
+                    }
+                    player.sendMessage(Component.text("파티를 떠났습니다.", NamedTextColor.RED));
+                } else {
+                    disbandParty(party);
+                }
+            } else {
+                disbandParty(party);
+            }
         } else {
             party.removeMember(player.getUuid());
             playerParties.remove(player.getUuid()); // Fix: Remove from map
@@ -212,7 +239,7 @@ public class PartyManager {
         return playerParties.get(uuid);
     }
 
-    private record PartyInvite(UUID inviter) {
+    private record PartyInvite(UUID inviter, long expiresAt) {
     }
 
     public void transferLeader(Player leader, Player target) {
@@ -282,7 +309,10 @@ public class PartyManager {
             return;
         }
 
-        party.addMember(player.getUuid());
+        if (!party.addMember(player.getUuid())) {
+            player.sendMessage(Component.text("파티가 가득 찼습니다.", NamedTextColor.RED));
+            return;
+        }
         playerParties.put(player.getUuid(), party);
 
         for (UUID memberUuid : party.getMembers()) {

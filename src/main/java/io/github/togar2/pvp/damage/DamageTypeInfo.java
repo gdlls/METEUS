@@ -13,14 +13,14 @@ import java.util.Set;
 public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boolean outOfWorld,
                              boolean unblockable, boolean fire, ScaleWithDifficulty scaleWithDifficulty,
                              boolean magic, boolean explosive, boolean fall, boolean thorns, boolean projectile,
-                             boolean freeze) {
+                             boolean freeze, boolean bypassesCooldown) {
 	private static final DamageTypeInfo DEFAULT = new DamageTypeInfo();
 
 	public DamageTypeInfo() {
 		this(
 				false, false, false,
 				false, false, ScaleWithDifficulty.NEVER,
-				false, false, false, false, false, false
+				false, false, false, false, false, false, false
 		);
 	}
 
@@ -32,11 +32,12 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			DamageType.EXPLOSION, DamageType.PLAYER_EXPLOSION, DamageType.BAD_RESPAWN_POINT,
 			DamageType.IN_FIRE, DamageType.ON_FIRE, DamageType.LAVA, DamageType.HOT_FLOOR,
 			DamageType.IN_WALL, DamageType.CRAMMING, DamageType.DROWN, DamageType.STARVE,
-			DamageType.FALL, DamageType.ENDER_PEARL, DamageType.FLY_INTO_WALL,
+			DamageType.CACTUS, DamageType.FALL, DamageType.ENDER_PEARL, DamageType.FLY_INTO_WALL,
 			DamageType.OUT_OF_WORLD, DamageType.GENERIC, DamageType.MAGIC,
 			DamageType.WITHER, DamageType.DRAGON_BREATH, DamageType.FREEZE,
 			DamageType.STALAGMITE, DamageType.OUTSIDE_BORDER, DamageType.GENERIC_KILL,
-			DamageType.CAMPFIRE, DamageType.SPEAR
+			DamageType.CAMPFIRE, DamageType.SPEAR, DamageType.SWEET_BERRY_BUSH,
+			DamageType.DRY_OUT, DamageType.LIGHTNING_BOLT
 	);
 	private static final Set<RegistryKey<DamageType>> BYPASSES_INVULNERABILITY = Set.of(
 			DamageType.OUT_OF_WORLD, DamageType.GENERIC_KILL
@@ -73,49 +74,71 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 
 	public static final Map<RegistryKey<DamageType>, DamageTypeInfo> INFO_MAP = new HashMap<>() {
 		{
+			// Fire damage types
 			put(DamageType.IN_FIRE, new DamageTypeInfo().fire(true));
 			put(DamageType.ON_FIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
 			put(DamageType.LAVA, new DamageTypeInfo().fire(true));
-			put(DamageType.CAMPFIRE, new DamageTypeInfo().fire(true));
 			put(DamageType.HOT_FLOOR, new DamageTypeInfo().fire(true));
-			put(DamageType.IN_WALL, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.CRAMMING, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.DROWN, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.STARVE, new DamageTypeInfo().bypassesArmor(true).unblockable(true));
-			put(DamageType.FALL, new DamageTypeInfo().bypassesArmor(true).fall(true));
-			put(DamageType.ENDER_PEARL, new DamageTypeInfo().bypassesArmor(true).fall(true));
-			put(DamageType.FLY_INTO_WALL, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.OUT_OF_WORLD, new DamageTypeInfo().bypassesArmor(true).outOfWorld(true).unblockable(true));
-			put(DamageType.GENERIC, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.GENERIC_KILL, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.MAGIC, new DamageTypeInfo().bypassesArmor(true).magic(true));
-			put(DamageType.INDIRECT_MAGIC, new DamageTypeInfo().bypassesArmor(true).magic(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.WITHER, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.FALLING_ANVIL, new DamageTypeInfo().damagesHelmet(true));
-			put(DamageType.FALLING_BLOCK, new DamageTypeInfo().damagesHelmet(true));
-			put(DamageType.DRAGON_BREATH, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.FREEZE, new DamageTypeInfo().freeze(true).bypassesArmor(true));
-			put(DamageType.FALLING_STALACTITE, new DamageTypeInfo().damagesHelmet(true));
-			put(DamageType.STALAGMITE, new DamageTypeInfo().bypassesArmor(true).fall(true));
-			put(DamageType.THORNS, new DamageTypeInfo().magic(true).thorns(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.EXPLOSION, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
-			put(DamageType.PLAYER_EXPLOSION, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
-			put(DamageType.BAD_RESPAWN_POINT, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
+			put(DamageType.CAMPFIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
 			put(DamageType.FIREBALL, new DamageTypeInfo().projectile(true).fire(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.UNATTRIBUTED_FIREBALL, new DamageTypeInfo().projectile(true).fire(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+
+			// Environmental damage types that bypass armor
+			put(DamageType.IN_WALL, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.CRAMMING, new DamageTypeInfo().bypassesArmor(true).bypassesCooldown(true));
+			put(DamageType.DROWN, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.STARVE, new DamageTypeInfo().bypassesArmor(true).unblockable(true).bypassesCooldown(true));
+			put(DamageType.CACTUS, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.LIGHTNING_BOLT, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.DRY_OUT, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.SWEET_BERRY_BUSH, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.FLY_INTO_WALL, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.OUT_OF_WORLD, new DamageTypeInfo().bypassesArmor(true).outOfWorld(true).unblockable(true).bypassesCooldown(true));
+			put(DamageType.GENERIC, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.WITHER, new DamageTypeInfo().bypassesArmor(true).bypassesCooldown(true));
+			put(DamageType.DRAGON_BREATH, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.FREEZE, new DamageTypeInfo().freeze(true).bypassesArmor(true).bypassesCooldown(true));
+			put(DamageType.STALAGMITE, new DamageTypeInfo().bypassesArmor(true).fall(true));
+			put(DamageType.OUTSIDE_BORDER, new DamageTypeInfo().bypassesArmor(true));
+			put(DamageType.GENERIC_KILL, new DamageTypeInfo().bypassesArmor(true).bypassesCooldown(true));
+			put(DamageType.MAGIC, new DamageTypeInfo().bypassesArmor(true).magic(true).bypassesCooldown(true));
+			put(DamageType.INDIRECT_MAGIC, new DamageTypeInfo().bypassesArmor(true).magic(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER).bypassesCooldown(true));
+			put(DamageType.SONIC_BOOM, new DamageTypeInfo().bypassesArmor(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+
+			// Fall damage types
+			put(DamageType.FALL, new DamageTypeInfo().bypassesArmor(true).fall(true));
+			put(DamageType.ENDER_PEARL, new DamageTypeInfo().bypassesArmor(true).fall(true));
+			put(DamageType.FALLING_ANVIL, new DamageTypeInfo().damagesHelmet(true));
+			put(DamageType.FALLING_BLOCK, new DamageTypeInfo().damagesHelmet(true));
+			put(DamageType.FALLING_STALACTITE, new DamageTypeInfo().damagesHelmet(true));
+
+			// Projectile damage types
 			put(DamageType.ARROW, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+			put(DamageType.TRIDENT, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+			put(DamageType.MOB_PROJECTILE, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.WITHER_SKULL, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.THROWN, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.WIND_CHARGE, new DamageTypeInfo().projectile(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.STING, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+			put(DamageType.SPIT, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+
+			// Attack damage types
 			put(DamageType.MOB_ATTACK, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.MOB_PROJECTILE, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+			put(DamageType.MOB_ATTACK_NO_AGGRO, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.PLAYER_ATTACK, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.TRIDENT, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.SPEAR, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.FIREWORKS, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.SONIC_BOOM, new DamageTypeInfo().bypassesArmor(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
-			put(DamageType.OUTSIDE_BORDER, new DamageTypeInfo().bypassesArmor(true));
+
+			// Explosion damage types
+			put(DamageType.EXPLOSION, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
+			put(DamageType.PLAYER_EXPLOSION, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
+			put(DamageType.BAD_RESPAWN_POINT, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
+			put(DamageType.FIREWORKS, new DamageTypeInfo().scale(ScaleWithDifficulty.ALWAYS).explosive(true));
+
+			// Mace smash
+			put(DamageType.MACE_SMASH, new DamageTypeInfo().scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
+
+			// Special
+			put(DamageType.THORNS, new DamageTypeInfo().magic(true).thorns(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 		}
 	};
 
@@ -124,7 +147,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -133,7 +156,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -142,7 +165,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -151,7 +174,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -160,7 +183,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -169,7 +192,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scale,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -178,7 +201,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -187,7 +210,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -196,7 +219,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -205,7 +228,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -214,7 +237,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -223,7 +246,16 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze
+				freeze, bypassesCooldown
+		);
+	}
+
+	public DamageTypeInfo bypassesCooldown(boolean bypassesCooldown) {
+		return new DamageTypeInfo(
+				damagesHelmet, bypassesArmor, outOfWorld,
+				unblockable, fire, scaleWithDifficulty,
+				magic, explosive, fall, thorns, projectile,
+				freeze, bypassesCooldown
 		);
 	}
 
@@ -240,6 +272,4 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			case NEVER -> false;
 		};
 	}
-
-	public boolean bypassesCooldown() { return false; }
 }

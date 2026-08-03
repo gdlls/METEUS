@@ -10,10 +10,14 @@ import net.minestom.server.entity.EntityType;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.damage.Damage;
+import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.entity.metadata.item.SplashPotionMeta;
+import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.component.PotionContents;
 import net.minestom.server.potion.Potion;
+import net.minestom.server.potion.PotionType;
 import net.minestom.server.worldevent.WorldEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -53,20 +57,79 @@ public final class ThrownPotion extends CustomEntityProjectile implements ItemHo
 		ItemStack item = getItem();
 		PotionContents contents = item.get(DataComponents.POTION_CONTENTS);
 		if (contents == null) contents = PotionContents.EMPTY;
-		List<Potion> potions = effectFeature.getAllPotions(contents);
 		Pos impact = lastCollisionPosition != null ? lastCollisionPosition : getPosition();
 
-		if (!potions.isEmpty()) applySplash(contents, impact);
+		// Vanilla AbstractThrownPotion.onHit: water potions take the water path,
+		// effect potions the potion path — they are exclusive.
+		boolean water = PotionType.WATER.equals(contents.potion());
+		List<Potion> potions = water ? List.of() : effectFeature.getAllPotions(contents);
+
+		if (water) {
+			applyWaterSplash(impact);
+		} else if (!potions.isEmpty()) {
+			applySplash(contents, impact);
+		}
 
 		boolean instant = potions.stream()
 				.anyMatch(potion -> potion.effect().registry().isInstantaneous());
 		WorldEvent particles = instant
 				? WorldEvent.PARTICLES_INSTANT_POTION_SPLASH
 				: WorldEvent.PARTICLES_SPELL_POTION_SPLASH;
-		EffectUtil.sendNearby(
-				Objects.requireNonNull(getInstance()), particles,
-				impact.blockX(), impact.blockY(), impact.blockZ(),
-				effectFeature.getPotionColor(contents), 64.0, false);
+		net.minestom.server.network.packet.server.play.WorldEventPacket packet = new net.minestom.server.network.packet.server.play.WorldEventPacket(
+				particles.id(), impact, effectFeature.getPotionColor(contents), false);
+		sendPacketToViewersAndSelf(packet);
+	}
+
+	// Vanilla AbstractThrownPotion.onHitAsWater: damage water-sensitive entities for
+	// 1.0 indirect magic, extinguish burning entities, and douse fire around the hit.
+	private void applyWaterSplash(Pos impact) {
+		Instance instance = Objects.requireNonNull(getInstance());
+		Entity shooter = getShooter();
+		BoundingBox potionBox = getBoundingBox();
+		BoundingBox searchBox = potionBox.growSymmetrically(4.0, 2.0, 4.0);
+
+		for (Entity entity : instance.getEntities()) {
+			if (!searchBox.intersectEntity(impact, entity)) continue;
+			if (!(entity instanceof LivingEntity living)) continue;
+			if (entity != shooter
+					&& !io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, entity)) {
+				continue;
+			}
+
+			double distanceSquared = boxDistanceSquared(
+					potionBox, impact, entity, getHitboxMargin());
+			if (distanceSquared >= SPLASH_RANGE_SQUARED) continue;
+
+			if (isWaterSensitive(entity)) {
+				living.damage(new Damage(DamageType.INDIRECT_MAGIC, this, shooter, null, 1.0F));
+			}
+			if (entity.isOnFire()) {
+				living.setFireTicks(0);
+			}
+		}
+
+		// Vanilla dowseFire on the hit block plus its horizontal neighbors.
+		int bx = impact.blockX();
+		int by = impact.blockY();
+		int bz = impact.blockZ();
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				net.minestom.server.instance.block.Block block = instance.getBlock(bx + dx, by, bz + dz);
+				if (block == net.minestom.server.instance.block.Block.FIRE) {
+					instance.setBlock(bx + dx, by, bz + dz, net.minestom.server.instance.block.Block.AIR);
+				}
+			}
+		}
+	}
+
+	// Vanilla 1.21.11: Blaze, EnderMan, Strider and SnowGolem override
+	// isSensitiveToWater to return true.
+	private static boolean isWaterSensitive(Entity entity) {
+		EntityType type = entity.getEntityType();
+		return type == EntityType.BLAZE
+				|| type == EntityType.ENDERMAN
+				|| type == EntityType.STRIDER
+				|| type == EntityType.SNOW_GOLEM;
 	}
 
 	private void applySplash(PotionContents contents, Pos impact) {

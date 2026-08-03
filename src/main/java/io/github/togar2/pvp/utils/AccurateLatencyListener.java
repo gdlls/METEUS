@@ -20,7 +20,8 @@ public class AccurateLatencyListener {
 			return;
 		}
 		player.refreshAnswerKeepAlive(true);
-		long sendTime = player.getTag(SEND_TIME);
+		Long sendTime = player.getTag(SEND_TIME);
+		if (sendTime == null) return;
 		// Update latency
 		final int latency = (int) (System.currentTimeMillis() - sendTime);
 		player.refreshLatency(latency);

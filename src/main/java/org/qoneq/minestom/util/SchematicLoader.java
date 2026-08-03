@@ -58,6 +58,9 @@ public final class SchematicLoader {
      * around that spawn so players never drop in before the floor exists.
      */
     public static Pos installFromResource(String resourcePath, Instance instance) throws IOException {
+        if (resourcePath == null || resourcePath.contains("..") || resourcePath.contains("\0")) {
+            throw new IllegalArgumentException("Invalid resource path: " + resourcePath);
+        }
         CompoundBinaryTag root;
         try (InputStream in = SchematicLoader.class.getResourceAsStream(resourcePath)) {
             if (in == null) {

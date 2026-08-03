@@ -57,9 +57,9 @@ public class TokenExchangeGUI {
                 .build());
 
         // Convert options
-        inventory.setItemStack(11, createConvertItem(1, 100, Material.GOLD_NUGGET));
-        inventory.setItemStack(13, createConvertItem(10, 1000, Material.GOLD_INGOT));
-        inventory.setItemStack(15, createConvertItem(100, 10000, Material.GOLD_BLOCK));
+        inventory.setItemStack(11, createConvertItem(100, 1, Material.GOLD_NUGGET));
+        inventory.setItemStack(13, createConvertItem(1000, 10, Material.GOLD_INGOT));
+        inventory.setItemStack(15, createConvertItem(10000, 100, Material.GOLD_BLOCK));
 
         // Close/Back
         inventory.setItemStack(22, ItemStack.builder(Material.BARRIER)
@@ -69,15 +69,15 @@ public class TokenExchangeGUI {
         player.openInventory(inventory);
     }
 
-    private ItemStack createConvertItem(int tokens, int coins, Material material) {
+    private ItemStack createConvertItem(int coins, int tokens, Material material) {
         return ItemStack.builder(material)
                 .set(DataComponents.CUSTOM_NAME,
-                        Component.text(tokens + " 토큰 교환", NamedTextColor.GREEN, TextDecoration.BOLD))
+                        Component.text(tokens + " 토큰 구매", NamedTextColor.GREEN, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
-                        Component.text("클릭 시 ", NamedTextColor.GRAY)
-                                .append(Component.text(tokens + " 토큰", NamedTextColor.GOLD))
+                        Component.text("클릭 시 ", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)
+                                .append(Component.text(coins + " 코인", NamedTextColor.YELLOW))
                                 .append(Component.text("을 사용하여", NamedTextColor.GRAY)),
-                        Component.text(coins + " 코인", NamedTextColor.YELLOW)
+                        Component.text(tokens + " 토큰", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false)
                                 .append(Component.text("으로 교환합니다.", NamedTextColor.GRAY))))
                 .build();
     }
@@ -91,35 +91,38 @@ public class TokenExchangeGUI {
             return;
         }
 
-        int tokensToSpend = 0;
-        int coinsToGain = 0;
+        int coinsToSpend = 0;
+        int tokensToGain = 0;
 
         if (slot == 11) {
-            tokensToSpend = 1;
-            coinsToGain = 100;
+            coinsToSpend = 100;
+            tokensToGain = 1;
         } else if (slot == 13) {
-            tokensToSpend = 10;
-            coinsToGain = 1000;
+            coinsToSpend = 1000;
+            tokensToGain = 10;
         } else if (slot == 15) {
-            tokensToSpend = 100;
-            coinsToGain = 10000;
+            coinsToSpend = 10000;
+            tokensToGain = 100;
         }
 
-        if (tokensToSpend > 0) {
+        if (coinsToSpend > 0) {
             PlayerStats stats = playerDataManager.getStats(player.getUuid());
-            if (stats.getTokens() >= tokensToSpend) {
-                stats.setTokens(stats.getTokens() - tokensToSpend);
-                stats.addCoins(coinsToGain);
+            if (stats.getCoins() >= coinsToSpend) {
+                stats.setCoins(stats.getCoins() - coinsToSpend);
+                stats.addTokens(tokensToGain);
                 playerDataManager.save(player.getUuid());
                 player.sendMessage(Component.text("[!] ", NamedTextColor.GREEN)
-                        .append(Component.text(tokensToSpend + " 토큰", NamedTextColor.GOLD))
+                        .append(Component.text(coinsToSpend + " 코인", NamedTextColor.YELLOW))
                         .append(Component.text("을 ", NamedTextColor.WHITE))
-                        .append(Component.text(coinsToGain + " 코인", NamedTextColor.YELLOW))
+                        .append(Component.text(tokensToGain + " 토큰", NamedTextColor.GOLD))
                         .append(Component.text("으로 교환했습니다!", NamedTextColor.WHITE)));
                 open(player); // Refresh GUI
             } else {
-                player.sendMessage(Component.text("[!] ", NamedTextColor.RED)
-                        .append(Component.text("토큰이 부족합니다.", NamedTextColor.WHITE)));
+                player.sendMessage(Component.text("[!] 코인이 부족합니다. (필요: " + coinsToSpend + ")", NamedTextColor.RED));
+                player.playSound(net.kyori.adventure.sound.Sound.sound(
+                        net.minestom.server.sound.SoundEvent.ENTITY_VILLAGER_NO,
+                        net.kyori.adventure.sound.Sound.Source.MASTER,
+                        1f, 1f));
             }
         }
     }

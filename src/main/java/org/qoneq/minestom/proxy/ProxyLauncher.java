@@ -56,6 +56,13 @@ public final class ProxyLauncher {
 
     private static volatile Process child;
 
+    // 5-10: auto-restart 한계. 1분 내 3회까지만 재시작 (infinite loop 방지).
+    private static final int MAX_RESTARTS_PER_WINDOW = 3;
+    private static final long RESTART_WINDOW_NANOS = 60_000_000_000L; // 1분
+    private static long lastRestartNanos = 0L;
+    private static int restartCount = 0;
+    private static volatile boolean restartRequested = false;
+
     private static final String BUNDLE_VELOCITY = "/proxy-bundle/velocity.jar";
     private static final String BUNDLE_VIAVERSION = "/proxy-bundle/plugins/ViaVersion.jar";
     private static final String BUNDLE_VIABACKWARDS = "/proxy-bundle/plugins/ViaBackwards.jar";
@@ -149,9 +156,14 @@ public final class ProxyLauncher {
      * reads) holds it. Priority: the configured secret, then an existing secret file, then a freshly
      * generated one. This keeps an existing deployment's secret and bootstraps a fresh one with no
      * manual step.
+     *
+     * <p>5-1: rotation 시 {@code forwarding.secret.new}에 새 secret을 별도 저장.
+     * Velocity는 single secret만 지원하므로 실제 swap은 {@code mv forwarding.secret.new
+     * forwarding.secret && restart velocity}. Backend는 restart 후 새 secret 사용.</p>
      */
     private static String ensureForwardingSecret(Path dir, String configuredSecret) {
         Path secretFile = dir.resolve("forwarding.secret");
+        Path newSecretFile = dir.resolve("forwarding.secret.new");
         String secret = null;
 
         if (configuredSecret != null && !configuredSecret.isBlank()) {
@@ -177,10 +189,32 @@ public final class ProxyLauncher {
             if (!secret.equals(onDisk)) {
                 Files.writeString(secretFile, secret, StandardCharsets.UTF_8);
             }
+            // rotation 진행 중: 새 secret이 별도 파일에 있으면 같이 저장
+            if (Files.isRegularFile(newSecretFile)) {
+                System.out.println("[PROXY] Detected forwarding.secret.new — rotation pending. "
+                        + "Complete by: mv forwarding.secret.new forwarding.secret && restart Velocity");
+            }
         } catch (IOException e) {
             System.err.println("[PROXY] Could not write forwarding.secret: " + e.getMessage());
         }
         return secret;
+    }
+
+    /**
+     * 5-1: secret rotation을 위한 새 secret 파일 작성.
+     * 운영자가 {@code /proxy rotate-secret <new>}로 호출.
+     * 새 secret은 {@code forwarding.secret.new}에 저장되며, Velocity 재시작 시 swap.
+     */
+    public static void stageRotationSecret(Path dir, String newSecret) {
+        if (newSecret == null || newSecret.length() < 16) {
+            throw new IllegalArgumentException("Secret must be at least 16 chars");
+        }
+        try {
+            Files.writeString(dir.resolve("forwarding.secret.new"), newSecret, StandardCharsets.UTF_8);
+            System.out.println("[PROXY] Staged rotation secret. Restart Velocity to complete the rotation.");
+        } catch (IOException e) {
+            System.err.println("[PROXY] Could not stage rotation secret: " + e.getMessage());
+        }
     }
 
     private static String generateSecret() {
@@ -196,18 +230,50 @@ public final class ProxyLauncher {
             return;
         }
 
-        int bindPort = config.getInt("proxy.bind-port", 25565);
-        int backendPort = config.getInt("server.port", 25566);
+        int bindPort = config.getInt("proxy.bind-port", 48108);
+        String bindHost = config.getString("proxy.bind-host", "0.0.0.0");
+        String bindAddress = bindHost.contains(":") && !bindHost.startsWith("[") ? "[" + bindHost + "]:" + bindPort : bindHost + ":" + bindPort;
+
         boolean onlineMode = config.getBoolean("proxy.velocity.online-mode", true);
         boolean forceKeyAuth = config.getBoolean("proxy.velocity.force-key-authentication", true);
         boolean preventClientProxy = config.getBoolean("proxy.velocity.prevent-client-proxy-connections", false);
         String pingPassthrough = config.getString("proxy.velocity.ping-passthrough", "DESCRIPTION");
         boolean haproxy = config.getBoolean("proxy.haproxy-protocol", false);
 
+        StringBuilder serversSection = new StringBuilder("[servers]\n");
+        StringBuilder trySection = new StringBuilder("try = [\n");
+        String[] backends = config.getStringList("proxy.backends");
+        boolean firstTry = true;
+        
+        for (String backend : backends) {
+            String[] parts = backend.split("\\|");
+            if (parts.length >= 3) {
+                String id = parts[0];
+                String ip = parts[1];
+                String portStr = parts[2];
+                // Bug Fix: IPv6 parsing
+                String formattedIp = ip.contains(":") && !ip.startsWith("[") ? "[" + ip + "]" : ip;
+                serversSection.append(id).append(" = \"").append(formattedIp).append(":").append(portStr).append("\"\n");
+                
+                if (firstTry) {
+                    trySection.append("    \"").append(id).append("\"\n");
+                    firstTry = false;
+                } else {
+                    trySection.insert(trySection.length() - 2, ",\n    \"" + id + "\"");
+                }
+            }
+        }
+        if (firstTry) {
+            // fallback
+            serversSection.append("lobby = \"127.0.0.1:").append(config.getInt("server.port", 48029)).append("\"\n");
+            trySection.append("    \"lobby\"\n");
+        }
+        trySection.append("]\n");
+
         String content = """
                 config-version = "2.7"
-                bind = "0.0.0.0:%d"
-                motd = "<gold>METEUS</gold> <gray>[1.20.4+ via Velocity]</gray>"
+                bind = "%s"
+                motd = "                    <gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]<newline>                <red><bold>FFA</bold></red> <dark_gray>| <yellow><bold>듀얼</bold></yellow> <dark_gray>| <light_purple><bold>파티</bold></light_purple> <dark_gray>| <green><bold>길드</bold></green>"
                 show-max-players = %d
                 online-mode = %b
                 force-key-authentication = %b
@@ -220,12 +286,8 @@ public final class ProxyLauncher {
                 sample-players-in-ping = false
                 enable-player-address-logging = true
 
-                [servers]
-                lobby = "127.0.0.1:%d"
-                try = [
-                    "lobby"
-                ]
-
+                %s
+                %s
                 [forced-hosts]
 
                 [advanced]
@@ -255,9 +317,9 @@ public final class ProxyLauncher {
                 port = %d
                 map = "Velocity"
                 show-plugins = false
-                """.formatted(bindPort, config.getInt("server.max-players", 2026),
+                """.formatted(bindAddress, config.getInt("server.max-players", 2026),
                 onlineMode, forceKeyAuth, preventClientProxy,
-                pingPassthrough, backendPort, haproxy, bindPort);
+                pingPassthrough, serversSection.toString().trim(), trySection.toString().trim(), haproxy, bindPort);
 
         try {
             Files.writeString(toml, content, StandardCharsets.UTF_8);
@@ -287,7 +349,7 @@ public final class ProxyLauncher {
             return;
         }
 
-        int bindPort = config.getInt("proxy.bind-port", 25565);
+        int bindPort = config.getInt("proxy.bind-port", 48108);
         if (isPortInUse(bindPort)) {
             System.out.println("[PROXY] Port :" + bindPort + " already in use — assuming a proxy is already running; "
                     + "not launching another.");
@@ -385,8 +447,35 @@ public final class ProxyLauncher {
             System.out.println("[PROXY] Launched Velocity: " + jar.getFileName() + " (pid=" + p.pid()
                     + "). Players connect on :" + bindPort + ". Proxy logs -> " + log.getPath());
             Runtime.getRuntime().addShutdownHook(new Thread(ProxyLauncher::shutdown, "ProxyLauncher-Shutdown"));
-            p.onExit().thenAccept(proc -> System.out.println(
-                    "[PROXY] Velocity child exited (code " + proc.exitValue() + "); see " + log.getPath()));
+            p.onExit().thenAccept(proc -> {
+                int exitCode = proc.exitValue();
+                System.out.println("[PROXY] Velocity child exited (code " + exitCode + "); see " + log.getPath());
+                // 5-10: auto-restart on crash (1분 내 3회 한계).
+                // exit 0 = 정상 종료 (shutdown 호출) → 재시작 안 함.
+                // exit != 0 = crash → 5초 후 재시작, 한도 초과 시 포기.
+                if (exitCode == 0 || restartRequested || proc != child) {
+                    return;
+                }
+                long now = System.nanoTime();
+                if (now - lastRestartNanos > RESTART_WINDOW_NANOS) {
+                    restartCount = 0;
+                    lastRestartNanos = now;
+                }
+                if (restartCount >= MAX_RESTARTS_PER_WINDOW) {
+                    System.err.println("[PROXY] Restart limit (" + MAX_RESTARTS_PER_WINDOW
+                            + " per minute) reached. Velocity child will NOT be auto-restarted. "
+                            + "Check " + log.getPath() + " for root cause.");
+                    return;
+                }
+                restartCount++;
+                System.out.println("[PROXY] Scheduling Velocity restart in 5s (attempt "
+                        + restartCount + "/" + MAX_RESTARTS_PER_WINDOW + ")");
+                net.minestom.server.MinecraftServer.getSchedulerManager().scheduleTask(() -> {
+                    if (restartRequested) return net.minestom.server.timer.TaskSchedule.stop();
+                    launch(dir, jar, bindPort);
+                    return net.minestom.server.timer.TaskSchedule.stop();
+                }, net.minestom.server.timer.TaskSchedule.seconds(5));
+            });
         } catch (IOException e) {
             System.err.println("[PROXY] Failed to launch Velocity child: " + e.getMessage()
                     + " — backend continues without a bundled proxy.");
@@ -395,6 +484,8 @@ public final class ProxyLauncher {
 
     /** Stops the child proxy if one is running. Invoked by the shutdown hook. */
     public static void shutdown() {
+        // 5-10: 정상 종료 시 restartRequested = true로 표시 → onExit에서 재시작 안 함.
+        restartRequested = true;
         Process p = child;
         if (p != null && p.isAlive()) {
             System.out.println("[PROXY] Stopping Velocity child (pid=" + p.pid() + ")...");

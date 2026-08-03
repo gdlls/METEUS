@@ -38,16 +38,12 @@ public class KitCustomizationSelectionGUI {
             inventory.setItemStack(i, filler);
         }
 
-        // Use same slots as KitSelectorGUI
-        int[] slots = {
-                11, 12, 13, 14, 15,
-                21, 22, 23, 24, 25
-        };
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
 
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             PVPKit kit = kits[i];
-            ItemStack icon = ItemStack.builder(kit.getIcon())
+            ItemStack icon = kit.getDisplayItemBuilder()
                     .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName()))
                     .set(DataComponents.LORE, List.of(
                             Component.text("§8§m                       "),
@@ -76,11 +72,8 @@ public class KitCustomizationSelectionGUI {
             return;
         }
 
-        int[] slots = {
-                11, 12, 13, 14, 15,
-                21, 22, 23, 24, 25
-        };
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
 
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             if (slot == slots[i]) {

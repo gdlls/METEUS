@@ -3,13 +3,13 @@ package org.qoneq.minestom.combat;
 import io.github.togar2.pvp.entity.explosion.TntEntity;
 import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.minestom.server.ServerFlag;
-import net.minestom.server.component.DataComponents;
 import net.minestom.server.coordinate.BlockVec;
 import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
-import net.minestom.server.entity.EquipmentSlot;
+import net.minestom.server.entity.GameMode;
+import net.minestom.server.entity.ItemEntity;
 import net.minestom.server.entity.LivingEntity;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
@@ -19,8 +19,8 @@ import net.minestom.server.instance.Explosion;
 import net.minestom.server.instance.ExplosionSupplier;
 import net.minestom.server.instance.Instance;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.item.component.EnchantmentList;
-import net.minestom.server.item.enchant.Enchantment;
+import net.minestom.server.item.ItemStack;
+import net.minestom.server.item.Material;
 import net.minestom.server.network.packet.server.play.ExplosionPacket;
 import net.minestom.server.particle.Particle;
 import net.minestom.server.sound.SoundEvent;
@@ -37,10 +37,6 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
-	public static boolean shouldSuppressAnchorAboveWater(boolean anchor, Block block) {
-		return anchor && block != null && block.compare(Block.WATER);
-	}
-
     private static final WeightedList<ExplosionPacket.BlockParticleInfo> PARTICLES = WeightedList.of(
             new WeightedList.Entry<>(new ExplosionPacket.BlockParticleInfo(Particle.POOF, 0.5f, 1.0f), 1),
             new WeightedList.Entry<>(new ExplosionPacket.BlockParticleInfo(Particle.SMOKE, 1.0f, 1.0f), 1)
@@ -96,6 +92,11 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                     double impact = (1.0D - normalizedDistance) * exposure;
                     if (impact <= 0.0D) continue;
 
+                    // Vanilla Player.ignoreExplosion: creative + flying players are fully unaffected.
+                    if (entity instanceof Player player && player.getGameMode() == GameMode.CREATIVE && player.isFlying()) {
+                        continue;
+                    }
+
                     double knockbackStrength = impact;
                     if (entity instanceof LivingEntity victim) {
                         double damage = (impact * impact + impact) / 2.0D * 7.0D * radius + 1.0D;
@@ -117,7 +118,9 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
 
                     Vec knockback = new Vec(dx / distance, dy / distance, dz / distance).mul(knockbackStrength);
                     if (entity instanceof Player player) {
-                        if (!player.getGameMode().invulnerable() && !player.isFlying()) {
+                        // Vanilla: only non-spectator players (and non-flying creative) get knockback sync.
+                        if (player.getGameMode() != GameMode.SPECTATOR
+                                && (player.getGameMode() != GameMode.CREATIVE || !player.isFlying())) {
                             playerKnockback.put(player, knockback);
                             player.setVelocity(player.getVelocity().add(knockback.mul(ServerFlag.SERVER_TICKS_PER_SECOND)));
                         }
@@ -136,10 +139,13 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
 
                 Entity causingEntity = getCausingEntity(instance, additionalData);
                 for (Point pos : blocks) {
-                    if (instance.getBlock(pos).compare(Block.TNT)) {
+                    Block block = instance.getBlock(pos);
+                    if (block.compare(Block.TNT)) {
                         TntEntity tnt = new TntEntity(causingEntity);
                         tnt.setFuse(ThreadLocalRandom.current().nextInt(20) + 10);
                         tnt.setInstance(instance, pos.add(0.5D, 0.0D, 0.5D));
+                    } else {
+                        dropBlockItem(instance, block, pos);
                     }
                     instance.setBlock(pos, Block.AIR);
                 }
@@ -231,39 +237,36 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
         }
         if (additionalData.keySet().contains("causingEntityId")) {
             int entityId = additionalData.getInt("causingEntityId");
-            return instance.getEntities().stream()
-                    .filter(entity -> entity.getEntityId() == entityId)
-                    .findFirst()
-                    .orElse(null);
+            for (Entity entity : instance.getEntities()) {
+                if (entity.getEntityId() == entityId) return entity;
+            }
+            return null;
         }
         if (additionalData.keySet().contains("causingEntity")) {
             UUID uuid = UUID.fromString(additionalData.getString("causingEntity"));
-            return instance.getEntities().stream()
-                    .filter(entity -> entity.getUuid().equals(uuid))
-                    .findFirst()
-                    .orElse(null);
+            for (Entity entity : instance.getEntities()) {
+                if (entity.getUuid().equals(uuid)) return entity;
+            }
+            return null;
         }
         return null;
     }
 
-    private int getBlastProtectionLevel(LivingEntity entity) {
-        int level = 0;
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            if (!slot.isArmor()) continue;
-            EnchantmentList enchantments = entity.getEquipment(slot).get(DataComponents.ENCHANTMENTS);
-            if (enchantments != null) {
-                level += enchantments.level(Enchantment.BLAST_PROTECTION);
-            }
+    private void dropBlockItem(Instance instance, Block block, Point pos) {
+        Material material = block.registry().material();
+        if (material == null) return;
+        // Vanilla loot tables: grass and dirt path drop dirt when broken without a tool.
+        if (block.compare(Block.GRASS_BLOCK) || block.compare(Block.DIRT_PATH)) {
+            material = Material.DIRT;
         }
-        return level;
+        ItemEntity item = new ItemEntity(ItemStack.of(material));
+        item.setInstance(instance, pos.add(0.5D, 0.0D, 0.5D));
     }
 
     private double getExplosionKnockback(LivingEntity entity, double impact) {
+        // Vanilla: knockback is reduced only by the EXPLOSION_KNOCKBACK_RESISTANCE attribute.
+        // Blast Protection reduces damage (handled by the damage pipeline), not knockback.
         double resistance = Math.clamp(entity.getAttributeValue(Attribute.EXPLOSION_KNOCKBACK_RESISTANCE), 0.0D, 1.0D);
-        int blastProtectionLevel = getBlastProtectionLevel(entity);
-        if (blastProtectionLevel > 0) {
-            resistance = Math.max(resistance, Math.clamp(blastProtectionLevel * 0.15D, 0.0D, 1.0D));
-        }
         return impact * (1.0D - resistance);
     }
 

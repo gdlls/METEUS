@@ -43,7 +43,7 @@ public class VanillaAttackCooldownFeature implements AttackCooldownFeature, Regi
 			// on the same item type do not reset the vanilla attack ticker.
 			if (event.getPlayer().getItemInMainHand().material()
 					!= event.getPlayer().getInventory().getItemStack(event.getNewSlot()).material()) {
-				resetCooldownProgress(event.getPlayer());
+				// resetCooldownProgress(event.getPlayer()); // Removed for '격파 스왑' (Attribute Swapping)
 			}
 		}).build());
 	}

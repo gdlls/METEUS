@@ -19,8 +19,20 @@ public final class CombatEntityOwnership {
         if (entity == null) return;
         if (owner instanceof Player player) {
             entity.setTag(OWNER_UUID, player.getUuid().toString());
-            entity.updateViewableRule(viewer -> !(viewer instanceof Player)
-                    || viewer == player || player.getViewers().contains(viewer));
+            entity.updateViewableRule(viewer -> {
+                if (!(viewer instanceof Player vPlayer)) return true;
+                if (vPlayer == player) return true;
+                
+                // If viewer is in a game, check if they are waiting (spectator) or fighting the owner
+                org.qoneq.minestom.game.AbstractGameMode mode = org.qoneq.minestom.Main.getGameManager().getPlayerGame(vPlayer);
+                if (mode instanceof org.qoneq.minestom.game.FFAMode ffa) {
+                    if (!ffa.isInCombat(vPlayer)) return true; // Spectators see everything
+                    return ffa.isFighting(player, vPlayer); // Combatants only see their opponent's entities
+                }
+                
+                // Fallback for other modes (e.g. duel, party)
+                return player.getViewers().contains(viewer);
+            });
         } else {
             entity.removeTag(OWNER_UUID);
         }

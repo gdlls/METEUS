@@ -22,12 +22,12 @@ import net.minestom.server.world.biome.Biome;
  * sealing the arena.
  */
 public final class DuelArenaGenerator {
-    /** Half extent: the arena spans x,z ∈ [-HALF, HALF) = 150 blocks centred on the origin. */
-    public static final int HALF = 75;
+    /** Half extent: the arena spans x,z ∈ [-HALF, HALF) = 100 blocks centred on the origin. */
+    public static final int HALF = 50;
     public static final int WALL_THICKNESS = 3;
-    public static final int CEILING_Y = 100;
+    public static final int CEILING_Y = 310;
     public static final int BEDROCK_Y = -64;
-    public static final int SURFACE_Y = 0;
+    public static final int SURFACE_Y = 1;
 
     private static final Block[] SURFACE = {
             Block.GRASS_BLOCK, Block.LIME_TERRACOTTA, Block.GREEN_TERRACOTTA
@@ -53,19 +53,18 @@ public final class DuelArenaGenerator {
             var mod = unit.modifier();
             mod.fillBiome(Biome.PLAINS);
 
-            // Sub-surface: stone (y -63..-3) then dirt (y -2..-1) as cuboid fills (end-exclusive).
-            mod.fill(new Vec(x0, -63, z0), new Vec(x1, -2, z1), Block.STONE);
-            mod.fill(new Vec(x0, -2, z0), new Vec(x1, SURFACE_Y, z1), Block.DIRT);
-            // Ceiling barrier across the whole footprint at y = CEILING_Y.
-            mod.fill(new Vec(x0, CEILING_Y, z0), new Vec(x1, CEILING_Y + 1, z1), Block.BARRIER);
+            // Sub-surface: dirt (y -63..0) as cuboid fills (end-exclusive).
+            mod.fill(new Vec(x0, -63, z0), new Vec(x1, SURFACE_Y, z1), Block.DIRT);
+            // Ceiling barrier across the whole footprint at y = CEILING_Y to CEILING_Y + 2 (3 layers).
+            mod.fill(new Vec(x0, CEILING_Y, z0), new Vec(x1, CEILING_Y + 3, z1), Block.BARRIER);
 
             for (int x = x0; x < x1; x++) {
                 for (int z = z0; z < z1; z++) {
                     mod.setBlock(x, BEDROCK_Y, z, Block.BEDROCK);
                     mod.setBlock(x, SURFACE_Y, z, surfaceBlock(x, z));
                     if (isWall(x, z)) {
-                        // Perimeter wall column: barrier y = 1..CEILING_Y-1 (meets the ceiling above).
-                        mod.fill(new Vec(x, 1, z), new Vec(x + 1, CEILING_Y, z + 1), Block.BARRIER);
+                        // Perimeter wall column: barrier y = BEDROCK_Y..CEILING_Y-1 (meets the ceiling above).
+                        mod.fill(new Vec(x, BEDROCK_Y, z), new Vec(x + 1, CEILING_Y, z + 1), Block.BARRIER);
                     }
                 }
             }

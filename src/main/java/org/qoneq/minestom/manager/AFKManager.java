@@ -7,34 +7,35 @@ import net.minestom.server.entity.Player;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import net.minestom.server.tag.Tag;
 
 public class AFKManager {
-    private final Set<UUID> afkPlayers = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Long> lastActivity = new ConcurrentHashMap<>();
+    private static final Tag<Boolean> AFK_STATUS = Tag.Boolean("afk_status").defaultValue(false);
+    private static final Tag<Long> LAST_ACTIVITY = Tag.Long("last_activity").defaultValue(0L);
     private static final long AFK_TIMEOUT = 5 * 60 * 1000L; // 5 minutes
-    private OpManager opManager;
+    private final OpManager opManager;
 
-    public void setOpManager(OpManager opManager) {
+    // 5-4: 생성자에서 opManager 주입. setOpManager 후 초기화 race 방지.
+    public AFKManager(OpManager opManager) {
         this.opManager = opManager;
     }
 
     public void updateActivity(Player player) {
         long now = System.currentTimeMillis();
-        long last = lastActivity.getOrDefault(player.getUuid(), 0L);
+        long last = player.getTag(LAST_ACTIVITY);
         
         // Optimization: Only update map if at least 1 second has passed
         if (now - last > 1000) {
-            lastActivity.put(player.getUuid(), now);
+            player.setTag(LAST_ACTIVITY, now);
         }
         
-        if (afkPlayers.contains(player.getUuid())) {
+        if (player.getTag(AFK_STATUS)) {
             setAFK(player, false);
         }
     }
 
     public void toggleAFK(Player player) {
-        if (afkPlayers.contains(player.getUuid())) {
+        if (player.getTag(AFK_STATUS)) {
             setAFK(player, false);
         } else {
             setAFK(player, true);
@@ -43,20 +44,16 @@ public class AFKManager {
 
     public void setAFK(Player player, boolean afk) {
         if (afk) {
-            afkPlayers.add(player.getUuid());
+            player.setTag(AFK_STATUS, true);
             player.sendMessage(Component.text("잠수 상태로 전환되었습니다.", NamedTextColor.YELLOW));
         } else {
-            afkPlayers.remove(player.getUuid());
+            player.setTag(AFK_STATUS, false);
             player.sendMessage(Component.text("잠수 상태를 해제했습니다.", NamedTextColor.GREEN));
         }
     }
 
-    public boolean isAFK(UUID uuid) {
-        return afkPlayers.contains(uuid);
-    }
-
     public boolean isAFK(Player player) {
-        return isAFK(player.getUuid());
+        return player.getTag(AFK_STATUS);
     }
 
     public void checkAFK() {
@@ -65,15 +62,16 @@ public class AFKManager {
             if (opManager != null && opManager.isOp(player))
                 continue; // OP는 면제
 
-            long last = lastActivity.getOrDefault(player.getUuid(), now);
-            if (now - last > AFK_TIMEOUT && !afkPlayers.contains(player.getUuid())) {
+            long last = player.getTag(LAST_ACTIVITY);
+            if (last == 0L) last = now; // 처음엔 킥 방지
+            
+            if (now - last > AFK_TIMEOUT && !player.getTag(AFK_STATUS)) {
                 player.kick(Component.text("§c[AFK] 5분 이상 움직임이 없어 서버에서 추방되었습니다.", NamedTextColor.RED));
             }
         }
     }
 
     public void onDisconnect(Player player) {
-        afkPlayers.remove(player.getUuid());
-        lastActivity.remove(player.getUuid());
+        // Tag is automatically GC'd when player object is removed
     }
 }

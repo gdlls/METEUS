@@ -15,13 +15,21 @@ public class PlayTimeManager {
     private final Map<UUID, Long> loginTimes = new ConcurrentHashMap<>();
     private long lastMonthlyReset = System.currentTimeMillis();
 
+    private final net.minestom.server.timer.Task updateTask;
+
     public PlayTimeManager(PlayerDataManager playerDataManager) {
         this.playerDataManager = playerDataManager;
 
         // Update every minute
-        MinecraftServer.getSchedulerManager().buildTask(this::updateAll)
+        this.updateTask = MinecraftServer.getSchedulerManager().buildTask(this::updateAll)
                 .repeat(1, ChronoUnit.MINUTES)
                 .schedule();
+    }
+
+    public void shutdown() {
+        if (updateTask != null && updateTask.isAlive()) {
+            updateTask.cancel();
+        }
     }
 
     public void onLogin(Player player) {

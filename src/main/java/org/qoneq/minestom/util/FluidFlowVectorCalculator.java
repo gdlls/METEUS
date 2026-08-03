@@ -74,8 +74,8 @@ public class FluidFlowVectorCalculator {
                 int[] dir = HORIZONTAL_DIRECTIONS[dirIndex];
                 int neighborX = x + dir[0];
                 int neighborZ = z + dir[1];
-                if (horizontalNeighbors[dirIndex].registry().isSolid() ||
-                    instance.getBlock(neighborX, y + 1, neighborZ).registry().isSolid()) {
+                if (isSolidFace(horizontalNeighbors[dirIndex]) ||
+                    isSolidFace(instance.getBlock(neighborX, y + 1, neighborZ))) {
                     if (vec.lengthSquared() > 0) {
                         vec = vec.normalize();
                     }
@@ -107,6 +107,14 @@ public class FluidFlowVectorCalculator {
         } catch (NumberFormatException e) {
             return 8.0f / 9.0f;
         }
+    }
+    
+    private static boolean isSolidFace(Block block) {
+        if (!block.registry().isSolid()) return false;
+        String name = block.name();
+        return !name.contains("slab") && !name.contains("stairs") && !name.contains("fence") 
+            && !name.contains("wall") && !name.contains("pane") && !name.contains("door") 
+            && !name.contains("bed") && !name.contains("carpet") && !name.contains("snow");
     }
     
     private static boolean affectsFlow(Block block, boolean lava) {

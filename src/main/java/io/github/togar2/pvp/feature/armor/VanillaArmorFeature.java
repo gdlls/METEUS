@@ -12,9 +12,12 @@ import net.minestom.server.entity.damage.DamageType;
 import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.TimedPotion;
 import net.minestom.server.utils.MathUtils;
+import net.minestom.server.registry.RegistryKey;
+import org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine;
 
 /**
  * Vanilla implementation of {@link ArmorFeature}
+ * Delegates to VanillaCombatEngine for parity with melee path.
  */
 public class VanillaArmorFeature implements ArmorFeature {
 	public static final DefinedFeature<VanillaArmorFeature> DEFINED = new DefinedFeature<>(
@@ -39,12 +42,34 @@ public class VanillaArmorFeature implements ArmorFeature {
 		return getDamageWithProtection(entity, type, amount, 0);
 	}
 	
+	/**
+	 * Extended 4-arg version used by VanillaDamageFeature (instanceof check).
+	 * Delegates to VanillaCombatEngine for single source of truth.
+	 */
 	public float getDamageWithProtection(LivingEntity entity, DamageType type, float amount, int breachLevel) {
-		DamageTypeInfo info = DamageTypeInfo.of(MinecraftServer.getDamageTypeRegistry().getKey(type));
-		amount = getDamageWithArmor(entity, info, amount, breachLevel);
-		return getDamageWithEnchantments(entity, type, amount);
+		// Delegate to VanillaCombatEngine for single source of truth
+		// Step 1: Armor + toughness + breach
+		RegistryKey<DamageType> typeKey = MinecraftServer.getDamageTypeRegistry().getKey(type);
+		net.minestom.server.entity.damage.Damage source = new net.minestom.server.entity.damage.Damage(typeKey, null, null, null, amount);
+		amount = VanillaCombatEngine.getDamageAfterArmorAbsorb(amount,
+				(float) entity.getAttributeValue(Attribute.ARMOR),
+				(float) entity.getAttributeValue(Attribute.ARMOR_TOUGHNESS),
+				breachLevel);
+		if (amount <= 0.0F) return 0.0F;
+		
+		// Step 2: Resistance effect
+		amount = VanillaCombatEngine.applyResistanceEffect(entity, amount);
+		if (amount <= 0.0F) return 0.0F;
+		
+		// Step 3: Enchantment protection (EPF)
+		float epf = VanillaCombatEngine.getEnchantmentProtectionFactor(entity, source);
+		if (epf > 0.0F) {
+			amount = VanillaCombatEngine.getDamageAfterMagicAbsorb(amount, epf);
+		}
+		return amount;
 	}
 	
+	// Legacy methods kept for any external callers (unused internally)
 	protected float getDamageWithArmor(LivingEntity entity, DamageTypeInfo typeInfo, float amount, int breachLevel) {
 		if (typeInfo.bypassesArmor()) return amount;
 		
@@ -100,8 +125,7 @@ public class VanillaArmorFeature implements ArmorFeature {
 		reductionRatio = MathUtils.clamp(reductionRatio - modifiers * 0.15f, 0.0f, 1.0f);
 		return damage * (1.0f - reductionRatio);
 	}
-
-
+	
 	protected float getDamageAfterProtectionEnchantment(float damageDealt, float protection) {
 		float f = MathUtils.clamp(protection, 0.0f, 20.0f);
 		return damageDealt * (1.0f - f / 25.0f);

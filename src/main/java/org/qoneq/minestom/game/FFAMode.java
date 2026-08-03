@@ -32,7 +32,7 @@ public class FFAMode extends AbstractGameMode {
     private final Set<UUID> waitingPlayers = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<UUID, UUID> activeCombat = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> pendingHits = new ConcurrentHashMap<>();
-    private final Map<UUID, net.minestom.server.instance.SharedInstance> ffaCombatInstances = new ConcurrentHashMap<>();
+    private final Map<PVPKit, java.util.concurrent.atomic.AtomicInteger> kitPlayerCount = new ConcurrentHashMap<>();
 
     private org.qoneq.minestom.manager.InstancePoolManager instancePoolManager;
     private final Map<UUID, org.qoneq.minestom.duel.DuelArena> playerArenas = new ConcurrentHashMap<>();
@@ -128,7 +128,10 @@ public class FFAMode extends AbstractGameMode {
 
         players.remove(uuid);
         waitingPlayers.remove(uuid);
-        playerKits.remove(uuid);
+        PVPKit oldKit = playerKits.remove(uuid);
+        if (oldKit != null) {
+            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+        }
         activeCombat.remove(uuid);
         playerArenas.remove(uuid);
 
@@ -233,17 +236,13 @@ public class FFAMode extends AbstractGameMode {
     }
 
     public int getFFAPlayerCount(PVPKit kit) {
-        int count = 0;
-        for (PVPKit k : playerKits.values()) {
-            if (k == kit) count++;
-        }
-        return count;
+        java.util.concurrent.atomic.AtomicInteger count = kitPlayerCount.get(kit);
+        return count != null ? Math.max(0, count.get()) : 0;
     }
 
     public boolean isFighting(Player p1, Player p2) {
-        if (!activeCombat.containsKey(p1.getUuid()))
-            return false;
-        return activeCombat.get(p1.getUuid()).equals(p2.getUuid());
+        UUID opponent = activeCombat.get(p1.getUuid());
+        return opponent != null && opponent.equals(p2.getUuid());
     }
 
     public boolean canStartCombat(Player p1, Player p2) {
@@ -337,13 +336,20 @@ public class FFAMode extends AbstractGameMode {
         p2.setInvulnerable(false);
 
         PVPKit kit = playerKits.get(p1.getUuid());
-        if (kit != null && kit.isMapDamaging() && instancePoolManager != null) {
-            // UHC/CRYSTAL 킷은 전투마다 개별 인스턴스 사용
-            net.minestom.server.instance.InstanceContainer instance = instancePoolManager.acquireInstance();
-            instance.setTag(net.minestom.server.tag.Tag.Boolean("can_build"), true);
+        if (kit != null && kit.usesIndependentInstance() && instancePoolManager != null) {
+            // UHC/CRYSTAL/MACE/SUMO 킷은 전투마다 개별 인스턴스 사용
+            net.minestom.server.instance.InstanceContainer instance = instancePoolManager.acquireInstance(kit);
+            instance.setTag(net.minestom.server.tag.Tag.Boolean("can_build"), kit.isMapDamaging());
 
-            Pos spawn1 = new Pos(0.5, 2.0, -10.5, 0, 0);
-            Pos spawn2 = new Pos(0.5, 2.0, 10.5, 180, 0);
+            Pos spawn1;
+            Pos spawn2;
+            if (kit == PVPKit.SUMO) {
+                spawn1 = new Pos(0, 65.0, -8.0, 0, 0);
+                spawn2 = new Pos(0, 65.0, 8.0, 180, 0);
+            } else {
+                spawn1 = new Pos(0.5, 2.0, -10.5, 0, 0);
+                spawn2 = new Pos(0.5, 2.0, 10.5, 180, 0);
+            }
 
             org.qoneq.minestom.duel.DuelArena arena = new org.qoneq.minestom.duel.DuelArena("ffa_" + kit.name().toLowerCase() + "_" + UUID.randomUUID(),
                     instance, spawn1, spawn2);
@@ -358,17 +364,16 @@ public class FFAMode extends AbstractGameMode {
             org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p1, instance, spawn1);
             org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p2, instance, spawn2);
         } else {
-            // 일반 킷은 전투 전용 독립 SharedInstance에서 전투 (물리적 인스턴스 분리로 O(N^2) 가시성 규칙 대체)
-            net.minestom.server.instance.SharedInstance combatInstance = worldManager.createFfaCombatInstance();
-            ffaCombatInstances.put(p1.getUuid(), combatInstance);
-            ffaCombatInstances.put(p2.getUuid(), combatInstance);
+            // 일반 킷은 별도의 가상 인스턴스 분리 없이 동일한 FFA 인스턴스에서 전투 진행
+            // 가시성 규칙(GameManager)을 통해 전투 중인 유저는 상대방만 보이게 격리 처리됨
+            net.minestom.server.instance.Instance ffaInstance = worldManager.getFfaInstance(kit);
 
             Pos center = worldManager.getKitArenaSpawn();
             Pos spawn1 = center.add(0, 0, -10).withYaw(0).withPitch(0);
             Pos spawn2 = center.add(0, 0, 10).withYaw(180).withPitch(0);
             
-            org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p1, combatInstance, spawn1);
-            org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p2, combatInstance, spawn2);
+            org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p1, ffaInstance, spawn1);
+            org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(p2, ffaInstance, spawn2);
         }
     }
 
@@ -472,15 +477,6 @@ public class FFAMode extends AbstractGameMode {
                 && arenaToRelease.claimInstanceRelease()) {
             boolean recycle = !arenaToRelease.getKit().isMapDamaging();
             instancePoolManager.releaseInstance((net.minestom.server.instance.InstanceContainer) arenaToRelease.getInstance(), recycle);
-        } else {
-            // Cleanup private FFA combat instance
-            net.minestom.server.instance.SharedInstance combatInstance1 = ffaCombatInstances.remove(p1);
-            net.minestom.server.instance.SharedInstance combatInstance2 = ffaCombatInstances.remove(p2);
-            net.minestom.server.instance.SharedInstance combatInstanceToRelease = combatInstance1 != null ? combatInstance1 : combatInstance2;
-            
-            if (combatInstanceToRelease != null) {
-                worldManager.releaseFfaCombatInstance(combatInstanceToRelease);
-            }
         }
 
         if (players.contains(p1)) waitingPlayers.add(p1);
@@ -541,7 +537,11 @@ public class FFAMode extends AbstractGameMode {
         waitingPlayers.remove(uuid);
         activeCombat.remove(uuid);
         playerArenas.remove(uuid);
-        playerKits.remove(uuid);
+        pendingHits.remove(uuid);
+        PVPKit oldKit = playerKits.remove(uuid);
+        if (oldKit != null) {
+            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+        }
 
         if (gameManager != null) {
             gameManager.setPlayerGame(player, null);
@@ -606,7 +606,11 @@ public class FFAMode extends AbstractGameMode {
 
     public void setKit(Player player, PVPKit kit) {
         UUID uuid = player.getUuid();
-        playerKits.put(uuid, kit);
+        PVPKit oldKit = playerKits.put(uuid, kit);
+        if (oldKit != null) {
+            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+        }
+        kitPlayerCount.computeIfAbsent(kit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).incrementAndGet();
         players.add(uuid);
         waitingPlayers.add(uuid);
         player.setInvulnerable(false);

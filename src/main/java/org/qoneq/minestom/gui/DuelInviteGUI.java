@@ -20,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class DuelInviteGUI {
     private static final String TITLE_PREFIX = "듀얼 설정: ";
-    private static final int[] KIT_SLOTS = {10, 11, 12, 13, 14, 15, 16, 20, 24};
     private static final int ROUND_SLOT = 31;
     private static final int INFO_SLOT = 4;
     private static final int SUMMARY_SLOT = 40;
@@ -29,6 +28,12 @@ public class DuelInviteGUI {
     private static final int CLOSE_SLOT = 53;
 
     private static final Map<UUID, InviteDraft> drafts = new ConcurrentHashMap<>();
+
+    public static void removeDraft(UUID uuid) {
+        if (uuid != null) {
+            drafts.remove(uuid);
+        }
+    }
 
     public static void open(Player player, Player target) {
         open(player, target, PVPKit.SWORD, 1);
@@ -59,16 +64,17 @@ public class DuelInviteGUI {
                 inventory.setItemStack(slot, filler);
             }
         }
-        for (int slot : new int[]{19, 21, 22, 23, 25, 28, 33, 37, 38, 39, 41, 42, 43}) {
+        for (int slot : new int[]{10, 16, 19, 25, 28, 30, 32, 34, 37, 38, 39, 41, 42, 43}) {
             inventory.setItemStack(slot, accent);
         }
 
         inventory.setItemStack(INFO_SLOT, infoItem(target));
 
         PVPKit[] kits = PVPKit.values();
-        for (int i = 0; i < kits.length && i < KIT_SLOTS.length; i++) {
+        int[] kitSlots = getKitSlots();
+        for (int i = 0; i < kits.length && i < kitSlots.length; i++) {
             PVPKit current = kits[i];
-            inventory.setItemStack(KIT_SLOTS[i], kitItem(current, current == draft.kit()));
+            inventory.setItemStack(kitSlots[i], kitItem(current, current == draft.kit()));
         }
 
         inventory.setItemStack(ROUND_SLOT, roundItem(draft.winningScore()));
@@ -82,6 +88,10 @@ public class DuelInviteGUI {
                 line("클릭해서 요청", NamedTextColor.YELLOW))));
         inventory.setItemStack(CLOSE_SLOT, action(Material.BARRIER, "닫기", NamedTextColor.RED, List.of(
                 line("설정을 취소합니다.", NamedTextColor.GRAY))));
+
+        inventory.eventNode().addListener(net.minestom.server.event.inventory.InventoryCloseEvent.class, event -> {
+            drafts.remove(player.getUuid());
+        });
 
         player.openInventory(inventory);
     }
@@ -159,10 +169,15 @@ public class DuelInviteGUI {
         }
     }
 
+    private static int[] getKitSlots() {
+        return GuiLayoutUtils.getCenteredSlots(PVPKit.values().length, 6);
+    }
+
     private static PVPKit kitBySlot(int slot) {
         PVPKit[] kits = PVPKit.values();
-        for (int i = 0; i < KIT_SLOTS.length && i < kits.length; i++) {
-            if (KIT_SLOTS[i] == slot) return kits[i];
+        int[] kitSlots = getKitSlots();
+        for (int i = 0; i < kitSlots.length && i < kits.length; i++) {
+            if (kitSlots[i] == slot) return kits[i];
         }
         return null;
     }
@@ -194,7 +209,7 @@ public class DuelInviteGUI {
                 Component.empty().decoration(TextDecoration.ITALIC, false),
                 line(selected ? "현재 선택됨" : "클릭해서 선택", selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
 
-        ItemStack item = ItemStack.builder(kit.getIcon())
+        ItemStack item = kit.getDisplayItemBuilder()
                 .set(DataComponents.CUSTOM_NAME,
                         Component.text((selected ? "§a§l" : "§e§l") + kitName(kit), NamedTextColor.YELLOW, TextDecoration.BOLD)
                                 .decoration(TextDecoration.ITALIC, false))

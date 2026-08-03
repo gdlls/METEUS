@@ -2,6 +2,7 @@ package io.github.togar2.pvp.feature.projectile;
 
 import io.github.togar2.pvp.entity.projectile.AbstractArrow;
 import io.github.togar2.pvp.entity.projectile.Arrow;
+import io.github.togar2.pvp.entity.projectile.SpectralArrow;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
 import io.github.togar2.pvp.feature.config.DefinedFeature;
@@ -75,6 +76,10 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			
 			boolean creative = player.getGameMode() == GameMode.CREATIVE;
 			
+			// 31-2 fix: vanilla 1.21.11 INFINITY — bow with Infinity doesn't consume
+			// regular arrows (spectral/ tipped arrows still consumed).
+			int infinityLevel = enchantmentList.level(Enchantment.INFINITY);
+			
 			ItemStack projectileItem;
 			int projectileSlot;
 			
@@ -103,6 +108,13 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			
 			int punchEnchantment = enchantmentList.level(Enchantment.PUNCH);
 			if (punchEnchantment > 0) arrow.setKnockback(punchEnchantment);
+
+			// 31-2 fix: vanilla 1.21.11 FLAME — bow with Flame ignites the arrow.
+			// Arrow takes 100 ticks of fire (5 sec) which is then applied to the hit
+			// target via the AbstractArrow.onHurt fire application path.
+			if (enchantmentList.level(Enchantment.FLAME) > 0) {
+				arrow.setFireTicksLeft(100);
+			}
 			
 			itemDamageFeature.damageEquipment(player, event.getHand() == PlayerHand.MAIN ?
 					EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND, 1);
@@ -123,8 +135,25 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 			), player);
 			
 			if (!creative && projectileSlot >= 0) {
-				player.getInventory().setItemStack(projectileSlot,
-						projectileItem.withAmount(projectileItem.amount() - 1));
+				// 31-2 fix: vanilla 1.21.11 INFINITY — only regular arrows (Material.ARROW)
+				// are preserved. Spectral / tipped arrows still consume even with
+				// Infinity. We approximate "regular arrow" by checking the projectile
+				// material against the ARROW material; the projectile item is the
+				// default arrow for inventory slot -1, and any non-arrow item the
+				// player explicitly slots (spectral, tipped) keeps its vanilla
+				// consume-on-fire behavior.
+				boolean infinitySkipConsume = infinityLevel > 0
+						&& projectileItem.material() == Material.ARROW;
+				if (infinitySkipConsume) {
+					// Vanilla ProjectileWeaponItem.useAmmo with ammoToUse == 0 gives the
+					// arrow the INTANGIBLE_PROJECTILE component, which makes
+					// AbstractArrow.setOwner leave the pickup mode at CREATIVE_ONLY —
+					// survival players cannot pick up Infinity arrows.
+					arrow.setPickupMode(AbstractArrow.PickupMode.CREATIVE_ONLY);
+				} else {
+					player.getInventory().setItemStack(projectileSlot,
+							projectileItem.withAmount(projectileItem.amount() - 1));
+				}
 			}
 		});
 	}
@@ -134,6 +163,11 @@ public class VanillaBowFeature implements BowFeature, RegistrableFeature {
 	}
 	
 	protected AbstractArrow createArrow(ItemStack stack, @Nullable Entity shooter) {
+		if (stack.material() == Material.SPECTRAL_ARROW) {
+			SpectralArrow arrow = new SpectralArrow(shooter, effectFeature);
+			arrow.setItemStack(stack);
+			return arrow;
+		}
 		Arrow arrow = new Arrow(shooter, effectFeature);
 		arrow.setItemStack(stack);
 		return arrow;

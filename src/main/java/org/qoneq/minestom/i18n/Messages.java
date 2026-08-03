@@ -3,7 +3,7 @@ package org.qoneq.minestom.i18n;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
-
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.entity.Player;
 
@@ -21,7 +21,7 @@ import org.qoneq.minestom.util.MessageUtils;
  * tests) everything falls back to Korean.
  */
 public final class Messages {
-    private static final Map<String, String[]> CATALOG = new HashMap<>(192);
+    private static final Map<String, String[]> CATALOG = new ConcurrentHashMap<>(192);
     private static volatile Function<Player, Lang> langResolver;
 
     private Messages() {

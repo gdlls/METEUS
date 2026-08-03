@@ -305,7 +305,7 @@ public class MainMenuGUI {
                         lore.add(Component.empty());
                         lore.add(Component.text("§e클릭하여 참가!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
                         
-                        inventory.setItemStack(slot, ItemStack.builder(kit.getIcon())
+                        inventory.setItemStack(slot, kit.getDisplayItemBuilder()
                                         .amount(Math.max(1, Math.min(64, playingCount + queueCount)))
                                         .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName() + " §f(" + (playingCount + queueCount) + "명)", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                                         .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, queueCount > 0 ? true : null)

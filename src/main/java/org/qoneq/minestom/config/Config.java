@@ -9,12 +9,12 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Config {
 	public static final String DEFAULT_SERVER_MOTD =
-			"<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]</gray>\\n"
-					+ "<red><bold>FFA</bold></red> <yellow><bold>봇 PVP</bold></yellow> "
-					+ "<aqua>파티</aqua> <green>길드</green>";
+			"                    <gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>[1.20.4+]<newline>"
+					+ "                <red><bold>FFA</bold></red> <dark_gray>| <yellow><bold>듀얼</bold></yellow> <dark_gray>| <light_purple><bold>파티</bold></light_purple> <dark_gray>| <green><bold>길드</bold></green>";
 
 	public static String sanitizeYamlText(String text) {
 		if (text == null || text.isEmpty()) return text;
@@ -47,7 +47,7 @@ public class Config {
 				|| (codePoint >= 0xE000 && codePoint <= 0xFFFD)
 				|| (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
 	}
-    private Map<String, Object> values = new HashMap<>();
+    private Map<String, Object> values = new ConcurrentHashMap<>();
     private final File configFile;
     private final Yaml yaml = createSafeYaml();
 
@@ -107,8 +107,8 @@ public class Config {
         addDefault("ban.disconnect-increments", new String[]{"3d", "7d", "30d", "90d", "180d", "365d", "730d", "2190d", "permanent"});
 
         // Server settings
-        addDefault("server.max-players", 1000);
-        addDefault("server.port", 25566);
+        addDefault("server.max-players", 2026);
+        addDefault("server.port", 48029);
         addDefault("server.online-mode", true);
 
         // MOTD settings
@@ -130,13 +130,13 @@ public class Config {
         addDefault("ping.limit", 500);
 
         // Proxy settings
-        addDefault("proxy.type", "none");
+        addDefault("proxy.type", "meteus");
         addDefault("proxy.auto-launch", true);
         addDefault("proxy.install-dir", "proxy-runtime");
         addDefault("proxy.bind-host", "0.0.0.0");
-        addDefault("proxy.bind-port", 25565);
+        addDefault("proxy.bind-port", 48108);
         addDefault("proxy.default-backend-group", "lobby");
-        addDefault("proxy.backends", new String[]{"pvp-1|127.0.0.1|25566|lobby"});
+        addDefault("proxy.backends", new String[]{"pvp-1|127.0.0.1|48029|lobby"});
         addDefault("proxy.connect-timeout-millis", 2000);
         addDefault("proxy.health-interval-seconds", 3);
         addDefault("proxy.forwarding-secret", "");
@@ -152,10 +152,6 @@ public class Config {
         addDefault("cluster.lobby-server", "lobby-1");
         addDefault("cluster.graceful-shutdown-seconds", 30);
 
-        // AntiCheat settings
-        addDefault("anticheat.enabled", false);
-        addDefault("anticheat.kick-threshold", 50);
-        addDefault("anticheat.alert-interval", 5);
 
         // Rules
         addDefault("rules", new String[]{});
@@ -169,10 +165,24 @@ public class Config {
 
     public int getInt(String path, int defaultValue) {
         Object value = values.get(path);
+        int result = defaultValue;
         if (value instanceof Number) {
-            return ((Number) value).intValue();
+            result = ((Number) value).intValue();
         }
-        return defaultValue;
+        
+        if (path.contains("port")) {
+            if (result < 1024 || result > 65535) {
+                System.err.println("WARNING: Port " + result + " out of range (1024-65535) for " + path + ". Using default " + defaultValue);
+                return defaultValue;
+            }
+        }
+        if (path.contains("pool")) {
+            if (result < 1 || result > 100) {
+                System.err.println("WARNING: Pool size " + result + " out of range (1-100) for " + path + ". Using default " + defaultValue);
+                return defaultValue;
+            }
+        }
+        return result;
     }
 
     public double getDouble(String path, double defaultValue) {
@@ -214,7 +224,24 @@ public class Config {
         values.put(path, value);
     }
 
+    private final java.util.concurrent.ExecutorService saveExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean savePending = new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public void save() {
+        if (savePending.compareAndSet(false, true)) {
+            saveExecutor.execute(() -> {
+                try {
+                    Thread.sleep(500); // 500ms debounce
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                savePending.set(false);
+                performSave();
+            });
+        }
+    }
+
+    private synchronized void performSave() {
         try (FileWriter writer = new FileWriter(configFile)) {
             Map<String, Object> treeMap = new HashMap<>();
             for (Map.Entry<String, Object> entry : values.entrySet()) {

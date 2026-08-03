@@ -17,7 +17,7 @@ import java.util.List;
 public class RankingGUI {
     private final RankingManager rankingManager;
     private MainMenuGUI mainMenuGUI;
-    private String currentCategory = "KILLS";
+    private String currentCategory = "ELO";
 
     public RankingGUI(RankingManager rankingManager) {
         this.rankingManager = rankingManager;
@@ -60,12 +60,13 @@ public class RankingGUI {
             }
         }
 
-        // 2. Category Selection (Slot 1-5)
+        // 2. Category Selection (Slot 1-7)
         addCategoryButton(inventory, 2, "KILLS", "§c§l킬", Material.NETHERITE_SWORD, NamedTextColor.RED);
         addCategoryButton(inventory, 3, "DEATHS", "§7§l데스", Material.WITHER_SKELETON_SKULL, NamedTextColor.GRAY);
         addCategoryButton(inventory, 4, "KD", "§e§l킬뎃", Material.GOLDEN_AXE, NamedTextColor.YELLOW);
         addCategoryButton(inventory, 5, "PLAYTIME", "§b§l플레이 시간", Material.CLOCK, NamedTextColor.AQUA);
         addCategoryButton(inventory, 6, "GUILD", "§6§l길드 경험치", Material.EXPERIENCE_BOTTLE, NamedTextColor.GOLD);
+        addCategoryButton(inventory, 7, "ELO", "§a§lELO 티어", Material.DIAMOND, NamedTextColor.GREEN);
 
         // 3. Ranking List (Main Area)
         List<RankingManager.RankingEntry> entries = rankingManager.getRanking(currentCategory);
@@ -147,6 +148,7 @@ public class RankingGUI {
         else if (slot == 4) newCategory = "KD";
         else if (slot == 5) newCategory = "PLAYTIME";
         else if (slot == 6) newCategory = "GUILD";
+        else if (slot == 7) newCategory = "ELO";
 
         if (newCategory != null) {
             currentCategory = newCategory;

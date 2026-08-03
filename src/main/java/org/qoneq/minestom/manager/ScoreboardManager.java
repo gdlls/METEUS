@@ -181,6 +181,11 @@ public class ScoreboardManager {
         }
 
         PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        // 30-1: stats null 방어. login 직후 preload 전에 update가 호출되면 null.
+        // 다음 tick에서 재시도. NPE 방지.
+        if (stats == null) {
+            return;
+        }
         if (!state.titleInitialized) {
             sidebar.setTitle(MessageUtils.getMeteusComponent());
             state.titleInitialized = true;
@@ -234,7 +239,7 @@ public class ScoreboardManager {
         setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 8);
         setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 7);
         setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 6);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), 5);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 5);
 
         removeLine(sidebar, state, "kills");
         removeLine(sidebar, state, "deaths");
@@ -273,12 +278,12 @@ public class ScoreboardManager {
                 Component.text("§f킬뎃: §e" + kd), 9);
         setLine(sidebar, state, "kills", "kills:" + stats.getKills(), Component.text("§f킬: §a" + stats.getKills()), 8);
         setLine(sidebar, state, "deaths", "deaths:" + stats.getDeaths(), Component.text("§f데스: §c" + stats.getDeaths()), 7);
-        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 6);
-        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 5);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), 4);
+        setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 6);
+        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 5);
+        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 4);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 3);
 
         removeLine(sidebar, state, "rank");
-        removeLine(sidebar, state, "coins");
         removeLine(sidebar, state, "map");
         removeLine(sidebar, state, "kit");
         removeLine(sidebar, state, "red_ping");
@@ -297,6 +302,9 @@ public class ScoreboardManager {
             kitName = kit.getDisplayName();
         }
 
+        // 30-1 fix: best_streak과 empty4가 score 7에 동시에 배치되어 sidebar 충돌 →
+        // 최상단 줄이 사라져 보이는 버그. best_streak을 7, empty4를 6.5 사이로
+        // 분리해서 안정적으로 두 줄이 모두 노출되게 한다.
         setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 15);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 14);
         setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 13);
@@ -308,15 +316,15 @@ public class ScoreboardManager {
                 Component.text("§f연속킬: §b" + stats.getCurrentKillstreak()), 8);
         setLine(sidebar, state, "best_streak", "best_streak:" + stats.getBestKillstreak(),
                 Component.text("§f최고: §d" + stats.getBestKillstreak()), 7);
-        setLine(sidebar, state, "empty4", "space:4", Component.text("    "), 7);
-        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 6);
-        
-        setLine(sidebar, state, "distance", "space:5", Component.text("     "), 5);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), 4);
+        setLine(sidebar, state, "empty4", "space:4", Component.text("    "), 6);
+        setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 5);
+        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 4);
+
+        setLine(sidebar, state, "distance", "space:5", Component.text("     "), 3);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 2);
 
         removeLine(sidebar, state, "mode");
         removeLine(sidebar, state, "rank");
-        removeLine(sidebar, state, "coins");
         removeLine(sidebar, state, "opponent");
         removeLine(sidebar, state, "map");
         removeLine(sidebar, state, "red_ping");
@@ -355,9 +363,13 @@ public class ScoreboardManager {
             if (battle != null) {
                 kitName = battle.getKit() != null ? battle.getKit().getDisplayName() : "없음";
                 redPing = String
-                        .valueOf((int) battle.getTeam1().stream().mapToInt(Player::getLatency).average().orElse(0));
-                bluePing = String
-                        .valueOf((int) battle.getTeam2().stream().mapToInt(Player::getLatency).average().orElse(0));
+                        .valueOf((int) battle.getTeams().get(0).stream().mapToInt(Player::getLatency).average().orElse(0));
+                if (battle.getTeams().size() > 1) {
+                    bluePing = String
+                            .valueOf((int) battle.getTeams().get(1).stream().mapToInt(Player::getLatency).average().orElse(0));
+                } else {
+                    bluePing = "0";
+                }
             }
         }
 
@@ -367,7 +379,7 @@ public class ScoreboardManager {
         setLine(sidebar, state, "red_ping", "red:" + redPing, Component.text("§c레드 팀 핑: §f" + redPing), 5);
         setLine(sidebar, state, "blue_ping", "blue:" + bluePing, Component.text("§9블루 팀 핑: §f" + bluePing), 4);
         setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 3);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), 2);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 2);
 
         removeLine(sidebar, state, "rank");
         removeLine(sidebar, state, "coins");
@@ -428,7 +440,7 @@ public class ScoreboardManager {
         }
 
         setLine(sidebar, state, "map", "space:footer", Component.text("     "), footerScore + 1);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), footerScore);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), footerScore);
     }
 
     private void updateTeamBattleScoreboard(Sidebar sidebar, SidebarState state, PartyBattleManager.PartyBattle battle) {
@@ -442,15 +454,23 @@ public class ScoreboardManager {
         setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 15);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 14);
         setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 13);
-        setLine(sidebar, state, "team1_header", "team1", Component.text("§c레드 팀"), 12);
-        setTeamLines(sidebar, state, "team1_player_", battle.getTeam1(), 11);
-        setLine(sidebar, state, "team2_header", "team2", Component.text("§9블루 팀"), 7);
-        setTeamLines(sidebar, state, "team2_player_", battle.getTeam2(), 6);
+        
+        List<List<Player>> teams = battle.getTeams();
+        if (teams.size() >= 1) {
+            setLine(sidebar, state, "team1_header", "team1", Component.text("§c레드 팀"), 12);
+            setTeamLines(sidebar, state, "team1_player_", teams.get(0), 11);
+        }
+        if (teams.size() >= 2) {
+            setLine(sidebar, state, "team2_header", "team2", Component.text("§9블루 팀"), 7);
+            setTeamLines(sidebar, state, "team2_player_", teams.get(1), 6);
+        }
 
         int footerScore = 3;
         if (battle.getWinningScore() >= 1) {
-            setLine(sidebar, state, "score", "score:" + battle.getTeam1Score() + ":" + battle.getTeam2Score(),
-                    Component.text("§f스코어: §c" + battle.getTeam1Score() + " §7- §9" + battle.getTeam2Score()), 3);
+            if (teams.size() >= 2) {
+                setLine(sidebar, state, "score", "score:" + battle.getScore(0) + ":" + battle.getScore(1),
+                        Component.text("§f스코어: §c" + battle.getScore(0) + " §7- §9" + battle.getScore(1)), 3);
+            }
             setLine(sidebar, state, "win_score", "win:" + battle.getWinningScore(),
                     Component.text("§f승리 점수: §e" + battle.getWinningScore()), 2);
             footerScore = 0;
@@ -460,7 +480,7 @@ public class ScoreboardManager {
         }
 
         setLine(sidebar, state, "map", "space:footer", Component.text("     "), footerScore + 1);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.ggm.kr"), footerScore);
+        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), footerScore);
     }
 
     private void setTeamLines(Sidebar sidebar, SidebarState state, String idPrefix, List<Player> players, int topScore) {
@@ -552,6 +572,10 @@ public class ScoreboardManager {
 
     private void setLine(Sidebar sidebar, SidebarState state, String id, String renderKey, Component content, int score) {
         LineState previous = state.lines.get(id);
+        // 30-2 fix: dedup에서 score 변경을 무시하면 컨텍스트(lobby↔game↔kit ffa) 변경 시
+        // 동일 값을 가진 라인이 이전 위치에 그대로 남는다. KD가 안 변하는 시점에 컨텍스트가
+        // 바뀌면 줄이 잘못된 위치에 박혀 "킬뎃이 갑자기 내려가 보인다" 증상이 발생한다.
+        // score가 다르면 renderKey가 같아도 강제로 갱신해야 한다.
         if (previous != null && previous.score == score && previous.renderKey.equals(renderKey)) {
             return;
         }
@@ -560,7 +584,9 @@ public class ScoreboardManager {
             sidebar.createLine(new Sidebar.ScoreboardLine(id, content, score));
         } else {
             sidebar.updateLineContent(id, content);
-            sidebar.updateLineScore(id, score);
+            if (previous == null || previous.score != score) {
+                sidebar.updateLineScore(id, score);
+            }
         }
         state.lines.put(id, new LineState(renderKey, score));
     }
@@ -587,7 +613,11 @@ public class ScoreboardManager {
     }
 
     private static class SidebarState {
-        final Map<String, LineState> lines = new HashMap<>();
+        // 28-1: HashMap → ConcurrentHashMap. updateAllDirty는 단일 scheduler 스레드
+        // 에서 호출되지만, markDirty() / forceUpdate() / initPlayer()는
+        // 메인 tick + login 스레드에서 동시 호출 가능. lines에 대한 동시 put/get
+        // 시 NPE 방지를 위해 ConcurrentHashMap 사용.
+        final Map<String, LineState> lines = new java.util.concurrent.ConcurrentHashMap<>();
         boolean titleInitialized;
     }
 

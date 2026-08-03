@@ -29,8 +29,8 @@ public class DuelQueueGUI {
     }
 
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW,
-                Component.text("듀얼 메뉴", NamedTextColor.BLACK, TextDecoration.BOLD));
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
+                Component.text("§8[ §l듀얼 메뉴 §8]"));
 
         setupMenu(inventory);
         player.playSound(Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.MASTER, 1f, 1f));
@@ -40,51 +40,72 @@ public class DuelQueueGUI {
     private void setupMenu(Inventory inventory) {
         inventory.clear();
 
-        PVPKit[] kits = PVPKit.values();
-        int startIndex = 9; // Second row
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
 
-        for (int i = 0; i < kits.length; i++) {
-            if (i >= 9)
-                break; // Limit to one row for now to match 1:1 or as per slots
+        for (int i = 0; i < inventory.getSize(); i++) {
+            int row = i / 9;
+            int col = i % 9;
+            if (row == 0 || row == 4 || col == 0 || col == 8) {
+                inventory.setItemStack(i, border);
+            } else if (row == 1 || row == 3) {
+                inventory.setItemStack(i, lightFiller);
+            } else {
+                inventory.setItemStack(i, filler);
+            }
+        }
+
+        PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+
+        for (int i = 0; i < kits.length && i < slots.length; i++) {
             PVPKit kit = kits[i];
-            
             int playingCount = duelManager.getPlayingCount(kit);
             int queueCount = duelManager.getQueueCount(kit);
 
-            ItemStack item = ItemStack.builder(kit.getIcon())
+            ItemStack item = kit.getDisplayItemBuilder()
                     .amount(Math.max(1, Math.min(64, playingCount + queueCount)))
                     .set(DataComponents.CUSTOM_NAME,
                             Component.text(kit.getDisplayName() + " §f(" + (playingCount + queueCount) + "명)", NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                     .set(DataComponents.LORE, List.of(
+                            Component.text("§8§m                       "),
                             Component.text("클릭하여 " + kit.getDisplayName() + " 듀얼에 참가하세요.", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                             Component.empty().decoration(TextDecoration.ITALIC, false),
                             Component.text("현재 플레이 중: " + playingCount + "명", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false),
                             Component.text("현재 대기 중: " + queueCount + "명", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
                             Component.empty().decoration(TextDecoration.ITALIC, false),
-                            Component.text("클릭 ➔ 참가", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)))
+                            Component.text("§a[클릭] §f듀얼 큐 참가", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
+                            Component.text("§8§m                       ")))
                     .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, queueCount > 0 ? true : null)
                     .build();
             
-            inventory.setItemStack(startIndex + i, item);
+            inventory.setItemStack(slots[i], item);
         }
 
-        // Back
-        inventory.setItemStack(22, ItemStack.builder(Material.BARRIER)
+        // Back (slot 40)
+        inventory.setItemStack(40, ItemStack.builder(Material.BARRIER)
                 .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .build());
 
-        // Private Duel (1v1)
-        inventory.setItemStack(26, ItemStack.builder(Material.DIAMOND_SWORD)
+        // Private Duel (1v1) (slot 42)
+        inventory.setItemStack(42, ItemStack.builder(Material.DIAMOND_SWORD)
                 .set(DataComponents.CUSTOM_NAME, Component.text("1대1 듀얼 신청", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
                         Component.text("특정 플레이어에게 듀얼을 신청합니다.", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                         Component.empty().decoration(TextDecoration.ITALIC, false),
-                        Component.text("클릭하여 이름 입력", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)))
+                        Component.text("§e[클릭] §f상대 이름 입력", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)))
                 .build());
     }
 
     public void handleClick(Player player, int slot) {
-        if (slot == 22) {
+        if (slot == 40) {
             if (mainMenuGUI != null)
                 mainMenuGUI.open(player);
             else
@@ -92,7 +113,7 @@ public class DuelQueueGUI {
             return;
         }
 
-        if (slot == 26) {
+        if (slot == 42) {
             org.qoneq.minestom.util.AnvilInputGUI.open(player, "상대 이름 입력", "플레이어명", (targetName) -> {
                 Player target = org.qoneq.minestom.util.PlayerUtils.getOnlinePlayerByUsername(targetName);
                 if (target == null) {
@@ -104,13 +125,14 @@ public class DuelQueueGUI {
             return;
         }
 
-        if (slot >= 9 && slot < 18) {
-            int kitIndex = slot - 9;
-            PVPKit[] kits = PVPKit.values();
-            if (kitIndex < kits.length) {
-                PVPKit kit = kits[kitIndex];
+        PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+        for (int i = 0; i < kits.length && i < slots.length; i++) {
+            if (slot == slots[i]) {
+                PVPKit kit = kits[i];
                 duelManager.joinQueue(player, kit);
                 open(player); // Refresh
+                break;
             }
         }
     }

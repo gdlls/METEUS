@@ -12,16 +12,17 @@ import net.minestom.server.entity.damage.Damage;
 import net.minestom.server.event.EventDispatcher;
 import net.minestom.server.event.entity.EntityVelocityEvent;
 import net.minestom.server.instance.Chunk;
+import net.minestom.server.instance.block.Block;
 import net.minestom.server.network.player.GameProfile;
 import net.minestom.server.network.player.PlayerConnection;
 import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.TimedPotion;
+import net.minestom.server.utils.chunk.ChunkCache;
 import net.minestom.server.utils.chunk.ChunkUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Function;
-
 public class CombatPlayerImpl extends Player implements CombatPlayer {
 	private boolean velocityUpdate = false;
 	private int velocityBatchDepth = 0;
@@ -105,7 +106,7 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 	}
 	
 	public boolean isOnGroundAfterTicks(int ticks) {
-		if (vehicle != null) return false;
+		if (vehicle != null || instance == null) return false;
 		
 		final double tps = ServerFlag.SERVER_TICKS_PER_SECOND;
 		Vec velocity = this.velocity.div(tps);
@@ -118,9 +119,18 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 		
 		// Do movementTick() calculations for the given amount of ticks
 		PhysicsResult prevPhysicsResult = previousPhysicsResult;
+		ChunkCache blockGetter = new ChunkCache(instance, currentChunk, Block.AIR);
 		for (int i = 0; i < ticks; i++) {
-			PhysicsResult physicsResult = PhysicsUtils.simulateMovement(position, velocity, boundingBox,
-					instance.getWorldBorder(), instance, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), prevPhysicsResult);
+			PhysicsResult physicsResult;
+			try {
+				physicsResult = PhysicsUtils.simulateMovement(position, velocity, boundingBox,
+						instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), prevPhysicsResult);
+			} catch (NullPointerException e) {
+				if (e.getMessage() != null && e.getMessage().contains("Unloaded chunk")) {
+					return false;
+				}
+				throw e;
+			}
 			prevPhysicsResult = physicsResult;
 			
 			if (physicsResult.isOnGround()) return true;
@@ -143,7 +153,10 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 	@Override
 	protected void movementTick() {
 		this.gravityTickCount = onGround ? 0 : gravityTickCount + 1;
-		if (vehicle != null) return;
+		if (vehicle != null || instance == null) return;
+		
+		Chunk current = ChunkUtils.retrieve(instance, currentChunk, position);
+		if (!ChunkUtils.isLoaded(current)) return;
 		
 		final double tps = ServerFlag.SERVER_TICKS_PER_SECOND;
 		
@@ -152,8 +165,17 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 		if (velocity.y() < 0 && hasEffect(PotionEffect.SLOW_FALLING))
 			aerodynamics = aerodynamics.withGravity(0.01);
 		
-		PhysicsResult physicsResult = PhysicsUtils.simulateMovement(position, velocity.div(tps), boundingBox,
-				instance.getWorldBorder(), instance, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), previousPhysicsResult);
+		ChunkCache blockGetter = new ChunkCache(instance, currentChunk, Block.AIR);
+		PhysicsResult physicsResult;
+		try {
+			physicsResult = PhysicsUtils.simulateMovement(position, velocity.div(tps), boundingBox,
+					instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), previousPhysicsResult);
+		} catch (NullPointerException e) {
+			if (e.getMessage() != null && e.getMessage().contains("Unloaded chunk")) {
+				return;
+			}
+			throw e;
+		}
 		this.previousPhysicsResult = physicsResult;
 		
 		Chunk finalChunk = ChunkUtils.retrieve(instance, currentChunk, physicsResult.newPosition());

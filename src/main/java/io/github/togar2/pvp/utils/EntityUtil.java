@@ -19,6 +19,15 @@ public class EntityUtil {
 		
 		ItemEntity item = new ItemEntity(itemStack);
 		item.setPickupDelay(10, TimeUnit.SERVER_TICK); // Default 0.5 seconds
+		
+		java.util.UUID ownerUuid = org.qoneq.minestom.util.CombatEntityOwnership.ownerOf(entity);
+		if (ownerUuid != null) {
+			net.minestom.server.entity.Player ownerPlayer = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(ownerUuid);
+			if (ownerPlayer != null) {
+				org.qoneq.minestom.util.CombatEntityOwnership.mark(item, ownerPlayer);
+			}
+		}
+		
 		item.setInstance(Objects.requireNonNull(entity.getInstance()), entity.getPosition().add(0, up, 0));
 	}
 	

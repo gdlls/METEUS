@@ -184,17 +184,26 @@ public class PartyBattleManager {
 
     public boolean startTeamBattle(List<Player> firstTeam, List<Player> secondTeam,
                                    PVPKit kit, String type) {
-        if (kit == null || firstTeam == null || secondTeam == null) return false;
-        List<Player> team1 = distinctPlayers(firstTeam);
-        List<Player> team2 = distinctPlayers(secondTeam);
-        if (team1.isEmpty() || team2.isEmpty()) return false;
+        return startMultiTeamBattle(List.of(firstTeam, secondTeam), kit, type, BattleMode.ALL_OUT);
+    }
+    
+    public boolean startMultiTeamBattle(List<List<Player>> rawTeams, PVPKit kit, String type, BattleMode mode) {
+        if (kit == null || rawTeams == null || rawTeams.size() < 2) return false;
+        
+        List<List<Player>> teams = new ArrayList<>();
+        Set<UUID> allIds = new HashSet<>();
+        for (List<Player> rawTeam : rawTeams) {
+            List<Player> team = distinctPlayers(rawTeam);
+            if (team.isEmpty()) return false;
+            for (Player p : team) {
+                if (!allIds.add(p.getUuid())) return false; // Duplicate player in different teams
+            }
+            teams.add(List.copyOf(team));
+        }
 
-        Set<UUID> firstIds = new HashSet<>();
-        team1.forEach(player -> firstIds.add(player.getUuid()));
-        if (team2.stream().anyMatch(player -> firstIds.contains(player.getUuid()))) return false;
-
-        List<Player> all = new ArrayList<>(team1);
-        all.addAll(team2);
+        List<Player> all = new ArrayList<>();
+        teams.forEach(all::addAll);
+        
         PartyBattle battle;
         synchronized (lifecycleLock) {
             if (all.stream().anyMatch(player -> !isEligible(player))) {
@@ -204,28 +213,46 @@ public class PartyBattleManager {
                 return false;
             }
 
-            InstanceContainer instance = instancePoolManager.acquireInstance();
-            instance.setTag(CAN_BUILD, kit.isMapDamaging());
-            battle = new PartyBattle(instance, team1, team2, kit,
-                    type == null ? "파티전" : type);
+            net.minestom.server.instance.Instance instance;
+            if (kit.usesIndependentInstance()) {
+                instance = instancePoolManager.acquireInstance(kit);
+                instance.setTag(CAN_BUILD, kit.isMapDamaging());
+            } else if (kit.needsFlatMap()) {
+                instance = worldManager.createSumoDuelSharedInstance(kit);
+            } else {
+                instance = worldManager.createDuelSharedInstance(kit);
+            }
+            
+            battle = new PartyBattle(instance, teams, kit,
+                    type == null ? "파티전" : type, mode);
             all.forEach(player -> {
                 playerBattles.put(player.getUuid(), battle);
                 duelManager.leaveQueue(player, false);
             });
         }
 
-        Pos spawn1 = new Pos(-10.5, 1, 0.5, 270, 0);
-        Pos spawn2 = new Pos(10.5, 1, 0.5, 90, 0);
         List<CompletableFuture<Void>> moves = new ArrayList<>();
-        for (int i = 0; i < team1.size(); i++) {
-            Player player = team1.get(i);
-            preparePlayer(player);
-            moves.add(PlayerUtils.teleportOrSetInstance(player, battle.instance, spawn1.add(0, 0, i * 2)));
-        }
-        for (int i = 0; i < team2.size(); i++) {
-            Player player = team2.get(i);
-            preparePlayer(player);
-            moves.add(PlayerUtils.teleportOrSetInstance(player, battle.instance, spawn2.add(0, 0, i * 2)));
+        
+        for (int t = 0; t < teams.size(); t++) {
+            List<Player> team = teams.get(t);
+            double angle = t * (2 * Math.PI / teams.size());
+            double radius = 10.5;
+            double x = radius * Math.cos(angle);
+            double z = radius * Math.sin(angle);
+            float yaw = (float) Math.toDegrees(angle) + 90; // Face center
+            double yOffset = kit.needsFlatMap() ? 65.0 : 1.0;
+            Pos baseSpawn = new Pos(x, yOffset, z, yaw, 0);
+
+            for (int i = 0; i < team.size(); i++) {
+                Player player = team.get(i);
+                preparePlayer(player);
+                if (mode == BattleMode.RELAY && i > 0) {
+                    player.setGameMode(GameMode.SPECTATOR);
+                }
+                
+                Pos spawnPos = (mode == BattleMode.RELAY) ? baseSpawn : baseSpawn.add(0, 0, (i - team.size()/2) * 2.0);
+                moves.add(PlayerUtils.teleportOrSetInstance(player, battle.instance, spawnPos));
+            }
         }
 
         CompletableFuture.allOf(moves.toArray(CompletableFuture[]::new))
@@ -266,11 +293,21 @@ public class PartyBattleManager {
                 }
 
                 try {
-                    battle.getAllPlayers().forEach(player -> {
-                        player.setGameMode(GameMode.SURVIVAL);
-                        battle.kit.apply(player, playerDataManager.getStats(player.getUuid()),
-                                kitCustomizationManager);
-                    });
+                    if (battle.mode == BattleMode.ALL_OUT) {
+                        battle.getAllPlayers().forEach(player -> {
+                            player.setGameMode(GameMode.SURVIVAL);
+                            battle.kit.apply(player, playerDataManager.getStats(player.getUuid()),
+                                    kitCustomizationManager);
+                        });
+                    } else if (battle.mode == BattleMode.RELAY) {
+                        for (int t = 0; t < battle.teams.size(); t++) {
+                            Player p = battle.getNextAlivePlayer(t);
+                            if (p != null) {
+                                p.setGameMode(GameMode.SURVIVAL);
+                                battle.kit.apply(p, playerDataManager.getStats(p.getUuid()), kitCustomizationManager);
+                            }
+                        }
+                    }
                     battle.state = PartyBattle.State.IN_PROGRESS;
                     Title start = Title.title(Component.text("시작!", NamedTextColor.GREEN), Component.empty());
                     battle.getAllPlayers().forEach(player -> player.showTitle(start));
@@ -299,27 +336,64 @@ public class PartyBattleManager {
             restorePlayerToLobby(player);
         }
 
-        if (battle.isTeamEliminated(battle.team1)) {
-            endBattle(battle, 2);
-        } else if (battle.isTeamEliminated(battle.team2)) {
-            endBattle(battle, 1);
-        }
+        checkBattleEndOrRelaySpawn(battle);
     }
 
     public void onPlayerDeath(Player player) {
         PartyBattle battle = playerBattles.get(player.getUuid());
         if (battle == null || battle.state != PartyBattle.State.IN_PROGRESS) return;
         battle.deadPlayers.add(player.getUuid());
-        player.setGameMode(GameMode.SPECTATOR);
+        
+        Pos deathPos = player.getPosition();
+        
+        net.minestom.server.MinecraftServer.getSchedulerManager().buildTask(() -> {
+            if (player.isOnline()) {
+                player.respawn();
+                player.setGameMode(GameMode.SPECTATOR);
+                org.qoneq.minestom.util.PlayerUtils.teleportOrSetInstance(player, battle.instance, deathPos);
+            }
+        }).delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
 
-        if (battle.isTeamEliminated(battle.team1)) {
-            endBattle(battle, 2);
-        } else if (battle.isTeamEliminated(battle.team2)) {
-            endBattle(battle, 1);
-        }
+        checkBattleEndOrRelaySpawn(battle);
     }
 
-    private void endBattle(PartyBattle battle, int winnerTeam) {
+        private void checkBattleEndOrRelaySpawn(PartyBattle battle) {
+        int aliveTeams = 0;
+        int lastAliveTeamIndex = -1;
+        for (int t = 0; t < battle.teams.size(); t++) {
+            if (!battle.isTeamEliminated(t)) {
+                aliveTeams++;
+                lastAliveTeamIndex = t;
+                
+                if (battle.mode == BattleMode.RELAY && battle.state == PartyBattle.State.IN_PROGRESS) {
+                    Player nextPlayer = battle.getNextAlivePlayer(t);
+                    if (nextPlayer != null && nextPlayer.getGameMode() == GameMode.SPECTATOR) {
+                        // Spawn next player for this team
+                        double angle = t * (2 * Math.PI / battle.teams.size());
+                        double radius = 10.5;
+                        double x = radius * Math.cos(angle);
+                        double z = radius * Math.sin(angle);
+                        float yaw = (float) Math.toDegrees(angle) + 90;
+                        Pos baseSpawn = new Pos(x, 1, z, yaw, 0);
+                        
+                        nextPlayer.teleport(baseSpawn);
+                        nextPlayer.setGameMode(GameMode.SURVIVAL);
+                        // Apply kit but KOF style means they start fresh, winner keeps health.
+                        battle.kit.apply(nextPlayer, playerDataManager.getStats(nextPlayer.getUuid()), kitCustomizationManager);
+                        
+                        Component msg = Component.text("팀 " + (t+1) + "의 다음 타자 " + nextPlayer.getUsername() + " 등장!", NamedTextColor.YELLOW);
+                        battle.getAllPlayers().forEach(p -> p.sendMessage(msg));
+                    }
+                }
+            }
+        }
+        
+        if (aliveTeams <= 1) {
+            endBattle(battle, lastAliveTeamIndex + 1); // 1-indexed for display
+        }
+    }
+    
+private void endBattle(PartyBattle battle, int winnerTeam) {
         if (!battle.transition(PartyBattle.State.IN_PROGRESS, PartyBattle.State.FINISHED)) return;
         Component message = Component.text("팀 " + winnerTeam + " 승리!", NamedTextColor.GOLD);
         battle.getAllPlayers().forEach(player -> {
@@ -356,9 +430,12 @@ public class PartyBattleManager {
         CompletableFuture.allOf(moves.toArray(CompletableFuture[]::new))
                 .whenComplete((ignored, failure) ->
                         MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
-                            boolean recycle = !battle.kit.isMapDamaging();
-                            instancePoolManager.releaseInstance(battle.instance,
-                                    failure == null && recycle);
+                            if (battle.instance instanceof net.minestom.server.instance.SharedInstance shared) {
+                                MinecraftServer.getInstanceManager().unregisterInstance(shared);
+                            } else if (battle.instance instanceof net.minestom.server.instance.InstanceContainer container) {
+                                boolean recycle = !battle.kit.isMapDamaging();
+                                instancePoolManager.releaseInstance(container, failure == null && recycle);
+                            }
                             lobbyManager.updateAllLobbyDuelItems();
                         }));
     }
@@ -444,28 +521,29 @@ public class PartyBattleManager {
         }
     }
 
+    public enum BattleMode { ALL_OUT, RELAY }
+
     public static class PartyBattle {
         enum State { WAITING, COUNTDOWN, IN_PROGRESS, FINISHED }
 
-        final InstanceContainer instance;
-        final List<Player> team1;
-        final List<Player> team2;
+        final net.minestom.server.instance.Instance instance;
+        final List<List<Player>> teams;
         final PVPKit kit;
         final String type;
+        final BattleMode mode;
         final Set<UUID> deadPlayers = ConcurrentHashMap.newKeySet();
         final AtomicBoolean cleanupClaimed = new AtomicBoolean();
         volatile State state = State.WAITING;
-        int team1Score;
-        int team2Score;
+        int[] scores;
         int winningScore = 1;
 
-        PartyBattle(InstanceContainer instance, List<Player> team1, List<Player> team2,
-                    PVPKit kit, String type) {
+        PartyBattle(net.minestom.server.instance.Instance instance, List<List<Player>> teams, PVPKit kit, String type, BattleMode mode) {
             this.instance = Objects.requireNonNull(instance);
-            this.team1 = List.copyOf(team1);
-            this.team2 = List.copyOf(team2);
+            this.teams = teams;
             this.kit = Objects.requireNonNull(kit);
             this.type = type;
+            this.mode = mode;
+            this.scores = new int[teams.size()];
         }
 
         synchronized boolean transition(State expected, State next) {
@@ -481,13 +559,14 @@ public class PartyBattleManager {
         }
 
         List<Player> getAllPlayers() {
-            List<Player> all = new ArrayList<>(team1);
-            all.addAll(team2);
+            List<Player> all = new ArrayList<>();
+            for (List<Player> team : teams) all.addAll(team);
             return all;
         }
 
-        boolean isTeamEliminated(List<Player> team) {
-            return team.stream().allMatch(player ->
+        boolean isTeamEliminated(int teamIndex) {
+            if (teamIndex < 0 || teamIndex >= teams.size()) return true;
+            return teams.get(teamIndex).stream().allMatch(player ->
                     !player.isOnline() || deadPlayers.contains(player.getUuid()));
         }
 
@@ -499,25 +578,19 @@ public class PartyBattleManager {
             return type;
         }
 
-        public List<Player> getTeam1() {
-            return team1;
+        public List<List<Player>> getTeams() {
+            return teams;
         }
 
-        public List<Player> getTeam2() {
-            return team2;
+        public int getScore(int teamIndex) {
+            if (teamIndex < 0 || teamIndex >= scores.length) return 0;
+            return scores[teamIndex];
         }
 
-        public int getTeam1Score() {
-            return team1Score;
-        }
-
-        public int getTeam2Score() {
-            return team2Score;
-        }
-
-        public void setScore(int team1Score, int team2Score) {
-            this.team1Score = Math.max(0, team1Score);
-            this.team2Score = Math.max(0, team2Score);
+        public void setScore(int teamIndex, int score) {
+            if (teamIndex >= 0 && teamIndex < scores.length) {
+                scores[teamIndex] = Math.max(0, score);
+            }
         }
 
         public int getWinningScore() {
@@ -530,6 +603,14 @@ public class PartyBattleManager {
 
         public boolean isMultiRound() {
             return winningScore > 1;
+        }
+        
+        public Player getNextAlivePlayer(int teamIndex) {
+            if (teamIndex < 0 || teamIndex >= teams.size()) return null;
+            for (Player p : teams.get(teamIndex)) {
+                if (p.isOnline() && !deadPlayers.contains(p.getUuid())) return p;
+            }
+            return null;
         }
     }
 }

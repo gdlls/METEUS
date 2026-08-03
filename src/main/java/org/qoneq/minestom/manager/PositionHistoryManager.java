@@ -41,28 +41,29 @@ public class PositionHistoryManager {
         Pos currentPos = player.getPosition();
         
         PlayerHistory hist = historyMap.computeIfAbsent(uuid, k -> new PlayerHistory());
-        
-        // Fast path: hash-based duplicate detection (no object allocation)
-        long posHash = positionHash(currentPos);
-        if (hist.lastHash == posHash) {
-            return; // Same position, skip recording
-        }
-        hist.lastHash = posHash;
-        
-        // Write to circular buffer
-        int currentHead = hist.head.get();
-        int nextHead = (currentHead + 1) % MAX_HISTORY_TICKS;
-        
-        hist.x[nextHead] = currentPos.x();
-        hist.y[nextHead] = currentPos.y();
-        hist.z[nextHead] = currentPos.z();
-        hist.timestamps[nextHead] = timestamp;
-        
-        hist.head.set(nextHead); // commit write
-        
-        int s = hist.size.get();
-        if (s < MAX_HISTORY_TICKS) {
-            hist.size.incrementAndGet();
+        synchronized (hist) {
+            // Fast path: hash-based duplicate detection (no object allocation)
+            long posHash = positionHash(currentPos);
+            if (hist.lastHash == posHash) {
+                return; // Same position, skip recording
+            }
+            hist.lastHash = posHash;
+            
+            // Write to circular buffer
+            int currentHead = hist.head.get();
+            int nextHead = (currentHead + 1) % MAX_HISTORY_TICKS;
+            
+            hist.x[nextHead] = currentPos.x();
+            hist.y[nextHead] = currentPos.y();
+            hist.z[nextHead] = currentPos.z();
+            hist.timestamps[nextHead] = timestamp;
+            
+            hist.head.set(nextHead); // commit write
+            
+            int s = hist.size.get();
+            if (s < MAX_HISTORY_TICKS) {
+                hist.size.incrementAndGet();
+            }
         }
     }
 
@@ -97,52 +98,54 @@ public class PositionHistoryManager {
             return player.getPosition();
         }
 
-        long targetTime = System.currentTimeMillis() - pingLatency;
-        int size = hist.size.get();
-        int head = hist.head.get();
-        
-        int beforeIdx = -1;
-        int afterIdx = -1;
-        
-        // Iterate backwards from head
-        for (int i = 0; i < size; i++) {
-            int idx = (head - i + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
-            long ts = hist.timestamps[idx];
+        synchronized (hist) {
+            long targetTime = System.currentTimeMillis() - pingLatency;
+            int size = hist.size.get();
+            int head = hist.head.get();
             
-            if (ts <= targetTime) {
-                beforeIdx = idx;
-                if (i > 0) {
-                    afterIdx = (head - (i - 1) + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
+            int beforeIdx = -1;
+            int afterIdx = -1;
+            
+            // Iterate backwards from head
+            for (int i = 0; i < size; i++) {
+                int idx = (head - i + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
+                long ts = hist.timestamps[idx];
+                
+                if (ts <= targetTime) {
+                    beforeIdx = idx;
+                    if (i > 0) {
+                        afterIdx = (head - (i - 1) + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
+                    }
+                    break;
                 }
-                break;
             }
+            
+            if (beforeIdx == -1) {
+                // All recorded times are after targetTime
+                int oldestIdx = (head - size + 1 + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
+                return new Pos(hist.x[oldestIdx], hist.y[oldestIdx], hist.z[oldestIdx], player.getPosition().yaw(), player.getPosition().pitch());
+            }
+            
+            if (afterIdx == -1) {
+                // All recorded times are before targetTime
+                return new Pos(hist.x[beforeIdx], hist.y[beforeIdx], hist.z[beforeIdx], player.getPosition().yaw(), player.getPosition().pitch());
+            }
+            
+            long tBefore = hist.timestamps[beforeIdx];
+            long tAfter = hist.timestamps[afterIdx];
+            
+            double totalDiff = tAfter - tBefore;
+            if (totalDiff <= 0) {
+                return new Pos(hist.x[beforeIdx], hist.y[beforeIdx], hist.z[beforeIdx], player.getPosition().yaw(), player.getPosition().pitch());
+            }
+            
+            double ratio = (double) (targetTime - tBefore) / totalDiff;
+            
+            double pX = hist.x[beforeIdx] + ratio * (hist.x[afterIdx] - hist.x[beforeIdx]);
+            double pY = hist.y[beforeIdx] + ratio * (hist.y[afterIdx] - hist.y[beforeIdx]);
+            double pZ = hist.z[beforeIdx] + ratio * (hist.z[afterIdx] - hist.z[beforeIdx]);
+            
+            return new Pos(pX, pY, pZ, player.getPosition().yaw(), player.getPosition().pitch());
         }
-        
-        if (beforeIdx == -1) {
-            // All recorded times are after targetTime
-            int oldestIdx = (head - size + 1 + MAX_HISTORY_TICKS) % MAX_HISTORY_TICKS;
-            return new Pos(hist.x[oldestIdx], hist.y[oldestIdx], hist.z[oldestIdx], player.getPosition().yaw(), player.getPosition().pitch());
-        }
-        
-        if (afterIdx == -1) {
-            // All recorded times are before targetTime
-            return new Pos(hist.x[beforeIdx], hist.y[beforeIdx], hist.z[beforeIdx], player.getPosition().yaw(), player.getPosition().pitch());
-        }
-        
-        long tBefore = hist.timestamps[beforeIdx];
-        long tAfter = hist.timestamps[afterIdx];
-        
-        double totalDiff = tAfter - tBefore;
-        if (totalDiff <= 0) {
-            return new Pos(hist.x[beforeIdx], hist.y[beforeIdx], hist.z[beforeIdx], player.getPosition().yaw(), player.getPosition().pitch());
-        }
-        
-        double ratio = (double) (targetTime - tBefore) / totalDiff;
-        
-        double pX = hist.x[beforeIdx] + ratio * (hist.x[afterIdx] - hist.x[beforeIdx]);
-        double pY = hist.y[beforeIdx] + ratio * (hist.y[afterIdx] - hist.y[beforeIdx]);
-        double pZ = hist.z[beforeIdx] + ratio * (hist.z[afterIdx] - hist.z[beforeIdx]);
-        
-        return new Pos(pX, pY, pZ, player.getPosition().yaw(), player.getPosition().pitch());
     }
 }

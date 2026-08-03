@@ -35,32 +35,48 @@ public class KitSelectorGUI {
     }
 
     private void setup() {
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack filler = ItemStack.builder(Material.GRAY_STAINED_GLASS_PANE)
+                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
+                .build();
+        ItemStack lightFiller = ItemStack.builder(Material.LIGHT_GRAY_STAINED_GLASS_PANE)
                 .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
                 .build();
 
         for (int i = 0; i < inventory.getSize(); i++) {
-            inventory.setItemStack(i, filler);
+            int row = i / 9;
+            int col = i % 9;
+            if (row == 0 || row == 4 || col == 0 || col == 8) {
+                inventory.setItemStack(i, border);
+            } else if (row == 1 || row == 3) {
+                inventory.setItemStack(i, lightFiller);
+            } else {
+                inventory.setItemStack(i, filler);
+            }
         }
 
-        // Layout Slots for Kits (Centered in middle rows)
-        int[] slots = {
-                11, 12, 13, 14, 15,
-                21, 22, 23, 24, 25
-        };
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
 
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             inventory.setItemStack(slots[i], createKitItem(kits[i]));
         }
+
+        // Close / Back (slot 40)
+        inventory.setItemStack(40, ItemStack.builder(Material.BARRIER)
+                .set(DataComponents.CUSTOM_NAME, Component.text("닫기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                .build());
     }
 
     public void handleClick(Player player, int slot, boolean isRightClick, boolean isShiftClick) {
-        int[] slots = {
-                11, 12, 13, 14, 15,
-                21, 22, 23, 24, 25
-        };
+        if (slot == 40) {
+            player.closeInventory();
+            return;
+        }
         PVPKit[] kits = PVPKit.values();
+        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
 
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             if (slot == slots[i]) {
@@ -104,7 +120,7 @@ public class KitSelectorGUI {
             ffaCount = ffa.getFFAPlayerCount(kit);
         }
 
-        ItemStack item = ItemStack.builder(kit.getIcon())
+        ItemStack item = kit.getDisplayItemBuilder()
                 .amount(Math.max(1, Math.min(64, ffaCount)))
                 .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName() + " §f(" + ffaCount + "명)"))
                 .set(DataComponents.LORE, List.of(

@@ -12,8 +12,10 @@ import org.qoneq.minestom.party.PartyManager;
 
 import org.qoneq.minestom.gui.PartyGUI;
 
+import org.qoneq.minestom.manager.TournamentManager;
+
 public class PartyCommand extends Command {
-    public PartyCommand(PartyManager partyManager, PartyBattleManager partyBattleManager, PartyGUI partyGUI) {
+    public PartyCommand(PartyManager partyManager, PartyBattleManager partyBattleManager, PartyGUI partyGUI, TournamentManager tournamentManager) {
         super("party", "파티", "p");
 
         setDefaultExecutor((sender, context) -> {
@@ -25,9 +27,10 @@ public class PartyCommand extends Command {
         var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
         var playerNameArg = ArgumentType.Word("playerName").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var subCommandArg = ArgumentType.Word("sub").from("create", "disband", "invite", "accept", "deny", "leave",
-                "kick", "battle", "transfer", "join", "public");
+                "kick", "fight", "transfer", "join", "public", "help");
         var kitArg = ArgumentType.Word("kit")
                 .from(java.util.Arrays.stream(PVPKit.values()).map(Enum::name).toArray(String[]::new));
+        var battleModeArg = ArgumentType.Word("mode").from("relay", "tournament");
         var nameArg = ArgumentType.String("name").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
         // /party create
@@ -49,7 +52,7 @@ public class PartyCommand extends Command {
             partyManager.invitePlayer(player, target);
         }, ArgumentType.Literal("invite"), playerNameArg);
 
-        // /party accept/deny/leave/kick/disband/public
+        // /party accept/deny/leave/kick/disband/public/help
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
@@ -73,6 +76,8 @@ public class PartyCommand extends Command {
                 player.sendMessage(Component.text("사용법: /party kick <플레이어>", NamedTextColor.RED));
             } else if (sub.equals("join")) {
                 player.sendMessage(Component.text("사용법: /party join <플레이어>", NamedTextColor.RED));
+            } else if (sub.equals("help")) {
+                sendHelp(player);
             }
         }, subCommandArg);
 
@@ -112,7 +117,7 @@ public class PartyCommand extends Command {
             partyManager.joinPublicParty(player, target);
         }, ArgumentType.Literal("join"), playerArg);
 
-        // /party battle <kit> (Random Split)
+        // /party fight <kit> (Random Split)
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
@@ -122,9 +127,48 @@ public class PartyCommand extends Command {
             } catch (Exception e) {
                 player.sendMessage(Component.text("올바르지 않은 킷입니다.", NamedTextColor.RED));
             }
-        }, ArgumentType.Literal("battle"), kitArg);
+        }, ArgumentType.Literal("fight"), kitArg);
+        
+        // /party fight <mode> <kit> (relay/tournament)
+        addSyntax((sender, context) -> {
+            if (!(sender instanceof Player player)) return;
+            try {
+                String modeStr = context.get(battleModeArg);
+                PVPKit kit = PVPKit.valueOf(context.get(kitArg).toUpperCase());
+                if (modeStr.equalsIgnoreCase("relay")) {
+                    // 릴레이는 랜덤 스플릿의 KOF 버전으로 가정, 혹은 팀전 KOF
+                    // 일단 Random Split 기반 KOF
+                    org.qoneq.minestom.party.Party party = partyManager.getPlayerParty(player.getUuid());
+                    if (party == null || !party.isLeader(player.getUuid())) {
+                        player.sendMessage(Component.text("파티장만 게임을 시작할 수 있습니다.", NamedTextColor.RED));
+                        return;
+                    }
+                    java.util.List<Player> members = new java.util.ArrayList<>();
+                    for (java.util.UUID uuid : party.getMembers()) {
+                        Player p = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
+                        if (p != null && p.isOnline() && !partyBattleManager.isInBattle(p)) members.add(p);
+                    }
+                    if (members.size() < 2) {
+                        player.sendMessage(Component.text("참여 인원이 부족합니다.", NamedTextColor.RED));
+                        return;
+                    }
+                    java.util.Collections.shuffle(members);
+                    java.util.List<Player> team1 = new java.util.ArrayList<>();
+                    java.util.List<Player> team2 = new java.util.ArrayList<>();
+                    for (int i = 0; i < members.size(); i++) {
+                        if (i % 2 == 0) team1.add(members.get(i));
+                        else team2.add(members.get(i));
+                    }
+                    partyBattleManager.startMultiTeamBattle(java.util.List.of(team1, team2), kit, "릴레이전", PartyBattleManager.BattleMode.RELAY);
+                } else if (modeStr.equalsIgnoreCase("tournament")) {
+                    tournamentManager.startIntraPartyTournament(player, kit);
+                }
+            } catch (Exception e) {
+                player.sendMessage(Component.text("올바르지 않은 킷입니다.", NamedTextColor.RED));
+            }
+        }, ArgumentType.Literal("fight"), battleModeArg, kitArg);
 
-        // /party battle invite <player> <kit>
+        // /party fight invite <player> <kit>
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
@@ -139,21 +183,21 @@ public class PartyCommand extends Command {
             } catch (Exception e) {
                 player.sendMessage(Component.text("올바르지 않은 킷입니다.", NamedTextColor.RED));
             }
-        }, ArgumentType.Literal("battle"), ArgumentType.Literal("invite"), playerArg, kitArg);
+        }, ArgumentType.Literal("fight"), ArgumentType.Literal("invite"), playerArg, kitArg);
 
-        // /party battle accept <name>
+        // /party fight accept <name>
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             String name = context.get(nameArg);
             partyBattleManager.acceptPartyVsParty(player, name);
-        }, ArgumentType.Literal("battle"), ArgumentType.Literal("accept"), nameArg);
+        }, ArgumentType.Literal("fight"), ArgumentType.Literal("accept"), nameArg);
 
         addSyntax((sender, context) -> {
             if (sender instanceof Player player) {
                 partyBattleManager.denyPartyVsParty(player);
             }
-        }, ArgumentType.Literal("battle"), ArgumentType.Literal("deny"));
+        }, ArgumentType.Literal("fight"), ArgumentType.Literal("deny"));
     }
 
     private void sendHelp(Player player) {
@@ -164,8 +208,10 @@ public class PartyCommand extends Command {
         player.sendMessage(Component.text("/party leave - 파티 퇴장", NamedTextColor.YELLOW));
         player.sendMessage(Component.text("/party kick <player> - 파티원 추방", NamedTextColor.YELLOW));
         player.sendMessage(Component.text("/party transfer <player> - 파티장 위임", NamedTextColor.YELLOW));
-        player.sendMessage(Component.text("/party battle <kit> - 파티원끼리 팀전", NamedTextColor.YELLOW));
-        player.sendMessage(Component.text("/party battle invite <leader> <kit> - 타 파티와 대결", NamedTextColor.YELLOW));
-        player.sendMessage(Component.text("/party battle accept <leader> - 파티 대결 수락", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/party fight <kit> - 파티원끼리 난투전", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/party fight relay <kit> - 파티원끼리 릴레이전(KOF)", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/party fight tournament <kit> - 파티 내 토너먼트", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/party fight invite <leader> <kit> - 타 파티와 대결", NamedTextColor.YELLOW));
+        player.sendMessage(Component.text("/party fight accept <leader> - 파티 대결 수락", NamedTextColor.YELLOW));
     }
 }

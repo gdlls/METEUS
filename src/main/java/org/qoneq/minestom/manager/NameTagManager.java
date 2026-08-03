@@ -46,33 +46,29 @@ public class NameTagManager {
         TeamManager teamManager = MinecraftServer.getTeamManager();
         
         // 1. 팀 이름 생성 (마인크래프트 16자 제한 준수)
-        String teamName = "T_" + (username.length() > 14 ? username.substring(0, 14) : username);
+        // 2-8: username 기반 → uuid hash 기반. 충돌 불가 + 16자 이내.
+        // 64bit XOR → 16 hex char → "T" + 15 hex = 16자.
+        String teamName = "T" + Long.toHexString(
+                player.getUuid().getMostSignificantBits()
+                        ^ player.getUuid().getLeastSignificantBits());
 
         Team team = teamManager.getTeam(teamName);
         if (team == null) {
             team = teamManager.createTeam(teamName);
         }
 
-        // 2. Prefix 설정: [RANK] [TIER]
-        Component prefix = Component.text("");
-        if (rank != Rank.DEFAULT) {
-            prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
-                           .append(rank.getPrefixComponent())
-                           .append(Component.text("] ", NamedTextColor.GRAY));
+        String ffaKit = "";
+        if (player.getInstance() != null) {
+            Boolean isFfa = player.getInstance().getTag(net.minestom.server.tag.Tag.Boolean("ffa"));
+            if (Boolean.TRUE.equals(isFfa)) {
+                String kitName = player.getInstance().getTag(net.minestom.server.tag.Tag.String("kit"));
+                if (kitName != null) {
+                    ffaKit = kitName;
+                }
+            }
         }
         
-        if (stats.isShowTier()) {
-            prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
-                           .append(stats.getTier().getPrefixComponent())
-                           .append(Component.text("] ", NamedTextColor.GRAY));
-        }
-
-        Component suffix = Component.empty();
-        if (stats.isShowGuild() && guild != null) {
-            suffix = Component.text(" [" + guild.getName() + "]", NamedTextColor.GRAY);
-        }
-        
-        // 3. 팀 속성 적용
+        // 3. 팀 생성 적용
         NamedTextColor nameColor = (rank == Rank.DEFAULT) ? NamedTextColor.GRAY : NamedTextColor.WHITE;
         NameTagState newState = new NameTagState(
                 teamName,
@@ -83,7 +79,8 @@ public class NameTagManager {
                 stats.isShowGuild(),
                 guild != null ? guild.getName() : "",
                 guild != null ? guild.getColor().toString() : "",
-                nameColor.toString());
+                nameColor.toString(),
+                ffaKit);
         NameTagState previousState = cachedStates.get(player.getUuid());
 
         if (previousState != null
@@ -113,6 +110,28 @@ public class NameTagManager {
         }
 
         if (changed) {
+            // Deferred creation of Component objects to save memory allocations when state hasn't changed.
+            Component prefix = Component.text("");
+            if (rank != Rank.DEFAULT) {
+                prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
+                               .append(rank.getPrefixComponent())
+                               .append(Component.text("] ", NamedTextColor.GRAY));
+            }
+            
+            if (stats.isShowTier()) {
+                prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
+                               .append(stats.getTier().getPrefixComponent())
+                               .append(Component.text("] ", NamedTextColor.GRAY));
+            }
+
+            Component suffix = Component.empty();
+            if (stats.isShowGuild() && guild != null) {
+                suffix = Component.text(" [" + guild.getName() + "]", NamedTextColor.GRAY);
+            }
+            if (!ffaKit.isEmpty()) {
+                suffix = suffix.append(Component.text(" [" + ffaKit + "]", NamedTextColor.AQUA));
+            }
+
             team.setPrefix(prefix);
             team.setSuffix(suffix);
             team.setTeamColor(nameColor);
@@ -151,6 +170,6 @@ public class NameTagManager {
 
     private record NameTagState(String teamName, String memberName,
                                 String rankName, String tierName, boolean showTier,
-                                boolean showGuild, String guildName, String guildColor, String nameColor) {
+                                boolean showGuild, String guildName, String guildColor, String nameColor, String ffaKit) {
     }
 }

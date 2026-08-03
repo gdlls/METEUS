@@ -59,14 +59,15 @@ public class AnvilInputGUI {
                     if (packetEvent.getPacket() instanceof net.minestom.server.network.packet.client.play.ClientNameItemPacket renamePacket) {
                         String newName = renamePacket.itemName();
                         if (newName == null) return;
-                        lastInput[0] = newName;
+                        String sanitized = org.qoneq.minestom.security.SecurityManager.sanitizeInput(newName);
+                        lastInput[0] = sanitized;
 
                         // Update slot 2 (result) with "확인" name and lore showing current input
                         ItemStack result = ItemStack.builder(Material.GREEN_STAINED_GLASS_PANE)
                                 .set(DataComponents.CUSTOM_NAME, Component.text("확인", NamedTextColor.GREEN, TextDecoration.BOLD)
                                         .decoration(TextDecoration.ITALIC, false))
                                 .set(DataComponents.LORE, List.of(
-                                        Component.text("현재 입력: " + newName, NamedTextColor.GRAY)
+                                        Component.text("현재 입력: " + sanitized, NamedTextColor.GRAY)
                                                 .decoration(TextDecoration.ITALIC, false)))
                                 .set(DataComponents.REPAIR_COST, 0)
                                 .build();
@@ -81,12 +82,11 @@ public class AnvilInputGUI {
 
         inventory.eventNode().addListener(InventoryPreClickEvent.class, event -> {
             if (closed[0]) return;
+            event.setCancelled(true);
             int clickedSlot = event.getSlot();
 
             // Slot 2 is the result slot
             if (clickedSlot == 2) {
-                event.setCancelled(true);
-
                 String finalText = lastInput[0].trim();
                 if (finalText.isEmpty()) finalText = initialText;
 
@@ -102,8 +102,6 @@ public class AnvilInputGUI {
                 // Close inventory and callback
                 player.closeInventory();
                 callback.accept(resultText);
-            } else if (clickedSlot == 0 || clickedSlot == 1) {
-                event.setCancelled(true); // Don't let them take the paper
             }
         });
 
@@ -133,13 +131,13 @@ public class AnvilInputGUI {
      */
     public static void openWithCommandTemplate(Player player, String title, String initialText, String commandTemplate) {
         open(player, title, initialText, (input) -> {
-            String trimmedInput = input.trim();
-            if (trimmedInput.isEmpty() || trimmedInput.equals(initialText)) {
+            String sanitizedInput = org.qoneq.minestom.security.SecurityManager.sanitizeInput(input).trim();
+            if (sanitizedInput.isEmpty() || sanitizedInput.equals(initialText)) {
                 player.sendMessage(Component.text("입력한 이름이 없습니다.", NamedTextColor.RED));
                 return;
             }
 
-            String command = commandTemplate.replace("%input%", trimmedInput);
+            String command = commandTemplate.replace("%input%", sanitizedInput);
             System.out.println("[DEBUG] Executing command: " + command);
             net.minestom.server.MinecraftServer.getCommandManager().execute(player, command);
         });

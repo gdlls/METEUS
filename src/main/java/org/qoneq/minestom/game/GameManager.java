@@ -43,6 +43,10 @@ public class GameManager {
         this.ffaMode = new FFAMode(dataManager, worldManager, kitCustomizationManager, nameTagManager, duelManager);
     }
 
+    public org.qoneq.minestom.manager.WorldManager getWorldManager() {
+        return worldManager;
+    }
+
     public void setStealthManager(StealthManager stealthManager) {
         this.stealthManager = stealthManager;
     }
@@ -104,18 +108,44 @@ public class GameManager {
     public void startCombat(Player attacker, Player victim) {
         combatPlayers.put(attacker.getUuid(), victim.getUuid());
         combatPlayers.put(victim.getUuid(), attacker.getUuid());
-        // refreshVisibility is no longer needed because combatants are isolated in a private SharedInstance
+        refreshVisibility(attacker);
+        refreshVisibility(victim);
     }
 
     public void endCombat(Player p1, Player p2) {
-        if (p1 != null) combatPlayers.remove(p1.getUuid());
-        if (p2 != null) combatPlayers.remove(p2.getUuid());
-        // refreshVisibility is no longer needed because combatants are moved back to the waiting SharedInstance
+        if (p1 != null) {
+            combatPlayers.remove(p1.getUuid());
+            refreshVisibility(p1);
+        }
+        if (p2 != null) {
+            combatPlayers.remove(p2.getUuid());
+            refreshVisibility(p2);
+        }
     }
 
     public boolean isWaitingInFFA(Player player) {
         AbstractGameMode mode = getPlayerGame(player);
         return mode instanceof FFAMode ffa && !ffa.isInCombat(player);
+    }
+
+    /**
+     * 코스메틱 trail 가시성 정책.
+     *
+     * 이전 로직은 CosmeticListener 안에서 인스턴스/매치 상태를 직접 보지 않고
+     * "한 블록 이내면 skip" 으로 처리해서, 같은 블록 내 걸음에서는 trail이
+     * 안 보이는 모순적인 UX가 됐었음. 이 메서드는 GameManager의 일관된 컨텍스트
+     * (로비 / FFA 대기 / FFA 전투 / 듀얼 / 파티배틀) 를 trail 정책으로 매핑.
+     *
+     * 기본값: lobby / duel / party battle / FFA combat 모두 표시.
+     * FFA 대기실에서 (queue 돌고 있을 때)만 비활성.
+     */
+    public boolean shouldShowTrail(Player player) {
+        if (player == null) return false;
+        // FFA 대기실 (queue 도는 중, 전투는 아닌 상태) — 다른 사람 시야에서 시각 노이즈.
+        if (isWaitingInFFA(player)) return false;
+        // 카운트다운 중도 끄기
+        if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(player.getUuid())) return false;
+        return true;
     }
 
     /**
@@ -159,13 +189,14 @@ public class GameManager {
             Set<UUID> refreshBatch = Set.copyOf(pendingVisibilityRefreshes);
             pendingVisibilityRefreshes.removeAll(refreshBatch);
 
-            // Apply visibility rules to ONLY the players whose state changed (O(1) per player)
-            for (UUID uuid : refreshBatch) {
-                Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
-                if (player != null && player.isOnline()) {
-                    applyVisibilityRule(player);
+            MinecraftServer.getSchedulerManager().scheduleNextTick(() -> {
+                for (UUID uuid : refreshBatch) {
+                    Player player = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
+                    if (player != null && player.isOnline()) {
+                        applyVisibilityRule(player);
+                    }
                 }
-            }
+            });
         } finally {
             visibilityRefreshScheduled.set(false);
             if (!pendingVisibilityRefreshes.isEmpty()) {
@@ -197,12 +228,23 @@ public class GameManager {
                 }
             }
 
-            // 킷 분리 및 전투 격리는 이제 물리적인 SharedInstance 분리로 처리되어 가시성 필터링 불필요
             return true;
         });
 
-        // 2. 내가 남을 어떻게 보는가 (ViewerRule) - 전투 인스턴스 분리로 불필요
-        player.updateViewerRule(target -> true);
+        // 2. 내가 남을 어떻게 보는가 (ViewerRule)
+        AbstractGameMode myMode = getPlayerGame(player);
+        final boolean inFfaCombat = (myMode instanceof FFAMode ffa) && ffa.isInCombat(player);
+        final Player opponent = inFfaCombat ? getCombatOpponent(player) : null;
+
+        player.updateViewerRule(target -> {
+            if (!(target instanceof Player other)) return true;
+            if (inFfaCombat) {
+                // 내가 전투 중이면, 오직 내 상대방만 보임 (완벽한 격리 체감 유지)
+                return opponent != null && opponent.equals(other);
+            }
+            // 내가 비전투(대기/관전) 중이면, 전투 중인 사람들을 포함해 모두 보임
+            return true;
+        });
     }
 
     public void endCombatWithWinner(Player winner, Player loser) {

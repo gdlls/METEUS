@@ -6,16 +6,16 @@ import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
 public enum Rank {
-    DEFAULT("", 0, NamedTextColor.GRAY, 0, 15, 20, 0, false, false, false, 20),
-    VIP("VIP", 10000, NamedTextColor.GREEN, 100, 25, 40, 5, true, false, false, 30),
-    MVP("MVP", 25000, NamedTextColor.AQUA, 200, 35, 60, 10, true, true, false, 40),
-    DIAMOND("DIAMOND", 50000, NamedTextColor.DARK_AQUA, 300, 45, 80, 15, true, true, true, 50),
-    ELITE("ELITE", 100000, NamedTextColor.YELLOW, 500, 60, 100, 20, true, true, true, 60),
-    MASTER("MASTER", 200000, NamedTextColor.DARK_PURPLE, 1000, 80, 200, 25, true, true, true, 80),
-    YOUTUBER("YOUTUBER", -1, NamedTextColor.RED, -1, 80, 200, 30, true, true, true, 80),
-    MODERATOR("MODERATOR", -1, NamedTextColor.DARK_GREEN, -1, 200, 1000, 100, true, true, true, 100),
-    ADMIN("ADMIN", -1, NamedTextColor.DARK_RED, -1, 200, 1000, 100, true, true, true, 100),
-    OWNER("OWNER", -1, NamedTextColor.DARK_RED, -1, 200, 1000, 100, true, true, true, 100);
+    DEFAULT("", 0, NamedTextColor.GRAY, 0, 25, 40, 0, false, false, false, false, false, 30),
+    VIP("VIP", 10000, NamedTextColor.GREEN, 4900, 35, 60, 5, true, false, false, false, true, 40),
+    MVP("MVP", 25000, NamedTextColor.AQUA, 9900, 50, 80, 10, true, true, false, false, true, 50),
+    DIAMOND("DIAMOND", 50000, NamedTextColor.DARK_AQUA, 16900, 70, 120, 15, true, true, true, false, true, 60),
+    ELITE("ELITE", 100000, NamedTextColor.YELLOW, 24900, 100, 150, 20, true, true, true, false, true, 80),
+    MASTER("MASTER", 200000, NamedTextColor.DARK_PURPLE, 34900, 150, 300, 25, true, true, true, true, true, 100),
+    YOUTUBER("YOUTUBER", -1, NamedTextColor.RED, -1, 300, 1000, 50, true, true, true, true, true, 300),
+    MODERATOR("MODERATOR", -1, NamedTextColor.DARK_GREEN, -1, 200, 1000, 100, true, true, true, true, true, 100),
+    ADMIN("ADMIN", -1, NamedTextColor.DARK_RED, -1, 200, 1000, 100, true, true, true, true, true, 100),
+    OWNER("OWNER", -1, NamedTextColor.DARK_RED, -1, 200, 1000, 100, true, true, true, true, true, 100);
 
     private final String prefix;
     private final int cost;
@@ -27,10 +27,12 @@ public enum Rank {
     private final boolean canNickname;
     private final boolean nicknameColorable;
     private final boolean canGuildColor;
+    private final boolean rankColorable;
+    private final boolean canFly;
     private final int maxPartyMembers;
 
     Rank(String prefix, int cost, NamedTextColor color, int tokenPrice, int maxGuildMembers, int maxFriends,
-            int shopDiscount, boolean canNickname, boolean nicknameColorable, boolean canGuildColor, int maxPartyMembers) {
+            int shopDiscount, boolean canNickname, boolean nicknameColorable, boolean canGuildColor, boolean rankColorable, boolean canFly, int maxPartyMembers) {
         this.prefix = prefix;
         this.cost = cost;
         this.color = color;
@@ -41,6 +43,8 @@ public enum Rank {
         this.canNickname = canNickname;
         this.nicknameColorable = nicknameColorable;
         this.canGuildColor = canGuildColor;
+        this.rankColorable = rankColorable;
+        this.canFly = canFly;
         this.maxPartyMembers = maxPartyMembers;
     }
 
@@ -109,6 +113,14 @@ public enum Rank {
 
     public boolean canGuildColor() {
         return canGuildColor;
+    }
+
+    public boolean canRankColor() {
+        return rankColorable;
+    }
+
+    public boolean canFly() {
+        return canFly;
     }
 
     public int getMaxPartyMembers() {

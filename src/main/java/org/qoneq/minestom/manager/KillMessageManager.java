@@ -44,7 +44,8 @@ public class KillMessageManager {
     }
 
     public void setPlayerStyle(UUID uuid, KillMessageStyle style) {
-        playerStyles.put(uuid, KillMessageStyle.DEFAULT);
+        // 1:1 — null 방어 + 인자 그대로 저장 (이전엔 무조건 DEFAULT)
+        playerStyles.put(uuid, style == null ? KillMessageStyle.DEFAULT : style);
     }
 
     public void onDisconnect(Player player) {

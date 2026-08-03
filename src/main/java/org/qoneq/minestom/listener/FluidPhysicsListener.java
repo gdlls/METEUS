@@ -67,6 +67,7 @@ public final class FluidPhysicsListener {
         node.addListener(EntityTickEvent.class, event -> {
             Entity entity = event.getEntity();
             if (!(entity instanceof Player) && entity.getEntityType() != EntityType.END_CRYSTAL) {
+                if (entity.hasNoGravity()) return;
                 tick(entity);
             }
         });
@@ -142,10 +143,10 @@ public final class FluidPhysicsListener {
 
         if (!orbInLava && isPushedByFluid(entity)) {
             if (waterFlow.lengthSquared() > 0.0D) {
-                velocity = applyPush(velocity, waterFlow, waterSamples, WATER_PUSH_FACTOR);
+                velocity = applyPush(velocity, waterFlow, waterSamples, WATER_PUSH_FACTOR, waterDepth);
             }
             if (lavaFlow.lengthSquared() > 0.0D) {
-                velocity = applyPush(velocity, lavaFlow, lavaSamples, LAVA_PUSH_FACTOR);
+                velocity = applyPush(velocity, lavaFlow, lavaSamples, LAVA_PUSH_FACTOR, lavaDepth);
             }
         }
 
@@ -170,8 +171,7 @@ public final class FluidPhysicsListener {
             }
         } else if (orb && waterDepth > 0.0D) {
             velocity = orbWaterVelocity(velocity);
-        } else if (!(entity instanceof CustomEntityProjectile)
-                && entity.getEntityType() != EntityType.TNT) {
+        } else if (!(entity instanceof CustomEntityProjectile)) {
             double drag = lavaDepth > 0.0D ? 0.5D : 0.8D;
             velocity = velocity.mul(drag, drag, drag);
         }
@@ -183,10 +183,15 @@ public final class FluidPhysicsListener {
         return !(entity instanceof AbstractArrow arrow && arrow.isStuck());
     }
 
-    private static Vec applyPush(Vec velocity, Vec totalFlow, int samples, double factor) {
+    private static Vec applyPush(Vec velocity, Vec totalFlow, int samples, double factor, double maxDepth) {
         Vec push = samples == 0 ? totalFlow : totalFlow.mul(1.0D / samples);
         if (push.lengthSquared() == 0.0D) return velocity;
-        push = push.normalize().mul(factor * 20.0D);
+        push = push.normalize();
+        double scalar = factor * 20.0D;
+        if (maxDepth < SHALLOW_PUSH_DEPTH) {
+            scalar *= maxDepth;
+        }
+        push = push.mul(scalar);
         if (Math.abs(velocity.x()) < SLOW_VELOCITY_THRESHOLD * 20.0D
                 && Math.abs(velocity.z()) < SLOW_VELOCITY_THRESHOLD * 20.0D
                 && push.length() < MIN_PUSH * 20.0D) {
@@ -197,14 +202,14 @@ public final class FluidPhysicsListener {
 
     private static Vec itemFluidVelocity(Vec velocity, double factor) {
         double riseCap = ITEM_RISE_CAP * 20.0D;
-        double rise = velocity.y() < riseCap ? ITEM_RISE_STEP * 20.0D : 0.0D;
-        return new Vec(velocity.x() * factor, velocity.y() + rise, velocity.z() * factor);
+        double rise = (velocity.y() * factor) < riseCap ? ITEM_RISE_STEP * 20.0D : 0.0D;
+        return new Vec(velocity.x() * factor, (velocity.y() * factor) + rise, velocity.z() * factor);
     }
 
     private static Vec orbWaterVelocity(Vec velocity) {
         return new Vec(
                 velocity.x() * ORB_WATER_FACTOR,
-                Math.min(velocity.y() + ORB_WATER_RISE_STEP * 20.0D, ORB_WATER_RISE_CAP * 20.0D),
+                Math.min((velocity.y() * ORB_WATER_FACTOR) + ORB_WATER_RISE_STEP * 20.0D, ORB_WATER_RISE_CAP * 20.0D),
                 velocity.z() * ORB_WATER_FACTOR
         );
     }

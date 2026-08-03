@@ -102,7 +102,8 @@ public class VanillaSweepingFeature implements SweepingFeature, RegistrableFeatu
 		// Loop and check for colliding entities
 		List<LivingEntity> affectedEntities = new ArrayList<>();
 		BoundingBox boundingBox = target.getBoundingBox().expand(1.0, 0.25, 1.0);
-		for (Entity nearbyEntity : instance.getNearbyEntities(target.getPosition(), 2)) {
+		double searchRadius = Math.max(3.0, target.getBoundingBox().width() + 1.0);
+		for (Entity nearbyEntity : instance.getNearbyEntities(target.getPosition(), searchRadius)) {
 			if (nearbyEntity == target || nearbyEntity == attacker) continue;
 			if (!(nearbyEntity instanceof LivingEntity living)) continue;
 			if (nearbyEntity.getEntityType() == EntityType.ARMOR_STAND) continue;
@@ -112,8 +113,15 @@ public class VanillaSweepingFeature implements SweepingFeature, RegistrableFeatu
 			// Vanilla only applies sweeping knockback after the secondary hit
 			// was accepted.
 			if (attacker.getPosition().distanceSquared(nearbyEntity.getPosition()) < 9.0) {
-				float currentDamage = sweepingDamage
-						+ enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+				// Vanilla 1.21.11: getEnchantedDamage is target-specific (Smite/BoA only
+				// apply to the correct entity types). Use CombatTargetCache to make
+				// getAttackDamage target-aware for each nearby entity.
+				float enchantDamage;
+				try (io.github.togar2.pvp.utils.CombatTargetCache ignored =
+							io.github.togar2.pvp.utils.CombatTargetCache.push(living)) {
+					enchantDamage = enchantmentFeature.getAttackDamage(attacker.getItemInMainHand());
+				}
+				float currentDamage = sweepingDamage + enchantDamage;
 				currentDamage *= (float) cooldownProgress;
 				
 				if (living.damage(new Damage(
