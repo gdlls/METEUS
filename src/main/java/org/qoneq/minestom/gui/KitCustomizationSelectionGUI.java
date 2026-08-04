@@ -12,6 +12,7 @@ import net.minestom.server.item.Material;
 import org.qoneq.minestom.kit.PVPKit;
 import org.qoneq.minestom.manager.PlayerDataManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class KitCustomizationSelectionGUI {
@@ -26,82 +27,60 @@ public class KitCustomizationSelectionGUI {
         this.mainMenuGUI = mainMenuGUI;
     }
 
+    private static final int SLOT_BACK = 40; // 5행 row 4 col 4 (하단 중앙)
+
     public void open(Player player) {
         // Unify title and size with KitSelectorGUI
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("킷 커스터마이징 선택"));
-        
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, GuiLayoutUtils.title("킷 커스터마이징 선택"));
+        GuiLayoutUtils.applyChrome(inventory);
 
-        for (int i = 0; i < inventory.getSize(); i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 4 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
+        List<PVPKit> customizableKits = new ArrayList<>();
+        for (PVPKit k : PVPKit.values()) {
+            if (k != PVPKit.SUMO) customizableKits.add(k);
         }
 
-        PVPKit[] allKits = PVPKit.values();
-        List<PVPKit> customizableKits = new java.util.ArrayList<>();
-        for (PVPKit k : allKits) {
-            if (k != PVPKit.SUMO) {
-                customizableKits.add(k);
-            }
-        }
-        
         int[] slots = GuiLayoutUtils.getCenteredSlots(customizableKits.size(), 5);
-
         for (int i = 0; i < customizableKits.size() && i < slots.length; i++) {
             PVPKit kit = customizableKits.get(i);
-            ItemStack icon = kit.getDisplayItemBuilder()
-                    .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName()))
+            inventory.setItemStack(slots[i], kit.getDisplayItemBuilder()
+                    .set(DataComponents.CUSTOM_NAME,
+                            Component.text(kit.getDisplayName(), NamedTextColor.YELLOW, TextDecoration.BOLD)
+                                    .decoration(TextDecoration.ITALIC, false))
                     .set(DataComponents.LORE, List.of(
-                            Component.text("§8§m                       "),
-                            Component.text("§7" + kit.getDisplayName() + " 킷의 아이템 배치를"),
-                            Component.text("§7변경합니다."),
-                            Component.text(""),
-                            Component.text("§e[클릭] §f설정 시작"),
-                            Component.text("§8§m                       ")))
-                    .build();
-            inventory.setItemStack(slots[i], icon);
+                            GuiLayoutUtils.divider(),
+                            GuiLayoutUtils.line(kit.getDisplayName() + " 킷의 아이템 배치를", NamedTextColor.GRAY),
+                            GuiLayoutUtils.line("변경합니다.", NamedTextColor.GRAY),
+                            GuiLayoutUtils.blank(),
+                            GuiLayoutUtils.line("[클릭] ", NamedTextColor.YELLOW)
+                                    .append(Component.text("설정 시작", NamedTextColor.WHITE)),
+                            GuiLayoutUtils.divider()))
+                    .build());
         }
 
-        // 뒤로가기 (Slot 40 - Bottom Center)
-        ItemStack back = ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build();
-        inventory.setItemStack(40, back);
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
 
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
     public void handleClick(Player player, int slot) {
-        if (slot == 40) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             if (mainMenuGUI != null) mainMenuGUI.open(player);
             else player.closeInventory();
             return;
         }
 
-        PVPKit[] allKits = PVPKit.values();
-        List<PVPKit> customizableKits = new java.util.ArrayList<>();
-        for (PVPKit k : allKits) {
-            if (k != PVPKit.SUMO) {
-                customizableKits.add(k);
-            }
+        List<PVPKit> customizableKits = new ArrayList<>();
+        for (PVPKit k : PVPKit.values()) {
+            if (k != PVPKit.SUMO) customizableKits.add(k);
         }
-        
-        int[] slots = GuiLayoutUtils.getCenteredSlots(customizableKits.size(), 5);
 
+        int[] slots = GuiLayoutUtils.getCenteredSlots(customizableKits.size(), 5);
         for (int i = 0; i < customizableKits.size() && i < slots.length; i++) {
-            if (slot == slots[i]) {
-                PVPKit kit = customizableKits.get(i);
-                KitCustomizationGUI.open(player, playerDataManager.getKitCustomizationManager(), kit, this);
+            if (slots[i] == slot) {
+                GuiLayoutUtils.playClick(player);
+                KitCustomizationGUI.open(player, playerDataManager.getKitCustomizationManager(), customizableKits.get(i), this);
                 return;
             }
         }

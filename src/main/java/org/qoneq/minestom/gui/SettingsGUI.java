@@ -20,6 +20,7 @@ public class SettingsGUI {
     private final GameManager gameManager;
     private org.qoneq.minestom.manager.LobbyManager lobbyManager;
     private MainMenuGUI mainMenuGUI;
+    private KillMessageGUI killMessageGUI;
 
     public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager, org.qoneq.minestom.manager.LobbyManager lobbyManager) {
         this.dataManager = dataManager;
@@ -35,113 +36,116 @@ public class SettingsGUI {
         this.mainMenuGUI = mainMenuGUI;
     }
 
+    public void setKillMessageGUI(KillMessageGUI killMessageGUI) {
+        this.killMessageGUI = killMessageGUI;
+    }
+
+    // 슬롯 (6행) — 5개 토글은 row 2 (cols 2~6) 가운데 대칭 배치, 뒤로는 하단 중앙
+    private static final int SLOT_SAME_KIT = 20;
+    private static final int SLOT_KILL_MSG = 21;
+    private static final int SLOT_SHOW_TIER = 22;
+    private static final int SLOT_SHOW_GUILD = 23;
+    private static final int SLOT_LOBBY_FLY = 24;
+    private static final int SLOT_BACK = 49;
+
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("설정"));
+        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("개인 설정"));
 
         setupMenu(inventory, player);
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
     private void setupMenu(Inventory inventory, Player player) {
         inventory.clear();
         PlayerStats stats = dataManager.getStats(player.getUuid());
+        if (stats == null) return;
 
-        // Background
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
+        GuiLayoutUtils.applyChrome(inventory);
 
-        for (int i = 0; i < 54; i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 5 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        inventory.setItemStack(SLOT_SAME_KIT, buildSameKitToggle(stats));
+        inventory.setItemStack(SLOT_KILL_MSG, buildKillMessageButton());
+        inventory.setItemStack(SLOT_SHOW_TIER, buildShowTierToggle(stats));
+        inventory.setItemStack(SLOT_SHOW_GUILD, buildShowGuildToggle(stats));
+        inventory.setItemStack(SLOT_LOBBY_FLY, buildLobbyFlyToggle(stats));
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
+    }
 
+    private ItemStack buildSameKitToggle(PlayerStats stats) {
+        boolean on = stats.isOnlySeeSameKit();
+        return GuiLayoutUtils.namedButton(
+                on ? Material.ENDER_EYE : Material.ENDER_PEARL,
+                "같은 킷 플레이어만 보기", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("FFA에서 자신과 같은 킷을", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("사용 중인 플레이어만 보이게 합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("현재 상태: ", NamedTextColor.WHITE)
+                                .append(GuiLayoutUtils.line(on ? "켜짐" : "꺼짐",
+                                        on ? NamedTextColor.GREEN : NamedTextColor.RED)),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 토글", NamedTextColor.YELLOW)));
+    }
 
-        // Same Kit Visibility Toggle (20)
-        boolean onlySameKit = stats.isOnlySeeSameKit();
-        inventory.setItemStack(20, ItemStack.builder(onlySameKit ? Material.ENDER_EYE : Material.ENDER_PEARL)
-                .set(DataComponents.CUSTOM_NAME, Component.text("같은 킷 플레이어만 보기", NamedTextColor.GREEN, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("FFA에서 자신과 같은 킷을", NamedTextColor.GRAY),
-                        Component.text("사용 중인 플레이어만 보이게 합니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("현재 상태: ", NamedTextColor.WHITE)
-                                .append(Component.text(onlySameKit ? "켜짐" : "꺼짐",
-                                        onlySameKit ? NamedTextColor.GREEN : NamedTextColor.RED)),
-                        Component.empty(),
-                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
-                .build());
+    private ItemStack buildKillMessageButton() {
+        return GuiLayoutUtils.namedButton(
+                Material.PAPER, "킬 메시지 스타일", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("상대를 처치했을 때 나타나는", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("메시지 형식을 변경합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 설정 창 열기", NamedTextColor.YELLOW)));
+    }
 
-        // Kill Message Style (21)
-        inventory.setItemStack(21, ItemStack.builder(Material.PAPER)
-                .set(DataComponents.CUSTOM_NAME,
-                        Component.text("킬 메시지 스타일", NamedTextColor.YELLOW, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("상대를 처치했을 때 나타나는", NamedTextColor.GRAY),
-                        Component.text("메시지 형식을 변경합니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("클릭하여 설정 창 열기", NamedTextColor.YELLOW)))
-                .build());
+    private ItemStack buildShowTierToggle(PlayerStats stats) {
+        boolean on = stats.isShowTier();
+        return GuiLayoutUtils.namedButton(
+                on ? Material.DIAMOND : Material.COAL,
+                "네임태그 티어 표시", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("네임태그에 티어를 표시합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("현재 상태: ", NamedTextColor.WHITE)
+                                .append(GuiLayoutUtils.line(on ? "켜짐" : "꺼짐",
+                                        on ? NamedTextColor.GREEN : NamedTextColor.RED)),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 토글", NamedTextColor.YELLOW)));
+    }
 
-        // Tier Visibility Toggle (22)
-        boolean showTier = stats.isShowTier();
-        inventory.setItemStack(22, ItemStack.builder(showTier ? Material.DIAMOND : Material.COAL)
-                .set(DataComponents.CUSTOM_NAME, Component.text("네임태그 티어 표시", NamedTextColor.AQUA, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("네임태그에 티어를 표시합니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("현재 상태: ", NamedTextColor.WHITE)
-                                .append(Component.text(showTier ? "켜짐" : "꺼짐",
-                                        showTier ? NamedTextColor.GREEN : NamedTextColor.RED)),
-                        Component.empty(),
-                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
-                .build());
+    private ItemStack buildShowGuildToggle(PlayerStats stats) {
+        boolean on = stats.isShowGuild();
+        return GuiLayoutUtils.namedButton(
+                on ? Material.GOLD_INGOT : Material.IRON_INGOT,
+                "네임태그 길드 표시", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("네임태그에 소속 길드를 표시합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("현재 상태: ", NamedTextColor.WHITE)
+                                .append(GuiLayoutUtils.line(on ? "켜짐" : "꺼짐",
+                                        on ? NamedTextColor.GREEN : NamedTextColor.RED)),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 토글", NamedTextColor.YELLOW)));
+    }
 
-        // Guild Visibility Toggle (23)
-        boolean showGuild = stats.isShowGuild();
-        inventory.setItemStack(23, ItemStack.builder(showGuild ? Material.GOLD_INGOT : Material.IRON_INGOT)
-                .set(DataComponents.CUSTOM_NAME, Component.text("네임태그 길드 표시", NamedTextColor.GOLD, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("네임태그에 소속 길드를 표시합니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("현재 상태: ", NamedTextColor.WHITE)
-                                .append(Component.text(showGuild ? "켜짐" : "꺼짐",
-                                        showGuild ? NamedTextColor.GREEN : NamedTextColor.RED)),
-                        Component.empty(),
-                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
-                .build());
-
-        // Lobby Fly Toggle (24)
-        boolean lobbyFly = stats.isLobbyFlyEnabled();
-        inventory.setItemStack(24, ItemStack.builder(lobbyFly ? Material.FEATHER : Material.STRUCTURE_VOID)
-                .set(DataComponents.CUSTOM_NAME, Component.text("로비 비행", NamedTextColor.AQUA, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("로비에서 비행 기능을 사용합니다.", NamedTextColor.GRAY),
-                        Component.text("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.WHITE),
-                        Component.empty(),
-                        Component.text("현재 상태: ", NamedTextColor.WHITE)
-                                .append(Component.text(lobbyFly ? "켜짐" : "꺼짐",
-                                        lobbyFly ? NamedTextColor.GREEN : NamedTextColor.RED)),
-                        Component.empty(),
-                        Component.text("클릭하여 토글", NamedTextColor.YELLOW)))
-                .build());
-
-        // Back (49)
-        inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build());
+    private ItemStack buildLobbyFlyToggle(PlayerStats stats) {
+        boolean on = stats.isLobbyFlyEnabled();
+        return GuiLayoutUtils.namedButton(
+                on ? Material.FEATHER : Material.STRUCTURE_VOID,
+                "로비 비행", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("로비에서 비행 기능을 사용합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.WHITE),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("현재 상태: ", NamedTextColor.WHITE)
+                                .append(GuiLayoutUtils.line(on ? "켜짐" : "꺼짐",
+                                        on ? NamedTextColor.GREEN : NamedTextColor.RED)),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 토글", NamedTextColor.YELLOW)));
     }
 
     public void handleClick(Player player, int slot, Inventory inventory) {
-        if (slot == 49) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             if (mainMenuGUI != null)
                 mainMenuGUI.open(player);
             else
@@ -150,49 +154,63 @@ public class SettingsGUI {
         }
 
         PlayerStats stats = dataManager.getStats(player.getUuid());
-        if (slot == 20) {
-            boolean newState = !stats.isOnlySeeSameKit();
-            stats.setOnlySeeSameKit(newState);
-            player.sendMessage(Component.text("[!] 같은 킷 플레이어만 보기 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
-                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-            
-            // 가시성 즉시 갱신
-            if (gameManager != null) {
-                gameManager.refreshVisibility(player);
+        if (stats == null) return;
+
+        switch (slot) {
+            case SLOT_SAME_KIT -> {
+                boolean newState = !stats.isOnlySeeSameKit();
+                stats.setOnlySeeSameKit(newState);
+                player.sendMessage(Component.text(
+                        "[!] 같은 킷 플레이어만 보기 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
+                        newState ? NamedTextColor.GREEN : NamedTextColor.RED));
+                if (gameManager != null) gameManager.refreshVisibility(player);
+                GuiLayoutUtils.playClick(player);
+                setupMenu(inventory, player);
             }
-            
-            setupMenu(inventory, player);
-        } else if (slot == 21) {
-            // player.chat("/km");
-        } else if (slot == 22) {
-            boolean newState = !stats.isShowTier();
-            stats.setShowTier(newState);
-            player.sendMessage(Component.text("[!] 네임태그 티어 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
-                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
-            setupMenu(inventory, player);
-        } else if (slot == 23) {
-            boolean newState = !stats.isShowGuild();
-            stats.setShowGuild(newState);
-            player.sendMessage(Component.text("[!] 네임태그 길드 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
-                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
-            setupMenu(inventory, player);
-        } else if (slot == 24) {
-            boolean newState = !stats.isLobbyFlyEnabled();
-            stats.setLobbyFlyEnabled(newState);
-            player.sendMessage(Component.text("[!] 로비 비행 기능이 " + (newState ? "활성화" : "비활성화") + "되었습니다.", 
-                newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-            
-            // 즉시 비행 상태 업데이트 (로비에 있을 경우)
-            if (player.getInstance() != null && gameManager != null && player.getInstance().equals(gameManager.getWorldManager().getLobby())) {
-                boolean canFly = stats.getRank().canFly() && newState;
-                player.setAllowFlying(canFly);
-                if (!canFly) {
-                    player.setFlying(false);
+            case SLOT_KILL_MSG -> {
+                if (killMessageGUI != null) {
+                    GuiLayoutUtils.playClick(player);
+                    killMessageGUI.open(player);
+                } else {
+                    GuiLayoutUtils.playDeny(player);
                 }
             }
-            setupMenu(inventory, player);
+            case SLOT_SHOW_TIER -> {
+                boolean newState = !stats.isShowTier();
+                stats.setShowTier(newState);
+                player.sendMessage(Component.text(
+                        "[!] 네임태그 티어 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
+                        newState ? NamedTextColor.GREEN : NamedTextColor.RED));
+                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
+                GuiLayoutUtils.playClick(player);
+                setupMenu(inventory, player);
+            }
+            case SLOT_SHOW_GUILD -> {
+                boolean newState = !stats.isShowGuild();
+                stats.setShowGuild(newState);
+                player.sendMessage(Component.text(
+                        "[!] 네임태그 길드 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
+                        newState ? NamedTextColor.GREEN : NamedTextColor.RED));
+                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
+                GuiLayoutUtils.playClick(player);
+                setupMenu(inventory, player);
+            }
+            case SLOT_LOBBY_FLY -> {
+                boolean newState = !stats.isLobbyFlyEnabled();
+                stats.setLobbyFlyEnabled(newState);
+                player.sendMessage(Component.text(
+                        "[!] 로비 비행 기능이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
+                        newState ? NamedTextColor.GREEN : NamedTextColor.RED));
+                if (player.getInstance() != null && gameManager != null
+                        && player.getInstance().equals(gameManager.getWorldManager().getLobby())) {
+                    boolean canFly = stats.getRank().canFly() && newState;
+                    player.setAllowFlying(canFly);
+                    if (!canFly) player.setFlying(false);
+                }
+                GuiLayoutUtils.playClick(player);
+                setupMenu(inventory, player);
+            }
+            default -> { /* ignore */ }
         }
     }
 }

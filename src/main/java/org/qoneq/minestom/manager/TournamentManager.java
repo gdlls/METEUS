@@ -60,24 +60,31 @@ public class TournamentManager {
     }
     
     private void startNextMatch(Tournament tournament) {
-        if (tournament.currentBracket.size() < 2) {
-            // New round or Winner
-            if (tournament.nextBracket.isEmpty()) {
-                Player winner = tournament.currentBracket.isEmpty() ? null : tournament.currentBracket.get(0);
-                if (winner != null) {
-                    for (Player p : tournament.allPlayers) {
-                        if (p.isOnline()) {
-                            p.sendMessage(Component.text("토너먼트 우승: " + winner.getUsername() + "!", NamedTextColor.GOLD));
-                        }
+        // 홀수 인원: 현재 브래킷에 혼자 남은 플레이어는 부전승으로 다음 라운드에 자동 진출.
+        if (tournament.currentBracket.size() == 1) {
+            tournament.nextBracket.add(tournament.currentBracket.get(0));
+            tournament.currentBracket.clear();
+        }
+
+        if (tournament.currentBracket.isEmpty()) {
+            if (tournament.nextBracket.size() == 1) {
+                // 마지막으로 남은 한 명이 우승자.
+                // (마지막 매치의 승자는 currentBracket이 아니라 nextBracket에 들어간다.)
+                Player winner = tournament.nextBracket.get(0);
+                for (Player p : tournament.allPlayers) {
+                    if (p.isOnline()) {
+                        p.sendMessage(Component.text("토너먼트 우승: " + winner.getUsername() + "!", NamedTextColor.GOLD));
                     }
                 }
                 activeTournaments.remove(tournament.partyLeader);
                 return;
             }
-            // Move to next round
-            if (tournament.currentBracket.size() == 1) {
-                tournament.nextBracket.add(tournament.currentBracket.get(0)); // Bye
+            if (tournament.nextBracket.isEmpty()) {
+                // 전원 오프라인 등으로 더 진행할 수 없는 경우 — 조용히 정리.
+                activeTournaments.remove(tournament.partyLeader);
+                return;
             }
+            // 다음 라운드로 이동.
             tournament.currentBracket = new ArrayList<>(tournament.nextBracket);
             tournament.nextBracket.clear();
         }

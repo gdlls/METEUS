@@ -23,47 +23,56 @@ public class GuildColorGUI {
         this.parent = parent;
     }
 
+    // 색상 슬롯 (3행) — 위 7개 (cols 1~7), 아래 5개 (cols 2~6)
+    private static final int[] COLOR_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,  // row 1
+            19, 20, 21, 22, 23            // row 2
+    };
+    private static final int SLOT_BACK = 26; // col 8 (row 2 우측)
+
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("길드 색상 변경"));
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, GuiLayoutUtils.title("길드 색상 변경"));
+        GuiLayoutUtils.applyChrome(inventory);
 
-        // Background
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        for (int i = 0; i < 27; i++)
-            inventory.setItemStack(i, filler);
+        // 위 7색
+        addColorItem(inventory, COLOR_SLOTS[0], Material.RED_DYE, NamedTextColor.RED, "빨강색", player);
+        addColorItem(inventory, COLOR_SLOTS[1], Material.ORANGE_DYE, NamedTextColor.GOLD, "주황색", player);
+        addColorItem(inventory, COLOR_SLOTS[2], Material.YELLOW_DYE, NamedTextColor.YELLOW, "노랑색", player);
+        addColorItem(inventory, COLOR_SLOTS[3], Material.LIME_DYE, NamedTextColor.GREEN, "초록색", player);
+        addColorItem(inventory, COLOR_SLOTS[4], Material.LIGHT_BLUE_DYE, NamedTextColor.AQUA, "하늘색", player);
+        addColorItem(inventory, COLOR_SLOTS[5], Material.BLUE_DYE, NamedTextColor.BLUE, "파랑색", player);
+        addColorItem(inventory, COLOR_SLOTS[6], Material.MAGENTA_DYE, NamedTextColor.LIGHT_PURPLE, "분홍색", player);
+        // 아래 5색
+        addColorItem(inventory, COLOR_SLOTS[7], Material.PURPLE_DYE, NamedTextColor.DARK_PURPLE, "보라색", player);
+        addColorItem(inventory, COLOR_SLOTS[8], Material.WHITE_DYE, NamedTextColor.WHITE, "흰색", player);
+        addColorItem(inventory, COLOR_SLOTS[9], Material.LIGHT_GRAY_DYE, NamedTextColor.GRAY, "회색", player);
+        addColorItem(inventory, COLOR_SLOTS[10], Material.GRAY_DYE, NamedTextColor.DARK_GRAY, "진회색", player);
+        addColorItem(inventory, COLOR_SLOTS[11], Material.BLACK_DYE, NamedTextColor.BLACK, "검은색", player);
 
-        // Colors
-        addColorItem(inventory, 10, Material.RED_DYE, NamedTextColor.RED, "빨강색");
-        addColorItem(inventory, 11, Material.ORANGE_DYE, NamedTextColor.GOLD, "주황색");
-        addColorItem(inventory, 12, Material.YELLOW_DYE, NamedTextColor.YELLOW, "노랑색");
-        addColorItem(inventory, 13, Material.LIME_DYE, NamedTextColor.GREEN, "초록색");
-        addColorItem(inventory, 14, Material.LIGHT_BLUE_DYE, NamedTextColor.AQUA, "하늘색");
-        addColorItem(inventory, 15, Material.BLUE_DYE, NamedTextColor.BLUE, "파랑색");
-        addColorItem(inventory, 16, Material.MAGENTA_DYE, NamedTextColor.LIGHT_PURPLE, "분홍색");
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
 
-        addColorItem(inventory, 19, Material.PURPLE_DYE, NamedTextColor.DARK_PURPLE, "보라색");
-        addColorItem(inventory, 20, Material.WHITE_DYE, NamedTextColor.WHITE, "흰색");
-        addColorItem(inventory, 21, Material.LIGHT_GRAY_DYE, NamedTextColor.GRAY, "회색");
-        addColorItem(inventory, 22, Material.GRAY_DYE, NamedTextColor.WHITE, "진회색");
-        addColorItem(inventory, 23, Material.BLACK_DYE, NamedTextColor.BLACK, "검은색");
-
-        // Back
-        inventory.setItemStack(26, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build());
-
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
-    private void addColorItem(Inventory inv, int slot, Material mat, TextColor color, String name) {
-        inv.setItemStack(slot, ItemStack.builder(mat)
-                .set(DataComponents.CUSTOM_NAME, Component.text(name, color, TextDecoration.BOLD))
-                .build());
+    private void addColorItem(Inventory inv, int slot, Material mat, TextColor color, String name, Player player) {
+        boolean selected = guild.getColor() != null && guild.getColor().equals(color);
+        ItemStack item = ItemStack.builder(mat)
+                .set(DataComponents.CUSTOM_NAME,
+                        Component.text(name, color, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                .set(DataComponents.LORE, List.of(
+                        GuiLayoutUtils.blank(),
+                        selected
+                                ? GuiLayoutUtils.line("● 현재 길드 색상", NamedTextColor.GREEN)
+                                : GuiLayoutUtils.line("클릭하여 색상 변경", NamedTextColor.YELLOW)))
+                .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected ? true : null)
+                .build();
+        inv.setItemStack(slot, item);
     }
 
     public void handleClick(Player player, int slot) {
-        if (slot == 26) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             parent.open(player);
             return;
         }
@@ -80,14 +89,16 @@ public class GuildColorGUI {
             case 19 -> selected = NamedTextColor.DARK_PURPLE;
             case 20 -> selected = NamedTextColor.WHITE;
             case 21 -> selected = NamedTextColor.GRAY;
-            case 22 -> selected = NamedTextColor.WHITE;
+            case 22 -> selected = NamedTextColor.DARK_GRAY;
             case 23 -> selected = NamedTextColor.BLACK;
+            default -> { /* no-op */ }
         }
 
         if (selected != null) {
             guild.setColor(selected);
+            GuiLayoutUtils.playSuccess(player);
             player.sendMessage(Component.text("길드 색상이 변경되었습니다.", NamedTextColor.GREEN));
-            player.closeInventory();
+            parent.open(player);
         }
     }
 }

@@ -20,53 +20,43 @@ public class PlayerInteractGUI {
     private static final String OLD_ENGLISH_TITLE_PREFIX = "Player Menu: ";
     private static final String OLD_KOREAN_TITLE_PREFIX = "플레이어 메뉴: ";
 
-    private static final int INFO_SLOT = 4;
-    private static final int DUEL_SLOT = 20;
-    private static final int STATS_SLOT = 22;
-    private static final int PARTY_SLOT = 24;
-    private static final int FRIEND_SLOT = 30;
-    private static final int GUILD_SLOT = 32;
-    private static final int CLOSE_SLOT = 40;
+    // 슬롯 (5행) — 가운데 정렬
+    private static final int INFO_SLOT = 4;     // row 0 col 4 (상단 중앙)
+    private static final int DUEL_SLOT = 20;    // row 2 col 2 (좌)
+    private static final int STATS_SLOT = 22;   // row 2 col 4 (중앙)
+    private static final int PARTY_SLOT = 24;   // row 2 col 6 (우)
+    private static final int FRIEND_SLOT = 30;  // row 3 col 3
+    private static final int GUILD_SLOT = 32;   // row 3 col 5
+    private static final int CLOSE_SLOT = 40;   // row 4 col 4 (하단 중앙)
 
     public static void open(Player viewer, Player target) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text(TITLE_PREFIX + target.getUsername()));
-
-        ItemStack border = pane(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack filler = pane(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack accent = pane(Material.LIGHT_BLUE_STAINED_GLASS_PANE);
-
-        for (int slot = 0; slot < 45; slot++) {
-            boolean edge = slot < 9 || slot >= 36 || slot % 9 == 0 || slot % 9 == 8;
-            inventory.setItemStack(slot, edge ? border : filler);
-        }
-        for (int slot : new int[]{10, 11, 15, 16, 28, 29, 33, 34}) {
-            inventory.setItemStack(slot, accent);
-        }
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW,
+                Component.text(TITLE_PREFIX + target.getUsername()));
+        GuiLayoutUtils.applyChrome(inventory);
 
         inventory.setItemStack(INFO_SLOT, infoItem(target));
-        inventory.setItemStack(DUEL_SLOT, action(Material.DIAMOND_SWORD, "듀얼 신청", NamedTextColor.RED, List.of(
+        inventory.setItemStack(DUEL_SLOT, action(Material.DIAMOND_SWORD, "듀얼 신청", NamedTextColor.WHITE, List.of(
                 line("킷과 라운드를 정한 뒤 1대1을 요청합니다.", NamedTextColor.GRAY),
                 line("상대가 수락하면 선택한 설정으로 시작됩니다.", NamedTextColor.WHITE),
-                Component.empty().decoration(TextDecoration.ITALIC, false),
+                GuiLayoutUtils.blank(),
                 line("클릭해서 설정 열기", NamedTextColor.YELLOW))));
-        inventory.setItemStack(STATS_SLOT, action(Material.BOOK, "전적 보기", NamedTextColor.AQUA, List.of(
+        inventory.setItemStack(STATS_SLOT, action(Material.BOOK, "전적 보기", NamedTextColor.WHITE, List.of(
                 line(target.getUsername() + "님의 전적 화면을 엽니다.", NamedTextColor.GRAY),
-                Component.empty().decoration(TextDecoration.ITALIC, false),
+                GuiLayoutUtils.blank(),
                 line("클릭해서 확인", NamedTextColor.YELLOW))));
-        inventory.setItemStack(PARTY_SLOT, action(Material.CAKE, "파티 초대", NamedTextColor.LIGHT_PURPLE, List.of(
+        inventory.setItemStack(PARTY_SLOT, action(Material.CAKE, "파티 초대", NamedTextColor.WHITE, List.of(
                 line("내 파티로 초대합니다.", NamedTextColor.GRAY),
-                Component.empty().decoration(TextDecoration.ITALIC, false),
+                GuiLayoutUtils.blank(),
                 line("클릭해서 초대", NamedTextColor.YELLOW))));
-        inventory.setItemStack(FRIEND_SLOT, action(Material.POPPY, "친구 추가", NamedTextColor.GREEN, List.of(
+        inventory.setItemStack(FRIEND_SLOT, action(Material.POPPY, "친구 추가", NamedTextColor.WHITE, List.of(
                 line("친구 요청을 보냅니다.", NamedTextColor.GRAY),
-                Component.empty().decoration(TextDecoration.ITALIC, false),
+                GuiLayoutUtils.blank(),
                 line("클릭해서 요청", NamedTextColor.YELLOW))));
-        inventory.setItemStack(GUILD_SLOT, action(Material.GOLD_INGOT, "길드 초대", NamedTextColor.GOLD, List.of(
+        inventory.setItemStack(GUILD_SLOT, action(Material.GOLD_INGOT, "길드 초대", NamedTextColor.WHITE, List.of(
                 line("내 길드로 초대합니다.", NamedTextColor.GRAY),
-                Component.empty().decoration(TextDecoration.ITALIC, false),
+                GuiLayoutUtils.blank(),
                 line("클릭해서 초대", NamedTextColor.YELLOW))));
-        inventory.setItemStack(CLOSE_SLOT, action(Material.BARRIER, "닫기", NamedTextColor.RED, List.of(
-                line("메뉴를 닫습니다.", NamedTextColor.GRAY))));
+        inventory.setItemStack(CLOSE_SLOT, GuiLayoutUtils.closeButton());
 
         viewer.openInventory(inventory);
     }
@@ -113,8 +103,7 @@ public class PlayerInteractGUI {
                 player.closeInventory();
                 MinecraftServer.getCommandManager().execute(player, "guild invite " + targetName);
             }
-            default -> {
-            }
+            default -> { /* no-op */ }
         }
     }
 
@@ -136,7 +125,7 @@ public class PlayerInteractGUI {
                 .set(DataComponents.LORE, List.of(
                         line("닉네임: ", NamedTextColor.GRAY).append(Component.text(target.getUsername(), NamedTextColor.AQUA)),
                         line("현재 핑: ", NamedTextColor.GRAY).append(Component.text(target.getLatency() + "ms", NamedTextColor.GREEN)),
-                        Component.empty().decoration(TextDecoration.ITALIC, false),
+                        GuiLayoutUtils.blank(),
                         line("아래에서 원하는 작업을 선택하세요.", NamedTextColor.YELLOW)))
                 .build();
     }
@@ -146,12 +135,6 @@ public class PlayerInteractGUI {
                 .set(DataComponents.CUSTOM_NAME,
                         Component.text(name, color, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, lore)
-                .build();
-    }
-
-    private static ItemStack pane(Material material) {
-        return ItemStack.builder(material)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
                 .build();
     }
 

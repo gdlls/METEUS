@@ -101,7 +101,7 @@ public class DuelManager {
             }
 
             queue.add(player);
-            player.sendMessage(legacy("§a" + kit.getDisplayName() + " 대기열에 입장했습니다 (현재 대기자: 1명)"));
+            player.sendMessage(legacy("§a" + kit.getDisplayName() + " 대기열에 입장했습니다 (현재 대기자: " + queue.size() + "명)"));
             player.playSound(net.kyori.adventure.sound.Sound.sound(
                     net.minestom.server.sound.SoundEvent.BLOCK_NOTE_BLOCK_PLING,
                     net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 1.0f));

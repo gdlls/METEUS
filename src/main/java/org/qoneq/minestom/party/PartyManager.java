@@ -174,10 +174,13 @@ public class PartyManager {
                     party.setLeader(nextLeader);
                     party.removeMember(player.getUuid());
                     playerParties.remove(player.getUuid());
+                    String nextLeaderName = "오프라인 플레이어";
+                    Player nextLeaderPlayer = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(nextLeader);
+                    if (nextLeaderPlayer != null) nextLeaderName = nextLeaderPlayer.getUsername();
                     for (UUID memberUuid : party.getMembers()) {
                         Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(memberUuid);
                         if (p != null) {
-                            p.sendMessage(Component.text(player.getUsername() + " 님이 파티를 떠났습니다. " + p.getUsername() + " 님이 새 파티장이 되었습니다.", NamedTextColor.YELLOW));
+                            p.sendMessage(Component.text(player.getUsername() + " 님이 파티를 떠났습니다. " + nextLeaderName + " 님이 새 파티장이 되었습니다.", NamedTextColor.YELLOW));
                         }
                     }
                     player.sendMessage(Component.text("파티를 떠났습니다.", NamedTextColor.RED));

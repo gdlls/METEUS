@@ -10,175 +10,184 @@ import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.network.player.ResolvableProfile;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public class OnlinePlayersGUI {
     private final String actionType;
     private int page = 0;
     private static final int PLAYERS_PER_PAGE = 21;
-    private MainMenuGUI mainMenuGUI;
-    private PartyGUI partyGUI;
-    private GuildGUI guildGUI;
-    private FriendGUI friendGUI;
+
+    /** 열려 있는 인스턴스를 플레이어별로 추적해 클릭 이벤트를 라우팅합니다. */
+    private static final Map<UUID, OnlinePlayersGUI> ACTIVE = new ConcurrentHashMap<>();
 
     public OnlinePlayersGUI(String actionType) {
-        this.actionType = actionType;
-    }
-
-    public void setManagers(MainMenuGUI mainMenuGUI, PartyGUI partyGUI, GuildGUI guildGUI, FriendGUI friendGUI) {
-        this.mainMenuGUI = mainMenuGUI;
-        this.partyGUI = partyGUI;
-        this.guildGUI = guildGUI;
-        this.friendGUI = friendGUI;
+        this.actionType = actionType.toLowerCase();
     }
 
     public static void openForList(Player player) {
         new OnlinePlayersGUI("list").open(player);
     }
 
-    public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW,
-                getMenuTitle(actionType));
+    // 슬롯 (6행) — 상단 정보 + 가운데 3행 x 7열 = 21 슬롯
+    private static final int SLOT_INFO = 4;
+    private static final int[] DISPLAY_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16,
+            19, 20, 21, 22, 23, 24, 25,
+            28, 29, 30, 31, 32, 33, 34
+    };
+    // 하단 컨트롤
+    private static final int SLOT_PREV = 45; // row 5 col 0 (좌측 끝)
+    private static final int SLOT_BACK = 49; // row 5 col 4 (중앙)
+    private static final int SLOT_NEXT = 53; // row 5 col 8 (우측 끝)
 
+    public void open(Player player) {
+        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, getMenuTitle());
+        ACTIVE.put(player.getUuid(), this);
+        // ESC 또는 다른 GUI로 전환돼도 정적 맵에서 정리 (누수 방지)
+        inventory.eventNode().addListener(
+                net.minestom.server.event.inventory.InventoryCloseEvent.class, event -> {
+                    ACTIVE.remove(player.getUuid());
+                });
         setupMenu(inventory, player);
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
-    private Component getMenuTitle(String actionType) {
-        return switch (actionType.toLowerCase()) {
-            case "duel" -> Component.text("듀얼 상대 선택", NamedTextColor.BLACK, TextDecoration.BOLD);
-            case "party" -> Component.text("파티 초대 대상 선택", NamedTextColor.BLACK, TextDecoration.BOLD);
-            case "guild" -> Component.text("길드 초대 대상 선택", NamedTextColor.BLACK, TextDecoration.BOLD);
-            case "friend" -> Component.text("친구 추가 대상 선택", NamedTextColor.BLACK, TextDecoration.BOLD);
-            default -> Component.text("플레이어 선택", NamedTextColor.BLACK, TextDecoration.BOLD);
-        };
+    private Component getMenuTitle() {
+        return GuiLayoutUtils.title(switch (actionType) {
+            case "duel" -> "듀얼 상대 선택";
+            case "party" -> "파티 초대 대상 선택";
+            case "guild" -> "길드 초대 대상 선택";
+            case "friend" -> "친구 추가 대상 선택";
+            default -> "플레이어 선택";
+        });
     }
 
     private void setupMenu(Inventory inventory, Player player) {
         inventory.clear();
-
-        // Background
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-
-        for (int i = 0; i < 54; i++) {
-            int r = i / 9;
-            int c = i % 9;
-            if (r == 0 || r == 5 || c == 0 || c == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        GuiLayoutUtils.applyChrome(inventory);
 
         List<Player> onlinePlayers = MinecraftServer.getConnectionManager().getOnlinePlayers()
                 .stream().filter(p -> !p.getUuid().equals(player.getUuid())).collect(Collectors.toList());
 
         int totalPlayers = onlinePlayers.size();
+
+        inventory.setItemStack(SLOT_INFO, ItemStack.builder(Material.COMPASS)
+                .set(DataComponents.CUSTOM_NAME,
+                        getMenuTitle().decoration(TextDecoration.BOLD, true)
+                                .decoration(TextDecoration.ITALIC, false))
+                .set(DataComponents.LORE, List.of(
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("현재 온라인: ", NamedTextColor.GRAY)
+                                .append(Component.text(totalPlayers + "명", NamedTextColor.GREEN)),
+                        GuiLayoutUtils.line("클릭하여 " + getActionVerb(), NamedTextColor.YELLOW)))
+                .build());
+
         int startIndex = page * PLAYERS_PER_PAGE;
         int endIndex = Math.min(startIndex + PLAYERS_PER_PAGE, totalPlayers);
-
-        int[] displaySlots = {
-                10, 11, 12, 13, 14, 15, 16,
-                19, 20, 21, 22, 23, 24, 25,
-                28, 29, 30, 31, 32, 33, 34
-        };
 
         for (int i = startIndex; i < endIndex; i++) {
             Player p = onlinePlayers.get(i);
             ItemStack head = ItemStack.builder(Material.PLAYER_HEAD)
-                    .set(DataComponents.CUSTOM_NAME,
-                            Component.text(p.getUsername(), NamedTextColor.YELLOW, TextDecoration.BOLD))
+                    .set(DataComponents.PROFILE, new ResolvableProfile(p.getSkin()))
+                    .set(DataComponents.CUSTOM_NAME, Component.text(p.getUsername(), NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                     .set(DataComponents.LORE, List.of(
-                            Component.empty(),
-                            Component.text("클릭하여 " + getActionVerb(actionType), NamedTextColor.GRAY)))
+                            GuiLayoutUtils.line("핑: ", NamedTextColor.GRAY)
+                                    .append(Component.text(p.getLatency() + "ms", NamedTextColor.GREEN)),
+                            GuiLayoutUtils.blank(),
+                            GuiLayoutUtils.line("클릭하여 " + getActionVerb(), NamedTextColor.YELLOW)))
                     .build();
-            inventory.setItemStack(displaySlots[i - startIndex], head);
+            inventory.setItemStack(DISPLAY_SLOTS[i - startIndex], head);
         }
 
-        // Pagination
         if (page > 0) {
-            inventory.setItemStack(45, ItemStack.builder(Material.ARROW)
-                    .set(DataComponents.CUSTOM_NAME, Component.text("이전 페이지", NamedTextColor.GREEN))
-                    .build());
+            inventory.setItemStack(SLOT_PREV, GuiLayoutUtils.namedButton(
+                    Material.ARROW, "이전 페이지", NamedTextColor.WHITE,
+                    List.of(GuiLayoutUtils.line("이전 페이지로 이동합니다.", NamedTextColor.GRAY))));
         }
 
         if (endIndex < totalPlayers) {
-            inventory.setItemStack(53, ItemStack.builder(Material.ARROW)
-                    .set(DataComponents.CUSTOM_NAME, Component.text("다음 페이지", NamedTextColor.GREEN))
-                    .build());
+            inventory.setItemStack(SLOT_NEXT, GuiLayoutUtils.namedButton(
+                    Material.ARROW, "다음 페이지", NamedTextColor.WHITE,
+                    List.of(GuiLayoutUtils.line("다음 페이지로 이동합니다.", NamedTextColor.GRAY))));
         }
 
-        // Back
-        inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("취소", NamedTextColor.RED, TextDecoration.BOLD))
-                .build());
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton("취소"));
     }
 
-    private String getActionVerb(String actionType) {
-        return switch (actionType.toLowerCase()) {
+    private String getActionVerb() {
+        return switch (actionType) {
             case "duel" -> "듀얼을 신청합니다.";
             case "party" -> "파티에 초대합니다.";
             case "guild" -> "길드에 초대합니다.";
             case "friend" -> "친구 추가를 요청합니다.";
-            default -> "선택합니다.";
+            default -> "플레이어 메뉴를 엽니다.";
         };
     }
 
+    /** UtilityListener 가 인벤토리 제목만으로 라우팅할 수 있게 하는 정적 진입점. */
+    public static void handleClickStatic(Player player, int slot, Inventory inventory) {
+        OnlinePlayersGUI gui = ACTIVE.get(player.getUuid());
+        if (gui == null) return;
+        gui.handleClick(player, slot, inventory);
+    }
+
     public void handleClick(Player player, int slot, Inventory inventory) {
-        if (slot == 49) {
-            goBack(player);
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
+            ACTIVE.remove(player.getUuid());
+            player.closeInventory();
             return;
         }
 
-        if (slot == 45) {
+        if (slot == SLOT_PREV) {
             if (page > 0) {
                 page--;
+                GuiLayoutUtils.playClick(player);
                 setupMenu(inventory, player);
             }
             return;
         }
 
-        if (slot == 53) {
+        if (slot == SLOT_NEXT) {
             page++;
+            GuiLayoutUtils.playClick(player);
             setupMenu(inventory, player);
             return;
         }
 
         ItemStack clicked = inventory.getItemStack(slot);
         if (clicked.material() == Material.PLAYER_HEAD) {
-            // Logic for selecting a player
-            player.closeInventory();
-        }
-    }
+            String name = clicked.get(DataComponents.CUSTOM_NAME) == null
+                    ? null
+                    : net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                            .serialize(clicked.get(DataComponents.CUSTOM_NAME));
+            if (name == null) return;
 
-    private void goBack(Player player) {
-        switch (actionType.toLowerCase()) {
-            case "duel" -> {
-                if (mainMenuGUI != null)
-                    mainMenuGUI.open(player);
+            Player target = MinecraftServer.getConnectionManager()
+                    .getOnlinePlayerByUsername(name);
+            if (target == null) {
+                GuiLayoutUtils.playDeny(player);
+                player.sendMessage(Component.text("플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
+                return;
             }
-            case "party" -> {
-                if (partyGUI != null)
-                    partyGUI.open(player);
-            }
-            case "guild" -> {
-                if (guildGUI != null)
-                    guildGUI.open(player);
-            }
-            case "friend" -> {
-                if (friendGUI != null)
-                    friendGUI.open(player);
-            }
-            default -> {
-                if (mainMenuGUI != null)
-                    mainMenuGUI.open(player);
+
+            ACTIVE.remove(player.getUuid());
+            player.closeInventory();
+            GuiLayoutUtils.playClick(player);
+
+            switch (actionType) {
+                case "duel" -> DuelInviteGUI.open(player, target);
+                case "party" -> MinecraftServer.getCommandManager().execute(player, "party invite " + name);
+                case "guild" -> MinecraftServer.getCommandManager().execute(player, "guild invite " + name);
+                case "friend" -> MinecraftServer.getCommandManager().execute(player, "friend add " + name);
+                default -> PlayerInteractGUI.open(player, target);
             }
         }
     }

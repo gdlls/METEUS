@@ -30,41 +30,27 @@ public class RankShopGUI {
         this.mainMenuGUI = mainMenuGUI;
     }
 
+    // 슬롯 (5행)
+    private static final int SLOT_CURRENT = 13; // row 1 col 4 (상단 중앙)
+    private static final int SLOT_BACK = 40;    // row 4 col 4 (하단 중앙)
+
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("랭크 상점"));
-
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-
-        for (int i = 0; i < 45; i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 4 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        Inventory inventory = new Inventory(InventoryType.CHEST_5_ROW, GuiLayoutUtils.title("랭크 상점"));
+        GuiLayoutUtils.applyChrome(inventory);
 
         PlayerStats stats = dataManager.getStats(player.getUuid());
-        if (stats == null)
-            return;
+        if (stats == null) return;
 
         Rank currentRank = stats.getRank();
 
-        // Current Rank
-        inventory.setItemStack(13, ItemStack.builder(Material.EMERALD)
-                .set(DataComponents.CUSTOM_NAME, Component.text("현재 내 랭크", NamedTextColor.GREEN))
+        // 현재 내 랭크
+        inventory.setItemStack(SLOT_CURRENT, ItemStack.builder(Material.EMERALD)
+                .set(DataComponents.CUSTOM_NAME, Component.text("현재 내 랭크", NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
                         currentRank.getPrefixComponent().decoration(TextDecoration.ITALIC, false),
-                        Component.empty(),
-                        Component.text("보유 토큰: ", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)
-                                .append(Component.text(stats.getTokens(), NamedTextColor.YELLOW)
-                                        .decoration(TextDecoration.ITALIC, false))))
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("보유 토큰: ", NamedTextColor.GRAY)
+                                .append(Component.text(stats.getTokens(), NamedTextColor.YELLOW))))
                 .build());
 
         List<Rank> purchasableRanks = new ArrayList<>();
@@ -75,85 +61,78 @@ public class RankShopGUI {
         }
 
         if (!purchasableRanks.isEmpty()) {
-            int startCol = (9 - purchasableRanks.size()) / 2;
+            int startCol = GuiLayoutUtils.centeredStartCol(purchasableRanks.size());
             int slot = 18 + Math.max(1, startCol);
 
             for (Rank r : purchasableRanks) {
                 List<Component> lore = new ArrayList<>();
                 lore.add(r.getPrefixComponent());
-                lore.add(Component.empty());
-                lore.add(Component.text("가격: ", NamedTextColor.GRAY)
+                lore.add(GuiLayoutUtils.blank());
+                lore.add(GuiLayoutUtils.line("가격: ", NamedTextColor.GRAY)
                         .append(Component.text(r.getTokenPrice() + " 토큰", NamedTextColor.YELLOW)));
-                lore.add(Component.empty());
-                lore.add(Component.text("[랭크 혜택]", NamedTextColor.GREEN));
-                lore.add(Component.text("- 길드원 제한: ", NamedTextColor.WHITE)
+                lore.add(GuiLayoutUtils.blank());
+                lore.add(GuiLayoutUtils.line("[랭크 혜택]", NamedTextColor.GREEN));
+                lore.add(GuiLayoutUtils.line("- 길드원 제한: ", NamedTextColor.WHITE)
                         .append(Component.text(r.getMaxGuildMembers() + "명", NamedTextColor.YELLOW)));
-                lore.add(Component.text("- 친구 제한: ", NamedTextColor.WHITE)
+                lore.add(GuiLayoutUtils.line("- 친구 제한: ", NamedTextColor.WHITE)
                         .append(Component.text(r.getMaxFriends() + "명", NamedTextColor.YELLOW)));
-                if (r.getShopDiscount() > 0)
-                    lore.add(Component.text("- 상점 할인: ", NamedTextColor.WHITE)
+                if (r.getShopDiscount() > 0) {
+                    lore.add(GuiLayoutUtils.line("- 상점 할인: ", NamedTextColor.WHITE)
                             .append(Component.text(r.getShopDiscount() + "%", NamedTextColor.YELLOW)));
+                }
 
-                // Show cumulative benefit line
+                // 누적 혜택
                 Rank[] allRanks = Rank.values();
                 if (r.ordinal() > 0) {
                     Rank prevRank = allRanks[r.ordinal() - 1];
                     if (prevRank != Rank.DEFAULT) {
-                        lore.add(Component.text("- ", NamedTextColor.WHITE)
+                        lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                                 .append(Component.text(prevRank.name() + " 등급의 모든 혜택 포함", NamedTextColor.GREEN)));
                     }
                 }
 
-                // Show new benefits introduced at this rank
+                // 랭크별 신규 혜택
                 if (r == Rank.VIP) {
-                    lore.add(Component.text("- ", NamedTextColor.WHITE)
+                    lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                             .append(Component.text("채팅 쿨타임 무제한", NamedTextColor.AQUA)));
-                    lore.add(Component.text("- ", NamedTextColor.WHITE)
+                    lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                             .append(Component.text("닉네임 변경 가능", NamedTextColor.LIGHT_PURPLE)));
                 } else if (r == Rank.MVP) {
-                    lore.add(Component.text("- ", NamedTextColor.WHITE)
+                    lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                             .append(Component.text("닉네임 색상 변경 가능", NamedTextColor.LIGHT_PURPLE)));
                 } else if (r == Rank.DIAMOND) {
-                    lore.add(Component.text("- ", NamedTextColor.WHITE)
+                    lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                             .append(Component.text("길드 색상 변경 가능", NamedTextColor.GOLD)));
                 } else if (r == Rank.ELITE) {
-                    lore.add(Component.text("- ", NamedTextColor.WHITE)
+                    lore.add(GuiLayoutUtils.line("- ", NamedTextColor.WHITE)
                             .append(Component.text("전용 킬 메시지 사용 가능", NamedTextColor.RED)));
                 }
 
-                lore.add(Component.empty());
-
-                if (stats.getTokens() >= r.getTokenPrice()) {
-                    lore.add(Component.text("클릭하여 구매 진행", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC,
-                            false));
-                } else {
-                    lore.add(Component.text("토큰이 부족합니다", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false));
-                }
+                lore.add(GuiLayoutUtils.blank());
+                lore.add(GuiLayoutUtils.line(
+                        stats.getTokens() >= r.getTokenPrice() ? "클릭하여 구매 진행" : "토큰이 부족합니다",
+                        stats.getTokens() >= r.getTokenPrice() ? NamedTextColor.GREEN : NamedTextColor.RED));
 
                 inventory.setItemStack(slot++, ItemStack.builder(Material.NETHER_STAR)
-                        .set(DataComponents.CUSTOM_NAME, Component.text(r.name() + " 랭크 구매", NamedTextColor.GOLD))
+                        .set(DataComponents.CUSTOM_NAME, Component.text(r.name() + " 랭크 구매", NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                         .set(DataComponents.LORE, lore)
                         .build());
             }
         } else {
             inventory.setItemStack(22, ItemStack.builder(Material.DRAGON_HEAD)
-                    .set(DataComponents.CUSTOM_NAME,
-                            Component.text("최고 랭크 달성!", NamedTextColor.GOLD, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(Component.text("당신은 이미 최고의 명예를 누리고 있습니다.", NamedTextColor.GRAY)))
+                    .set(DataComponents.CUSTOM_NAME, Component.text("최고 랭크 달성!", NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                    .set(DataComponents.LORE, List.of(GuiLayoutUtils.line(
+                            "당신은 이미 최고의 명예를 누리고 있습니다.", NamedTextColor.GRAY)))
                     .build());
         }
 
-        // Back button
-        inventory.setItemStack(40, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false))
-                .build());
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
 
         player.openInventory(inventory);
     }
 
     public void handlePurchase(Player player, int slot) {
-        if (slot == 40) {
+        if (slot == SLOT_BACK) {
             if (mainMenuGUI != null)
                 mainMenuGUI.open(player);
             else
@@ -162,8 +141,7 @@ public class RankShopGUI {
         }
 
         PlayerStats stats = dataManager.getStats(player.getUuid());
-        if (stats == null)
-            return;
+        if (stats == null) return;
 
         Rank currentRank = stats.getRank();
         List<Rank> purchasableRanks = new ArrayList<>();
@@ -173,7 +151,7 @@ public class RankShopGUI {
             }
         }
 
-        int startCol = (9 - purchasableRanks.size()) / 2;
+        int startCol = GuiLayoutUtils.centeredStartCol(purchasableRanks.size());
         int firstRankSlot = 18 + Math.max(1, startCol);
         int rankIdx = slot - firstRankSlot;
 

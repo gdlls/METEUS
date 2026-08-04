@@ -13,7 +13,6 @@ import org.qoneq.minestom.kit.PVPKit;
 import org.qoneq.minestom.manager.DuelManager;
 import org.qoneq.minestom.manager.PlayerDataManager;
 import org.qoneq.minestom.model.PlayerStats;
-import org.qoneq.minestom.rank.Rank;
 
 import java.util.List;
 
@@ -25,16 +24,15 @@ public class MainMenuGUI {
         private final CosmeticMenuGUI cosmeticMenuGUI;
         private final GuildGUI guildGUI;
         private final TokenExchangeGUI tokenExchangeGUI;
-        private final StatsGUI statsGUI;
+        private StatsGUI statsGUI;
         private final RankShopGUI rankShopGUI;
         private final SettingsGUI settingsGUI;
-        private final DuelQueueGUI duelQueueGUI;
         private final KitCustomizationSelectionGUI kitSelectionGUI;
         private final DuelManager duelManager;
 
         public MainMenuGUI(PlayerDataManager dataManager, RankingGUI rankingGUI, FriendGUI friendGUI, PartyGUI partyGUI,
                         CosmeticMenuGUI cosmeticMenuGUI, GuildGUI guildGUI, TokenExchangeGUI tokenExchangeGUI,
-                        RankShopGUI rankShopGUI, SettingsGUI settingsGUI, DuelQueueGUI duelQueueGUI,
+                        RankShopGUI rankShopGUI, SettingsGUI settingsGUI,
                         KitCustomizationSelectionGUI kitSelectionGUI, DuelManager duelManager) {
                 this.dataManager = dataManager;
                 this.rankingGUI = rankingGUI;
@@ -45,272 +43,200 @@ public class MainMenuGUI {
                 this.tokenExchangeGUI = tokenExchangeGUI;
                 this.rankShopGUI = rankShopGUI;
                 this.settingsGUI = settingsGUI;
-                this.duelQueueGUI = duelQueueGUI;
                 this.kitSelectionGUI = kitSelectionGUI;
                 this.duelManager = duelManager;
-                this.statsGUI = new StatsGUI(dataManager, this);
+                // statsGUI 는 Main 에서 setStatsGUI() 로 연결됩니다 (버튼 배선 포함).
         }
 
         public void setStatsGUI(StatsGUI statsGUI) {
-                // This replaces the one created in constructor if needed, or we just use this setter
+                this.statsGUI = statsGUI;
         }
 
-        public void open(Player player) {
-                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("메인 메뉴"));
+        // ── 메인 메뉴 슬롯 (6행) ────────────────────────────────────────
+        // 상단 헤더
+        private static final int SLOT_PROFILE = 4;
+        // 메인 액션 (행 2, 가운데 5슬롯)
+        private static final int SLOT_RANKING = 20;
+        private static final int SLOT_COSMETIC = 21;
+        private static final int SLOT_RANK_SHOP = 22;
+        private static final int SLOT_TOKEN_EXCHANGE = 23;
+        private static final int SLOT_KIT_CUSTOM = 24;
+        // 소셜 액션 (행 3, 가운데 3슬롯)
+        private static final int SLOT_FRIEND = 30;
+        private static final int SLOT_GUILD = 31;
+        private static final int SLOT_PARTY = 32;
+        // 하단 컨트롤 (행 5, 좌우 대칭 페어)
+        private static final int SLOT_SETTINGS = GuiLayoutUtils.BOTTOM_LEFT;  // 47
+        private static final int SLOT_CLOSE = GuiLayoutUtils.BOTTOM_RIGHT;    // 51
 
-                ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-                for (int i = 0; i < 54; i++) {
-                        int row = i / 9;
-                        int col = i % 9;
-                        if (row == 0 || row == 5 || col == 0 || col == 8) {
-                                inventory.setItemStack(i, border);
-                        } else {
-                                inventory.setItemStack(i, filler);
-                        }
-                }
+        // ── 듀얼 킷 그리드 슬롯 (6행) ──────────────────────────────────
+        private static final int DUEL_TITLE = 4;
+        private static final int DUEL_BACK = GuiLayoutUtils.BOTTOM_LEFT;   // 47 (col 2)
+        private static final int DUEL_INVITE = GuiLayoutUtils.BOTTOM_RIGHT; // 51 (col 6)
+        private static final int[] DUEL_KIT_SLOTS = {
+                19, 20, 21, 22, 23, 24, 25, // row 2 cols 1-7
+                28, 29, 30, 31, 32, 33, 34  // row 3 cols 1-7
+        };
+
+        public void open(Player player) {
+                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("메인 메뉴"));
+                GuiLayoutUtils.applyChrome(inventory);
 
                 PlayerStats stats = dataManager.getStats(player.getUuid());
                 if (stats == null)
                         return;
 
-                // === 플레이어 프로필 (상단 중앙) ===
-                ItemStack profile = ItemStack.builder(Material.PLAYER_HEAD)
-                                .set(DataComponents.PROFILE, new net.minestom.server.network.player.ResolvableProfile(player.getSkin()))
-                                .set(DataComponents.CUSTOM_NAME,
-                                                Component.text("§a§l" + player.getUsername() + " §7님의 정보", NamedTextColor.GREEN, TextDecoration.BOLD)
-                                                                .decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(
-                                                Component.empty(),
-                                                Component.text(" §7랭크: ", NamedTextColor.GRAY).append(Component.text(stats.getRank().getDisplayName(), stats.getRank().getColor())),
-                                                Component.text(" §7토큰: §e" + stats.getTokens() + " 개", NamedTextColor.GRAY),
-                                                Component.text(" §7킬뎃: §f" + String.format("%.2f", stats.getKDRatio()), NamedTextColor.GRAY),
-                                                Component.empty(),
-                                                Component.text("§e클릭하여 상세 통계 보기", NamedTextColor.YELLOW)))
-                                .build();
-                inventory.setItemStack(4, profile);
+                inventory.setItemStack(SLOT_PROFILE, buildProfileHead(player, stats));
 
-                // === 중앙 주요 기능 (행 3, 4 정렬) ===
-                // [랭킹] [상점] [교환] [치장품] [커스텀] [친구] [길드]
-                
-                // 랭킹 (20)
-                inventory.setItemStack(20, ItemStack.builder(Material.GOLD_BLOCK)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§6§l랭킹 보드", NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7서버 최고의 실력자들을 확인하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
+                inventory.setItemStack(SLOT_RANKING,
+                                buildMenuItem(Material.GOLD_BLOCK, "랭킹 보드", "서버 최고의 실력자들을 확인하세요."));
+                inventory.setItemStack(SLOT_COSMETIC,
+                                buildMenuItem(Material.SUNFLOWER, "치장품 메뉴", "나만의 특별한 효과를 설정하세요."));
+                inventory.setItemStack(SLOT_RANK_SHOP,
+                                buildMenuItem(Material.NETHER_STAR, "랭크 상점", "토큰으로 특별한 랭크를 구매하세요."));
+                inventory.setItemStack(SLOT_TOKEN_EXCHANGE,
+                                buildMenuItem(Material.EMERALD, "토큰 교환소", "코인을 토큰으로 교환하세요."));
+                inventory.setItemStack(SLOT_KIT_CUSTOM,
+                                buildMenuItem(Material.CHEST, "킷 커스터마이징", "킷의 아이템 위치를 변경하세요."));
 
-                // 치장품 (21)
-                inventory.setItemStack(21, ItemStack.builder(Material.SUNFLOWER)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§b§l치장품 메뉴", NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7나만의 특별한 효과를 설정하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
+                inventory.setItemStack(SLOT_FRIEND,
+                                buildMenuItem(Material.PLAYER_HEAD, "친구 관리", "친구 목록과 요청을 확인하세요."));
+                inventory.setItemStack(SLOT_GUILD,
+                                buildMenuItem(Material.WHITE_BANNER, "길드 시스템", "길드원들과 협력하고 성장하세요."));
+                inventory.setItemStack(SLOT_PARTY,
+                                buildMenuItem(Material.RED_BED, "파티 메뉴", "친구들과 파티를 맺고 플레이하세요."));
 
-                // 랭크 상점 (22)
-                inventory.setItemStack(22, ItemStack.builder(Material.NETHER_STAR)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§a§l랭크 상점", NamedTextColor.GREEN, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7토큰으로 특별한 랭크를 구매하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
+                inventory.setItemStack(SLOT_SETTINGS,
+                                buildMenuItem(Material.REPEATER, "환경 설정", "게임 설정을 변경합니다."));
+                inventory.setItemStack(SLOT_CLOSE, GuiLayoutUtils.closeButton());
 
-                // 토큰 교환 (23)
-                inventory.setItemStack(23, ItemStack.builder(Material.EMERALD)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§e§l토큰 교환소", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7코인을 토큰으로 교환하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // 킷 커스텀 (24)
-                inventory.setItemStack(24, ItemStack.builder(Material.CHEST)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§9§l킷 커스터마이징", NamedTextColor.BLUE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7킷의 아이템 위치를 변경하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // 친구 (30)
-                inventory.setItemStack(30, ItemStack.builder(Material.PLAYER_HEAD)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§d§l친구 관리", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7친구 목록과 요청을 확인하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // 길드 (31)
-                inventory.setItemStack(31, ItemStack.builder(Material.WHITE_BANNER)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§6§l길드 시스템", NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7길드원들과 협력하고 성장하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // 파티 (32)
-                inventory.setItemStack(32, ItemStack.builder(Material.RED_BED)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§c§l파티 메뉴", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7친구들과 파티를 맺고 플레이하세요.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // === 하단 컨트롤 ===
-                
-                // 설정 (48)
-                inventory.setItemStack(48, ItemStack.builder(Material.REPEATER)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§7§l환경 설정", NamedTextColor.GRAY, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7게임 설정을 변경합니다.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-
-                // 닫기 (49)
-                inventory.setItemStack(50, ItemStack.builder(Material.BARRIER)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§c§l닫기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .build());
-
+                GuiLayoutUtils.playOpen(player);
                 player.openInventory(inventory);
         }
 
-        /**
-         * Get total duel players (queue + playing)
-         */
-        private int getTotalDuelPlayers() {
-                int total = 0;
-                for (PVPKit kit : PVPKit.values()) {
-                        total += duelManager.getPlayingCount(kit);
-                        total += duelManager.getQueueCount(kit);
-                }
-                return total;
+        private ItemStack buildProfileHead(Player player, PlayerStats stats) {
+                return ItemStack.builder(Material.PLAYER_HEAD)
+                                .set(DataComponents.PROFILE,
+                                                new net.minestom.server.network.player.ResolvableProfile(
+                                                                player.getSkin()))
+                                .set(DataComponents.CUSTOM_NAME,
+                                                Component.text(player.getUsername() + " 님의 정보",
+                                                                NamedTextColor.WHITE, TextDecoration.BOLD)
+                                                                .decoration(TextDecoration.ITALIC, false))
+                                .set(DataComponents.LORE, List.of(
+                                                GuiLayoutUtils.blank(),
+                                                GuiLayoutUtils.line("랭크: ", NamedTextColor.GRAY)
+                                                                .append(Component.text(stats.getRank().getDisplayName(),
+                                                                                stats.getRank().getColor())),
+                                                GuiLayoutUtils.line("토큰: ", NamedTextColor.GRAY)
+                                                                .append(Component.text(stats.getTokens() + " 개",
+                                                                                NamedTextColor.YELLOW)),
+                                                GuiLayoutUtils.line("킬뎃: ", NamedTextColor.GRAY)
+                                                                .append(Component.text(
+                                                                                String.format("%.2f", stats.getKDRatio()),
+                                                                                NamedTextColor.WHITE)),
+                                                GuiLayoutUtils.blank(),
+                                                GuiLayoutUtils.line("클릭하여 상세 통계 보기", NamedTextColor.YELLOW)))
+                                .build();
+        }
+
+        private ItemStack buildMenuItem(Material material, String label, String description) {
+                return GuiLayoutUtils.buttonWithDescription(material, label, description, "클릭하여 열기");
         }
 
         public void handleClick(Player player, int slot) {
+                if (slot != SLOT_CLOSE) GuiLayoutUtils.playClick(player);
                 switch (slot) {
-                        case 4:
-                                // 프로필 클릭 - 상세 통계
-                                statsGUI.open(player, player);
-                                break;
-                        case 20:
-                                // 랭킹 보드
-                                rankingGUI.open(player);
-                                break;
-                        case 21:
-                                // 치장품
-                                cosmeticMenuGUI.open(player);
-                                break;
-                        case 22:
-                                // 랭크 상점
-                                rankShopGUI.open(player);
-                                break;
-                        case 23:
-                                // 토큰 교환소
-                                tokenExchangeGUI.open(player);
-                                break;
-                        case 24:
-                                // 킷 커스터마이징
-                                kitSelectionGUI.open(player);
-                                break;
-                        case 30:
-                                // 친구 관리
-                                friendGUI.open(player);
-                                break;
-                        case 31:
-                                // 길드 시스템
-                                guildGUI.open(player);
-                                break;
-                        case 32:
-                                // 파티 시스템
-                                partyGUI.open(player);
-                                break;
-                        case 48:
-                                // 설정
-                                settingsGUI.open(player);
-                                break;
-                        case 50:
-                                // 닫기
-                                player.closeInventory();
-                                break;
+                        case SLOT_PROFILE -> statsGUI.open(player, player);
+                        case SLOT_RANKING -> rankingGUI.open(player);
+                        case SLOT_COSMETIC -> cosmeticMenuGUI.open(player);
+                        case SLOT_RANK_SHOP -> rankShopGUI.open(player);
+                        case SLOT_TOKEN_EXCHANGE -> tokenExchangeGUI.open(player);
+                        case SLOT_KIT_CUSTOM -> kitSelectionGUI.open(player);
+                        case SLOT_FRIEND -> friendGUI.open(player);
+                        case SLOT_GUILD -> guildGUI.open(player);
+                        case SLOT_PARTY -> partyGUI.open(player);
+                        case SLOT_SETTINGS -> settingsGUI.open(player);
+                        case SLOT_CLOSE -> player.closeInventory();
                 }
         }
-        
+
         /**
          * Open grid-based kit selection GUI for duels.
-         * Clean 6-row layout with centered kit grid.
+         * 6행 레이아웃: 상단 타이틀, 중앙 2행 x 7열의 킷 그리드, 하단 좌·우 대칭 버튼.
          */
         public void openDuelKitGrid(Player player) {
-                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("듀얼 킷 선택"));
-                
-                ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-                ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                                .build();
-                for (int i = 0; i < 54; i++) {
-                        int row = i / 9;
-                        int col = i % 9;
-                        if (row == 0 || row == 5 || col == 0 || col == 8) {
-                                inventory.setItemStack(i, border);
-                        } else {
-                                inventory.setItemStack(i, filler);
-                        }
-                }
-                
-                // === 상단: 타이틀 섹션 ===
-                inventory.setItemStack(4, ItemStack.builder(Material.GOLD_BLOCK)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§6§l⚔ 듀얼 매치 ⚔", NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7원하는 킷을 선택하여 대기열에 참가하세요.", NamedTextColor.GRAY)))
+                Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("듀얼 킷 선택"));
+                GuiLayoutUtils.applyChrome(inventory);
+
+                inventory.setItemStack(DUEL_TITLE, ItemStack.builder(Material.GOLD_BLOCK)
+                                .set(DataComponents.CUSTOM_NAME, Component
+                                                .text("⚔ 듀얼 매치 ⚔", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                                .decoration(TextDecoration.ITALIC, false))
+                                .set(DataComponents.LORE, List.of(GuiLayoutUtils.line(
+                                                "원하는 킷을 선택하여 대기열에 참가하세요.", NamedTextColor.GRAY)))
                                 .build());
-                
-                // === 중앙: 킷 그리드 (15 slots) ===
+
                 PVPKit[] kits = PVPKit.values();
-                int[] kitSlots = {
-                        19, 20, 21, 22, 23, 24, 25, // Row 3
-                        28, 29, 30, 31, 32, 33, 34  // Row 4
-                };
-                
-                for (int i = 0; i < kits.length && i < kitSlots.length; i++) {
+                for (int i = 0; i < kits.length && i < DUEL_KIT_SLOTS.length; i++) {
                         PVPKit kit = kits[i];
-                        int slot = kitSlots[i];
+                        int slot = DUEL_KIT_SLOTS[i];
                         int playingCount = duelManager.getPlayingCount(kit);
                         int queueCount = duelManager.getQueueCount(kit);
                         int dailyStreak = getDailyStreak(player, kit);
-                        
+
                         List<String> topStreaks = getTopStreaks(kit, 3);
-                        
+
                         List<Component> lore = new java.util.ArrayList<>();
-                        lore.add(Component.empty());
-                        lore.add(Component.text(" §7현재 플레이: §f" + playingCount + "명", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-                        lore.add(Component.text(" §7대기 중: §b" + queueCount + "명", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-                        lore.add(Component.empty());
-                        lore.add(Component.text(" §7내 오늘 연승: §e" + dailyStreak + "승", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-                        
+                        lore.add(GuiLayoutUtils.blank());
+                        lore.add(GuiLayoutUtils.line("현재 플레이: ", NamedTextColor.GRAY)
+                                        .append(Component.text(playingCount + "명", NamedTextColor.WHITE)));
+                        lore.add(GuiLayoutUtils.line("대기 중: ", NamedTextColor.GRAY)
+                                        .append(Component.text(queueCount + "명", NamedTextColor.AQUA)));
+                        lore.add(GuiLayoutUtils.blank());
+                        lore.add(GuiLayoutUtils.line("내 오늘 연승: ", NamedTextColor.GRAY)
+                                        .append(Component.text(dailyStreak + "승", NamedTextColor.YELLOW)));
+
                         if (!topStreaks.isEmpty()) {
-                                lore.add(Component.empty());
-                                lore.add(Component.text(" §6§l상위 연승자", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
+                                lore.add(GuiLayoutUtils.blank());
+                                lore.add(Component.text("상위 연승자", NamedTextColor.GOLD, TextDecoration.BOLD)
+                                                .decoration(TextDecoration.ITALIC, false));
                                 for (int j = 0; j < topStreaks.size(); j++) {
                                         String[] parts = topStreaks.get(j).split(":");
-                                        String rankColor = j == 0 ? "§e" : j == 1 ? "§f" : "§6";
-                                        lore.add(Component.text(" " + rankColor + (j + 1) + ". §7" + parts[0] + " (§d" + parts[1] + "§7)").decoration(TextDecoration.ITALIC, false));
+                                        NamedTextColor numColor = j == 1 ? NamedTextColor.WHITE : NamedTextColor.GOLD;
+                                        lore.add(GuiLayoutUtils.line(" ", NamedTextColor.GRAY)
+                                                        .append(Component.text((j + 1) + ". ", numColor))
+                                                        .append(Component.text(parts[0], NamedTextColor.GRAY))
+                                                        .append(Component.text(" (" + parts[1] + ")",
+                                                                        NamedTextColor.LIGHT_PURPLE)));
                                 }
                         }
-                        
-                        lore.add(Component.empty());
-                        lore.add(Component.text("§e클릭하여 참가!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
-                        
+
+                        lore.add(GuiLayoutUtils.blank());
+                        lore.add(GuiLayoutUtils.line("클릭하여 참가!", NamedTextColor.YELLOW));
+
                         inventory.setItemStack(slot, kit.getDisplayItemBuilder()
                                         .amount(Math.max(1, Math.min(64, playingCount + queueCount)))
-                                        .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName() + " §f(" + (playingCount + queueCount) + "명)", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                                        .set(DataComponents.CUSTOM_NAME, Component
+                                                        .text(kit.getDisplayName(), NamedTextColor.YELLOW,
+                                                                        TextDecoration.BOLD)
+                                                        .append(Component.text(" (" + (playingCount + queueCount) + "명)",
+                                                                        NamedTextColor.WHITE))
+                                                        .decoration(TextDecoration.ITALIC, false))
                                         .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, queueCount > 0 ? true : null)
                                         .set(DataComponents.LORE, lore)
                                         .build());
                 }
-                
-                // === 하단 컨트롤 ===
-                
-                // 뒤로가기 (49)
-                inventory.setItemStack(50, ItemStack.builder(Material.BARRIER)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§c§l뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .build());
-                
-                // 1대1 듀얼 (53)
-                inventory.setItemStack(53, ItemStack.builder(Material.DIAMOND_SWORD)
-                                .set(DataComponents.CUSTOM_NAME, Component.text("§e§l1대1 듀얼 초대", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                                .set(DataComponents.LORE, List.of(Component.text("§7특정 플레이어에게 듀얼을 신청합니다.", NamedTextColor.GRAY), Component.empty(), Component.text("§e클릭하여 열기", NamedTextColor.YELLOW)))
-                                .build());
-                
+
+                inventory.setItemStack(DUEL_BACK, GuiLayoutUtils.backButton());
+                inventory.setItemStack(DUEL_INVITE, GuiLayoutUtils.buttonWithDescription(
+                                Material.DIAMOND_SWORD, "1대1 듀얼 초대",
+                                "특정 플레이어에게 듀얼을 신청합니다.", "클릭하여 열기"));
+
+                GuiLayoutUtils.playOpen(player);
                 player.openInventory(inventory);
         }
-        
+
         /**
          * Get player's daily streak for a specific kit.
          */
@@ -319,7 +245,7 @@ public class MainMenuGUI {
                 if (stats == null) return 0;
                 return stats.getKitDailyStreak(kit.name());
         }
-        
+
         /**
          * Get top 3 players with highest streaks for a kit.
          * Format: "username:streak"
@@ -327,37 +253,37 @@ public class MainMenuGUI {
         private List<String> getTopStreaks(PVPKit kit, int limit) {
                 return dataManager.getTopKitStreaks(kit.name(), limit);
         }
-        
+
         /**
          * Handle clicks in the duel kit grid GUI.
          */
         public void handleDuelKitGridClick(Player player, int slot) {
-                if (slot == 49) {
+                if (slot == DUEL_BACK) {
+                        GuiLayoutUtils.playBack(player);
                         open(player);
                         return;
                 }
-                
-                if (slot == 53) {
+
+                if (slot == DUEL_INVITE) {
+                        GuiLayoutUtils.playClick(player);
                         org.qoneq.minestom.util.AnvilInputGUI.open(player, "상대 이름 입력", "플레이어명", (targetName) -> {
-                                Player target = org.qoneq.minestom.util.PlayerUtils.getOnlinePlayerByUsername(targetName);
+                                Player target = org.qoneq.minestom.util.PlayerUtils
+                                                .getOnlinePlayerByUsername(targetName);
                                 if (target == null) {
-                                        player.sendMessage(Component.text("플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
+                                        player.sendMessage(Component.text("플레이어를 찾을 수 없습니다.",
+                                                        NamedTextColor.RED));
                                         return;
                                 }
                                 DuelInviteGUI.open(player, target);
                         });
                         return;
                 }
-                
-                int[] kitSlots = {
-                        19, 20, 21, 22, 23, 24, 25,
-                        28, 29, 30, 31, 32, 33, 34
-                };
-                
-                for (int i = 0; i < kitSlots.length; i++) {
-                        if (kitSlots[i] == slot) {
+
+                for (int i = 0; i < DUEL_KIT_SLOTS.length; i++) {
+                        if (DUEL_KIT_SLOTS[i] == slot) {
                                 PVPKit[] kits = PVPKit.values();
                                 if (i < kits.length) {
+                                        GuiLayoutUtils.playSuccess(player);
                                         duelManager.joinQueue(player, kits[i]);
                                         openDuelKitGrid(player); // Refresh
                                 }

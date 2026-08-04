@@ -242,13 +242,12 @@ public class Main {
                 playerDataManager);
         org.qoneq.minestom.gui.ShopGUI shopGUI = new org.qoneq.minestom.gui.ShopGUI(playerDataManager, economyManager);
         org.qoneq.minestom.gui.SettingsGUI settingsGUI = new org.qoneq.minestom.gui.SettingsGUI(playerDataManager, gameManager, lobbyManager);
-        org.qoneq.minestom.gui.DuelQueueGUI duelQueueGUI = new org.qoneq.minestom.gui.DuelQueueGUI(duelManager);
         org.qoneq.minestom.gui.CosmeticMenuGUI cosmeticMenuGUI = new org.qoneq.minestom.gui.CosmeticMenuGUI(
                 cosmeticManager);
         org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI = new org.qoneq.minestom.gui.KitCustomizationSelectionGUI(playerDataManager);
         org.qoneq.minestom.gui.MainMenuGUI mainMenuGUI = new org.qoneq.minestom.gui.MainMenuGUI(playerDataManager,
                 rankingGUI, friendGUI, partyGUI, cosmeticMenuGUI, guildGUI, tokenExchangeGUI, rankShopGUI, settingsGUI,
-                duelQueueGUI, kitSelectionGUI, duelManager);
+                kitSelectionGUI, duelManager);
         org.qoneq.minestom.gui.StatsGUI statsGUI = new org.qoneq.minestom.gui.StatsGUI(playerDataManager, mainMenuGUI);
         org.qoneq.minestom.gui.MatchResultGUI matchResultGUI =
                 new org.qoneq.minestom.gui.MatchResultGUI(matchResultManager);
@@ -259,15 +258,26 @@ public class Main {
         guildGUI.setMainMenuGUI(mainMenuGUI);
         rankingGUI.setMainMenuGUI(mainMenuGUI);
         settingsGUI.setMainMenuGUI(mainMenuGUI);
-        duelQueueGUI.setMainMenuGUI(mainMenuGUI);
         friendGUI.setMainMenuGUI(mainMenuGUI);
         partyGUI.setMainMenuGUI(mainMenuGUI);
         cosmeticMenuGUI.setMainMenuGUI(mainMenuGUI);
         kitSelectionGUI.setMainMenuGUI(mainMenuGUI);
 
+        // 통계 화면 버튼 연결 (퀘스트 / 순위표 / 친구 / 상점)
+        statsGUI.setQuestGUI(questGUI);
+        statsGUI.setFriendGUI(friendGUI);
+        statsGUI.setRankingGUI(rankingGUI);
+        statsGUI.setShopGUI(shopGUI);
+        questGUI.setStatsGUI(statsGUI);
+        questGUI.setMainMenuGUI(mainMenuGUI);
+
+        // 설정 화면에서 킬 메시지 선택 창 열고 돌아오기
+        settingsGUI.setKillMessageGUI(killMessageGUI);
+        killMessageGUI.setSettingsGUI(settingsGUI);
+
         UtilityListener.register(rankShopGUI, questGUI, rankingGUI, guildGUI, friendGUI, partyGUI, cosmeticMenuGUI,
                 mainMenuGUI, kitSelectorGUI, statsGUI, killMessageGUI, tokenExchangeGUI, shopGUI, settingsGUI,
-                duelQueueGUI, kitSelectionGUI,
+                kitSelectionGUI,
                 playerDataManager,
                 rankManager,
                 cosmeticManager,

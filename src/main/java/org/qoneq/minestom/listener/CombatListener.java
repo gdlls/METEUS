@@ -44,7 +44,11 @@ public class CombatListener {
     }
     
     private Object getLockFor(UUID uuid) {
-        return sessionLocks[Math.abs(uuid.hashCode()) % sessionLocks.length];
+        return sessionLocks[lockIndexFor(uuid)];
+    }
+
+    private int lockIndexFor(UUID uuid) {
+        return Math.floorMod(uuid.hashCode(), sessionLocks.length);
     }
 
     private final long combatTagDurationMillis;
@@ -481,16 +485,18 @@ public class CombatListener {
             return;
         }
 
-        // Lock ordering to prevent deadlocks
-        UUID first = u1.compareTo(u2) < 0 ? u1 : u2;
-        UUID second = u1.compareTo(u2) < 0 ? u2 : u1;
-        
-        Object lock1 = getLockFor(first);
-        Object lock2 = getLockFor(second);
+        // Lock ordering to prevent deadlocks: acquire stripes in ascending index order.
+        // Ordering by UUID instead would let two threads lock the same two stripes in
+        // opposite orders (stripes are hash-derived, not UUID-ordered) and deadlock.
+        int idx1 = lockIndexFor(u1);
+        int idx2 = lockIndexFor(u2);
+        Object lock1 = sessionLocks[Math.min(idx1, idx2)];
+        Object lock2 = sessionLocks[Math.max(idx1, idx2)];
 
-        // Striped locking to allow parallel combats
+        // Striped locking to allow parallel combats (nested synchronized on the same
+        // object is safe because Java monitors are reentrant).
         synchronized (lock1) {
-            synchronized (lock2 == lock1 ? new Object() : lock2) { // prevent re-locking same object
+            synchronized (lock2) {
                 // Double check after acquiring lock
                 CombatSession currentS1 = activeSessions.get(u1);
                 CombatSession currentS2 = activeSessions.get(u2);

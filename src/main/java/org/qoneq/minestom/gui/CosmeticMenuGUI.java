@@ -30,76 +30,67 @@ public class CosmeticMenuGUI {
         return cosmeticManager;
     }
 
+    // 슬롯 (3행) — 가운데 3슬롯 (cols 2, 4, 6) 균등 배치
+    private static final int SLOT_TRAIL = 11;   // col 2 (좌)
+    private static final int SLOT_KILL = 13;    // col 4 (중앙)
+    private static final int SLOT_DEATH = 15;   // col 6 (우)
+    private static final int SLOT_BACK = 22;    // col 4 (하단 중앙)
+
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("치장품 메뉴"));
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, GuiLayoutUtils.title("치장품 메뉴"));
+        GuiLayoutUtils.applyChrome(inventory);
 
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
+        inventory.setItemStack(SLOT_TRAIL, GuiLayoutUtils.namedButton(
+                Material.FEATHER, "이동 파티클", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("이동할 때 발밑에 나타나는", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("아름다운 효과들입니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 선택", NamedTextColor.YELLOW))));
 
-        for (int i = 0; i < 27; i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 2 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        inventory.setItemStack(SLOT_KILL, GuiLayoutUtils.namedButton(
+                Material.DIAMOND_SWORD, "처치 효과", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("상대를 쓰러뜨렸을 때", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("폭발하는 화려한 효과입니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 선택", NamedTextColor.YELLOW))));
 
-        inventory.setItemStack(11, ItemStack.builder(Material.FEATHER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("이동 파티클", NamedTextColor.AQUA, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("이동할 때 발밑에 나타나는", NamedTextColor.GRAY),
-                        Component.text("아름다운 효과들입니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("클릭하여 선택", NamedTextColor.YELLOW)))
-                .build());
+        inventory.setItemStack(SLOT_DEATH, GuiLayoutUtils.namedButton(
+                Material.SKELETON_SKULL, "사망 효과", NamedTextColor.WHITE,
+                List.of(
+                        GuiLayoutUtils.line("자신이 사망했을 때 나타나는", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("독특한 효과들입니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 선택", NamedTextColor.YELLOW))));
 
-        inventory.setItemStack(13, ItemStack.builder(Material.DIAMOND_SWORD)
-                .set(DataComponents.CUSTOM_NAME, Component.text("처치 효과", NamedTextColor.RED, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("상대를 쓰러뜨렸을 때", NamedTextColor.GRAY),
-                        Component.text("폭발하는 화려한 효과입니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("클릭하여 선택", NamedTextColor.YELLOW)))
-                .build());
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
 
-        inventory.setItemStack(15, ItemStack.builder(Material.SKELETON_SKULL)
-                .set(DataComponents.CUSTOM_NAME, Component.text("사망 효과", NamedTextColor.GRAY, TextDecoration.BOLD))
-                .set(DataComponents.LORE, List.of(
-                        Component.text("자신이 사망했을 때 나타나는", NamedTextColor.GRAY),
-                        Component.text("독특한 효과들입니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        Component.text("클릭하여 선택", NamedTextColor.YELLOW)))
-                .build());
-
-        inventory.setItemStack(22, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD)
-                        .decoration(TextDecoration.ITALIC, false))
-                .build());
-
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
     public void handleClick(Player player, int slot) {
-        if (slot == 22) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             player.closeInventory();
-            if (mainMenuGUI != null) {
-                mainMenuGUI.open(player);
-            }
+            if (mainMenuGUI != null) mainMenuGUI.open(player);
             return;
         }
-
-        if (slot == 11) {
-            new CosmeticCategoryGUI(cosmeticManager, CosmeticType.TRAIL).open(player);
-        } else if (slot == 13) {
-            new CosmeticCategoryGUI(cosmeticManager, CosmeticType.KILL_EFFECT).open(player);
-        } else if (slot == 15) {
-            new CosmeticCategoryGUI(cosmeticManager, CosmeticType.DEATH_EFFECT).open(player);
+        switch (slot) {
+            case SLOT_TRAIL -> {
+                GuiLayoutUtils.playClick(player);
+                new CosmeticCategoryGUI(cosmeticManager, CosmeticType.TRAIL).open(player);
+            }
+            case SLOT_KILL -> {
+                GuiLayoutUtils.playClick(player);
+                new CosmeticCategoryGUI(cosmeticManager, CosmeticType.KILL_EFFECT).open(player);
+            }
+            case SLOT_DEATH -> {
+                GuiLayoutUtils.playClick(player);
+                new CosmeticCategoryGUI(cosmeticManager, CosmeticType.DEATH_EFFECT).open(player);
+            }
+            default -> { /* no-op */ }
         }
     }
 }

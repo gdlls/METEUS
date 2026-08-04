@@ -3,13 +3,14 @@ package org.qoneq.minestom.gui;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.Inventory;
 import net.minestom.server.inventory.InventoryType;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
+import net.minestom.server.sound.SoundEvent;
+import net.kyori.adventure.sound.Sound;
 import org.qoneq.minestom.kit.PVPKit;
 import org.qoneq.minestom.manager.PlayerDataManager;
 import org.qoneq.minestom.manager.KitCustomizationManager;
@@ -29,43 +30,21 @@ public class KitSelectorGUI {
         this.kitCustomizationManager = kitCustomizationManager;
         this.nameTagManager = nameTagManager;
         this.gameManager = gameManager;
-        // Legacy Title: §8[ §lFFA 킷 선택 §8]
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, Component.text("FFA 킷 선택"));
+        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, GuiLayoutUtils.title("FFA 킷 선택"));
         setup();
     }
 
     private void setup() {
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
-        ItemStack lightFiller = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§r"))
-                .build();
-
-        for (int i = 0; i < inventory.getSize(); i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 4 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        GuiLayoutUtils.applyChrome(inventory);
 
         PVPKit[] kits = PVPKit.values();
         int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
-
         for (int i = 0; i < kits.length && i < slots.length; i++) {
             inventory.setItemStack(slots[i], createKitItem(kits[i]));
         }
 
-        // Close / Back (slot 40)
-        inventory.setItemStack(40, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("닫기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build());
+        // 닫기 버튼: 하단 중앙 (slot 40)
+        inventory.setItemStack(40, GuiLayoutUtils.closeButton());
     }
 
     public void handleClick(Player player, int slot, boolean isRightClick, boolean isShiftClick) {
@@ -77,32 +56,24 @@ public class KitSelectorGUI {
         int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
 
         for (int i = 0; i < kits.length && i < slots.length; i++) {
-            if (slot == slots[i]) {
+            if (slots[i] == slot) {
                 PVPKit kit = kits[i];
                 if (isShiftClick && isRightClick) {
-                    // Reset Kit Customization
                     kitCustomizationManager.clearLayout(player.getUuid(), kit);
-                    player.sendMessage(Component.text("§a[FFA] §f" + kit.getDisplayName() + " 킷의 설정이 초기화되었습니다."));
-                    player.playSound(net.kyori.adventure.sound.Sound.sound(
-                            net.minestom.server.sound.SoundEvent.ENTITY_ITEM_BREAK,
-                            net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f));
+                    player.sendMessage(Component.text("[FFA] ", NamedTextColor.GREEN)
+                            .append(Component.text(kit.getDisplayName() + " 킷의 설정이 초기화되었습니다.", NamedTextColor.WHITE)));
+                    player.playSound(Sound.sound(SoundEvent.ENTITY_ITEM_BREAK, Sound.Source.MASTER, 1f, 1f));
                     open(player); // Refresh
                 } else if (isRightClick) {
-                    // Open Kit Customization
                     KitCustomizationGUI.open(player, kitCustomizationManager, kit, this);
                 } else {
-                    // Select kit (kit will be given when combat starts)
                     org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
-                    org.qoneq.minestom.game.FFAMode ffa = (org.qoneq.minestom.game.FFAMode) gameManager
-                            .getGameMode("ffa");
-                    if (ffa != null) {
-                        ffa.setKit(player, kit);
-                    }
+                    org.qoneq.minestom.game.FFAMode ffa = (org.qoneq.minestom.game.FFAMode) gameManager.getGameMode("ffa");
+                    if (ffa != null) ffa.setKit(player, kit);
                     nameTagManager.updateNameTag(player);
-                    player.sendMessage(Component.text("§a[FFA] §f" + kit.getDisplayName() + " 킷을 선택했습니다."));
-                    player.playSound(net.kyori.adventure.sound.Sound.sound(
-                            net.minestom.server.sound.SoundEvent.ENTITY_PLAYER_LEVELUP,
-                            net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 2f));
+                    player.sendMessage(Component.text("[FFA] ", NamedTextColor.GREEN)
+                            .append(Component.text(kit.getDisplayName() + " 킷을 선택했습니다.", NamedTextColor.WHITE)));
+                    player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.MASTER, 1f, 2f));
                     player.closeInventory();
                 }
                 break;
@@ -112,35 +83,36 @@ public class KitSelectorGUI {
 
     private ItemStack createKitItem(PVPKit kit) {
         int ffaCount = 0;
-        
         org.qoneq.minestom.game.FFAMode ffa = (org.qoneq.minestom.game.FFAMode) gameManager.getGameMode("ffa");
-        if (ffa != null) {
-            ffaCount = ffa.getFFAPlayerCount(kit);
-        }
+        if (ffa != null) ffaCount = ffa.getFFAPlayerCount(kit);
 
-        ItemStack item = kit.getDisplayItemBuilder()
+        return kit.getDisplayItemBuilder()
                 .amount(Math.max(1, Math.min(64, ffaCount)))
-                .set(DataComponents.CUSTOM_NAME, Component.text("§e§l" + kit.getDisplayName() + " §f(" + ffaCount + "명)"))
+                .set(DataComponents.CUSTOM_NAME,
+                        Component.text(kit.getDisplayName(), NamedTextColor.YELLOW, TextDecoration.BOLD)
+                                .append(Component.text(" (" + ffaCount + "명)", NamedTextColor.WHITE))
+                                .decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
-                        Component.text("§8§m                       "),
-                        Component.text("§7현재 §d" + ffaCount + "명§7 플레이 중"),
-                        Component.empty(),
-                        Component.text("§7이 킷을 선택하여 전투에 참여하세요."),
-                        Component.text(""),
-                        Component.text("§a[클릭] §f선택 및 입장"),
-                        Component.text("§e[우클릭] §f키트 설정 (위치 변경)"),
-                        Component.text("§c[Shift+우클릭] §f설정 초기화"),
-                        Component.text("§8§m                       ")))
+                        GuiLayoutUtils.divider(),
+                        GuiLayoutUtils.line("현재 ", NamedTextColor.GRAY)
+                                .append(Component.text(ffaCount + "명", NamedTextColor.LIGHT_PURPLE))
+                                .append(Component.text(" 플레이 중", NamedTextColor.GRAY)),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("이 킷을 선택하여 전투에 참여하세요.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("[클릭] ", NamedTextColor.GREEN)
+                                .append(Component.text("선택 및 입장", NamedTextColor.WHITE)),
+                        GuiLayoutUtils.line("[우클릭] ", NamedTextColor.YELLOW)
+                                .append(Component.text("킷 설정 (위치 변경)", NamedTextColor.WHITE)),
+                        GuiLayoutUtils.line("[Shift+우클릭] ", NamedTextColor.RED)
+                                .append(Component.text("설정 초기화", NamedTextColor.WHITE)),
+                        GuiLayoutUtils.divider()))
                 .build();
-        
-        return item;
     }
 
     public void open(Player player) {
         setup(); // Refresh counts
-        player.playSound(net.kyori.adventure.sound.Sound.sound(
-                net.minestom.server.sound.SoundEvent.BLOCK_CHEST_OPEN,
-                net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f));
+        player.playSound(Sound.sound(SoundEvent.BLOCK_CHEST_OPEN, Sound.Source.MASTER, 1f, 1f));
         player.openInventory(inventory);
     }
 }

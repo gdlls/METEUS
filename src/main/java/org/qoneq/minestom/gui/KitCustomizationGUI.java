@@ -91,7 +91,7 @@ public class KitCustomizationGUI {
 
         // Dividers
         ItemStack divider = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.text("§0"))
+                .set(DataComponents.CUSTOM_NAME, GuiLayoutUtils.blank())
                 .build();
         inventory.setItemStack(36, divider);
         for (int i = 42; i < 45; i++) inventory.setItemStack(i, divider);
@@ -139,7 +139,9 @@ public class KitCustomizationGUI {
     private static ItemStack getFixedItemOrBarrier(PVPKit kit, ItemStack item, String label) {
         if (item == null || item.isAir()) {
             return ItemStack.builder(Material.BARRIER)
-                    .set(DataComponents.CUSTOM_NAME, Component.text("§c" + label + " 없음", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false))
+                    .set(DataComponents.CUSTOM_NAME,
+                            Component.text(label + " 없음", NamedTextColor.RED, TextDecoration.BOLD)
+                                    .decoration(TextDecoration.ITALIC, false))
                     .build();
         }
         return addFixedLabel(preparePreviewItem(kit, item), label);
@@ -150,14 +152,14 @@ public class KitCustomizationGUI {
         List<Component> lore = new java.util.ArrayList<>();
         List<Component> currentLore = item.get(DataComponents.LORE);
         if (currentLore != null) lore.addAll(currentLore);
-        lore.add(Component.empty());
-        lore.add(Component.text("§e[고정 장비: " + label + "]", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+        lore.add(GuiLayoutUtils.blank());
+        lore.add(GuiLayoutUtils.line("[고정 장비: " + label + "]", NamedTextColor.YELLOW));
         return item.with(DataComponents.LORE, lore);
     }
 
     public static void handleClick(Player p, int slot, Inventory inventory, KitCustomizationManager manager, Object parent) {
         if (slot >= 37 && slot <= 41) {
-            p.sendMessage(Component.text("§c이 슬롯은 이동할 수 없는 고정 장비 슬롯입니다."));
+            p.sendMessage(Component.text("이 슬롯은 이동할 수 없는 고정 장비 슬롯입니다.", NamedTextColor.RED));
             return;
         }
 

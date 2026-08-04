@@ -31,54 +31,41 @@ public class RankingGUI {
         this.mainMenuGUI = mainMenuGUI;
     }
 
-    public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, Component.text("랭킹"));
+    // 슬롯 (6행)
+    // 카테고리 (row 1, cols 2~6 균등)
+    private static final int SLOT_CAT_KILLS = 2;
+    private static final int SLOT_CAT_DEATHS = 3;
+    private static final int SLOT_CAT_KD = 4;
+    private static final int SLOT_CAT_PLAYTIME = 5;
+    private static final int SLOT_CAT_GUILD = 6;
+    private static final int SLOT_CAT_ELO = 7;
+    // 1·2·3 위 (row 2, 가운데 + 좌우)
+    private static final int TOP1 = 13; // col 4 (중앙)
+    private static final int TOP2 = 12; // col 3 (좌)
+    private static final int TOP3 = 14; // col 5 (우)
+    // 그 외 순위
+    private static final int[] OTHER_SLOTS = {21, 22, 23, 30, 31, 32, 39, 40, 41};
+    private static final int SLOT_BACK = 49;
 
+    public void open(Player player) {
+        Inventory inventory = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("순위표"));
         setupMenu(inventory);
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
     private void setupMenu(Inventory inventory) {
         inventory.clear();
+        GuiLayoutUtils.applyChrome(inventory);
 
-        // 1. Background Design
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
+        addCategoryButton(inventory, SLOT_CAT_KILLS, "KILLS", "킬", Material.NETHERITE_SWORD, NamedTextColor.WHITE);
+        addCategoryButton(inventory, SLOT_CAT_DEATHS, "DEATHS", "데스", Material.WITHER_SKELETON_SKULL, NamedTextColor.WHITE);
+        addCategoryButton(inventory, SLOT_CAT_KD, "KD", "킬뎃", Material.GOLDEN_AXE, NamedTextColor.WHITE);
+        addCategoryButton(inventory, SLOT_CAT_PLAYTIME, "PLAYTIME", "플레이 시간", Material.CLOCK, NamedTextColor.WHITE);
+        addCategoryButton(inventory, SLOT_CAT_GUILD, "GUILD", "길드 경험치", Material.EXPERIENCE_BOTTLE, NamedTextColor.WHITE);
+        addCategoryButton(inventory, SLOT_CAT_ELO, "ELO", "ELO 티어", Material.DIAMOND, NamedTextColor.WHITE);
 
-        for (int i = 0; i < 54; i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 5 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
-
-        // 2. Category Selection (Slot 1-7)
-        addCategoryButton(inventory, 2, "KILLS", "§c§l킬", Material.NETHERITE_SWORD, NamedTextColor.RED);
-        addCategoryButton(inventory, 3, "DEATHS", "§7§l데스", Material.WITHER_SKELETON_SKULL, NamedTextColor.GRAY);
-        addCategoryButton(inventory, 4, "KD", "§e§l킬뎃", Material.GOLDEN_AXE, NamedTextColor.YELLOW);
-        addCategoryButton(inventory, 5, "PLAYTIME", "§b§l플레이 시간", Material.CLOCK, NamedTextColor.AQUA);
-        addCategoryButton(inventory, 6, "GUILD", "§6§l길드 경험치", Material.EXPERIENCE_BOTTLE, NamedTextColor.GOLD);
-        addCategoryButton(inventory, 7, "ELO", "§a§lELO 티어", Material.DIAMOND, NamedTextColor.GREEN);
-
-        // 3. Ranking List (Main Area)
         List<RankingManager.RankingEntry> entries = rankingManager.getRanking(currentCategory);
-        
-        // Custom Display Slots for 1st, 2nd, 3rd (Row 1) and others (Row 2-4)
-        int top1 = 13;
-        int top2 = 12;
-        int top3 = 14;
-        int[] otherSlots = {
-            21, 22, 23, 
-            30, 31, 32,
-            39, 40, 41
-        };
 
         for (int i = 0; i < Math.min(entries.size(), 12); i++) {
             RankingManager.RankingEntry entry = entries.get(i);
@@ -86,19 +73,23 @@ public class RankingGUI {
             NamedTextColor rankColor;
             String medal = "";
 
-            if (i == 0) { slot = top1; rankColor = NamedTextColor.GOLD; medal = "§6[🥇] "; }
-            else if (i == 1) { slot = top2; rankColor = NamedTextColor.WHITE; medal = "§f[🥈] "; }
-            else if (i == 2) { slot = top3; rankColor = NamedTextColor.GOLD; medal = "§e[🥉] "; }
-            else { slot = otherSlots[i-3]; rankColor = NamedTextColor.GRAY; medal = "§7#" + (i+1) + " "; }
+            if (i == 0) { slot = TOP1; rankColor = NamedTextColor.GOLD; medal = "§6[🥇] "; }
+            else if (i == 1) { slot = TOP2; rankColor = NamedTextColor.WHITE; medal = "§f[🥈] "; }
+            else if (i == 2) { slot = TOP3; rankColor = NamedTextColor.GOLD; medal = "§e[🥉] "; }
+            else { slot = OTHER_SLOTS[i - 3]; rankColor = NamedTextColor.GRAY; medal = "§7#" + (i + 1) + " "; }
 
             List<Component> lore = new ArrayList<>();
-            lore.add(Component.empty());
-            lore.add(Component.text("§f현재 기록: §e" + entry.getFormattedValue()));
-            lore.add(Component.empty());
-            lore.add(Component.text("§e클릭하여 프로필 보기", NamedTextColor.YELLOW));
+            lore.add(GuiLayoutUtils.blank());
+            lore.add(Component.text("§f현재 기록: §e" + entry.getFormattedValue()).decoration(TextDecoration.ITALIC, false));
+            lore.add(GuiLayoutUtils.blank());
+            lore.add(GuiLayoutUtils.line("클릭하여 프로필 보기", NamedTextColor.YELLOW));
 
             ItemStack head = ItemStack.builder(Material.PLAYER_HEAD)
-                    .set(DataComponents.PROFILE, new net.minestom.server.network.player.ResolvableProfile(new net.minestom.server.network.player.GameProfile(java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + entry.getName()).getBytes(java.nio.charset.StandardCharsets.UTF_8)), entry.getName())))
+                    .set(DataComponents.PROFILE, new net.minestom.server.network.player.ResolvableProfile(
+                            new net.minestom.server.network.player.GameProfile(
+                                    java.util.UUID.nameUUIDFromBytes(
+                                            ("OfflinePlayer:" + entry.getName()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                                    entry.getName())))
                     .set(DataComponents.CUSTOM_NAME, Component.text(medal + entry.getName(), rankColor, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                     .set(DataComponents.LORE, lore)
                     .build();
@@ -106,53 +97,55 @@ public class RankingGUI {
             inventory.setItemStack(slot, head);
         }
 
-        // 4. Back Button (Slot 49)
-        inventory.setItemStack(49, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build());
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
     }
 
     private void addCategoryButton(Inventory inventory, int slot, String category, String name, Material material,
             NamedTextColor color) {
         boolean selected = currentCategory.equals(category);
+        NamedTextColor displayColor = selected ? NamedTextColor.GREEN : color;
         ItemStack item = ItemStack.builder(material)
-                .set(DataComponents.CUSTOM_NAME, Component.text(name, color, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                .set(DataComponents.CUSTOM_NAME, Component.text(name, displayColor, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
-                        Component.empty(),
-                        Component.text("§7클릭하여 이 부문의", NamedTextColor.GRAY),
-                        Component.text("§7순위표를 확인합니다.", NamedTextColor.GRAY),
-                        Component.empty(),
-                        selected ? Component.text("§a● 선택됨", NamedTextColor.GREEN) : Component.text("§e○ 클릭하여 선택", NamedTextColor.YELLOW)
-                ))
+                        GuiLayoutUtils.blank(),
+                        GuiLayoutUtils.line("클릭하여 이 부문의", NamedTextColor.GRAY),
+                        GuiLayoutUtils.line("순위표를 확인합니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        selected
+                                ? GuiLayoutUtils.line("● 선택됨", NamedTextColor.GREEN)
+                                : GuiLayoutUtils.line("○ 클릭하여 선택", NamedTextColor.YELLOW)))
                 .build();
-        
-        // If selected, add enchantment glow
+
         if (selected) {
             item = item.with(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         }
-        
+
         inventory.setItemStack(slot, item);
     }
 
     public void handleClick(Player player, int slot, Inventory inventory) {
-        if (slot == 49) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             if (mainMenuGUI != null) mainMenuGUI.open(player);
             else player.closeInventory();
             return;
         }
 
         String newCategory = null;
-        if (slot == 2) newCategory = "KILLS";
-        else if (slot == 3) newCategory = "DEATHS";
-        else if (slot == 4) newCategory = "KD";
-        else if (slot == 5) newCategory = "PLAYTIME";
-        else if (slot == 6) newCategory = "GUILD";
-        else if (slot == 7) newCategory = "ELO";
+        switch (slot) {
+            case SLOT_CAT_KILLS -> newCategory = "KILLS";
+            case SLOT_CAT_DEATHS -> newCategory = "DEATHS";
+            case SLOT_CAT_KD -> newCategory = "KD";
+            case SLOT_CAT_PLAYTIME -> newCategory = "PLAYTIME";
+            case SLOT_CAT_GUILD -> newCategory = "GUILD";
+            case SLOT_CAT_ELO -> newCategory = "ELO";
+            default -> { /* no-op */ }
+        }
 
         if (newCategory != null) {
             currentCategory = newCategory;
             setupMenu(inventory);
-            player.playSound(net.kyori.adventure.sound.Sound.sound(net.minestom.server.sound.SoundEvent.UI_BUTTON_CLICK, net.kyori.adventure.sound.Sound.Source.MASTER, 1f, 1f));
+            GuiLayoutUtils.playClick(player);
         }
     }
 }

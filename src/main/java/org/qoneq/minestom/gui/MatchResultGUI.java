@@ -15,7 +15,6 @@ import net.minestom.server.network.player.ResolvableProfile;
 import net.minestom.server.tag.Tag;
 import org.qoneq.minestom.manager.MatchResultManager;
 import org.qoneq.minestom.model.MatchResult;
-import org.qoneq.minestom.util.MessageUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,28 +51,26 @@ public final class MatchResultGUI {
     }
 
     /**
-     * The game-over announcement card sent to both players when a match ends: a header, the winner
-     * line, and a clickable "[ 매치 결과 보기 ]" link that opens the result via {@code /matchresult}.
+     * The game-over announcement card sent to both players when a match ends.
      */
     public static Component endCard(String winnerName) {
-        // Styled to match the duel-match start announcement (separator-framed, ★ header, §e accent).
         String sep = "§8" + "─".repeat(28);
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(sep).append(Component.newline())
-                .append(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("  §e§l★ 게임 종료 ★")).append(Component.newline())
-                .append(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(sep)).append(Component.newline())
-                .append(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§f승자 §8» §e" + winnerName)).append(Component.newline())
-                .append(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§b§l[ 매치 결과 보기 ]")
+        return deserialize(sep).append(Component.newline())
+                .append(deserialize("  §e§l★ 게임 종료 ★")).append(Component.newline())
+                .append(deserialize(sep)).append(Component.newline())
+                .append(deserialize("§f승자 §8» §e" + winnerName)).append(Component.newline())
+                .append(deserialize("§b§l[ 매치 결과 보기 ]")
                         .clickEvent(ClickEvent.runCommand("/matchresult"))
-                        .hoverEvent(HoverEvent.showText(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§7클릭하여 당시 인벤토리·결과를 봅니다"))))
+                        .hoverEvent(HoverEvent.showText(deserialize("§7클릭하여 당시 인벤토리·결과를 봅니다"))))
                 .append(Component.newline())
-                .append(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(sep));
+                .append(deserialize(sep));
     }
 
     /** Opens the result screen. Kept named {@code openSummary} so existing command wiring is intact. */
     public void openSummary(Player viewer) {
         MatchResult result = matchResultManager.getLastResult(viewer.getUuid());
         if (result == null) {
-            viewer.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§c최근 매치 기록이 없습니다."));
+            viewer.sendMessage(deserialize("§c최근 매치 기록이 없습니다."));
             return;
         }
 
@@ -81,19 +78,12 @@ public final class MatchResultGUI {
         int oppSide = viewerSide == MatchResult.SIDE_P1 ? MatchResult.SIDE_P2 : MatchResult.SIDE_P1;
 
         ItemStack[] snap = result.getInventory(oppSide);
-        if (snap == null) {
-            snap = new ItemStack[MatchResult.SNAPSHOT_SIZE];
-        }
+        if (snap == null) snap = new ItemStack[MatchResult.SNAPSHOT_SIZE];
 
-        Inventory inv = new Inventory(InventoryType.CHEST_6_ROW, Component.text("매치 결과"));
+        Inventory inv = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("매치 결과"));
         inv.setTag(GUI_ID, GUI_SUMMARY);
+        GuiLayoutUtils.applyChrome(inv);
 
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty().decoration(TextDecoration.ITALIC, false)).build();
-        for (int i = 0; i < 54; i++) inv.setItemStack(i, filler);
-
-        // The opponent (top) head carries the opponent's details; the viewer's own (bottom) head
-        // carries theirs — all the "scattered info" now lives in the head hover.
         inv.setItemStack(OPP_HEAD, headFor(result, oppSide));
         inv.setItemStack(SELF_HEAD, headFor(result, viewerSide));
         inv.setItemStack(RESULT, infoItem(Material.NETHER_STAR,
@@ -112,14 +102,12 @@ public final class MatchResultGUI {
         inv.setItemStack(TIME, infoItem(Material.CLOCK, "§7기록 시각",
                 "§f" + elapsed(result.getTimestamp())));
 
-        // Opponent armour (snap 36-39) + offhand (snap 40) on the top row.
         inv.setItemStack(ARMOR_START, orEmpty(snap[36]));     // helmet
         inv.setItemStack(ARMOR_START + 1, orEmpty(snap[37])); // chestplate
         inv.setItemStack(ARMOR_START + 2, orEmpty(snap[38])); // leggings
         inv.setItemStack(ARMOR_START + 3, orEmpty(snap[39])); // boots
         inv.setItemStack(OFFHAND, orEmpty(snap[40]));         // offhand
 
-        // Opponent storage (snap 9-35) on rows 1-3, hotbar (snap 0-8) on row 4 — mirrors in-game.
         for (int i = 9; i < 36; i++) inv.setItemStack(i, orEmpty(snap[i]));
         for (int i = 0; i < 9; i++) inv.setItemStack(36 + i, orEmpty(snap[i]));
 
@@ -144,13 +132,13 @@ public final class MatchResultGUI {
 
         List<Component> lore = new ArrayList<>();
         lore.add(line(outcome));
-        lore.add(Component.empty());
+        lore.add(GuiLayoutUtils.blank());
         lore.add(line("§c❤ §7남은 체력 §8» §f" + fmtHealth(result.getHealth(side))));
         lore.add(line("§7입힌 피해량 §8» §f" + fmt1(result.getDamageDealt(side))));
         lore.add(line("§7킷 §8» §e" + result.getKitName()));
         lore.add(line("§7스코어 §8» §f" + result.getScore(side) + " §7: §f" + result.getScore(other)));
         lore.add(line("§7모드 §8» " + (result.isRanked() ? "§e랭크" : "§a친선")));
-        lore.add(Component.empty());
+        lore.add(GuiLayoutUtils.blank());
         lore.add(line("§8" + elapsed(result.getTimestamp())));
 
         var builder = ItemStack.builder(Material.PLAYER_HEAD)
@@ -166,12 +154,16 @@ public final class MatchResultGUI {
         return item == null ? ItemStack.AIR : item;
     }
 
-    private static Component name(String legacy) {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(legacy).decoration(TextDecoration.ITALIC, false);
+    private static Component name(String s) {
+        return deserialize(s).decoration(TextDecoration.ITALIC, false);
     }
 
-    private static Component line(String legacy) {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(legacy).decoration(TextDecoration.ITALIC, false);
+    private static Component line(String s) {
+        return deserialize(s).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private static Component deserialize(String s) {
+        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(s);
     }
 
     private static ItemStack infoItem(Material material, String displayName, String... loreLines) {

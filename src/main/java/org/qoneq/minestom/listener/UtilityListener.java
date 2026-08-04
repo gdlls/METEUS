@@ -28,7 +28,6 @@ public class UtilityListener {
             org.qoneq.minestom.gui.TokenExchangeGUI tokenExchangeGUI,
             org.qoneq.minestom.gui.ShopGUI shopGUI,
             org.qoneq.minestom.gui.SettingsGUI settingsGUI,
-            org.qoneq.minestom.gui.DuelQueueGUI duelQueueGUI,
             org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI,
             org.qoneq.minestom.manager.PlayerDataManager playerDataManager,
             org.qoneq.minestom.manager.RankManager rankManager,
@@ -142,6 +141,7 @@ public class UtilityListener {
                 rankShopGUI.handlePurchase(player, slot);
             } else if (titleStr.contains("퀘스트 목록")) {
                 event.setCancelled(true);
+                questGUI.handleClick(player, slot);
             } else if (titleStr.contains("순위표")) {
                 event.setCancelled(true);
                 rankingGUI.handleClick(player, slot, clickedInventory);
@@ -154,7 +154,7 @@ public class UtilityListener {
             } else if (titleStr.contains("파티 메뉴")) {
                 event.setCancelled(true);
                 partyGUI.handleClick(player, slot);
-            } else if (titleStr.contains("치장품 메뉴") || titleStr.contains("코스메틱 메뉴")) {
+            } else if (titleStr.contains("치장품 메뉴")) {
                 event.setCancelled(true);
                 cosmeticMenuGUI.handleClick(player, slot);
             } else if (titleStr.endsWith(" 선택") && (titleStr.contains("이동 파티클") || titleStr.contains("처치 효과") || titleStr.contains("사망 효과"))) {
@@ -210,8 +210,10 @@ public class UtilityListener {
             } else if (titleStr.contains("킷 커스터마이징 선택")) {
                 event.setCancelled(true);
                 kitSelectionGUI.handleClick(player, slot);
-            } else if (titleStr.contains("온라인 플레이어")) {
+            } else if (titleStr.contains("플레이어 선택") || titleStr.contains("상대 선택")
+                    || titleStr.contains("대상 선택")) {
                 event.setCancelled(true);
+                org.qoneq.minestom.gui.OnlinePlayersGUI.handleClickStatic(player, slot, clickedInventory);
             } else if (titleStr.contains("개인 설정")) {
                 event.setCancelled(true);
                 settingsGUI.handleClick(player, slot, clickedInventory);

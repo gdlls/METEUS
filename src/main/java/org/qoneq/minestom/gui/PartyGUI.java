@@ -13,7 +13,6 @@ import net.minestom.server.item.Material;
 import org.qoneq.minestom.party.Party;
 import org.qoneq.minestom.party.PartyManager;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -35,118 +34,92 @@ public class PartyGUI {
         this.mainMenuGUI = mainMenuGUI;
     }
 
+    // 슬롯 (3행) — 가운데 4슬롯 (cols 2~5) + 좌우 대칭 컨트롤
+    private static final int SLOT_INFO = 10;     // col 1 (정보, 좌)
+    private static final int SLOT_CREATE = 12;   // col 3 (생성/초대)
+    private static final int SLOT_INVITE = 14;   // col 5 (수락/배틀)
+    private static final int SLOT_LEAVE = 16;    // col 7 (해산/탈퇴, 우)
+    private static final int SLOT_BACK = 22;     // col 4 (하단 중앙)
+
     public void open(Player player) {
-        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, Component.text("파티 메뉴"));
-
-        // Background
-        ItemStack border = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-        ItemStack filler = ItemStack.builder(Material.BLACK_STAINED_GLASS_PANE)
-                .set(DataComponents.CUSTOM_NAME, Component.empty())
-                .build();
-
-        for (int i = 0; i < 27; i++) {
-            int row = i / 9;
-            int col = i % 9;
-            if (row == 0 || row == 2 || col == 0 || col == 8) {
-                inventory.setItemStack(i, border);
-            } else {
-                inventory.setItemStack(i, filler);
-            }
-        }
+        Inventory inventory = new Inventory(InventoryType.CHEST_3_ROW, GuiLayoutUtils.title("파티 메뉴"));
+        GuiLayoutUtils.applyChrome(inventory);
 
         Party party = partyManager.getPlayerParty(player.getUuid());
 
         if (party == null) {
-            // No Party
-            inventory.setItemStack(12, ItemStack.builder(Material.EMERALD)
-                    .set(DataComponents.CUSTOM_NAME, Component.text("파티 생성", NamedTextColor.GREEN, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(
-                            Component.text("파티를 생성하여 친구들과", NamedTextColor.GRAY),
-                            Component.text("함께 플레이하세요!", NamedTextColor.GRAY),
-                            Component.empty(),
-                            Component.text("§e[클릭] §f파티 생성하기", NamedTextColor.YELLOW)))
-                    .build());
-
-            inventory.setItemStack(14, ItemStack.builder(Material.BOOK)
-                    .set(DataComponents.CUSTOM_NAME,
-                            Component.text("파티 초대 수락", NamedTextColor.YELLOW, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(
-                            Component.text("받은 파티 초대를 수락합니다.", NamedTextColor.GRAY),
-                            Component.empty(),
-                            Component.text("§e[클릭] §f초대 수락하기", NamedTextColor.YELLOW)))
-                    .build());
+            inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
+                    Material.EMERALD, "파티 생성",
+                    "파티를 생성하여 친구들과", "클릭하여 파티 생성하기"));
+            inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.namedButton(
+                    Material.BOOK, "파티 초대 수락", NamedTextColor.WHITE,
+                    List.of(
+                            GuiLayoutUtils.line("받은 파티 초대를 수락합니다.", NamedTextColor.GRAY),
+                            GuiLayoutUtils.blank(),
+                            GuiLayoutUtils.line("클릭하여 초대 수락하기", NamedTextColor.YELLOW))));
         } else {
-            // Has Party
-            inventory.setItemStack(10, ItemStack.builder(Material.PAPER)
-                    .set(DataComponents.CUSTOM_NAME,
-                            Component.text("내 파티 정보", NamedTextColor.YELLOW, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(
-                            Component.text("멤버: " + party.getSize() + "명", NamedTextColor.GRAY),
-                            Component.empty(),
-                            Component.text("§e[클릭] §f상세 정보 보기 (채팅)", NamedTextColor.YELLOW)))
-                    .build());
-
-            inventory.setItemStack(12, ItemStack.builder(Material.PLAYER_HEAD)
-                    .set(DataComponents.CUSTOM_NAME, Component.text("파티 초대", NamedTextColor.GREEN, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(
-                            Component.text("플레이어를 파티에 초대합니다.", NamedTextColor.GRAY),
-                            Component.empty(),
-                            Component.text("§e[클릭] §f플레이어 초대하기", NamedTextColor.YELLOW)))
-                    .build());
+            inventory.setItemStack(SLOT_INFO, GuiLayoutUtils.namedButton(
+                    Material.PAPER, "내 파티 정보", NamedTextColor.WHITE,
+                    List.of(
+                            GuiLayoutUtils.line("멤버: " + party.getSize() + "명", NamedTextColor.GRAY),
+                            GuiLayoutUtils.blank(),
+                            GuiLayoutUtils.line("클릭하여 상세 정보 보기 (채팅)", NamedTextColor.YELLOW))));
+            inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
+                    Material.PLAYER_HEAD, "파티 초대",
+                    "플레이어를 파티에 초대합니다.", "클릭하여 플레이어 초대하기"));
 
             if (party.isLeader(player.getUuid())) {
-                inventory.setItemStack(14, ItemStack.builder(Material.IRON_SWORD)
-                        .set(DataComponents.CUSTOM_NAME,
-                                Component.text("파티 배틀", NamedTextColor.RED, TextDecoration.BOLD))
-                        .set(DataComponents.LORE, List.of(
-                                Component.text("파티원과 팀전을 시작합니다.", NamedTextColor.GRAY),
-                                Component.empty(),
-                                Component.text("§e[클릭] §f배틀 안내 보기", NamedTextColor.YELLOW)))
-                        .build());
+                inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.buttonWithDescription(
+                        Material.IRON_SWORD, "파티 배틀",
+                        "파티원과 팀전을 시작합니다.", "클릭하여 배틀 안내 보기"));
             }
 
-            inventory.setItemStack(16, ItemStack.builder(Material.REDSTONE_BLOCK)
-                    .set(DataComponents.CUSTOM_NAME,
-                            Component.text(party.isLeader(player.getUuid()) ? "파티 해산" : "파티 탈퇴",
-                                    NamedTextColor.RED, TextDecoration.BOLD))
-                    .set(DataComponents.LORE, List.of(
-                            Component.text("파티에서 나갑니다.", NamedTextColor.GRAY),
-                            Component.empty(),
-                            Component.text("§e[클릭] §f탈퇴 진행", NamedTextColor.YELLOW)))
-                    .build());
+            inventory.setItemStack(SLOT_LEAVE, GuiLayoutUtils.namedButton(
+                    Material.REDSTONE_BLOCK,
+                    party.isLeader(player.getUuid()) ? "파티 해산" : "파티 탈퇴",
+                    NamedTextColor.WHITE,
+                    List.of(
+                            GuiLayoutUtils.line("파티에서 나갑니다.", NamedTextColor.GRAY),
+                            GuiLayoutUtils.blank(),
+                            GuiLayoutUtils.line("클릭하여 탈퇴 진행", NamedTextColor.YELLOW))));
         }
 
-        // Back button
-        inventory.setItemStack(22, ItemStack.builder(Material.BARRIER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("뒤로가기", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
-                .build());
+        inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
 
+        GuiLayoutUtils.playOpen(player);
         player.openInventory(inventory);
     }
 
     public void handleClick(Player player, int slot) {
         Party party = partyManager.getPlayerParty(player.getUuid());
 
-        if (slot == 22) {
+        if (slot == SLOT_BACK) {
+            GuiLayoutUtils.playBack(player);
             player.closeInventory();
-            if (mainMenuGUI != null) {
-                mainMenuGUI.open(player);
-            }
+            if (mainMenuGUI != null) mainMenuGUI.open(player);
             return;
         }
 
         if (party == null) {
-            if (slot == 12) {
-                partyManager.createParty(player);
-                open(player); // Refresh
-            } else if (slot == 14) {
-                partyManager.acceptInvite(player);
-                open(player); // Refresh
+            switch (slot) {
+                case SLOT_CREATE -> {
+                    GuiLayoutUtils.playSuccess(player);
+                    partyManager.createParty(player);
+                    open(player); // Refresh
+                }
+                case SLOT_INVITE -> {
+                    GuiLayoutUtils.playClick(player);
+                    partyManager.acceptInvite(player);
+                    open(player); // Refresh
+                }
+                default -> { /* no-op */ }
             }
-        } else {
-            if (slot == 10) {
+            return;
+        }
+
+        switch (slot) {
+            case SLOT_INFO -> {
+                GuiLayoutUtils.playClick(player);
                 player.sendMessage(Component.text("현재 파티 멤버: " + party.getSize() + "명", NamedTextColor.YELLOW));
                 for (UUID memberUuid : party.getMembers()) {
                     Player p = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(memberUuid);
@@ -154,16 +127,27 @@ public class PartyGUI {
                     player.sendMessage(Component.text("- " + name + (party.isLeader(memberUuid) ? " (방장)" : ""),
                             NamedTextColor.WHITE));
                 }
-            } else if (slot == 12) {
+            }
+            case SLOT_CREATE -> {
+                GuiLayoutUtils.playClick(player);
                 player.closeInventory();
                 org.qoneq.minestom.util.AnvilInputGUI.openWithCommandTemplate(
                         player, "초대할 플레이어 이름", "플레이어명", "party invite %input%");
-            } else if (slot == 14 && party.isLeader(player.getUuid())) {
-                player.sendMessage(Component.text("[파티] 배틀을 시작하려면 /party battle <kit> 을 입력하세요.", NamedTextColor.RED));
-            } else if (slot == 16) {
+            }
+            case SLOT_INVITE -> {
+                if (party.isLeader(player.getUuid())) {
+                    GuiLayoutUtils.playClick(player);
+                    player.sendMessage(Component.text(
+                            "[파티] 배틀을 시작하려면 /party battle <kit> 을 입력하세요.",
+                            NamedTextColor.RED));
+                }
+            }
+            case SLOT_LEAVE -> {
+                GuiLayoutUtils.playSuccess(player);
                 partyManager.leaveParty(player);
                 open(player); // Refresh
             }
+            default -> { /* no-op */ }
         }
     }
 }
