@@ -8,7 +8,7 @@ import org.qoneq.minestom.manager.WorldManager;
 
 public class SpawnCommand extends Command {
     public SpawnCommand(WorldManager worldManager) {
-        super("spawn");
+        super("spawn", "스폰");
 
         setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player))

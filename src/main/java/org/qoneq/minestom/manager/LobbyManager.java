@@ -1,7 +1,6 @@
 package org.qoneq.minestom.manager;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.metadata.LivingEntityMeta;
@@ -68,7 +67,7 @@ public class LobbyManager {
         }
 
         private Component legacy(String text) {
-                return LegacyComponentSerializer.legacySection().deserialize(text);
+                return org.qoneq.minestom.util.MessageUtils.legacy(text);
         }
 
         public void giveLobbyItems(Player player) {

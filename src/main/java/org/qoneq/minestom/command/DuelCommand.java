@@ -2,6 +2,7 @@ package org.qoneq.minestom.command;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.minestom.server.command.builder.CommandExecutor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.entity.Player;
@@ -18,13 +19,14 @@ public class DuelCommand extends Command {
             sendHelp(player);
         });
 
-        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
+        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true)
+                .setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var kitArg = ArgumentType.Word("kit").from(java.util.Arrays.stream(PVPKit.values()).map(Enum::name).toArray(String[]::new));
         var subCommandArg = ArgumentType.Word("sub").from("accept", "deny", "leave");
         var nameArg = ArgumentType.String("name").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
-        // /duel queue <kit>
-        addSyntax((sender, context) -> {
+        // /duel queue <kit> | /duel 큐 <kit>
+        CommandExecutor queueExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             try {
@@ -33,30 +35,38 @@ public class DuelCommand extends Command {
             } catch (Exception e) {
                 player.sendMessage(Component.text("올바르지 않은 킷입니다.", NamedTextColor.RED));
             }
-        }, ArgumentType.Literal("queue"), kitArg);
+        };
+        addSyntax(queueExec, ArgumentType.Literal("queue"), kitArg);
+        addSyntax(queueExec, ArgumentType.Literal("큐"), kitArg);
 
-        // /duel accept <name>
-        addSyntax((sender, context) -> {
+        // /duel accept <name> | /duel 수락 <name>
+        CommandExecutor acceptExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             String name = context.get(nameArg);
             duelManager.acceptInvite(player, name);
-        }, ArgumentType.Literal("accept"), nameArg);
+        };
+        addSyntax(acceptExec, ArgumentType.Literal("accept"), nameArg);
+        addSyntax(acceptExec, ArgumentType.Literal("수락"), nameArg);
 
-        // /duel deny <name>
-        addSyntax((sender, context) -> {
+        // /duel deny <name> | /duel 거절 <name>
+        CommandExecutor denyExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             String name = context.get(nameArg);
             duelManager.denyInvite(player, name);
-        }, ArgumentType.Literal("deny"), nameArg);
+        };
+        addSyntax(denyExec, ArgumentType.Literal("deny"), nameArg);
+        addSyntax(denyExec, ArgumentType.Literal("거절"), nameArg);
 
-        // /duel leave
-        addSyntax((sender, context) -> {
+        // /duel leave | /duel 나가기
+        CommandExecutor leaveExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             duelManager.leaveDuel(player);
-        }, ArgumentType.Literal("leave"));
+        };
+        addSyntax(leaveExec, ArgumentType.Literal("leave"));
+        addSyntax(leaveExec, ArgumentType.Literal("나가기"));
 
         // /duel <player> <kit>
         addSyntax((sender, context) -> {

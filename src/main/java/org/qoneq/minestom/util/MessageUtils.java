@@ -9,6 +9,14 @@ public class MessageUtils {
     private static final Pattern HEX_PATTERN = Pattern.compile("&#?([a-fA-F0-9]{6})");
     private static final String METEUS_GRADIENT = "<gradient:#FFEB84:#FFB908><bold>";
 
+    public static Component legacy(String text) {
+        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(text);
+    }
+
+    public static Component legacyAmpersand(String text) {
+        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(text);
+    }
+
     public static Component getMeteusComponent() {
         return MiniMessage.miniMessage().deserialize(METEUS_GRADIENT + "METEUS");
     }

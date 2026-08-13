@@ -13,7 +13,7 @@ import org.qoneq.minestom.util.PlayerUtils;
 
 public class GuildCommand extends Command {
     public GuildCommand(GuildManager guildManager, GuildGUI guildGUI, org.qoneq.minestom.manager.PlayerDataManager playerDataManager) {
-        super("guild");
+        super("guild", "길드");
 
         setDefaultExecutor((sender, context) -> {
             if (sender instanceof Player player) {
@@ -21,14 +21,14 @@ public class GuildCommand extends Command {
             }
         });
 
-        var subCommand = ArgumentType.Word("sub").from("help", "accept", "deny", "leave", "delete", "chat", "list", "create", "invite", "transfer", "kick", "promote", "demote", "stats", "ally", "set");
+        var subCommand = ArgumentType.Word("sub").from("help", "accept", "deny", "leave", "delete", "chat", "list", "create", "invite", "transfer", "kick", "promote", "demote", "stats", "ally", "set", "도움말", "수락", "거절", "나가기", "삭제", "채팅", "목록", "생성", "초대", "위임", "추방", "승급", "강등", "전적", "동맹", "설정");
         var nameArg = ArgumentType.Word("name").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
-        var subSubArg = ArgumentType.Word("subsub").from("rename", "color", "add", "remove", "accept", "deny");
+        var subSubArg = ArgumentType.Word("subsub").from("rename", "color", "add", "remove", "accept", "deny", "이름변경", "색상", "추가", "제거", "수락", "거절");
         var subSubNameArg = ArgumentType.Word("subsubname").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) return;
-            String sub = context.get(subCommand).toLowerCase();
+            String sub = toEnglish(context.get(subCommand).toLowerCase());
             Guild guild = guildManager.getPlayerGuild(player.getUuid());
 
             switch (sub) {
@@ -112,7 +112,7 @@ public class GuildCommand extends Command {
 
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) return;
-            String sub = context.get(subCommand).toLowerCase();
+            String sub = toEnglish(context.get(subCommand).toLowerCase());
             String name = context.get(nameArg);
             Guild guild = guildManager.getPlayerGuild(player.getUuid());
 
@@ -216,8 +216,8 @@ public class GuildCommand extends Command {
                     player.sendMessage(Component.text("킬: " + targetGuild.getKills() + " / 데스: " + targetGuild.getDeaths(), NamedTextColor.WHITE));
                     break;
                 case "ally":
-                    // Handle '/guild ally chat'
-                    if (name.equalsIgnoreCase("chat")) {
+                    // Handle '/guild ally chat' | '/guild 동맹 채팅'
+                    if (name.equalsIgnoreCase("chat") || name.equalsIgnoreCase("채팅")) {
                         if (guild == null) {
                             player.sendMessage(Component.text("가입된 길드가 없습니다.", NamedTextColor.RED));
                             return;
@@ -237,8 +237,8 @@ public class GuildCommand extends Command {
 
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player)) return;
-            String sub = context.get(subCommand).toLowerCase();
-            String subsub = context.get(subSubArg).toLowerCase();
+            String sub = toEnglish(context.get(subCommand).toLowerCase());
+            String subsub = toEnglish(context.get(subSubArg).toLowerCase());
             String arg = context.get(subSubNameArg);
             Guild guild = guildManager.getPlayerGuild(player.getUuid());
 
@@ -340,6 +340,33 @@ public class GuildCommand extends Command {
                 }
             }
         }, subCommand, subSubArg, subSubNameArg);
+    }
+
+    /** 한글 서브명령어를 영어로 정규화 (from() 목록에 한글 포함). */
+    private static String toEnglish(String value) {
+        return switch (value) {
+            case "도움말" -> "help";
+            case "수락" -> "accept";
+            case "거절" -> "deny";
+            case "나가기" -> "leave";
+            case "삭제" -> "delete";
+            case "채팅" -> "chat";
+            case "목록" -> "list";
+            case "생성" -> "create";
+            case "초대" -> "invite";
+            case "위임" -> "transfer";
+            case "추방" -> "kick";
+            case "승급" -> "promote";
+            case "강등" -> "demote";
+            case "전적" -> "stats";
+            case "동맹" -> "ally";
+            case "설정" -> "set";
+            case "이름변경" -> "rename";
+            case "색상" -> "color";
+            case "추가" -> "add";
+            case "제거" -> "remove";
+            default -> value;
+        };
     }
 
     private void sendHelp(Player player) {

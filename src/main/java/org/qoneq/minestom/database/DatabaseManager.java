@@ -53,7 +53,6 @@ public class DatabaseManager {
                                         "kills INTEGER DEFAULT 0," +
                                         "deaths INTEGER DEFAULT 0," +
                                         "coins INTEGER DEFAULT 0," +
-                                        "tokens INTEGER DEFAULT 0," +
                                         "elo INTEGER DEFAULT 0," +
                                         "kit_elos TEXT DEFAULT ''," +
                                         "elo_calibrated INTEGER DEFAULT 0," +
@@ -84,7 +83,8 @@ public class DatabaseManager {
                                         "show_guild INTEGER DEFAULT 0," +
                                         "kit_daily_streaks TEXT DEFAULT ''," +
                                         "kit_best_streaks TEXT DEFAULT ''," +
-                                        "recent_elo_gains TEXT DEFAULT ''" +
+                                        "recent_elo_gains TEXT DEFAULT ''," +
+                                        "has_agreed_to_rules INTEGER DEFAULT 0" +
                                         ")");
 
                         // Explicitly inspect the schema. Suppressing every ALTER
@@ -110,7 +110,13 @@ public class DatabaseManager {
                                         "TEXT DEFAULT ''");
                         addColumnIfMissing(stmt, "player_stats", "recent_elo_gains",
                                         "TEXT DEFAULT ''");
-                        
+                        addColumnIfMissing(stmt, "player_stats", "has_agreed_to_rules",
+                                        "INTEGER DEFAULT 0");
+
+                        // 토큰/코인 통합 마이그레이션: 기존 토큰 잔액을 1토큰 = 100코인 비율로
+                        // 코인에 합산한 뒤 tokens 컬럼을 제거한다. (기존 교환소 비율과 동일)
+                        dropColumnIfPresent(stmt, "player_stats", "tokens", "coins = coins + tokens * 100");
+
                         // Guilds table
                         stmt.execute("CREATE TABLE IF NOT EXISTS guilds (" +
                                         "name TEXT PRIMARY KEY," +
@@ -195,6 +201,23 @@ public class DatabaseManager {
                                         "style TEXT NOT NULL" +
                                         ")");
 
+                        // Player reports (리플레이 신고)
+                        stmt.execute("CREATE TABLE IF NOT EXISTS reports (" +
+                                        "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                                        "reporter_uuid TEXT NOT NULL," +
+                                        "reporter_name TEXT NOT NULL," +
+                                        "target_uuid TEXT," +
+                                        "target_name TEXT NOT NULL," +
+                                        "reason TEXT NOT NULL," +
+                                        "world_template TEXT DEFAULT ''," +
+                                        "from_millis LONG," +
+                                        "to_millis LONG," +
+                                        "replay_file TEXT DEFAULT ''," +
+                                        "status TEXT DEFAULT 'OPEN'," +
+                                        "created_at LONG" +
+                                        ")");
+                        stmt.execute("CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at DESC)");
+
                 } catch (SQLException e) {
                         org.qoneq.minestom.util.SafeLog.warn("Database table initialization failed", e);
                         throw new RuntimeException("Failed to initialize database tables", e);
@@ -223,6 +246,48 @@ public class DatabaseManager {
                 }
                 statement.execute("ALTER TABLE " + table + " ADD COLUMN "
                                 + column + " " + declaration);
+        }
+
+        /**
+         * 컬럼이 존재하면 기존 값을 mergeExpr 로 합산한 뒤 컬럼을 제거한다.
+         * (토큰→코인 통합 등 단방향 폐기 마이그레이션)
+         */
+        private static void dropColumnIfPresent(Statement statement,
+                                                String table,
+                                                String column,
+                                                String mergeExpr)
+                        throws SQLException {
+                if (!table.matches("[a-z_]+")
+                                || !column.matches("[a-z_]+")
+                                || mergeExpr.indexOf(';') >= 0) {
+                        throw new IllegalArgumentException(
+                                        "Unsafe schema migration identifier");
+                }
+
+                boolean present = false;
+                try (ResultSet columns =
+                                statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+                        while (columns.next()) {
+                                if (column.equalsIgnoreCase(columns.getString("name"))) {
+                                        present = true;
+                                        break;
+                                }
+                        }
+                }
+                if (!present) {
+                        return;
+                }
+
+                statement.execute("UPDATE " + table + " SET " + mergeExpr
+                                + " WHERE " + column + " > 0");
+                // SQLite 3.35+ 만 DROP COLUMN 지원. 실패해도 미사용 컬럼으로 남을 뿐 치명적이지 않다.
+                try {
+                        statement.execute("ALTER TABLE " + table + " DROP COLUMN " + column);
+                } catch (SQLException e) {
+                        org.qoneq.minestom.util.SafeLog.warn(
+                                        "Could not drop legacy column " + table + "." + column
+                                                        + " (unsupported SQLite version?)", e);
+                }
         }
 
         public Connection getConnection() throws SQLException {

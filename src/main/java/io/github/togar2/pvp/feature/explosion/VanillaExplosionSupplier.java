@@ -190,9 +190,12 @@ public final class VanillaExplosionSupplier implements ExplosionSupplier {
 				Vec centerPoint = new Vec(getCenterX(), getCenterY(), getCenterZ());
 
 				Vec src = centerPoint.sub(0, explosionBox.height() / 2, 0);
-				List<Entity> entities = new ArrayList<>(instance.getEntities().stream()
-						.filter(entity -> explosionBox.intersectEntity(src, entity))
-						.toList());
+				List<Entity> entities = new ArrayList<>();
+				for (Entity entity : instance.getEntities()) {
+					if (explosionBox.intersectEntity(src, entity)) {
+						entities.add(entity);
+					}
+				}
 
 				boolean anchor = false;
 				if (additionalData != null && additionalData.keySet().contains("anchor")) {
@@ -323,9 +326,12 @@ public final class VanillaExplosionSupplier implements ExplosionSupplier {
 				Entity causingEntity = null;
 				if (additionalData != null && additionalData.keySet().contains("causingEntity")) {
 					UUID causingUuid = UUID.fromString(additionalData.getString("causingEntity"));
-					causingEntity = instance.getEntities().stream()
-							.filter(entity -> entity.getUuid().equals(causingUuid))
-							.findAny().orElse(null);
+					for (Entity entity : instance.getEntities()) {
+						if (entity.getUuid().equals(causingUuid)) {
+							causingEntity = entity;
+							break;
+						}
+					}
 				}
 
 				return causingEntity;

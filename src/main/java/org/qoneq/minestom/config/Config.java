@@ -61,7 +61,16 @@ public class Config {
     }
 
     public Config() {
-        this.configFile = new File("config.yml");
+        this("config.yml");
+    }
+
+    /**
+     * 지정된 경로의 YAML 설정을 읽는다. (테스트/멀티 환경용 — 기본은 {@code config.yml})
+     *
+     * @param path config 파일 경로 (작업 디렉토리 기준)
+     */
+    public Config(String path) {
+        this.configFile = new File(path);
         loadConfig();
         setDefaults();
         save(); // 항상 저장하여 최신 상태 유지
@@ -121,6 +130,28 @@ public class Config {
         // Combat settings
         addDefault("combat.tag-duration", 15);
         addDefault("combat.axe-shield-disable", true);
+        // Paper `unsupported-settings.update-equipment-on-player-actions`와 동일한
+        // 메커니즘. true(기본, 바닐라 1.21.11)면 아이템 스왑 직후 같은 틱의 공격이
+        // 직전 무기의 속성으로 계산되어 속성 스왑(격파스왑)과 도끼 스왑 방패 스턴이
+        // 가능하다. false면 Paper의 수정처럼 스왑 즉시 쿨다운을 리셋하고 현재 속성을
+        // 읽어 스왑 트릭을 차단한다.
+        addDefault("combat.allow-attribute-swapping", true);
+        // Paper `unsupported-settings.skip-vanilla-damage-tick-when-shield-blocked`
+        // (MC-268147)와 동일한 메커니즘. true(기본)면 방패로 완전 차단된 히트가
+        // 무적 틱을 남기지 않아 '도끼 → 방패 스턴(5초 디스에이블) → 연타' 콤보가
+        // 깔끔하게 동작한다 (매 히트 차단 사운드/넉백/방패 내구도 적용). false면
+        // 바닐라처럼 차단 히트도 무적을 소모해 차단이 0.5초 간격으로만 온전히
+        // 처리되고 후속타가 약화된다.
+        addDefault("combat.skip-damage-tick-when-shield-blocked", true);
+
+        // Replay / report settings
+        addDefault("replay.enabled", true);
+        addDefault("replay.interval-ticks", 2);
+        addDefault("replay.retention-seconds", 300);
+        addDefault("replay.default-capture-seconds", 90);
+        addDefault("replay.max-capture-seconds", 300);
+        addDefault("replay.cooldown-seconds", 30);
+        addDefault("replay.directory", "replays");
 
         // Messages
         addDefault("messages.killstreak", "&b%player%&f님이 &e%streak%연속 킬&f 중입니다!");
@@ -151,6 +182,10 @@ public class Config {
         addDefault("cluster.server-id", "pvp-1");
         addDefault("cluster.lobby-server", "lobby-1");
         addDefault("cluster.graceful-shutdown-seconds", 30);
+
+
+
+        addDefault("security.packet-guard.enabled", true);
 
 
         // Rules

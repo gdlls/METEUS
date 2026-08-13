@@ -1,7 +1,6 @@
 package org.qoneq.minestom.game;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -19,6 +18,7 @@ import org.qoneq.minestom.manager.NameTagManager;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import static org.qoneq.minestom.util.MessageUtils.legacy;
 
 public class FFAMode extends AbstractGameMode {
     private org.qoneq.minestom.manager.MatchResultManager matchResultManager;
@@ -47,10 +47,6 @@ public class FFAMode extends AbstractGameMode {
         this.kitCustomizationManager = kitCustomizationManager;
         this.nameTagManager = nameTagManager;
         this.duelManager = duelManager;
-    }
-
-    private Component legacy(String text) {
-        return LegacyComponentSerializer.legacySection().deserialize(text);
     }
 
     public void setGameManager(GameManager gameManager) {
@@ -130,7 +126,8 @@ public class FFAMode extends AbstractGameMode {
         waitingPlayers.remove(uuid);
         PVPKit oldKit = playerKits.remove(uuid);
         if (oldKit != null) {
-            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+            java.util.concurrent.atomic.AtomicInteger count = kitPlayerCount.get(oldKit);
+            if (count != null) count.decrementAndGet();
         }
         activeCombat.remove(uuid);
         playerArenas.remove(uuid);
@@ -174,6 +171,45 @@ public class FFAMode extends AbstractGameMode {
             org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(leaver, previousKillstreak);
             playerDataManager.saveImmediate(leaverStats.getUuid());
         }
+
+        int winnerEloGain = 0;
+        int loserEloLoss = 0;
+        PVPKit resultKit = playerKits.getOrDefault(winnerUuid, PVPKit.SWORD);
+
+        if (winnerStats != null && leaverStats != null) {
+            int ffaReward = 1;
+            winnerStats.addCoins(ffaReward);
+            winner.sendMessage(legacy("§a[!] FFA 킬 보상 " + ffaReward + " 코인을 획득했습니다!"));
+
+            PVPKit kit = playerKits.getOrDefault(winnerUuid, PVPKit.SWORD);
+            int oldWinnerElo = winnerStats.getKitElo(kit);
+            int oldLeaverElo = leaverStats.getKitElo(kit);
+            PlayerStats.applyEloChange(winnerStats, leaverStats, kit);
+            winnerEloGain = winnerStats.getKitElo(kit) - oldWinnerElo;
+            loserEloLoss = leaverStats.getKitElo(kit) - oldLeaverElo;
+            
+            winner.sendMessage(legacy("§a[!] 듀얼에서 승리했습니다! " + kit.name() + " ELO: " + oldWinnerElo + " -> " + winnerStats.getKitElo(kit) + " (" + winnerEloGain + ")"));
+            leaver.sendMessage(legacy("§c[!] 듀얼에서 패배했습니다! " + kit.name() + " ELO: " + oldLeaverElo + " -> " + leaverStats.getKitElo(kit) + " (" + loserEloLoss + ")"));
+            
+            playerDataManager.saveImmediate(winnerStats.getUuid());
+            playerDataManager.saveImmediate(leaverStats.getUuid());
+            
+            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
+            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(leaver);
+        }
+
+        if (matchResultManager != null) {
+            double winnerDamage = matchResultManager.getDamageDealt(
+                    winner.getUuid(), leaver.getUuid());
+            double loserDamage = matchResultManager.getDamageDealt(
+                    leaver.getUuid(), winner.getUuid());
+            matchResultManager.recordMatch("FFA", winner, leaver, resultKit, true,
+                    1, 0, winnerEloGain, loserEloLoss, winnerDamage, loserDamage);
+            Component card = org.qoneq.minestom.gui.MatchResultGUI.endCard(winner.getUsername());
+            winner.sendMessage(card);
+            if (leaver.isOnline()) leaver.sendMessage(card);
+        }
+
 
         if (gameManager != null) {
             gameManager.endCombat(winner, leaver);
@@ -390,6 +426,10 @@ public class FFAMode extends AbstractGameMode {
             int previousKillstreak = loserStats.getCurrentKillstreak();
             winnerStats.addKill();
             loserStats.addDeath();
+            // FFA 킬 보상 1코인 (어드민 부스트 활성 시 ×5)
+            int ffaReward = 1;
+            winnerStats.addCoins(ffaReward);
+            winner.sendMessage(legacy("§a[!] FFA 킬 보상 " + ffaReward + " 코인을 획득했습니다!"));
             
             org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakMilestone(winner, winnerStats.getCurrentKillstreak());
             org.qoneq.minestom.listener.DeathMessageListener.checkKillstreakLoss(loser, previousKillstreak);
@@ -465,8 +505,9 @@ public class FFAMode extends AbstractGameMode {
     }
 
     private void cleanupCombat(UUID p1, UUID p2) {
-        activeCombat.remove(p1);
-        activeCombat.remove(p2);
+        activeCombat.remove(p1, p2);
+        activeCombat.remove(p2, p1);
+
 
         org.qoneq.minestom.duel.DuelArena arena1 = playerArenas.remove(p1);
         org.qoneq.minestom.duel.DuelArena arena2 = playerArenas.remove(p2);
@@ -539,7 +580,8 @@ public class FFAMode extends AbstractGameMode {
         pendingHits.remove(uuid);
         PVPKit oldKit = playerKits.remove(uuid);
         if (oldKit != null) {
-            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+            java.util.concurrent.atomic.AtomicInteger count = kitPlayerCount.get(oldKit);
+            if (count != null) count.decrementAndGet();
         }
 
         if (gameManager != null) {
@@ -607,9 +649,15 @@ public class FFAMode extends AbstractGameMode {
         UUID uuid = player.getUuid();
         PVPKit oldKit = playerKits.put(uuid, kit);
         if (oldKit != null) {
-            kitPlayerCount.computeIfAbsent(oldKit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).decrementAndGet();
+            java.util.concurrent.atomic.AtomicInteger oldCount = kitPlayerCount.get(oldKit);
+            if (oldCount != null) oldCount.decrementAndGet();
         }
-        kitPlayerCount.computeIfAbsent(kit, k -> new java.util.concurrent.atomic.AtomicInteger(0)).incrementAndGet();
+        java.util.concurrent.atomic.AtomicInteger newCount = kitPlayerCount.get(kit);
+        if (newCount == null) {
+            kitPlayerCount.putIfAbsent(kit, new java.util.concurrent.atomic.AtomicInteger(0));
+            newCount = kitPlayerCount.get(kit);
+        }
+        newCount.incrementAndGet();
         players.add(uuid);
         waitingPlayers.add(uuid);
         player.setInvulnerable(false);

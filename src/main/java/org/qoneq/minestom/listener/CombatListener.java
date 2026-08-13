@@ -1,7 +1,6 @@
 package org.qoneq.minestom.listener;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.minestom.server.entity.Player;
 import net.minestom.server.entity.attribute.Attribute;
 import net.minestom.server.event.Event;
@@ -13,6 +12,7 @@ import org.qoneq.minestom.manager.WorldManager;
 import org.qoneq.minestom.party.PartyManager;
 import org.qoneq.minestom.duel.DuelArena;
 import org.qoneq.minestom.manager.DuelManager;
+import org.qoneq.minestom.util.MessageUtils;
 import net.minestom.server.entity.Entity;
 
 import java.util.Map;
@@ -83,10 +83,16 @@ public class CombatListener {
         this.combatTagDurationMillis = Math.max(0L, combatTagDurationMillis);
     }
 
-    private static final LegacyComponentSerializer LEGACY_SERIALIZER = LegacyComponentSerializer.legacySection();
+
+
+    private static final Component MSG_NO_ATTACK_COUNTDOWN = MessageUtils.legacy("§c[!] 카운트다운 중에는 공격할 수 없습니다.");
+    private static final Component MSG_NO_ATTACK_PARTY = MessageUtils.legacy("§c[!] 파티원을 공격할 수 없습니다.");
+    private static final Component MSG_COMBAT_STARTED_EXCL = MessageUtils.legacy("§a[!] 전투가 시작되었습니다!");
+    private static final Component MSG_COMBAT_STARTED_DOT = MessageUtils.legacy("§a[!] 전투가 시작되었습니다.");
+    private static final Component MSG_COMBAT_ENDED = MessageUtils.legacy("§a[!] 전투가 종료되었습니다.");
 
     private Component legacy(String text) {
-        return LEGACY_SERIALIZER.deserialize(text);
+        return MessageUtils.legacy(text);
     }
 
     public void setDuelManager(DuelManager duelManager) {
@@ -98,301 +104,288 @@ public class CombatListener {
         authorizationNode.setPriority(-100);
         node.addChild(authorizationNode);
 
-        authorizationNode.addListener(io.github.togar2.pvp.events.PrepareAttackEvent.class, event -> {
-            if (!(event.getEntity() instanceof Player attacker) || !(event.getTarget() instanceof Player victim)) return;
+        authorizationNode.addListener(io.github.togar2.pvp.events.PrepareAttackEvent.class, this::handlePrepareAttack);
+        node.addListener(EntityAttackEvent.class, this::handleEntityAttack);
+        authorizationNode.addListener(EntityDamageEvent.class, this::handleEntityDamage);
+        node.addListener(net.minestom.server.event.player.PlayerDeathEvent.class, this::handlePlayerDeath);
+        node.addListener(io.github.togar2.pvp.events.FinalDamageEvent.class, this::handleFinalDamage);
+        node.addListener(io.github.togar2.pvp.events.PickupEntityEvent.class, this::handlePickupEntity);
+        node.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, this::handlePlayerMove);
+        node.addListener(net.minestom.server.event.instance.AddEntityToInstanceEvent.class, this::handleAddEntityToInstance);
+    }
 
-            if (attacker.getInstance() == worldManager.getLobby() || victim.getInstance() == worldManager.getLobby()) {
-                event.setCancelled(true);
-                return;
-            }
+    private void handlePrepareAttack(io.github.togar2.pvp.events.PrepareAttackEvent event) {
+        if (!(event.getEntity() instanceof Player attacker) || !(event.getTarget() instanceof Player victim)) return;
 
-            if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(attacker) ||
-                    org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
-                attacker.sendMessage(legacy("§c[!] 카운트다운 중에는 공격할 수 없습니다."));
-                event.setCancelled(true);
-                return;
-            }
+        if (attacker.getInstance() == worldManager.getLobby() || victim.getInstance() == worldManager.getLobby()) {
+            event.setCancelled(true);
+            return;
+        }
 
-            if (blockManager != null && (blockManager.isBlocked(attacker.getUuid(), victim.getUuid()) ||
-                    blockManager.isBlocked(victim.getUuid(), attacker.getUuid()))) {
-                event.setCancelled(true);
-                return;
-            }
-
-            if (partyManager.areInSameParty(attacker.getUuid(), victim.getUuid())) {
-                attacker.sendMessage(legacy("§c[!] 파티원을 공격할 수 없습니다."));
-                event.setCancelled(true);
-                return;
-            }
-
-            DuelArena a1 = getArena(attacker);
-            DuelArena a2 = getArena(victim);
-            boolean bothInDuel = a1 != null && a2 != null && a1 == a2;
-            boolean bothInFfaCombat = isFfaCombatPair(attacker, victim);
-
-            if (isFFAWorld(attacker) && isFFAWorld(victim) && !bothInDuel && !bothInFfaCombat) {
-                if (gameManager.getGameMode("ffa") instanceof FFAMode ffa && !ffa.canAttack(attacker, victim)) {
-                    handleFfaChallengeHit(ffa, attacker, victim);
-                    event.setCancelled(true);
-                    return;
-                }
-            }
-
-            if (!isFFAWorld(victim) && !bothInDuel && !bothInFfaCombat) {
-                event.setCancelled(true);
-            }
-        });
-
-        node.addListener(EntityAttackEvent.class, event -> {
-            if (event.getTarget() instanceof CrystalEntity) return;
-
-            if (!(event.getEntity() instanceof Player attacker) || !(event.getTarget() instanceof Player victim))
-                return;
-
-            // Prevent PVP during countdown (cancel attack event)
-            if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(attacker) ||
+        if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(attacker) ||
                 org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
-                attacker.sendMessage(legacy("§c[!] 카운트다운 중에는 공격할 수 없습니다."));
-                return;
-            }
+            attacker.sendMessage(MSG_NO_ATTACK_COUNTDOWN);
+            event.setCancelled(true);
+            return;
+        }
 
-            if (blockManager != null && (blockManager.isBlocked(attacker.getUuid(), victim.getUuid()) ||
-                                       blockManager.isBlocked(victim.getUuid(), attacker.getUuid()))) {
-                return;
-            }
+        if (blockManager != null && (blockManager.isBlocked(attacker.getUuid(), victim.getUuid()) ||
+                blockManager.isBlocked(victim.getUuid(), attacker.getUuid()))) {
+            event.setCancelled(true);
+            return;
+        }
 
-            if (partyManager.areInSameParty(attacker.getUuid(), victim.getUuid())) {
-                attacker.sendMessage(legacy("§c[!] 파티원을 공격할 수 없습니다."));
-                return;
-            }
-            
-            // Combat isolation: In shared maps, only fighting players can interact
-            if (isInSharedMap(attacker) && isInSharedMap(victim)) {
-                if (!areFightingEachOther(attacker, victim)) {
-                    // One is fighting someone else, or neither is fighting - block interaction
-                    if (isInCombat(attacker) || isInCombat(victim)) {
-                        // Can't cancel attack event, but we can prevent damage in damage event
-                        // Just return here - actual blocking happens in EntityDamageEvent
-                        return;
-                    }
-                }
-            }
-        });
+        if (partyManager.areInSameParty(attacker.getUuid(), victim.getUuid())) {
+            attacker.sendMessage(MSG_NO_ATTACK_PARTY);
+            event.setCancelled(true);
+            return;
+        }
 
-        // Damage authorization must run before the vanilla damage feature.
-        // Otherwise a later cancellation can still leave armor wear, shield
-        // cooldowns, knockback, sounds, combat tracking, or exhaustion behind.
-        authorizationNode.addListener(EntityDamageEvent.class, event -> {
-            if (event.getEntity() instanceof CrystalEntity) return;
-            
-            if (!(event.getEntity() instanceof Player victim)) return;
+        DuelArena a1 = getArena(attacker);
+        DuelArena a2 = getArena(victim);
+        boolean bothInDuel = a1 != null && a2 != null && a1 == a2;
+        boolean bothInFfaCombat = isFfaCombatPair(attacker, victim);
 
-            Damage damage = event.getDamage();
-
-
-            if (victim.getInstance() == worldManager.getLobby()) {
+        if (isFFAWorld(attacker) && isFFAWorld(victim) && !bothInDuel && !bothInFfaCombat) {
+            if (gameManager.getGameMode("ffa") instanceof FFAMode ffa && !ffa.canAttack(attacker, victim)) {
+                handleFfaChallengeHit(ffa, attacker, victim);
                 event.setCancelled(true);
                 return;
             }
-            
-            Entity attackerEntity = damage.getAttacker();
-            
-            // Extract actual attacker from projectiles, crystals, TNT, etc.
-            Player actualAttacker = resolvePlayer(attackerEntity);
+        }
 
-            if (actualAttacker != null && actualAttacker == victim) {
+        if (!isFFAWorld(victim) && !bothInDuel && !bothInFfaCombat) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void handleEntityAttack(EntityAttackEvent event) {
+        if (event.getTarget() instanceof CrystalEntity) return;
+
+        if (!(event.getEntity() instanceof Player attacker) || !(event.getTarget() instanceof Player victim))
+            return;
+
+        if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(attacker) ||
+            org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
+            attacker.sendMessage(MSG_NO_ATTACK_COUNTDOWN);
+            return;
+        }
+
+        if (blockManager != null && (blockManager.isBlocked(attacker.getUuid(), victim.getUuid()) ||
+                                   blockManager.isBlocked(victim.getUuid(), attacker.getUuid()))) {
+            return;
+        }
+
+        if (partyManager.areInSameParty(attacker.getUuid(), victim.getUuid())) {
+            attacker.sendMessage(MSG_NO_ATTACK_PARTY);
+            return;
+        }
+        
+        if (isInSharedMap(attacker) && isInSharedMap(victim)) {
+            if (!areFightingEachOther(attacker, victim)) {
+                if (isInCombat(attacker) || isInCombat(victim)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private void handleEntityDamage(EntityDamageEvent event) {
+        if (event.getEntity() instanceof CrystalEntity) return;
+        
+        if (!(event.getEntity() instanceof Player victim)) return;
+
+        Damage damage = event.getDamage();
+
+        if (victim.getInstance() == worldManager.getLobby()) {
+            event.setCancelled(true);
+            return;
+        }
+        
+        Entity attackerEntity = damage.getAttacker();
+        Player actualAttacker = resolvePlayer(attackerEntity);
+
+        if (actualAttacker != null && actualAttacker == victim) {
+            return;
+        }
+
+        if (actualAttacker != null) {
+            if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(actualAttacker) ||
+                    org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
+                event.setCancelled(true);
                 return;
             }
+            if (partyManager.areInSameParty(actualAttacker.getUuid(), victim.getUuid())) {
+                event.setCancelled(true);
+                return;
+            }
+            if (blockManager != null && (blockManager.isBlocked(actualAttacker.getUuid(), victim.getUuid()) || 
+                                       blockManager.isBlocked(victim.getUuid(), actualAttacker.getUuid()))) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+
+        Boolean canBuild = victim.getInstance() == null ? null
+                : victim.getInstance().getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
+        if (DamageTypeInfo.of(damage.getType()).explosive() && Boolean.TRUE.equals(canBuild)) {
+            if (actualAttacker != null) {
+                tagPair(actualAttacker, victim);
+            }
+            return;
+        }
+        
+        DuelArena duelAttackersArena = getArena(actualAttacker);
+        DuelArena duelVictimsArena = getArena(victim);
+        boolean bothInDuel = duelAttackersArena != null && duelVictimsArena != null && duelAttackersArena == duelVictimsArena;
+        boolean bothInFfaCombat = actualAttacker != null && isFfaCombatPair(actualAttacker, victim);
+
+        if (isFFAWorld(victim)) {
+            if (!(gameManager.getGameMode("ffa") instanceof FFAMode ffa)) return;
 
             if (actualAttacker != null) {
-                if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(actualAttacker) ||
-                        org.qoneq.minestom.manager.CountdownManager.isCountdowning(victim)) {
-                    event.setCancelled(true);
-                    return;
-                }
-                if (partyManager.areInSameParty(actualAttacker.getUuid(), victim.getUuid())) {
-                    event.setCancelled(true);
-                    return;
-                }
-                if (blockManager != null && (blockManager.isBlocked(actualAttacker.getUuid(), victim.getUuid()) || 
-                                           blockManager.isBlocked(victim.getUuid(), actualAttacker.getUuid()))) {
-                    event.setCancelled(true);
-                    return;
-                }
-            }
-
-            Boolean canBuild = victim.getInstance() == null ? null
-                    : victim.getInstance().getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
-            if (DamageTypeInfo.of(damage.getType()).explosive() && Boolean.TRUE.equals(canBuild)) {
-                if (actualAttacker != null) {
+                if (bothInDuel) {
                     tagPair(actualAttacker, victim);
+                    return;
                 }
-                return;
-            }
-            
-            // Check if players are in a duel - duel takes precedence over FFA logic
-            DuelArena duelAttackersArena = getArena(actualAttacker);
-            DuelArena duelVictimsArena = getArena(victim);
-            boolean bothInDuel = duelAttackersArena != null && duelVictimsArena != null && duelAttackersArena == duelVictimsArena;
-            boolean bothInFfaCombat = actualAttacker != null && isFfaCombatPair(actualAttacker, victim);
 
-            if (isFFAWorld(victim)) {
-                if (!(gameManager.getGameMode("ffa") instanceof FFAMode ffa)) return;
-
-                if (actualAttacker != null) {
-                    // If both players are in the same duel, skip FFA challenge logic
-                    if (bothInDuel) {
-                        tagPair(actualAttacker, victim);
-                        return;
-                    }
-
-                    if (!ffa.canAttack(actualAttacker, victim)) {
-                        UUID attackerId = actualAttacker.getUuid();
-                        UUID victimId = victim.getUuid();
-                        
-                        // Check for mutual pending hits (both players must hit each other)
-                        if (ffa.getPendingHit(victimId) != null && ffa.getPendingHit(victimId).equals(attackerId)) {
-                            // Victim already has a pending hit from attacker - mutual agreement!
-                            ffa.clearPendingHit(attackerId);
-                            ffa.clearPendingHit(victimId);
-                            ffa.startCombat(actualAttacker, victim);
-                            actualAttacker.sendMessage(legacy("§a[!] 전투가 시작되었습니다!"));
-                            victim.sendMessage(legacy("§a[!] 전투가 시작되었습니다!"));
-                            event.setCancelled(true);
-                        } else {
-                            // Set pending hit from attacker to victim
-                            ffa.setPendingHit(attackerId, victimId);
-                            actualAttacker.sendMessage(legacy("§e" + victim.getUsername() + "님에게 결투를 신청했습니다! (서로가 서로를 때려야 시작됩니다)"));
-                            victim.sendMessage(legacy("§e" + actualAttacker.getUsername() + "님이 결투를 신청했습니다! (때려서 수락하세요)"));
-                            event.setCancelled(true);
-                        }
-                        return;
-                    }
-                    tagPair(actualAttacker, victim);
-                } else {
-                    if (victim.isInvulnerable()) {
+                if (!ffa.canAttack(actualAttacker, victim)) {
+                    UUID attackerId = actualAttacker.getUuid();
+                    UUID victimId = victim.getUuid();
+                    
+                    if (ffa.getPendingHit(victimId) != null && ffa.getPendingHit(victimId).equals(attackerId)) {
+                        ffa.clearPendingHit(attackerId);
+                        ffa.clearPendingHit(victimId);
+                        ffa.startCombat(actualAttacker, victim);
+                        actualAttacker.sendMessage(MSG_COMBAT_STARTED_EXCL);
+                        victim.sendMessage(MSG_COMBAT_STARTED_EXCL);
                         event.setCancelled(true);
-                    }
-                }
-            } else {
-                // Non-FFA worlds (duels, party battles) - always track combat
-                if (actualAttacker != null) {
-                    if (!bothInDuel && !bothInFfaCombat) {
-                        event.setCancelled(true);
-                        return;
-                    }
-                    tagPair(actualAttacker, victim);
-                }
-            }
-        });
-
-        node.addListener(net.minestom.server.event.player.PlayerDeathEvent.class, event -> {
-            Player victim = event.getPlayer();
-            victim.getInventory().clear();
-            org.qoneq.minestom.util.PlayerUtils.clearEquipment(victim);
-            if (getArena(victim) != null) return;
-            
-            if (isFFAWorld(victim)) return;
-            
-            victim.respawn();
-            victim.setHealth((float) victim.getAttributeValue(Attribute.MAX_HEALTH));
-            org.qoneq.minestom.util.FoodPolicy.lock(victim);
-            victim.clearEffects();
-            victim.setFireTicks(0);
-        });
-
-        node.addListener(io.github.togar2.pvp.events.FinalDamageEvent.class, event -> {
-            if (!(event.getEntity() instanceof Player victim)) return;
-            
-            org.qoneq.minestom.kit.PVPKit victimKit = getPlayerKit(victim);
-            if (victimKit == org.qoneq.minestom.kit.PVPKit.SUMO) {
-                event.getDamage().setAmount(0f);
-            }
-            
-            Entity attackerEntity = event.getDamage().getAttacker();
-            Player actualAttacker = resolvePlayer(attackerEntity);
-            if (actualAttacker != null) {
-                org.qoneq.minestom.kit.PVPKit attackerKit = getPlayerKit(actualAttacker);
-                if (attackerKit == org.qoneq.minestom.kit.PVPKit.ONEHIT) {
-                    event.getDamage().setAmount(9999f);
-                }
-            }
-        });
-        node.addListener(io.github.togar2.pvp.events.PickupEntityEvent.class, event -> {
-            Player player = event.getPlayer();
-            if (gameManager.isWaitingInFFA(player)) {
-                event.setCancelled(true);
-                return;
-            }
-            if (!org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getEntity(), player)) {
-                event.setCancelled(true);
-            }
-        });
-
-
-        node.addListener(net.minestom.server.event.player.PlayerMoveEvent.class, event -> {
-            Player player = event.getPlayer();
-            if (player.getInstance() == null || player.getInstance() == worldManager.getLobby()) return;
-            
-            org.qoneq.minestom.kit.PVPKit kit = getPlayerKit(player);
-            if (kit == org.qoneq.minestom.kit.PVPKit.SUMO) {
-                net.minestom.server.coordinate.Pos center = null;
-                DuelArena duelArena = getArena(player);
-                if (duelArena != null) {
-                    net.minestom.server.coordinate.Pos s1 = duelArena.getSpawn1();
-                    net.minestom.server.coordinate.Pos s2 = duelArena.getSpawn2();
-                    if (s1 != null && s2 != null) {
-                        center = new net.minestom.server.coordinate.Pos((s1.x() + s2.x()) / 2.0, (s1.y() + s2.y()) / 2.0, (s1.z() + s2.z()) / 2.0);
-                    } else if (s1 != null) {
-                        center = s1;
-                    }
-                } else if (gameManager.isInGame(player)) {
-                    center = worldManager.isFfaInstance(player.getInstance()) 
-                        ? worldManager.getKitArenaSpawn() 
-                        : worldManager.getPvpArenaSpawn();
-                }
-
-                if (center != null) {
-                    double dx = event.getNewPosition().x() - center.x();
-                    double dz = event.getNewPosition().z() - center.z();
-                    double distSq = dx * dx + dz * dz;
-                    double deathRadius = 13.0;
-
-
-                    if (distSq > deathRadius * deathRadius || event.getNewPosition().y() < center.y() - 4.0) {
-                        if (player.getHealth() > 0) {
-                            player.setHealth(0f);
-                        }
-                    }
-                }
-            }
-        });
-
-        node.addListener(net.minestom.server.event.instance.AddEntityToInstanceEvent.class, event -> {
-            Entity entity = event.getEntity();
-            if (entity instanceof Player) return;
-            
-            Player owner = resolvePlayer(entity);
-            if (owner != null && isFFAWorld(owner)) {
-                // If the owner is in an FFA world and is in combat, isolate their spawned entities
-                // (like projectiles, fishing hooks, etc.) so only they and their opponent can see them.
-                if (gameManager.getGameMode("ffa") instanceof FFAMode ffa) {
-                    if (ffa.isInCombat(owner)) {
-                        entity.updateViewableRule(viewer -> {
-                            if (!(viewer instanceof Player other)) return true;
-                            return owner.equals(other) || ffa.isFighting(owner, other);
-                        });
                     } else {
-                        // If owner is not in combat (e.g. waiting in FFA), they shouldn't be spawning combat entities anyway,
-                        // but just in case, hide it from people in combat.
-                        entity.updateViewableRule(viewer -> {
-                            if (!(viewer instanceof Player other)) return true;
-                            return !ffa.isInCombat(other);
-                        });
+                        ffa.setPendingHit(attackerId, victimId);
+                        actualAttacker.sendMessage(legacy("§e" + victim.getUsername() + "님에게 결투를 신청했습니다! (서로가 서로를 때려야 시작됩니다)"));
+                        victim.sendMessage(legacy("§e" + actualAttacker.getUsername() + "님이 결투를 신청했습니다! (때려서 수락하세요)"));
+                        event.setCancelled(true);
+                    }
+                    return;
+                }
+                tagPair(actualAttacker, victim);
+            } else {
+                if (victim.isInvulnerable()) {
+                    event.setCancelled(true);
+                }
+            }
+        } else {
+            if (actualAttacker != null) {
+                if (!bothInDuel && !bothInFfaCombat) {
+                    event.setCancelled(true);
+                    return;
+                }
+                tagPair(actualAttacker, victim);
+            }
+        }
+    }
+
+    private void handlePlayerDeath(net.minestom.server.event.player.PlayerDeathEvent event) {
+        Player victim = event.getPlayer();
+        victim.getInventory().clear();
+        org.qoneq.minestom.util.PlayerUtils.clearEquipment(victim);
+        if (getArena(victim) != null) return;
+        
+        if (isFFAWorld(victim)) return;
+        
+        victim.respawn();
+        victim.setHealth((float) victim.getAttributeValue(Attribute.MAX_HEALTH));
+        org.qoneq.minestom.util.FoodPolicy.lock(victim);
+        victim.clearEffects();
+        victim.setFireTicks(0);
+    }
+
+    private void handleFinalDamage(io.github.togar2.pvp.events.FinalDamageEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
+        
+        org.qoneq.minestom.kit.PVPKit victimKit = getPlayerKit(victim);
+        if (victimKit == org.qoneq.minestom.kit.PVPKit.SUMO) {
+            event.getDamage().setAmount(0f);
+        }
+        
+        Entity attackerEntity = event.getDamage().getAttacker();
+        Player actualAttacker = resolvePlayer(attackerEntity);
+        if (actualAttacker != null) {
+            org.qoneq.minestom.kit.PVPKit attackerKit = getPlayerKit(actualAttacker);
+            if (attackerKit == org.qoneq.minestom.kit.PVPKit.ONEHIT) {
+                event.getDamage().setAmount(9999f);
+            }
+        }
+    }
+
+    private void handlePickupEntity(io.github.togar2.pvp.events.PickupEntityEvent event) {
+        Player player = event.getPlayer();
+        if (gameManager.isWaitingInFFA(player)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!org.qoneq.minestom.util.CombatEntityOwnership.canCollect(event.getEntity(), player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void handlePlayerMove(net.minestom.server.event.player.PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (player.getInstance() == null || player.getInstance() == worldManager.getLobby()) return;
+        
+        org.qoneq.minestom.kit.PVPKit kit = getPlayerKit(player);
+        if (kit == org.qoneq.minestom.kit.PVPKit.SUMO) {
+            net.minestom.server.coordinate.Pos center = null;
+            DuelArena duelArena = getArena(player);
+            if (duelArena != null) {
+                net.minestom.server.coordinate.Pos s1 = duelArena.getSpawn1();
+                net.minestom.server.coordinate.Pos s2 = duelArena.getSpawn2();
+                if (s1 != null && s2 != null) {
+                    center = new net.minestom.server.coordinate.Pos((s1.x() + s2.x()) / 2.0, (s1.y() + s2.y()) / 2.0, (s1.z() + s2.z()) / 2.0);
+                } else if (s1 != null) {
+                    center = s1;
+                }
+            } else if (gameManager.isInGame(player)) {
+                center = worldManager.isFfaInstance(player.getInstance()) 
+                    ? worldManager.getKitArenaSpawn() 
+                    : worldManager.getPvpArenaSpawn();
+            }
+
+            if (center != null) {
+                double dx = event.getNewPosition().x() - center.x();
+                double dz = event.getNewPosition().z() - center.z();
+                double distSq = dx * dx + dz * dz;
+                double deathRadius = 13.0;
+
+                if (distSq > deathRadius * deathRadius || event.getNewPosition().y() < center.y() - 4.0) {
+                    if (player.getHealth() > 0) {
+                        player.setHealth(0f);
                     }
                 }
             }
-        });
+        }
+    }
+
+    private void handleAddEntityToInstance(net.minestom.server.event.instance.AddEntityToInstanceEvent event) {
+        Entity entity = event.getEntity();
+        if (entity instanceof Player) return;
+        
+        Player owner = resolvePlayer(entity);
+        if (owner != null && isFFAWorld(owner)) {
+            if (gameManager.getGameMode("ffa") instanceof FFAMode ffa) {
+                if (ffa.isInCombat(owner)) {
+                    entity.updateViewableRule(viewer -> {
+                        if (!(viewer instanceof Player other)) return true;
+                        return owner.equals(other) || ffa.isFighting(owner, other);
+                    });
+                } else {
+                    entity.updateViewableRule(viewer -> {
+                        if (!(viewer instanceof Player other)) return true;
+                        return !ffa.isInCombat(other);
+                    });
+                }
+            }
+        }
     }
 
     private boolean isFFAWorld(Player player) {
@@ -569,8 +562,8 @@ public class CombatListener {
         if (p2 != null) {
             clearGlobalLastAttacker(p2.getUuid());
         }
-        if (p1 != null) p1.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
-        if (p2 != null) p2.sendMessage(legacy("§a[!] 전투가 종료되었습니다."));
+        if (p1 != null) p1.sendMessage(MSG_COMBAT_ENDED);
+        if (p2 != null) p2.sendMessage(MSG_COMBAT_ENDED);
     }
 
     public void forceLoss(Player player) {
@@ -636,8 +629,8 @@ public class CombatListener {
             ffa.clearPendingHit(attackerId);
             ffa.clearPendingHit(victimId);
             ffa.startCombat(attacker, victim);
-            attacker.sendMessage(legacy("§a[!] 전투가 시작되었습니다."));
-            victim.sendMessage(legacy("§a[!] 전투가 시작되었습니다."));
+            attacker.sendMessage(MSG_COMBAT_STARTED_DOT);
+            victim.sendMessage(MSG_COMBAT_STARTED_DOT);
             return;
         }
 

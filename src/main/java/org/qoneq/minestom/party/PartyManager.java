@@ -23,16 +23,20 @@ public class PartyManager {
                 entry.getValue().inviter().equals(player.getUuid()));
         
         Party party = playerParties.get(player.getUuid());
-        if (party != null && party.isLeader(player.getUuid())) {
-            MinecraftServer.getSchedulerManager().buildTask(() -> {
-                Party currentParty = playerParties.get(player.getUuid());
-                if (currentParty != null && currentParty.isLeader(player.getUuid())) {
-                    Player onlineLeader = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid());
-                    if (onlineLeader == null || !onlineLeader.isOnline()) {
-                        disbandParty(currentParty);
+        if (party != null) {
+            if (party.isLeader(player.getUuid())) {
+                MinecraftServer.getSchedulerManager().buildTask(() -> {
+                    Party currentParty = playerParties.get(player.getUuid());
+                    if (currentParty != null && currentParty.isLeader(player.getUuid())) {
+                        Player onlineLeader = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(player.getUuid());
+                        if (onlineLeader == null || !onlineLeader.isOnline()) {
+                            disbandParty(currentParty);
+                        }
                     }
-                }
-            }).delay(java.time.Duration.ofMinutes(5)).schedule();
+                }).delay(java.time.Duration.ofMinutes(5)).schedule();
+            } else {
+                leaveParty(player);
+            }
         }
     }
     private final org.qoneq.minestom.manager.PlayerDataManager playerDataManager;
@@ -48,7 +52,9 @@ public class PartyManager {
         int maxSize = 4;
         org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(leader.getUuid());
         if (stats != null) {
-            maxSize = stats.getRank().getMaxPartyMembers();
+            // 닉네임 사용 중에는 선택 랭크 기준 파티 제한
+            maxSize = org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                    leader.getUuid(), stats.getRank()).getMaxPartyMembers();
         }
 
         Party party = new Party(leader.getUuid(), maxSize);

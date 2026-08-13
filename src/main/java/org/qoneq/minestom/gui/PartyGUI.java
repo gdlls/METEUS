@@ -49,35 +49,41 @@ public class PartyGUI {
 
         if (party == null) {
             inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
-                    Material.EMERALD, "파티 생성",
+                    Material.EMERALD,
+                    GuiLayoutUtils.gradientBold("파티 생성", "#A5D6A7", "#2E7D32"),
                     "파티를 생성하여 친구들과", "클릭하여 파티 생성하기"));
             inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.namedButton(
-                    Material.BOOK, "파티 초대 수락", NamedTextColor.WHITE,
+                    Material.BOOK,
+                    GuiLayoutUtils.gradientBold("파티 초대 수락", "#80DEEA", "#00838F"),
                     List.of(
                             GuiLayoutUtils.line("받은 파티 초대를 수락합니다.", NamedTextColor.GRAY),
                             GuiLayoutUtils.blank(),
                             GuiLayoutUtils.line("클릭하여 초대 수락하기", NamedTextColor.YELLOW))));
         } else {
             inventory.setItemStack(SLOT_INFO, GuiLayoutUtils.namedButton(
-                    Material.PAPER, "내 파티 정보", NamedTextColor.WHITE,
+                    Material.PAPER,
+                    GuiLayoutUtils.gradientBold("내 파티 정보", "#FFD54F", "#F57F17"),
                     List.of(
                             GuiLayoutUtils.line("멤버: " + party.getSize() + "명", NamedTextColor.GRAY),
                             GuiLayoutUtils.blank(),
                             GuiLayoutUtils.line("클릭하여 상세 정보 보기 (채팅)", NamedTextColor.YELLOW))));
             inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
-                    Material.PLAYER_HEAD, "파티 초대",
+                    Material.PLAYER_HEAD,
+                    GuiLayoutUtils.gradientBold("파티 초대", "#EA80FC", "#8E24AA"),
                     "플레이어를 파티에 초대합니다.", "클릭하여 플레이어 초대하기"));
 
             if (party.isLeader(player.getUuid())) {
                 inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.buttonWithDescription(
-                        Material.IRON_SWORD, "파티 배틀",
+                        Material.IRON_SWORD,
+                        GuiLayoutUtils.gradientBold("파티 배틀", "#FF8A80", "#C62828"),
                         "파티원과 팀전을 시작합니다.", "클릭하여 배틀 안내 보기"));
             }
 
             inventory.setItemStack(SLOT_LEAVE, GuiLayoutUtils.namedButton(
                     Material.REDSTONE_BLOCK,
-                    party.isLeader(player.getUuid()) ? "파티 해산" : "파티 탈퇴",
-                    NamedTextColor.WHITE,
+                    GuiLayoutUtils.gradientBold(
+                            party.isLeader(player.getUuid()) ? "파티 해산" : "파티 탈퇴",
+                            "#EF9A9A", "#C62828"),
                     List.of(
                             GuiLayoutUtils.line("파티에서 나갑니다.", NamedTextColor.GRAY),
                             GuiLayoutUtils.blank(),

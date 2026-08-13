@@ -10,7 +10,7 @@ import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.enchant.Enchantment;
 import net.minestom.server.registry.RegistryKey;
 
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -44,7 +44,7 @@ public class CombatEnchantment {
 	}
 
 	public Map<EquipmentSlot, ItemStack> getEquipment(LivingEntity entity) {
-		Map<EquipmentSlot, ItemStack> map = new HashMap<>();
+		Map<EquipmentSlot, ItemStack> map = new EnumMap<>(EquipmentSlot.class);
 		
 		for (EquipmentSlot slot : this.slotTypes) {
 			ItemStack itemStack = entity.getEquipment(slot);

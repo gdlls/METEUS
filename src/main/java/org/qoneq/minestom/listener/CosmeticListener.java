@@ -52,21 +52,11 @@ public class CosmeticListener {
 
             Cosmetic equipped = stats.getCosmetics().getEquipped(CosmeticType.TRAIL);
             if (equipped == null || (gameManager != null && !gameManager.shouldShowTrail(player))) {
-                player.setTag(TRAIL_X, event.getNewPosition().x());
-                player.setTag(TRAIL_Y, event.getNewPosition().y());
-                player.setTag(TRAIL_Z, event.getNewPosition().z());
-                player.setTag(TRAIL_NANOS, System.nanoTime());
-                player.setTag(TRAIL_GROUND, (byte)(player.isOnGround() ? 1 : 0));
                 return;
             }
 
             io.github.togar2.pvp.damage.combat.CombatManager combatManager = player.getTag(io.github.togar2.pvp.feature.tracking.VanillaDeathMessageFeature.COMBAT_MANAGER);
             if (combatManager != null && combatManager.isInCombat()) {
-                player.setTag(TRAIL_X, event.getNewPosition().x());
-                player.setTag(TRAIL_Y, event.getNewPosition().y());
-                player.setTag(TRAIL_Z, event.getNewPosition().z());
-                player.setTag(TRAIL_NANOS, System.nanoTime());
-                player.setTag(TRAIL_GROUND, (byte)(player.isOnGround() ? 1 : 0));
                 return;
             }
 

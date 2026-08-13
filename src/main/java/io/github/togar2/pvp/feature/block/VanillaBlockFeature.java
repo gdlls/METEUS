@@ -185,9 +185,9 @@ public class VanillaBlockFeature implements BlockFeature, RegistrableFeature {
 		if (applyKnockback) {
 			Pos entityPos = entity.getPosition();
 			Pos attackerPos = attacker.getPosition();
-			entity.takeKnockback(0.5F,
-					entityPos.x() - attackerPos.x(),
-					entityPos.z() - attackerPos.z()
+			attacker.takeKnockback(0.5F,
+					attackerPos.x() - entityPos.x(),
+					attackerPos.z() - entityPos.z()
 			);
 		}
 		

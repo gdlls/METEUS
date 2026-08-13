@@ -5,11 +5,11 @@ import net.minestom.server.potion.Potion;
 import net.minestom.server.potion.PotionEffect;
 import net.minestom.server.potion.PotionType;
 
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 
 public class CombatPotionTypes {
-	private static final Map<PotionType, CombatPotionType> POTION_EFFECTS = new HashMap<>();
+	private static final Map<PotionType, CombatPotionType> POTION_EFFECTS = new java.util.HashMap<>();
 	
 	public static CombatPotionType get(PotionType potionType) {
 		return POTION_EFFECTS.get(potionType);

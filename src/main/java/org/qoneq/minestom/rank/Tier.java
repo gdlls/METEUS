@@ -1,7 +1,7 @@
 package org.qoneq.minestom.rank;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.qoneq.minestom.util.MessageUtils;
 
 public enum Tier {
     LT5("§7§lLT5", "§7", 0),
@@ -38,7 +38,7 @@ public enum Tier {
     }
 
     public Component getPrefixComponent() {
-        return LegacyComponentSerializer.legacySection().deserialize(prefix + "§l" + name());
+        return org.qoneq.minestom.util.MessageUtils.legacy(prefix + "§l" + name());
     }
 
     public static Tier getTierByElo(int elo) {

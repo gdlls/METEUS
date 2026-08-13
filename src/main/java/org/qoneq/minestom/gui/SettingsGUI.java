@@ -75,7 +75,7 @@ public class SettingsGUI {
         boolean on = stats.isOnlySeeSameKit();
         return GuiLayoutUtils.namedButton(
                 on ? Material.ENDER_EYE : Material.ENDER_PEARL,
-                "같은 킷 플레이어만 보기", NamedTextColor.WHITE,
+                "같은 킷 플레이어만 보기", NamedTextColor.DARK_AQUA,
                 List.of(
                         GuiLayoutUtils.line("FFA에서 자신과 같은 킷을", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("사용 중인 플레이어만 보이게 합니다.", NamedTextColor.GRAY),
@@ -89,7 +89,7 @@ public class SettingsGUI {
 
     private ItemStack buildKillMessageButton() {
         return GuiLayoutUtils.namedButton(
-                Material.PAPER, "킬 메시지 스타일", NamedTextColor.WHITE,
+                Material.PAPER, "킬 메시지 스타일", NamedTextColor.GOLD,
                 List.of(
                         GuiLayoutUtils.line("상대를 처치했을 때 나타나는", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("메시지 형식을 변경합니다.", NamedTextColor.GRAY),
@@ -101,7 +101,7 @@ public class SettingsGUI {
         boolean on = stats.isShowTier();
         return GuiLayoutUtils.namedButton(
                 on ? Material.DIAMOND : Material.COAL,
-                "네임태그 티어 표시", NamedTextColor.WHITE,
+                "네임태그 티어 표시", NamedTextColor.AQUA,
                 List.of(
                         GuiLayoutUtils.line("네임태그에 티어를 표시합니다.", NamedTextColor.GRAY),
                         GuiLayoutUtils.blank(),
@@ -116,7 +116,7 @@ public class SettingsGUI {
         boolean on = stats.isShowGuild();
         return GuiLayoutUtils.namedButton(
                 on ? Material.GOLD_INGOT : Material.IRON_INGOT,
-                "네임태그 길드 표시", NamedTextColor.WHITE,
+                "네임태그 길드 표시", NamedTextColor.RED,
                 List.of(
                         GuiLayoutUtils.line("네임태그에 소속 길드를 표시합니다.", NamedTextColor.GRAY),
                         GuiLayoutUtils.blank(),
@@ -131,7 +131,7 @@ public class SettingsGUI {
         boolean on = stats.isLobbyFlyEnabled();
         return GuiLayoutUtils.namedButton(
                 on ? Material.FEATHER : Material.STRUCTURE_VOID,
-                "로비 비행", NamedTextColor.WHITE,
+                "로비 비행", NamedTextColor.LIGHT_PURPLE,
                 List.of(
                         GuiLayoutUtils.line("로비에서 비행 기능을 사용합니다.", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("(비행 권한이 있는 랭크만 적용됩니다)", NamedTextColor.WHITE),
@@ -203,7 +203,9 @@ public class SettingsGUI {
                         newState ? NamedTextColor.GREEN : NamedTextColor.RED));
                 if (player.getInstance() != null && gameManager != null
                         && player.getInstance().equals(gameManager.getWorldManager().getLobby())) {
-                    boolean canFly = stats.getRank().canFly() && newState;
+                    // 닉네임 사용 중에는 선택 랭크의 비행 혜택만 적용
+                    boolean canFly = org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                            player.getUuid(), stats.getRank()).canFly() && newState;
                     player.setAllowFlying(canFly);
                     if (!canFly) player.setFlying(false);
                 }

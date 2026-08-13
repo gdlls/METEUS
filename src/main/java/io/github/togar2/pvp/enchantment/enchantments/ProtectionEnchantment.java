@@ -23,7 +23,7 @@ public class ProtectionEnchantment extends CombatEnchantment {
 	                               EnchantmentFeature feature, FeatureConfiguration configuration) {
 		var damageTypeKey = MinecraftServer.getDamageTypeRegistry().getKey(damageType);
 		DamageTypeInfo damageTypeInfo = DamageTypeInfo.of(damageTypeKey);
-		if (DamageTypeInfo.bypassesInvulnerability(damageTypeKey)) {
+		if (DamageTypeInfo.bypassesInvulnerability(damageTypeKey) || DamageTypeInfo.bypassesEnchantments(damageTypeKey)) {
 			return 0;
 		} else if (type == Type.ALL) {
 			return level;

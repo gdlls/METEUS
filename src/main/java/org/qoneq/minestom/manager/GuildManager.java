@@ -135,7 +135,9 @@ public class GuildManager {
         if (playerGuilds.containsKey(player))
             return false;
 
-        Rank ownerRank = playerDataManager.getStats(guild.getOwnerUUID()).getRank();
+        // 닉네임 사용 중인 길드장은 선택 랭크 기준으로 길드원 제한 적용
+        Rank ownerRank = NickManager.getEffectiveRank(guild.getOwnerUUID(),
+                playerDataManager.getStats(guild.getOwnerUUID()).getRank());
         if (guild.getMembers().size() >= ownerRank.getMaxGuildMembers()) {
             return false;
         }

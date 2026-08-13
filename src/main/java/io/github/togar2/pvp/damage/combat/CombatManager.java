@@ -56,9 +56,9 @@ public class CombatManager {
 	private final List<CombatEntry> entries = new ArrayList<>();
 	private final Player player;
 	private int lastDamagedBy = -1;
-	private long lastDamageTime;
-	private long combatStartTime;
-	private long combatEndTime;
+	private long lastDamageTick;
+	private long combatStartTick;
+	private long combatEndTick;
 	private boolean inCombat;
 	private boolean takingDamage;
 	
@@ -110,13 +110,13 @@ public class CombatManager {
 		entries.add(entry);
 		
 		lastDamagedBy = attackerId;
-		lastDamageTime = System.currentTimeMillis();
+		lastDamageTick = player.getAliveTicks();
 		takingDamage = true;
 		
 		if (entry.isCombat() && !inCombat && !player.isDead()) {
 			inCombat = true;
-			combatStartTime = System.currentTimeMillis();
-			combatEndTime = combatStartTime;
+			combatStartTick = player.getAliveTicks();
+			combatEndTick = combatStartTick;
 			
 			onEnterCombat();
 		}
@@ -270,7 +270,7 @@ public class CombatManager {
 	}
 	
 	public long getCombatDuration() {
-		return inCombat ? System.currentTimeMillis() - combatStartTime : combatEndTime - combatStartTime;
+		return (inCombat ? player.getAliveTicks() - combatStartTick : combatEndTick - combatStartTick) * MinecraftServer.TICK_MS;
 	}
 	
 	public void tick() {
@@ -281,8 +281,8 @@ public class CombatManager {
 			Entity lastDamager = player.getInstance().getEntityById(lastDamagedBy);
 			if (lastDamager instanceof LivingEntity living && living.isDead()) {
 				lastDamagedBy = -1;
-			} else if (System.currentTimeMillis() - lastDamageTime > 5000) {
-				// After 5 seconds of no attack the last damaged by does not count anymore
+			} else if (player.getAliveTicks() - lastDamageTick > 100) {
+				// After 5 seconds (100 ticks) of no attack the last damaged by does not count anymore
 				lastDamagedBy = -1;
 			}
 		}
@@ -290,10 +290,10 @@ public class CombatManager {
 	
 	public void recheckStatus() {
 		// Check if combat should end
-		int idleMillis = inCombat ? 300 * MinecraftServer.TICK_MS : 100 * MinecraftServer.TICK_MS;
-		if (takingDamage && (player.isDead() || System.currentTimeMillis() - lastDamageTime > idleMillis)) {
+		int idleTicks = inCombat ? 300 : 100;
+		if (takingDamage && (player.isDead() || player.getAliveTicks() - lastDamageTick > idleTicks)) {
 			reset();
-			combatEndTime = System.currentTimeMillis();
+			combatEndTick = player.getAliveTicks();
 		}
 	}
 	
@@ -330,16 +330,16 @@ public class CombatManager {
 		return player;
 	}
 	
-	public long getLastDamageTime() {
-		return lastDamageTime;
+	public long getLastDamageTick() {
+		return lastDamageTick;
 	}
 	
-	public long getCombatStartTime() {
-		return combatStartTime;
+	public long getCombatStartTick() {
+		return combatStartTick;
 	}
 	
-	public long getCombatEndTime() {
-		return combatEndTime;
+	public long getCombatEndTick() {
+		return combatEndTick;
 	}
 	
 	public boolean isInCombat() {

@@ -35,24 +35,24 @@ public class PlayerInteractGUI {
         GuiLayoutUtils.applyChrome(inventory);
 
         inventory.setItemStack(INFO_SLOT, infoItem(target));
-        inventory.setItemStack(DUEL_SLOT, action(Material.DIAMOND_SWORD, "듀얼 신청", NamedTextColor.WHITE, List.of(
+        inventory.setItemStack(DUEL_SLOT, action(Material.DIAMOND_SWORD, "듀얼 신청", NamedTextColor.RED, List.of(
                 line("킷과 라운드를 정한 뒤 1대1을 요청합니다.", NamedTextColor.GRAY),
                 line("상대가 수락하면 선택한 설정으로 시작됩니다.", NamedTextColor.WHITE),
                 GuiLayoutUtils.blank(),
                 line("클릭해서 설정 열기", NamedTextColor.YELLOW))));
-        inventory.setItemStack(STATS_SLOT, action(Material.BOOK, "전적 보기", NamedTextColor.WHITE, List.of(
+        inventory.setItemStack(STATS_SLOT, action(Material.BOOK, "전적 보기", NamedTextColor.AQUA, List.of(
                 line(target.getUsername() + "님의 전적 화면을 엽니다.", NamedTextColor.GRAY),
                 GuiLayoutUtils.blank(),
                 line("클릭해서 확인", NamedTextColor.YELLOW))));
-        inventory.setItemStack(PARTY_SLOT, action(Material.CAKE, "파티 초대", NamedTextColor.WHITE, List.of(
+        inventory.setItemStack(PARTY_SLOT, action(Material.CAKE, "파티 초대", NamedTextColor.LIGHT_PURPLE, List.of(
                 line("내 파티로 초대합니다.", NamedTextColor.GRAY),
                 GuiLayoutUtils.blank(),
                 line("클릭해서 초대", NamedTextColor.YELLOW))));
-        inventory.setItemStack(FRIEND_SLOT, action(Material.POPPY, "친구 추가", NamedTextColor.WHITE, List.of(
+        inventory.setItemStack(FRIEND_SLOT, action(Material.POPPY, "친구 추가", NamedTextColor.GREEN, List.of(
                 line("친구 요청을 보냅니다.", NamedTextColor.GRAY),
                 GuiLayoutUtils.blank(),
                 line("클릭해서 요청", NamedTextColor.YELLOW))));
-        inventory.setItemStack(GUILD_SLOT, action(Material.GOLD_INGOT, "길드 초대", NamedTextColor.WHITE, List.of(
+        inventory.setItemStack(GUILD_SLOT, action(Material.GOLD_INGOT, "길드 초대", NamedTextColor.GOLD, List.of(
                 line("내 길드로 초대합니다.", NamedTextColor.GRAY),
                 GuiLayoutUtils.blank(),
                 line("클릭해서 초대", NamedTextColor.YELLOW))));

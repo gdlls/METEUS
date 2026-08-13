@@ -34,13 +34,20 @@ public final class FireSpreadSimulation {
     // vanilla ServerLevel random ticking: randomTickSpeed(3) picks per 16^3 section per tick
     private static final int LAVA_RANDOM_TICK_CHANCE = 4096 / 3;
 
-    private static final Set<FireKey> scheduledFires = ConcurrentHashMap.newKeySet();
-    private static final Object queueLock = new Object();
-    private static final Queue<FireTask> taskQueue = new PriorityQueue<>(
-            Comparator.comparingLong(FireTask::scheduledTick));
-    private static final Set<FireKey> lavaSources = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<Instance, FireState> perInstanceState = new ConcurrentHashMap<>();
 
-    private static volatile long currentTick = 0;
+    private static FireState stateFor(Instance instance) {
+        return perInstanceState.computeIfAbsent(instance, k -> new FireState());
+    }
+
+    private static class FireState {
+        final Object queueLock = new Object();
+        final Queue<FireTask> taskQueue = new PriorityQueue<>(
+                Comparator.comparingLong(FireTask::scheduledTick));
+        final Set<FireKey> scheduledFires = ConcurrentHashMap.newKeySet();
+        final Set<FireKey> lavaSources = ConcurrentHashMap.newKeySet();
+        long currentTick = 0;
+    }
 
     private record FireKey(Instance instance, int x, int y, int z) {}
     private record FireTask(Instance instance, int x, int y, int z, long scheduledTick, FireKey key) {}
@@ -49,46 +56,51 @@ public final class FireSpreadSimulation {
     }
 
     public static void tick() {
-        currentTick++;
-        while (true) {
-            FireTask task;
-            synchronized (queueLock) {
-                FireTask head = taskQueue.peek();
-                if (head == null || head.scheduledTick() > currentTick) break;
-                task = taskQueue.poll();
+        perInstanceState.entrySet().parallelStream().forEach(entry -> {
+            Instance instance = entry.getKey();
+            if (!instance.isRegistered()) {
+                perInstanceState.remove(instance);
+                return;
             }
-            scheduledFires.remove(task.key());
-            tickFire(task.instance(), task.x(), task.y(), task.z());
-        }
-
-        // vanilla LavaFluid.randomTick(): driven by section random ticks (3 per 4096 blocks per tick)
-        if (!lavaSources.isEmpty()) {
-            ThreadLocalRandom random = ThreadLocalRandom.current();
-            for (FireKey lava : lavaSources) {
-                if (lava.instance() == null || !lava.instance().isRegistered()) {
-                    lavaSources.remove(lava);
-                    continue;
+            FireState state = entry.getValue();
+            state.currentTick++;
+            while (true) {
+                FireTask task;
+                synchronized (state.queueLock) {
+                    FireTask head = state.taskQueue.peek();
+                    if (head == null || head.scheduledTick() > state.currentTick) break;
+                    task = state.taskQueue.poll();
                 }
-                if (random.nextInt(LAVA_RANDOM_TICK_CHANCE) != 0) continue;
-                randomTickLava(lava.instance(), lava.x(), lava.y(), lava.z(), random);
+                state.scheduledFires.remove(task.key());
+                tickFire(state, task.instance(), task.x(), task.y(), task.z());
             }
-        }
+
+            if (!state.lavaSources.isEmpty()) {
+                ThreadLocalRandom random = ThreadLocalRandom.current();
+                // To avoid iterator allocation, we can use an array if it was stored as one,
+                // but for now we iterate the Set. A Set iterator allocation per instance per tick is negligible.
+                for (FireKey lava : state.lavaSources) {
+                    if (random.nextInt(LAVA_RANDOM_TICK_CHANCE) != 0) continue;
+                    randomTickLava(state, lava.instance(), lava.x(), lava.y(), lava.z(), random);
+                }
+            }
+        });
     }
 
     /** Registers a fire block for vanilla fire ticking (call after placing a fire block). */
     public static void scheduleFire(Instance instance, Point pos) {
         if (!isSimulated(instance)) return;
-        scheduleFire(instance, pos.blockX(), pos.blockY(), pos.blockZ(), ThreadLocalRandom.current());
+        scheduleFire(stateFor(instance), instance, pos.blockX(), pos.blockY(), pos.blockZ(), ThreadLocalRandom.current());
     }
 
     /** Registers a lava block for vanilla random-tick ignition. */
     public static void trackLava(Instance instance, Point pos) {
         if (!isSimulated(instance)) return;
-        lavaSources.add(new FireKey(instance, pos.blockX(), pos.blockY(), pos.blockZ()));
+        stateFor(instance).lavaSources.add(new FireKey(instance, pos.blockX(), pos.blockY(), pos.blockZ()));
     }
 
     public static void untrackLava(Instance instance, Point pos) {
-        lavaSources.remove(new FireKey(instance, pos.blockX(), pos.blockY(), pos.blockZ()));
+        stateFor(instance).lavaSources.remove(new FireKey(instance, pos.blockX(), pos.blockY(), pos.blockZ()));
     }
 
     static boolean isSimulated(Instance instance) {
@@ -97,24 +109,24 @@ public final class FireSpreadSimulation {
         return canBuild != null && canBuild;
     }
 
-    private static void scheduleFire(Instance instance, int x, int y, int z, ThreadLocalRandom random) {
+    private static void scheduleFire(FireState state, Instance instance, int x, int y, int z, ThreadLocalRandom random) {
         FireKey key = new FireKey(instance, x, y, z);
-        if (!scheduledFires.add(key)) return;
+        if (!state.scheduledFires.add(key)) return;
         FireTask task = new FireTask(instance, x, y, z,
-                currentTick + FIRE_TICK_DELAY_BASE + random.nextInt(FIRE_TICK_DELAY_RANDOM), key);
-        synchronized (queueLock) {
-            taskQueue.add(task);
+                state.currentTick + FIRE_TICK_DELAY_BASE + random.nextInt(FIRE_TICK_DELAY_RANDOM), key);
+        synchronized (state.queueLock) {
+            state.taskQueue.add(task);
         }
     }
 
     /** vanilla FireBlock.tick() under arena conditions (no rain, below never infiniburn). */
-    private static void tickFire(Instance instance, int x, int y, int z) {
+    private static void tickFire(FireState state, Instance instance, int x, int y, int z) {
         if (instance == null || !instance.isRegistered()) return;
         Block block = blockIfLoaded(instance, x, y, z);
         if (!block.compare(Block.FIRE)) return; // extinguished (water, replacement, ...)
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        scheduleFire(instance, x, y, z, random);
+        scheduleFire(state, instance, x, y, z, random);
 
         // canSurvive: sturdy floor OR a burnable neighbour
         Block below = blockIfLoaded(instance, x, y - 1, z);
@@ -146,12 +158,12 @@ public final class FireSpreadSimulation {
         }
 
         // vanilla checkBurnOut order: east, west, below, above, north, south
-        checkBurnOut(instance, x + 1, y, z, 300, random, age);
-        checkBurnOut(instance, x - 1, y, z, 300, random, age);
-        checkBurnOut(instance, x, y - 1, z, 250, random, age);
-        checkBurnOut(instance, x, y + 1, z, 250, random, age);
-        checkBurnOut(instance, x, y, z - 1, 300, random, age);
-        checkBurnOut(instance, x, y, z + 1, 300, random, age);
+        checkBurnOut(state, instance, x + 1, y, z, 300, random, age);
+        checkBurnOut(state, instance, x - 1, y, z, 300, random, age);
+        checkBurnOut(state, instance, x, y - 1, z, 250, random, age);
+        checkBurnOut(state, instance, x, y + 1, z, 250, random, age);
+        checkBurnOut(state, instance, x, y, z - 1, 300, random, age);
+        checkBurnOut(state, instance, x, y, z + 1, 300, random, age);
 
         // vanilla ignite spread: dx -1..1, dz -1..1, dy -1..4
         for (int dx = -1; dx <= 1; dx++) {
@@ -167,7 +179,7 @@ public final class FireSpreadSimulation {
                     int chance = spreadChance(igniteOdds, age);
                     if (chance > 0 && random.nextInt(bound) <= chance) {
                         int spreadAge = Math.min(MAX_AGE, age + random.nextInt(5) / 4);
-                        placeFire(instance, tx, ty, tz, spreadAge, random);
+                        placeFire(state, instance, tx, ty, tz, spreadAge, random);
                     }
                 }
             }
@@ -179,7 +191,7 @@ public final class FireSpreadSimulation {
         return (igniteOdds + 40 + 2 * 7) / (age + 30);
     }
 
-    private static void checkBurnOut(Instance instance, int x, int y, int z,
+    private static void checkBurnOut(FireState state, Instance instance, int x, int y, int z,
                                      int chanceBound, ThreadLocalRandom random, int fireAge) {
         Block target = blockIfLoaded(instance, x, y, z);
         int burnOdds = burnOdds(target);
@@ -187,7 +199,7 @@ public final class FireSpreadSimulation {
 
         if (random.nextInt(fireAge + 10) < 5) {
             int newAge = Math.min(fireAge + random.nextInt(5) / 4, MAX_AGE);
-            placeFire(instance, x, y, z, newAge, random);
+            placeFire(state, instance, x, y, z, newAge, random);
         } else {
             instance.setBlock(x, y, z, Block.AIR);
         }
@@ -195,7 +207,7 @@ public final class FireSpreadSimulation {
     }
 
     /** vanilla LavaFluid.randomTick(): upward walk ignition or side surface ignition. */
-    private static void randomTickLava(Instance instance, int x, int y, int z, ThreadLocalRandom random) {
+    private static void randomTickLava(FireState state, Instance instance, int x, int y, int z, ThreadLocalRandom random) {
         int tries = random.nextInt(3);
         if (tries > 0) {
             int cx = x, cy = y, cz = z;
@@ -203,13 +215,13 @@ public final class FireSpreadSimulation {
                 cx += random.nextInt(3) - 1;
                 cy += 1;
                 cz += random.nextInt(3) - 1;
-                Block state = blockIfLoaded(instance, cx, cy, cz);
-                if (state.isAir()) {
+                Block blockState = blockIfLoaded(instance, cx, cy, cz);
+                if (blockState.isAir()) {
                     if (hasBurnableNeighbor(instance, cx, cy, cz)) {
-                        placeFire(instance, cx, cy, cz, 0, random);
+                        placeFire(state, instance, cx, cy, cz, 0, random);
                         return;
                     }
-                } else if (state.isSolid()) {
+                } else if (blockState.isSolid()) {
                     return;
                 }
             }
@@ -219,20 +231,20 @@ public final class FireSpreadSimulation {
                 int cz = z + random.nextInt(3) - 1;
                 if (isBurnable(blockIfLoaded(instance, cx, y, cz))
                         && blockIfLoaded(instance, cx, y + 1, cz).isAir()) {
-                    placeFire(instance, cx, y + 1, cz, 0, random);
+                    placeFire(state, instance, cx, y + 1, cz, 0, random);
                 }
             }
         }
     }
 
-    private static void placeFire(Instance instance, int x, int y, int z, int age, ThreadLocalRandom random) {
+    private static void placeFire(FireState state, Instance instance, int x, int y, int z, int age, ThreadLocalRandom random) {
         Block current = blockIfLoaded(instance, x, y, z);
         // only air (or an existing fire being re-aged) may be replaced by fire
         if (!current.isAir() && !current.compare(Block.FIRE)) {
             if (burnOdds(current) <= 0) return;
         }
         instance.setBlock(x, y, z, fireState(instance, x, y, z, age));
-        scheduleFire(instance, x, y, z, random);
+        scheduleFire(state, instance, x, y, z, random);
     }
 
     /** vanilla FireBlock.getStateForPlacement(): floor fire on a sturdy block, else side faces. */

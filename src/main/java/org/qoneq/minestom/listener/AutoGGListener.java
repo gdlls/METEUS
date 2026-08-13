@@ -36,7 +36,9 @@ public class AutoGGListener {
             return;
 
         PlayerStats killerStats = playerDataManager.getStats(killer.getUuid());
-        if (killerStats == null || killerStats.getRank() == org.qoneq.minestom.rank.Rank.DEFAULT)
+        // 닉네임 사용 중에는 선택 랭크 기준으로 AutoGG 혜택 적용
+        if (killerStats == null || org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                killer.getUuid(), killerStats.getRank()) == org.qoneq.minestom.rank.Rank.DEFAULT)
             return;
 
         // AutoGG Message Logic

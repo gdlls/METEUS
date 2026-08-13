@@ -43,7 +43,7 @@ public class RankPurchaseConfirmationGUI {
                 .set(DataComponents.LORE, List.of(
                         GuiLayoutUtils.line("정말로 구매하시겠습니까?", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("가격: ", NamedTextColor.GRAY)
-                                .append(Component.text(targetRank.getTokenPrice() + " 토큰", NamedTextColor.YELLOW)),
+                                .append(Component.text(targetRank.getCost() + " 코인", NamedTextColor.YELLOW)),
                         GuiLayoutUtils.blank(),
                         GuiLayoutUtils.line("클릭하여 구매 진행", NamedTextColor.YELLOW)))
                 .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
@@ -72,8 +72,8 @@ public class RankPurchaseConfirmationGUI {
             if (stats == null)
                 return;
 
-            if (stats.getTokens() >= targetRank.getTokenPrice()) {
-                stats.setTokens(stats.getTokens() - targetRank.getTokenPrice());
+            if (stats.getCoins() >= targetRank.getCost()) {
+                stats.setCoins(stats.getCoins() - targetRank.getCost());
                 stats.setRank(targetRank);
                 dataManager.saveImmediate(stats.getUuid());
 
@@ -90,7 +90,7 @@ public class RankPurchaseConfirmationGUI {
                 rankShopGUI.open(player);
             } else {
                 GuiLayoutUtils.playDeny(player);
-                player.sendMessage(Component.text("토큰이 부족합니다.", NamedTextColor.RED));
+                player.sendMessage(Component.text("코인이 부족합니다.", NamedTextColor.RED));
                 player.closeInventory();
             }
         }

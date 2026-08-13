@@ -4,6 +4,7 @@ import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.minestom.server.component.DataComponents;
 import net.minestom.server.entity.Player;
 import net.minestom.server.inventory.Inventory;
@@ -145,6 +146,14 @@ public final class GuiLayoutUtils {
                 .build();
     }
 
+    /** 그라데이션/컬러 Component 이름을 그대로 쓰는 버튼 (이름에 MiniMessage 적용 가능). */
+    public static ItemStack namedButton(Material material, Component name, List<Component> lore) {
+        return ItemStack.builder(material)
+                .set(DataComponents.CUSTOM_NAME, name)
+                .set(DataComponents.LORE, lore)
+                .build();
+    }
+
     /** lore 한 줄짜리 버튼. */
     public static ItemStack simpleButton(Material material, String label, NamedTextColor color, String loreLine) {
         return namedButton(material, label, color,
@@ -157,6 +166,41 @@ public final class GuiLayoutUtils {
                 line(description, NamedTextColor.GRAY),
                 blank(),
                 line(action, NamedTextColor.YELLOW)));
+    }
+
+    /** 그라데이션/컬러 이름 + 설명 한 줄 + 액션 한 줄. */
+    public static ItemStack buttonWithDescription(Material material, Component name, String description, String action) {
+        return buttonWithDescription(material, name, description, action, NamedTextColor.YELLOW);
+    }
+
+    /** 이름·액션 줄 색까지 직접 지정하는 버전 (메뉴별 액센트 컬러). */
+    public static ItemStack buttonWithDescription(Material material, Component name, String description, String action,
+            NamedTextColor actionColor) {
+        return namedButton(material, name, List.of(
+                line(description, NamedTextColor.GRAY),
+                blank(),
+                line(action, actionColor)));
+    }
+
+    // ────────────────────────────────────────────────────────────────────
+    //  그라데이션 텍스트 (MiniMessage)
+    // ────────────────────────────────────────────────────────────────────
+
+    /**
+     * 두 16진 색 사이의 그라데이션 텍스트. {@code fromHex}/{@code toHex} 는 "#RRGGBB" 형식.
+     * 메뉴 이름·타이틀에 쓰면 랭크 접두사와 같은 폴리시한 룩을 낼 수 있다.
+     */
+    public static Component gradient(String text, String fromHex, String toHex) {
+        MiniMessage mm = MiniMessage.miniMessage();
+        return mm.deserialize("<gradient:" + fromHex + ":" + toHex + ">" + mm.escapeTags(text))
+                .decoration(TextDecoration.ITALIC, false);
+    }
+
+    /** 굵은 그라데이션 텍스트. */
+    public static Component gradientBold(String text, String fromHex, String toHex) {
+        MiniMessage mm = MiniMessage.miniMessage();
+        return mm.deserialize("<gradient:" + fromHex + ":" + toHex + "><bold>" + mm.escapeTags(text) + "</bold>")
+                .decoration(TextDecoration.ITALIC, false);
     }
 
     /** 회색 한 줄 컴포넌트. */
@@ -181,6 +225,11 @@ public final class GuiLayoutUtils {
 
     public static Component title(String label) {
         return Component.text(label, NamedTextColor.WHITE);
+    }
+
+    /** 그라데이션 인벤토리 타이틀. */
+    public static Component gradientTitle(String label, String fromHex, String toHex) {
+        return gradientBold(label, fromHex, toHex);
     }
 
     // ────────────────────────────────────────────────────────────────────

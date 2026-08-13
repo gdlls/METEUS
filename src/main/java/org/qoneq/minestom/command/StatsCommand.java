@@ -12,7 +12,8 @@ public class StatsCommand extends Command {
     public StatsCommand(PlayerDataManager playerDataManager, org.qoneq.minestom.gui.StatsGUI statsGUI) {
         super("stats", "통계", "st");
 
-        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
+        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true)
+                .setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
         setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player))

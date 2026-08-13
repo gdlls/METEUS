@@ -68,9 +68,12 @@ public final class SecurityManager {
 
     public static boolean isValidCommand(String command) {
         if (command == null || command.isEmpty()) return false;
+        // 공백만 있는 명령어는 실행할 내용이 없으므로 거부
+        if (command.trim().isEmpty()) return false;
         if (command.length() > MAX_COMMAND_LENGTH) return false;
         if (command.contains("\u001b[") || command.contains("\033[")) return false;
         if (command.contains("`") || command.contains(";")) return false;
+        if (isZalgo(command)) return false;
         for (int index = 0; index < command.length(); index++) {
             if (isControl(command.charAt(index))) return false;
         }
@@ -79,8 +82,14 @@ public final class SecurityManager {
 
     public static boolean isValidChat(String message) {
         if (message == null || message.isEmpty()) return false;
+        // 공백만 있는 메시지는 거부
+        if (message.trim().isEmpty()) return false;
         if (message.length() > MAX_CHAT_LENGTH) return false;
+        // § (U+00A7) 컬러코드 인젝션 차단 — 채팅에 색/포맷 코드를 주입해
+        // 가짜 관리자 메시지처럼 보이게 하거나 화면을 도배하는 것을 방지한다.
+        if (message.indexOf('\u00A7') >= 0) return false;
         if (message.contains("\u001b[") || message.contains("\033[")) return false;
+        if (isZalgo(message)) return false;
         for (int index = 0; index < message.length(); index++) {
             if (isControl(message.charAt(index))) return false;
         }
@@ -124,7 +133,9 @@ public final class SecurityManager {
 
     // 채팅 flood / 중복 추적
     private static final Map<UUID, long[]> chatTimestamps = new ConcurrentHashMap<>();
-    private static final Map<UUID, java.util.Deque<String>> recentMessages = new ConcurrentHashMap<>();
+    private static final Map<UUID, java.util.Deque<ChatEntry>> recentMessages = new ConcurrentHashMap<>();
+    
+    private record ChatEntry(String text, long timestamp) {}
 
     private static boolean isChatFlooding(UUID uuid, String message) {
         long now = System.currentTimeMillis();
@@ -151,13 +162,13 @@ public final class SecurityManager {
             timestamps[slot] = now;
         }
 
-        java.util.Deque<String> deque = recentMessages.computeIfAbsent(uuid, k -> new java.util.ArrayDeque<>(DUPLICATE_CHAT_LIMIT));
+        java.util.Deque<ChatEntry> deque = recentMessages.computeIfAbsent(uuid, k -> new java.util.ArrayDeque<>(DUPLICATE_CHAT_LIMIT));
         synchronized (deque) {
-            deque.addLast(message);
-            while (deque.size() > DUPLICATE_CHAT_LIMIT) deque.pollFirst();
+            deque.addLast(new ChatEntry(message, System.currentTimeMillis()));
+            while (!deque.isEmpty() && System.currentTimeMillis() - deque.peekFirst().timestamp() > DUPLICATE_CHAT_WINDOW_MS) deque.pollFirst();
             int sameCount = 0;
-            for (String s : deque) {
-                if (s.equals(message)) sameCount++;
+            for (ChatEntry entry : deque) {
+                if (entry.text().equals(message)) sameCount++;
             }
             return sameCount >= DUPLICATE_CHAT_LIMIT;
         }
@@ -170,5 +181,19 @@ public final class SecurityManager {
 
     private static boolean isControl(char character) {
         return character <= 0x1F || (character >= 0x7F && character <= 0x9F);
+    }
+
+    private static boolean isZalgo(String text) {
+        int combiningCount = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u0300' && c <= '\u036F') {
+                combiningCount++;
+                if (combiningCount > 1) return true;
+            } else {
+                combiningCount = 0;
+            }
+        }
+        return false;
     }
 }

@@ -25,7 +25,7 @@ public class FriendCommand extends Command {
 
         var playerArg = ArgumentType.Word("player").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
-        addSubcommand(new Command("list") {
+        addSubcommand(new Command("list", "목록") {
             {
                 setDefaultExecutor((sender, context) -> {
                     if (!(sender instanceof Player player))
@@ -38,7 +38,7 @@ public class FriendCommand extends Command {
             }
         });
 
-        addSubcommand(new Command("add") {
+        addSubcommand(new Command("add", "추가") {
             {
                 addSyntax((sender, context) -> {
                     if (!(sender instanceof Player player))
@@ -58,7 +58,7 @@ public class FriendCommand extends Command {
             }
         });
 
-        addSubcommand(new Command("accept") {
+        addSubcommand(new Command("accept", "수락") {
             {
                 addSyntax((sender, context) -> {
                     if (!(sender instanceof Player player))
@@ -84,7 +84,7 @@ public class FriendCommand extends Command {
             }
         });
 
-        addSubcommand(new Command("deny") {
+        addSubcommand(new Command("deny", "거절") {
             {
                 addSyntax((sender, context) -> {
                     if (!(sender instanceof Player player))
@@ -109,7 +109,7 @@ public class FriendCommand extends Command {
             }
         });
 
-        addSubcommand(new Command("remove") {
+        addSubcommand(new Command("remove", "삭제") {
             {
                 addSyntax((sender, context) -> {
                     if (!(sender instanceof Player player))

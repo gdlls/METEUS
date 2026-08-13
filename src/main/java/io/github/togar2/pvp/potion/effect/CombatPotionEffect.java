@@ -116,7 +116,7 @@ public class CombatPotionEffect {
 			boolean inverted = DamageEnchantment.isUndead(target);
 			if (harm != inverted) {
 				int amount = (int) (proximity * (6 << amplifier) + 0.5);
-				target.damage(new Damage(DamageType.MAGIC, source, attacker, null, amount));
+				target.damage(new Damage(source != null ? DamageType.INDIRECT_MAGIC : DamageType.MAGIC, source, attacker, null, amount));
 			} else {
 				int amount = (int) (proximity * (4 << amplifier) + 0.5);
 				target.setHealth(target.getHealth() + (float) amount);

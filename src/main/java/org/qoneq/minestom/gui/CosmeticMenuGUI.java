@@ -41,7 +41,8 @@ public class CosmeticMenuGUI {
         GuiLayoutUtils.applyChrome(inventory);
 
         inventory.setItemStack(SLOT_TRAIL, GuiLayoutUtils.namedButton(
-                Material.FEATHER, "이동 파티클", NamedTextColor.WHITE,
+                Material.FEATHER,
+                GuiLayoutUtils.gradientBold("이동 파티클", "#80DEEA", "#00838F"),
                 List.of(
                         GuiLayoutUtils.line("이동할 때 발밑에 나타나는", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("아름다운 효과들입니다.", NamedTextColor.GRAY),
@@ -49,7 +50,8 @@ public class CosmeticMenuGUI {
                         GuiLayoutUtils.line("클릭하여 선택", NamedTextColor.YELLOW))));
 
         inventory.setItemStack(SLOT_KILL, GuiLayoutUtils.namedButton(
-                Material.DIAMOND_SWORD, "처치 효과", NamedTextColor.WHITE,
+                Material.DIAMOND_SWORD,
+                GuiLayoutUtils.gradientBold("처치 효과", "#FF8A80", "#C62828"),
                 List.of(
                         GuiLayoutUtils.line("상대를 쓰러뜨렸을 때", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("폭발하는 화려한 효과입니다.", NamedTextColor.GRAY),
@@ -57,7 +59,8 @@ public class CosmeticMenuGUI {
                         GuiLayoutUtils.line("클릭하여 선택", NamedTextColor.YELLOW))));
 
         inventory.setItemStack(SLOT_DEATH, GuiLayoutUtils.namedButton(
-                Material.SKELETON_SKULL, "사망 효과", NamedTextColor.WHITE,
+                Material.SKELETON_SKULL,
+                GuiLayoutUtils.gradientBold("사망 효과", "#B39DDB", "#5E35B1"),
                 List.of(
                         GuiLayoutUtils.line("자신이 사망했을 때 나타나는", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("독특한 효과들입니다.", NamedTextColor.GRAY),

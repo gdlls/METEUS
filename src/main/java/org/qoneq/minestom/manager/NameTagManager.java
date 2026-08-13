@@ -40,7 +40,8 @@ public class NameTagManager {
 
         PlayerStats stats = playerDataManager.getStats(player.getUuid());
         org.qoneq.minestom.guild.Guild guild = guildManager.getPlayerGuild(player.getUuid());
-        Rank rank = stats.getRank();
+        // 닉네임 사용 중에는 선택 랭크의 프리픽스만 표시
+        Rank rank = NickManager.getEffectiveRank(player.getUuid(), stats.getRank());
         String username = player.getUsername();
 
         TeamManager teamManager = MinecraftServer.getTeamManager();
@@ -113,15 +114,15 @@ public class NameTagManager {
             // Deferred creation of Component objects to save memory allocations when state hasn't changed.
             Component prefix = Component.text("");
             if (rank != Rank.DEFAULT) {
-                prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
-                               .append(rank.getPrefixComponent())
-                               .append(Component.text("] ", NamedTextColor.GRAY));
+                // MASTER+ 전용 랭크 색상 설정 시 그 색상으로 표시
+                prefix = prefix.append(org.qoneq.minestom.manager.RankManager.getRankPrefix(
+                                player.getUuid(), rank))
+                               .append(Component.text(" "));
             }
             
             if (stats.isShowTier()) {
-                prefix = prefix.append(Component.text("[", NamedTextColor.GRAY))
-                               .append(stats.getTier().getPrefixComponent())
-                               .append(Component.text("] ", NamedTextColor.GRAY));
+                prefix = prefix.append(stats.getTier().getPrefixComponent())
+                               .append(Component.text(" "));
             }
 
             Component suffix = Component.empty();
@@ -132,8 +133,9 @@ public class NameTagManager {
                 suffix = suffix.append(Component.text(" [" + ffaKit + "]", NamedTextColor.AQUA));
             }
 
-            team.setPrefix(prefix);
-            team.setSuffix(suffix);
+            // 1.19.3+ 클라이언트는 머리 위 네임태그에 displayName 을 표시하므로,
+            // 팀 prefix/suffix 에 같은 장식을 또 넣으면 랭크가 두 번 보인다.
+            // 장식은 displayName 하나로만 처리하고, 팀은 색상/충돌/가시성 용도만 사용한다.
             team.setTeamColor(nameColor);
             team.setNameTagVisibility(net.minestom.server.network.packet.server.play.TeamsPacket.NameTagVisibility.ALWAYS);
             team.setCollisionRule(net.minestom.server.network.packet.server.play.TeamsPacket.CollisionRule.NEVER);
@@ -145,7 +147,7 @@ public class NameTagManager {
             
             cachedStates.put(player.getUuid(), newState);
 
-            // 6. Tab 리스트 DisplayName 동기화 (Prefix + Name + Suffix)
+            // 6. Tab 리스트 + 머리 위 네임태그 동기화 (Prefix + Name + Suffix)
             Component displayName = prefix.append(Component.text(username, nameColor)).append(suffix);
             player.setDisplayName(displayName);
         }

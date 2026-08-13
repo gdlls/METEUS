@@ -113,6 +113,17 @@ public class TournamentManager {
         
         partyBattleManager.startMultiTeamBattle(List.of(List.of(p1), List.of(p2)), tournament.kit, "토너먼트 매치", PartyBattleManager.BattleMode.ALL_OUT);
         
+        PartyBattleManager.PartyBattle initialBattle = partyBattleManager.getPlayerBattle(p1);
+        if (initialBattle == null) {
+            for (Player p : tournament.allPlayers) {
+                if (p.isOnline()) p.sendMessage(Component.text("매치 생성에 실패하여 두 플레이어 모두 다음 라운드로 진출합니다.", NamedTextColor.RED));
+            }
+            tournament.nextBracket.add(p1);
+            tournament.nextBracket.add(p2);
+            startNextMatch(tournament);
+            return;
+        }
+
         // Wait for match to finish
         MinecraftServer.getSchedulerManager().submitTask(new java.util.function.Supplier<net.minestom.server.timer.TaskSchedule>() {
             @Override

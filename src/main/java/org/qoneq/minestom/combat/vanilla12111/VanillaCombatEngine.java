@@ -1,5 +1,6 @@
 package org.qoneq.minestom.combat.vanilla12111;
 
+import io.github.togar2.pvp.damage.DamageTypeInfo;
 import io.github.togar2.pvp.entity.EntityTypeTags;
 import io.github.togar2.pvp.entity.projectile.WindChargeProjectile;
 import io.github.togar2.pvp.events.PlayerExhaustEvent;
@@ -133,6 +134,36 @@ public final class VanillaCombatEngine {
         sweepFilter = filter;
     }
 
+    /**
+     * Paper `unsupported-settings.update-equipment-on-player-actions` 메커니즘을
+     * 반영한 토글. 기본(true)은 바닐라 1.21.11과 동일하게 동작한다: 아이템 스왑 직후
+     * 같은 틱의 공격은 장비 속성 갱신이 지연된 바닐라와 똑같이 직전 무기의 속성을
+     * 사용하므로 속성 스왑(격파스왑: 도끼→검 즉시 풀차지 히트, 검→메이스 스매시
+     * 보너스, 도끼 스왑 방패 스턴)이 가능하다 (MC-28289).
+     * false면 Paper의 수정(플레이어 액션 시 장비/속성 즉시 갱신)을 재현해 스왑 즉시
+     * 쿨다운을 리셋하고 항상 현재 속성을 읽어 스왑 트릭을 차단한다.
+     */
+    private static volatile boolean allowAttributeSwapping = true;
+
+    public static void setAllowAttributeSwapping(boolean allow) {
+        allowAttributeSwapping = allow;
+    }
+
+    /**
+     * Paper `unsupported-settings.skip-vanilla-damage-tick-when-shield-blocked`
+     * (MC-268147) 메커니즘. 기본(true)은 방패로 *완전 차단된* 히트가 무적 틱
+     * (timeUntilRegen/lastDamageTaken/hurtTime)을 남기지 않게 해, 도끼 방패 스턴
+     * (5초 디스에이블) 직후 후속타가 무적/약화되지 않고 매 히트 차단 사운드·넉백·
+     * 방패 내구도가 즉시 적용된다 — '도끼 → 방패 스턴 → 연타' 콤보가 깔끔하게 통한다.
+     * false면 바닐라 1.21.11과 동일하게 차단 히트도 무적 틱을 소모한다 (차단 히트가
+     * 0.5초 간격으로만 온전히 처리되고 후속타가 lastDamageTaken에 묶인다).
+     */
+    private static volatile boolean skipDamageTickWhenShieldBlocked = true;
+
+    public static void setSkipDamageTickWhenShieldBlocked(boolean skip) {
+        skipDamageTickWhenShieldBlocked = skip;
+    }
+
     private VanillaCombatEngine() {}
 
     //  Registry lookup
@@ -170,33 +201,19 @@ public final class VanillaCombatEngine {
             // Vanilla 1.21.11 Player.attack — all internal handling done here.
             performAttack(player, victim);
         });
-        // 매 tick MinecraftServer.getConnectionManager().getOnlinePlayers()는
-        // 새 Collection을 만들고 모든 connection을 순회. 100+ 동시접속 시 MSPT에 영향.
-        // instance별로 순회 + instance가 null인 player는 (대기실에서 instance 없는 상태)
-        // skip. instance.getPlayers()는 이미 instance 단위 Collection이므로 더 가벼움.
-        //
-        // 추가 최적화: instance.getPlayers() 순회 중 ATTACK_STRENGTH_TICKER +
-        // INVULNERABLE_TICKS + HURT_TIME 세 태그를 매 tick 건드리는데, 이 태그가
-        // 0인 플레이어의 경우 touch 불필요. ATTACK_STRENGTH_TICKER는 사실 0에서
-        // 시작해서 매번 +1되므로 절대 0이 아님. INVULNERABLE_TICKS와 HURT_TIME만
-        // 0일 수 있고 0이면 setTag 안 함. 또한 활성 combat instance가 아닌 경우
-        // (lobby 등) instance.getPlayers() 자체를 skip.
-        MinecraftServer.getSchedulerManager().scheduleTask(() -> {
-            var instances = MinecraftServer.getInstanceManager().getInstances();
-            if (instances.size() >= 8) {
-                instances.parallelStream().forEach(VanillaCombatEngine::tickInstance);
-            } else {
-                instances.forEach(VanillaCombatEngine::tickInstance);
+        node.addListener(net.minestom.server.event.player.PlayerChangeHeldSlotEvent.class, event -> {
+            // Paper update-equipment-on-player-actions=true와 동일: 속성 스왑 차단
+            // 모드에서는 핫바 슬롯 변경을 *즉시* 쿨다운에 반영해 같은 틱의
+            // 스왑+공격 윈도우를 없앤다. 바닐라(기본 true)는 스왑 직후 같은 틱의
+            // 공격이 속성 스왑이므로 리셋하지 않는다 (tick()에서만 리셋).
+            if (!allowAttributeSwapping) {
+                Player p = event.getPlayer();
+                p.setTag(ATTACK_STRENGTH_TICKER, 0);
+                p.setTag(ITEM_SWAP_TICKER, 0);
             }
-        }, TaskSchedule.tick(1), TaskSchedule.tick(1));
-        node.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
-                event -> LAST_MAINHAND.remove(event.getPlayer().getUuid()));
-        return node;
-    }
-
-    private static void tickInstance(net.minestom.server.instance.Instance instance) {
-        if (instance.getPlayers().isEmpty()) return;
-        for (Player p : instance.getPlayers()) {
+        });
+        node.addListener(net.minestom.server.event.player.PlayerTickEvent.class, event -> {
+            Player p = event.getPlayer();
             int ticker = p.getTag(ATTACK_STRENGTH_TICKER);
             if (ticker < 100) {
                 p.setTag(ATTACK_STRENGTH_TICKER, ticker + 1);
@@ -205,15 +222,20 @@ public final class VanillaCombatEngine {
             if (swap < 100) {
                 p.setTag(ITEM_SWAP_TICKER, swap + 1);
             }
-            // vanilla Player.tick (Player.java:274-283): mainhand item type change
-            // resets both attack + item-swap tickers. Same-material stacks (different
-            // durability/enchantments/count) never reset — vanilla ItemStack.isSameItem
-            // compares only the item type.
             UUID id = p.getUuid();
             byte currentSlot = p.getHeldSlot();
             Material main = p.getItemInMainHand().material();
             HeldSlotState last = LAST_MAINHAND.get(id);
-            if (last != null && (last.slot() != currentSlot || main != last.material())) {
+            // vanilla Player.tick (Player.java:274-283): attackStrengthTicker/
+            // itemSwapTicker는 주로 든 아이템의 *종류*가 바뀔 때만(areItemsEqual)
+            // 리셋된다. 슬롯만 바꾸고 같은 아이템이면 리셋되지 않는다 — 이전
+            // `last.slot() != currentSlot` 조건은 같은 아이템 슬롯 스왑에도 쿨다운을
+            // 리셋해 바닐라와 달랐다. 속성 스왑 차단 모드(false, Paper의
+            // update-equipment-on-player-actions=true)에서는 슬롯 변경도 리셋한다.
+            boolean swapReset = !allowAttributeSwapping
+                    ? (last != null && (last.slot() != currentSlot || main != last.material()))
+                    : (last != null && main != last.material());
+            if (swapReset) {
                 p.setTag(ATTACK_STRENGTH_TICKER, 0);
                 p.setTag(ITEM_SWAP_TICKER, 0);
             }
@@ -229,8 +251,13 @@ public final class VanillaCombatEngine {
             if (hurt > 0) {
                 p.setTag(HURT_TIME, hurt - 1);
             }
-        }
+        });
+        node.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class,
+                event -> LAST_MAINHAND.remove(event.getPlayer().getUuid()));
+        return node;
     }
+
+
 
     /**
      * Authorization callback for the vanilla 1.21.11 combat pipeline.
@@ -254,8 +281,14 @@ public final class VanillaCombatEngine {
         float baseDamage = (float) attacker.getAttributeValue(Attribute.ATTACK_DAMAGE);
         double attackSpeed = attacker.getAttributeValue(Attribute.ATTACK_SPEED);
 
+        // 바닐라 1.21.11의 장비 속성 지연 갱신을 재현: 같은 틱에 아이템을 바꾸고
+        // 공격하면 Minestom의 getAttributeValue는 이미 새 아이템 기준이지만 바닐라는
+        // 아직 직전 아이템의 속성으로 피해를 계산한다 (MC-28289, 속성 스왑/격파스왑).
+        // allowAttributeSwapping=false면 항상 현재(라이브) 속성을 읽는다 (Paper의
+        // update-equipment-on-player-actions=true와 동일).
         HeldSlotState last = LAST_MAINHAND.get(attacker.getUuid());
-        if (last != null && (last.slot() != attacker.getHeldSlot() || attacker.getItemInMainHand().material() != last.material())) {
+        if (allowAttributeSwapping && last != null
+                && attacker.getItemInMainHand().material() != last.material()) {
             baseDamage = last.attackDamage();
             attackSpeed = last.attackSpeed();
         }
@@ -316,7 +349,8 @@ public final class VanillaCombatEngine {
             // = (ATTACK_KNOCKBACK attr + modifyKnockback 인챈트) / 2.0 + 스프린트 0.5.
             float kbStrength = ((float) attacker.getAttributeValue(Attribute.ATTACK_KNOCKBACK)
                     + getKnockbackEnchantBonus(weapon)) / 2.0F;
-            if (last != null && (last.slot() != attacker.getHeldSlot() || attacker.getItemInMainHand().material() != last.material())) {
+            if (allowAttributeSwapping && last != null
+                    && attacker.getItemInMainHand().material() != last.material()) {
                 kbStrength = (last.attackKnockback() + getKnockbackEnchantBonus(weapon)) / 2.0F;
             }
             kbStrength += (knockbackAttack ? SPRINT_KNOCKBACK_BONUS : 0.0F);
@@ -380,7 +414,9 @@ public final class VanillaCombatEngine {
      *   fall ≤ 3   → 4×fall
      *   fall ≤ 8   → 12 + 2×(fall−3)
      *   fall > 8   → 22 + fall − 8
-     * (+ fall_based_damage 인챈트 훅 — 1.21.11 바닐라 데이터에 해당 인챈트가 없어 0)
+     * 그리고 density.json 의 smash_damage_per_fallen_block (0.5×레벨/블록) 보너스를
+     * 낙하 거리에 곱해 추가한다 — MaceItem: baseDamage + f×fallDistance + getSmashDamage(fall).
+     * 이전에는 density 보너스가 빠져 Density 5 메이스 스매시가 바닐라보다 약했다.
      */
     private static float getMaceFallDamageBonus(ItemStack weapon, Player attacker) {
         if (!isMace(weapon)) return 0.0F;
@@ -393,6 +429,10 @@ public final class VanillaCombatEngine {
             damage = 12.0D + 2.0D * (fall - 3.0D);
         } else {
             damage = 22.0D + fall - 8.0D;
+        }
+        int density = getEnchantmentLevel(weapon, "minecraft:density");
+        if (density > 0) {
+            damage += 0.5D * density * fall;
         }
         return (float) damage;
     }
@@ -424,22 +464,40 @@ public final class VanillaCombatEngine {
         // 아이템 효과(fire aspect, 내구도, thorns)가 전부 생략된다.
         boolean fullyBlocked = shieldBlocked && amount <= 0.0F;
 
+        // Paper `unsupported-settings.skip-vanilla-damage-tick-when-shield-blocked`
+        // (MC-268147 fix): 방패로 완전 차단된 히트가 데미지 틱(무적 타이머
+        // timeUntilRegen/lastDamageTaken, hurtTime)을 남기지 않게 스킵한다.
+        // 바닐라는 차단 히트에도 무적 틱을 설정해, 도끼 방패 스턴(5초 디스에이블)
+        // 직후 0.5초간 후속타가 무적/약화되고 차단 히트 자체가 0.5초 간격으로만
+        // 온전히 처리돼 '도끼 → 방패 스턴 → 연타' 콤보가 깔끔하게 안 통한다.
+        // 켜면 차단 히트가 무적을 남기지 않아 매 히트 방패 내구도/차단 사운드/넉백이
+        // 즉시 적용된다 (Paper 문서: 'rapid damage on shields').
+        boolean skipDamageTick = fullyBlocked && skipDamageTickWhenShieldBlocked;
+
         int invuln = victim.getTag(INVULNERABLE_TICKS);
         float lastHurt = victim.getTag(LAST_HURT_AMOUNT);
         boolean firstHit = true;
-        if (invuln > 10 && !isBypassesCooldown(source)) {
+        if (!skipDamageTick && invuln > 10 && !isBypassesCooldown(source)) {
             if (amount <= lastHurt) return false;
             applyActualHurt(victim, source, amount - lastHurt, weapon);
             victim.setTag(LAST_HURT_AMOUNT, amount);
             firstHit = false;
-        } else {
+        } else if (!skipDamageTick) {
             victim.setTag(LAST_HURT_AMOUNT, amount);
-            if (!fullyBlocked) {
-                victim.setTag(INVULNERABLE_TICKS, INVULNERABLE_DURATION);
-                victim.setTag(HURT_DURATION, HURT_DURATION_TICKS);
-                victim.setTag(HURT_TIME, HURT_DURATION_TICKS);
-            }
+            // vanilla 1.21.11 (LivingEntity.hurtServer:1210-1216): timeUntilRegen =
+            // 20 은 방패로 완전 차단된 히트에도 무조건 설정된다 — 차단된 히트가
+            // 무적 타이머를 소모해, 10틱 안의 후속 히트는 lastDamageTaken(0)만큼만
+            // 깎인다. 이전에는 fullyBlocked 시 타이머를 안 건드려 차단 직후 히트가
+            // 바닐라보다 자주/강하게 들어갔다.
+            victim.setTag(INVULNERABLE_TICKS, INVULNERABLE_DURATION);
+            victim.setTag(HURT_DURATION, HURT_DURATION_TICKS);
+            victim.setTag(HURT_TIME, HURT_DURATION_TICKS);
             applyActualHurt(victim, source, amount, weapon);
+        } else {
+            // MC-268147 fix: 완전 차단 히트는 무적/lastHurt/hurtTime 상태를 남기지
+            // 않는다. firstHit은 유지되므로 아래 차단 사운드/넉백은 정상 재생된다
+            // (Paper는 이 시점에 return해서 차단 사운드가 안 나오는 부작용이 있지만,
+            // 여기서는 사운드를 살려 깔끔한 차단 피드백을 유지한다).
         }
 
         if (firstHit) {
@@ -450,7 +508,10 @@ public final class VanillaCombatEngine {
                 playLocalSound(victim, sound("item.shield.block"), 1.0F, 0.8F + (float) Math.random() * 0.4F);
             }
             if (!isNoImpact(source) && (!shieldBlocked || amount > 0.0F)) sendHurtAnimation(victim);
-            if (!fullyBlocked && !isNoKnockback(source)) {
+            // vanilla 1.21.11 (LivingEntity.hurtServer:1235-1246): 방패로 완전 차단된
+            // 히트라도 no_knockback 태그가 아니면 0.4 넉백이 적용된다 (차단 여부 무관).
+            // 이전에는 fullyBlocked 시 넉백을 생략해 방패 막기가 바닐라보다 안 밀렸다.
+            if (!isNoKnockback(source)) {
                 double dx = 0.0, dz = 0.0;
                 Pos src = source.getSource() != null ? source.getSource().getPosition()
                         : (source.getSourcePosition() != null ? new Pos(source.getSourcePosition().x(),
@@ -594,9 +655,21 @@ public final class VanillaCombatEngine {
 
     public static float getEnchantmentProtectionFactor(LivingEntity entity, Damage source) {
         float total = 0.0F;
-        boolean isFire = isFire(source);
-        boolean isProjectile = isProjectile(source);
-        boolean isExplosion = source.getType().key().asString().contains("explosion");
+        // 바닐라 1.21.11 damage-type 태그 기준으로 보호 인챈트 EPF를 산출한다.
+        // (이전 구현의 키 문자열 contains 검사는 bad_respawn_point/fireworks 같은
+        // is_explosion 소스를 놓치고, feather_falling(낙하 EPF 3×레벨)을 아예 포함하지
+        // 않았다.)
+        DamageTypeInfo info = DamageTypeInfo.of(source.getType());
+        // vanilla 1.21.11: 모든 damage_protection 인챈트(protection/fire/blast/
+        // projectile/feather_falling)는 requirements에 !bypasses_invulnerability를
+        // 요구한다 — out_of_world(보이드)/generic_kill은 어떤 보호 인챈트로도
+        // 줄어들지 않는다. 이전 구현은 protection을 무조건 더해 보이드 피해가
+        // 줄어들었다.
+        if (DamageTypeInfo.bypassesInvulnerability(source.getType())) return 0.0F;
+        boolean isFire = info.fire();
+        boolean isProjectile = info.projectile();
+        boolean isExplosion = info.explosive();
+        boolean isFall = info.fall();
         
         for (EquipmentSlot slot : EquipmentSlot.armors()) {
             ItemStack armor = entity.getEquipment(slot);
@@ -607,6 +680,7 @@ public final class VanillaCombatEngine {
             if (isFire) total += 2.0F * ench.level(enchantmentKey("fire_protection"));
             if (isExplosion) total += 2.0F * ench.level(enchantmentKey("blast_protection"));
             if (isProjectile) total += 2.0F * ench.level(enchantmentKey("projectile_protection"));
+            if (isFall) total += 3.0F * ench.level(enchantmentKey("feather_falling"));
         }
         return total;
     }
@@ -1104,9 +1178,14 @@ public final class VanillaCombatEngine {
         // equippable 컴포넌트(damageOnHurt) 없는 아이템은 내구도가 닳지 않음
         if (armor.get(DataComponents.EQUIPPABLE) == null) return;
         int unbreaking = getEnchantmentLevel(armor, "minecraft:unbreaking");
+        // unbreaking.json (1.21.11): 갑옷은 item_damage remove_binomial chance
+        // 2L/(5(L+1)) 로 내구도 한 점을 보호한다 (도구 L/(L+1)과 다름).
+        // 이전에는 도구 공식을 써서 갑옷 내구도가 바닐라보다 훨씬 느리게 닳았다.
+        double armorDamageChance = unbreaking == 0 ? 1.0
+                : 1.0 - (2.0 * unbreaking) / (5.0 * (unbreaking + 1));
         int actualDamage = 0;
         for (int i = 0; i < durabilityDamage; i++) {
-            if (unbreaking == 0 || Math.random() < (1.0 / (unbreaking + 1))) {
+            if (unbreaking == 0 || Math.random() < armorDamageChance) {
                 actualDamage++;
             }
         }
@@ -1143,35 +1222,40 @@ public final class VanillaCombatEngine {
     }
 
     //  Damage flow helpers
+    //
+    // All of these resolve the vanilla 1.21.11 damage-type TAG sets from the
+    // shipped datapack (data/minecraft/tags/damage_type/*.json) through
+    // DamageTypeInfo.  The previous implementation matched raw type-name
+    // suffixes (e.g. endsWith(":is_fire")), which can never match a real key
+    // like minecraft:campfire — it happened to be harmless on the reachable
+    // melee/thorns path, but it silently mis-classified any damage type whose
+    // tag membership does not follow from its name.
     private static boolean isFire(Damage d) {
-        if (d == null || d.getType() == null) return false;
-        String key = d.getType().key().asString();
-        return key.endsWith(":is_fire") || key.endsWith(":in_fire")
-                || key.endsWith(":on_fire") || key.endsWith(":lava");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).fire();
     }
     private static boolean isBypassesCooldown(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":bypasses_cooldown");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).bypassesCooldown();
     }
     private static boolean isNoImpact(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":no_impact");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).noImpact();
     }
     private static boolean isNoKnockback(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":no_knockback");
+        return d != null && d.getType() != null && DamageTypeInfo.hasNoKnockback(d.getType());
     }
     private static boolean isHelmetDamage(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":damages_helmet");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).damagesHelmet();
     }
     private static boolean isBypassesArmor(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":bypasses_armor");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).bypassesArmor();
     }
     private static boolean isBypassesEffects(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":bypasses_effects");
+        return d != null && d.getType() != null && DamageTypeInfo.bypassesEffects(d.getType());
     }
     private static boolean isBypassesEnchantments(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":bypasses_enchantments");
+        return d != null && d.getType() != null && DamageTypeInfo.bypassesEnchantments(d.getType());
     }
     private static boolean isBypassesShield(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":bypasses_shield");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).bypassesShield();
     }
 
     /**
@@ -1180,7 +1264,7 @@ public final class VanillaCombatEngine {
      * 검/맨손 등은 0이므로 disable되지 않음.
      */
     private static boolean isProjectile(Damage d) {
-        return d != null && d.getType() != null && d.getType().key().asString().endsWith(":is_projectile");
+        return d != null && d.getType() != null && DamageTypeInfo.of(d.getType()).projectile();
     }
 
     private static float applyItemBlocking(LivingEntity victim, Damage source, float damage) {
@@ -1298,11 +1382,15 @@ public final class VanillaCombatEngine {
             amount = getDamageAfterArmorAbsorb(amount,
                     getArmorValue(victim), getArmorToughness(victim), breach);
         }
-        if (!isBypassesEffects(source)) {
+        // vanilla 1.21.11 (LivingEntity.modifyAppliedDamage:1825-1857):
+        //   - bypasses_effects(starve)면 저항도 EPF도 전부 건너뛴다.
+        //   - 저항은 bypasses_resistance(out_of_world/generic_kill)도 건너뛴다.
+        //   - EPF는 bypasses_enchantments(sonic_boom)도 건너뛴다.
+        if (!isBypassesEffects(source) && !DamageTypeInfo.bypassesResistance(source.getType())) {
             amount = applyResistanceEffect(victim, amount);
         }
         if (amount <= 0.0F) return;
-        if (!isBypassesEnchantments(source)) {
+        if (!isBypassesEffects(source) && !isBypassesEnchantments(source)) {
             float epf = getEnchantmentProtectionFactor(victim, source);
             if (epf > 0.0F) amount = getDamageAfterMagicAbsorb(amount, epf);
         }
@@ -1364,6 +1452,10 @@ public final class VanillaCombatEngine {
         ItemStack weapon = attacker.getItemInMainHand();
         var weaponComponent = weapon.get(DataComponents.WEAPON);
         if (weaponComponent == null || weaponComponent.disableBlockingForSeconds() <= 0.0F) return;
+        // combat.axe-shield-disable config 연동: false면 도끼/메이스 히트도 방패를
+        // 디스에이블(스턴)하지 않는다. togar2 비근접 경로와 같은 VanillaBlockFeature
+        // 플래그를 공유해 config 하나로 두 경로가 함께 제어된다.
+        if (!io.github.togar2.pvp.feature.block.VanillaBlockFeature.isAxeShieldDisableEnabled()) return;
         int cooldownTicks = Math.round(weaponComponent.disableBlockingForSeconds() * 20);
         victim.setTag(Tag.Boolean("vanilla_shield_disabled"), true);
         victim.setTag(Tag.Long("vanilla_shield_disable_end"), System.currentTimeMillis() + cooldownTicks * 50L);

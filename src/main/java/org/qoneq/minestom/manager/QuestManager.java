@@ -46,11 +46,12 @@ public class QuestManager {
             // 이전엔 reward 먼저 → save 실패 시 reward 사라짐 (이중 지급 위험).
             boolean saved = playerDataManager.saveSync(player.getUuid());
             if (saved) {
-                // save 성공 후에만 reward 지급
-                economyManager.addCoins(player, totalReward);
+                // save 성공 후에만 reward 지급.
+                int boostedReward = totalReward;
+                economyManager.addCoins(player, boostedReward);
                 player.sendMessage(Component.text()
                         .append(Component.text("[퀘스트 완료] ", NamedTextColor.GREEN))
-                        .append(Component.text("'" + totalReward + "코인", NamedTextColor.YELLOW))
+                        .append(Component.text("'" + boostedReward + "코인", NamedTextColor.YELLOW))
                         .append(Component.text("을 획득했습니다!", NamedTextColor.WHITE))
                         .build());
             } else {
@@ -69,11 +70,12 @@ public class QuestManager {
     }
 
     private void giveQuestReward(Player player, Quest quest) {
-        economyManager.addCoins(player, quest.getReward());
+        int boostedReward = quest.getReward();
+        economyManager.addCoins(player, boostedReward);
         player.sendMessage(Component.text()
                 .append(Component.text("[퀘스트 완료] ", NamedTextColor.GREEN))
                 .append(Component.text("'" + quest.getDisplayName() + "' 퀘스트를 완료하여 ", NamedTextColor.WHITE))
-                .append(Component.text(quest.getReward() + "코인", NamedTextColor.YELLOW))
+                .append(Component.text(boostedReward + "코인", NamedTextColor.YELLOW))
                 .append(Component.text("을 획득했습니다!", NamedTextColor.WHITE))
                 .build());
     }

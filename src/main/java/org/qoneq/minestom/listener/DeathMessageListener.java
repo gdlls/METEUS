@@ -115,8 +115,10 @@ public class DeathMessageListener {
             int previousKillstreak = victimStats.getCurrentKillstreak();
             victimStats.addDeath();
             killerStats.addKill();
-            killerStats.addCoins(10); // Reward 10 coins per kill
-            killer.sendMessage(Component.text("킬 보상으로 10 코인을 획득했습니다!", NamedTextColor.GREEN));
+            // 킬 보상 1코인. 파티/신청 듀얼은 managedMatch 로 제외됨.
+            int killReward = 1;
+            killerStats.addCoins(killReward);
+            killer.sendMessage(Component.text("킬 보상으로 " + killReward + " 코인을 획득했습니다!", NamedTextColor.GREEN));
 
             checkKillstreakMilestone(killer, killerStats.getCurrentKillstreak());
             checkKillstreakLoss(victim, previousKillstreak);

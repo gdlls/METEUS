@@ -25,7 +25,6 @@ public class UtilityListener {
             org.qoneq.minestom.gui.KitSelectorGUI kitSelectorGUI,
             org.qoneq.minestom.gui.StatsGUI statsGUI,
             org.qoneq.minestom.gui.KillMessageGUI killMessageGUI,
-            org.qoneq.minestom.gui.TokenExchangeGUI tokenExchangeGUI,
             org.qoneq.minestom.gui.ShopGUI shopGUI,
             org.qoneq.minestom.gui.SettingsGUI settingsGUI,
             org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI,
@@ -35,7 +34,13 @@ public class UtilityListener {
             org.qoneq.minestom.manager.KitCustomizationManager kitCustomizationManager,
             org.qoneq.minestom.manager.WorldManager worldManager,
             org.qoneq.minestom.game.GameManager gameManager,
-            org.qoneq.minestom.manager.DuelManager duelManager) {
+            org.qoneq.minestom.manager.DuelManager duelManager,
+            org.qoneq.minestom.gui.ReportsGUI reportsGUI,
+            org.qoneq.minestom.gui.NickGUI nickGUI,
+            org.qoneq.minestom.gui.ChatColorGUI chatColorGUI,
+            org.qoneq.minestom.gui.RankColorGUI rankColorGUI,
+            org.qoneq.minestom.gui.BlockGUI blockGUI,
+            org.qoneq.minestom.gui.ReportGUI reportGUI) {
         var handler = net.minestom.server.MinecraftServer.getGlobalEventHandler();
 
         // Item dropping logic
@@ -80,7 +85,7 @@ public class UtilityListener {
             
             // 더블클릭, 숫자키, 드롭 방지 (Exploit prevention)
             String clickName = event.getClick().getClass().getSimpleName();
-            if (clickName.contains("Double") || clickName.contains("Number") || clickName.contains("Drop")) {
+            if (clickName.contains("Double") || clickName.contains("NumberKey") || clickName.contains("Drop")) {
                 
                 // Allow number key/drop if the player is just in their own inventory (no custom GUI open)
                 net.minestom.server.inventory.AbstractInventory openInv = player.getOpenInventory();
@@ -174,7 +179,7 @@ public class UtilityListener {
                 event.setCancelled(true);
                 kitSelectorGUI.handleClick(player, slot, isRightClick, isShiftClick);
             } else if (titleStr.contains("킷 커스터마이징:")) {
-                net.minestom.server.inventory.click.Click click = event.getClick();
+                net.minestom.server.inventory.click.Click kitClick = event.getClick();
                 
                 // Prevent taking items out to player inventory
                 if (slot >= clickedInventory.getInventoryType().getSize() || slot < 0) {
@@ -182,7 +187,8 @@ public class UtilityListener {
                     return;
                 }
 
-                if (slot == 45 || slot == 48 || slot == 49 || slot == 50) {
+                // Lock armor/fixed items slots, dividers, and buttons (slots >= 36, except 41 which is offhand)
+                if (slot >= 36 && slot != 41) {
                     event.setCancelled(true);
                     Object parent = kitCustomizationManager.getEditingParent(player);
                     org.qoneq.minestom.gui.KitCustomizationGUI.handleClick(player, slot, clickedInventory,
@@ -190,21 +196,10 @@ public class UtilityListener {
                     return;
                 }
 
-                // Lock armor/fixed items slots (37-41) and dividers (36, 42-44, 46, 47, 51-53)
-                if (slot >= 36) {
-                    event.setCancelled(true);
-                    if (slot >= 37 && slot <= 41) {
-                        Object parent = kitCustomizationManager.getEditingParent(player);
-                        org.qoneq.minestom.gui.KitCustomizationGUI.handleClick(player, slot, clickedInventory,
-                                kitCustomizationManager, parent);
-                    }
-                    return;
-                }
-
                 // Only allow normal moving within slots 0-35
                 // Block shift-click to prevent items flying into player inventory
-                if (click instanceof net.minestom.server.inventory.click.Click.LeftShift ||
-                    click instanceof net.minestom.server.inventory.click.Click.RightShift) {
+                String clickType = kitClick.getClass().getSimpleName();
+                if (clickType.contains("Shift")) {
                     event.setCancelled(true);
                 }
             } else if (titleStr.contains("킷 커스터마이징 선택")) {
@@ -229,9 +224,6 @@ public class UtilityListener {
             } else if (titleStr.contains("킬 메시지 선택")) {
                 event.setCancelled(true);
                 killMessageGUI.handleClick(player, slot);
-            } else if (titleStr.contains("토큰 교환소")) {
-                event.setCancelled(true);
-                tokenExchangeGUI.handleClick(player, slot);
             } else if (titleStr.contains("랭크 구매 확인")) {
                 event.setCancelled(true);
                 String[] titleParts = titleStr.split(": ");
@@ -250,6 +242,33 @@ public class UtilityListener {
             } else if (org.qoneq.minestom.gui.PlayerInteractGUI.isMenuTitle(titleStr)) {
                 event.setCancelled(true);
                 org.qoneq.minestom.gui.PlayerInteractGUI.handleClick(player, slot, titleStr, duelManager);
+            } else if (titleStr.equals(org.qoneq.minestom.gui.CrystalSubKitGUI.TITLE_FFA)) {
+                event.setCancelled(true);
+                org.qoneq.minestom.gui.CrystalSubKitGUI.handleFFAClick(player, slot, kitSelectorGUI);
+            } else if (titleStr.equals(org.qoneq.minestom.gui.CrystalSubKitGUI.TITLE_DUEL)) {
+                event.setCancelled(true);
+                org.qoneq.minestom.gui.CrystalSubKitGUI.handleDuelClick(player, slot, duelManager, mainMenuGUI);
+            } else if (titleStr.startsWith(org.qoneq.minestom.gui.CrystalSubKitGUI.TITLE_DUEL_INVITE)) {
+                event.setCancelled(true);
+                org.qoneq.minestom.gui.CrystalSubKitGUI.handleDuelInviteClick(player, slot, titleStr, duelManager);
+            } else if (titleStr.contains("신고 목록") && reportsGUI != null) {
+                event.setCancelled(true);
+                reportsGUI.handleClick(player, slot, isRightClick);
+            } else if (titleStr.contains("닉네임 설정")) {
+                event.setCancelled(true);
+                nickGUI.handleClick(player, slot);
+            } else if (titleStr.contains("채팅 색상 설정")) {
+                event.setCancelled(true);
+                chatColorGUI.handleClick(player, slot, clickedInventory);
+            } else if (titleStr.contains("랭크 색상 설정")) {
+                event.setCancelled(true);
+                rankColorGUI.handleClick(player, slot, clickedInventory);
+            } else if (titleStr.contains("차단 목록")) {
+                event.setCancelled(true);
+                blockGUI.handleClick(player, slot, isRightClick);
+            } else if (titleStr.contains("신고할 플레이어 선택")) {
+                event.setCancelled(true);
+                reportGUI.handleClick(player, slot);
             } else {
                 event.setCancelled(true);
             }
@@ -316,6 +335,10 @@ public class UtilityListener {
                 lastInteractTime.put(player.getUuid(), now);
                 handleLobbyItemClick(player, item, kitSelectorGUI, mainMenuGUI, cosmeticMenuGUI, gameManager, duelManager);
             }
+        });
+
+        handler.addListener(net.minestom.server.event.player.PlayerDisconnectEvent.class, event -> {
+            lastInteractTime.remove(event.getPlayer().getUuid());
         });
     }
 

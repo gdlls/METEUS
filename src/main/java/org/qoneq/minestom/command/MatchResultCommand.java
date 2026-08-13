@@ -7,7 +7,7 @@ import org.qoneq.minestom.gui.MatchResultGUI;
 /** {@code /matchresult} (aliases {@code /lastmatch}, {@code /mr}) — opens the last match result. */
 public class MatchResultCommand extends Command {
     public MatchResultCommand(MatchResultGUI matchResultGUI) {
-        super("matchresult", "lastmatch", "mr");
+        super("matchresult", "lastmatch", "mr", "경기결과");
 
         setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player)) {

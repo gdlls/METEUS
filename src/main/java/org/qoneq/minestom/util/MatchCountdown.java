@@ -64,7 +64,7 @@ public final class MatchCountdown {
                 if (count > 0) {
                     Title.Times times = Title.Times.times(
                             Duration.ZERO, Duration.ofMillis(900), Duration.ofMillis(100));
-                    Component countTitle = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§e§l" + count);
+                    Component countTitle = org.qoneq.minestom.util.MessageUtils.legacyAmpersand("§e§l" + count);
                     // 부제는 수신자 언어로 각각 표시
                     showEach(p1, Title.title(countTitle,
                             org.qoneq.minestom.i18n.Messages.msg(p1, "countdown.freeze"), times), countPitch);
@@ -76,7 +76,7 @@ public final class MatchCountdown {
 
                 Title.Times times = Title.Times.times(
                         Duration.ZERO, Duration.ofMillis(1000), Duration.ofMillis(500));
-                Title fightTitle = Title.title(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§e§lFIGHT!"), Component.empty(), times);
+                Title fightTitle = Title.title(org.qoneq.minestom.util.MessageUtils.legacyAmpersand("§e§lFIGHT!"), Component.empty(), times);
                 showBoth(p1, p2, fightTitle, 2.0f);
 
                 if (freeze) {

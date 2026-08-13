@@ -66,7 +66,6 @@ public class ShopGUI {
                         .append(Component.text("[VIP] ", NamedTextColor.GREEN))
                         .append(Component.text("접두사 표시", NamedTextColor.GRAY)));
                 lore.add(GuiLayoutUtils.line("- 채팅 색상 사용 가능", NamedTextColor.GRAY));
-                lore.add(GuiLayoutUtils.line("- 월간 토큰 부스트 (x1.2) 1회 지급", NamedTextColor.GRAY));
             }
             case MVP -> {
                 lore.add(GuiLayoutUtils.line("[VIP 혜택 모두 포함]", NamedTextColor.WHITE));
@@ -74,14 +73,12 @@ public class ShopGUI {
                         .append(Component.text("[MVP] ", NamedTextColor.AQUA))
                         .append(Component.text("접두사 표시", NamedTextColor.GRAY)));
                 lore.add(GuiLayoutUtils.line("- '/앉기' 명령어 사용 가능", NamedTextColor.GRAY));
-                lore.add(GuiLayoutUtils.line("- 월간 토큰 부스트 (x1.5) 1회 지급", NamedTextColor.GRAY));
             }
             case DIAMOND -> {
                 lore.add(GuiLayoutUtils.line("[MVP 혜택 모두 포함]", NamedTextColor.WHITE));
                 lore.add(GuiLayoutUtils.line("- 이름표 및 탭리스트에 ", NamedTextColor.GRAY)
                         .append(Component.text("[DIAMOND] ", NamedTextColor.DARK_AQUA))
                         .append(Component.text("접두사 표시", NamedTextColor.GRAY)));
-                lore.add(GuiLayoutUtils.line("- 월간 코인 부스트 적용", NamedTextColor.GRAY));
             }
             case ELITE -> {
                 lore.add(GuiLayoutUtils.line("[DIAMOND 혜택 모두 포함]", NamedTextColor.WHITE));
@@ -110,7 +107,7 @@ public class ShopGUI {
 
         return ItemStack.builder(material)
                 .set(DataComponents.CUSTOM_NAME,
-                        Component.text(rank.name() + " 랭크", NamedTextColor.WHITE, TextDecoration.BOLD)
+                        Component.text(rank.name() + " 랭크", rank.getColor(), TextDecoration.BOLD)
                                 .decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, lore)
                 .build();

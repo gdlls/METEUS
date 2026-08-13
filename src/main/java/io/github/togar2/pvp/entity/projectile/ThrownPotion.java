@@ -70,8 +70,13 @@ public final class ThrownPotion extends CustomEntityProjectile implements ItemHo
 			applySplash(contents, impact);
 		}
 
-		boolean instant = potions.stream()
-				.anyMatch(potion -> potion.effect().registry().isInstantaneous());
+		boolean instant = false;
+		for (Potion potion : potions) {
+			if (potion.effect().registry().isInstantaneous()) {
+				instant = true;
+				break;
+			}
+		}
 		WorldEvent particles = instant
 				? WorldEvent.PARTICLES_INSTANT_POTION_SPLASH
 				: WorldEvent.PARTICLES_SPELL_POTION_SPLASH;
@@ -139,15 +144,11 @@ public final class ThrownPotion extends CustomEntityProjectile implements ItemHo
 		BoundingBox potionBox = getBoundingBox();
 		BoundingBox searchBox = potionBox.growSymmetrically(4.0, 2.0, 4.0);
 
-		List<LivingEntity> entities = Objects.requireNonNull(getInstance()).getEntities().stream()
-				.filter(entity -> searchBox.intersectEntity(impact, entity))
-				.filter(entity -> entity instanceof LivingEntity)
-				.map(entity -> (LivingEntity) entity)
-				.filter(entity -> !(entity instanceof Player player
-						&& player.getGameMode() == GameMode.SPECTATOR))
-				.collect(Collectors.toList());
-
-		for (LivingEntity entity : entities) {
+		for (Entity rawEntity : Objects.requireNonNull(getInstance()).getEntities()) {
+			if (!searchBox.intersectEntity(impact, rawEntity)) continue;
+			if (!(rawEntity instanceof LivingEntity entity)) continue;
+			if (entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR) continue;
+			
 			if (entity.getEntityType() == EntityType.ARMOR_STAND) continue;
 			if (entity != shooter
 					&& !io.github.togar2.pvp.utils.CombatTargetFilter.canAffect(shooter, entity)) {

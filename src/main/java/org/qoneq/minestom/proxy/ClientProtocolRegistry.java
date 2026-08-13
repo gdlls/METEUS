@@ -61,7 +61,7 @@ public final class ClientProtocolRegistry {
     }
 
     private static net.kyori.adventure.text.Component belowMinVersionMessage() {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§c§l지원하지 않는 버전입니다\n\n"
+        return org.qoneq.minestom.util.MessageUtils.legacyAmpersand("§c§l지원하지 않는 버전입니다\n\n"
                 + "§7이 서버는 §f1.20.4 이상§7만 접속할 수 있습니다.\n"
                 + "§7클라이언트를 §f1.20.4 ~ 1.21.11§7 사이로 맞춰주세요.");
     }
@@ -87,7 +87,7 @@ public final class ClientProtocolRegistry {
         if (reason == null) {
             return true;
         }
-        player.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize("§c" + reason));
+        player.sendMessage(org.qoneq.minestom.util.MessageUtils.legacyAmpersand("§c" + reason));
         return false;
     }
 
@@ -101,10 +101,10 @@ public final class ClientProtocolRegistry {
             return true;
         }
 
-        requester.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(Messages.fmt(Messages.langOf(requester),
+        requester.sendMessage(org.qoneq.minestom.util.MessageUtils.legacyAmpersand(Messages.fmt(Messages.langOf(requester),
                 "kit.block.other", target.getUsername(), kit.getDisplayName(), targetReason)));
         if (!requester.getUuid().equals(target.getUuid())) {
-            target.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(Messages.fmt(Messages.langOf(target),
+            target.sendMessage(org.qoneq.minestom.util.MessageUtils.legacyAmpersand(Messages.fmt(Messages.langOf(target),
                     "kit.block.other_warn", requester.getUsername(), kit.getDisplayName())));
         }
         return false;
@@ -125,10 +125,10 @@ public final class ClientProtocolRegistry {
                 continue;
             }
 
-            requester.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(Messages.fmt(Messages.langOf(requester),
+            requester.sendMessage(org.qoneq.minestom.util.MessageUtils.legacyAmpersand(Messages.fmt(Messages.langOf(requester),
                     "kit.block.other", participant.getUsername(), kit.getDisplayName(), reason)));
             if (!requester.getUuid().equals(participant.getUuid())) {
-                participant.sendMessage(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(Messages.fmt(Messages.langOf(participant),
+                participant.sendMessage(org.qoneq.minestom.util.MessageUtils.legacyAmpersand(Messages.fmt(Messages.langOf(participant),
                         "kit.block.self_ctx", kit.getDisplayName())));
             }
             return false;

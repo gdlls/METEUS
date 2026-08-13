@@ -27,6 +27,7 @@ public class VanillaPlayerStateFeature implements PlayerStateFeature, Registrabl
 	);
 	
 	public static final Tag<Block> LAST_CLIMBED_BLOCK = Tag.Transient("lastClimbedBlock");
+	private static final Key CLIMBABLE_TAG_KEY = Key.key("minecraft:climbable");
 	
 	@Override
 	public void init(EventNode<EntityInstanceEvent> node) {
@@ -51,7 +52,7 @@ public class VanillaPlayerStateFeature implements PlayerStateFeature, Registrabl
 	public boolean isClimbing(LivingEntity entity) {
 		if (entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR) return false;
 		
-		var tag = MinecraftServer.process().blocks().getTag(Key.key("minecraft:climbable"));
+		var tag = MinecraftServer.process().blocks().getTag(CLIMBABLE_TAG_KEY);
 		assert tag != null;
 		
 		Block block = Objects.requireNonNull(entity.getInstance()).getBlock(entity.getPosition());

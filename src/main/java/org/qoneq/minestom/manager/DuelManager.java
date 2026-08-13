@@ -2,7 +2,6 @@ package org.qoneq.minestom.manager;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.coordinate.Pos;
@@ -52,7 +51,7 @@ public class DuelManager {
     }
 
     private Component legacy(String text) {
-        return LegacyComponentSerializer.legacySection().deserialize(text);
+        return org.qoneq.minestom.util.MessageUtils.legacy(text);
     }
 
     public int getPlayingCount(PVPKit kit) {
@@ -114,6 +113,9 @@ public class DuelManager {
 
                 if (p1 != null && p2 != null && p1.isOnline() && p2.isOnline()) {
                     startDuel(p1, p2, kit, 1, true);
+                } else {
+                    if (p1 != null && p1.isOnline()) queue.offer(p1);
+                    if (p2 != null && p2.isOnline()) queue.offer(p2);
                 }
                 lobbyManager.updateAllLobbyDuelItems();
             }
@@ -466,9 +468,11 @@ public class DuelManager {
                     loserEloLoss = loserStats.getKitElo(kit) - oldLoserElo;
 
                     // Winner-only coin reward. Tokens and loser coins are intentionally not awarded.
-                    winnerStats.addCoins(50);
+                    // 신청(친선) 듀얼은 제외, 랭크(대기열) 듀얼만 지급.
+                    int duelReward = 1;
+                    winnerStats.addCoins(duelReward);
 
-                    winner.sendMessage(legacy("§e듀얼에서 승리했습니다! §a(+50 코인) §b" + kit.name() + " ELO: " + oldWinnerElo + " -> " + winnerStats.getKitElo(kit) + " (" + (winnerStats.getKitElo(kit) - oldWinnerElo) + ")"));
+                    winner.sendMessage(legacy("§e듀얼에서 승리했습니다! §a(+" + duelReward + " 코인) §b" + kit.name() + " ELO: " + oldWinnerElo + " -> " + winnerStats.getKitElo(kit) + " (" + (winnerStats.getKitElo(kit) - oldWinnerElo) + ")"));
                     loser.sendMessage(legacy("§c듀얼에서 패배했습니다. §b" + kit.name() + " ELO: " + oldLoserElo + " -> " + loserStats.getKitElo(kit) + " (" + (loserStats.getKitElo(kit) - oldLoserElo) + ")"));
                 } else {
                     winner.sendMessage(legacy("§e듀얼에서 승리했습니다! §7(친선전 - ELO 변동 없음)"));
@@ -508,10 +512,10 @@ public class DuelManager {
 
         // 3초 후 로비로 TP
         MinecraftServer.getSchedulerManager().buildTask(() -> {
-            if (p1 != null && p1.isOnline() && p1.getPlayerConnection() != null && p1.getPlayerConnection().isOnline()) {
+            if (p1 != null && p1.isOnline() && p1.getPlayerConnection() != null && p1.getPlayerConnection().isOnline() && !playerArenas.containsKey(p1.getUuid())) {
                 restoreLobbyState(p1);
             }
-            if (p2 != null && p2.isOnline() && p2.getPlayerConnection() != null && p2.getPlayerConnection().isOnline()) {
+            if (p2 != null && p2.isOnline() && p2.getPlayerConnection() != null && p2.getPlayerConnection().isOnline() && !playerArenas.containsKey(p2.getUuid())) {
                 restoreLobbyState(p2);
             }
 

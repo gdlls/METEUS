@@ -84,12 +84,14 @@ public class StatsGUI {
                                 .set(DataComponents.PROFILE,
                                                 new net.minestom.server.network.player.ResolvableProfile(target.getSkin()))
                                 .set(DataComponents.CUSTOM_NAME,
-                                                Component.text(target.getUsername(), NamedTextColor.AQUA, TextDecoration.BOLD)
-                                                                .append(Component.text("님의 프로필", NamedTextColor.WHITE))
-                                                                .decoration(TextDecoration.ITALIC, false))
+                                                GuiLayoutUtils.gradientBold(target.getUsername() + " 님의 프로필",
+                                                                "#80DEEA", "#00838F"))
                                 .set(DataComponents.LORE, List.of(
                                                 GuiLayoutUtils.line("랭크: ", NamedTextColor.GRAY)
-                                                                .append(stats.getRank().getPrefixComponent())
+                                                                .append(org.qoneq.minestom.manager.RankManager.getRankPrefix(
+                                                                                target.getUuid(),
+                                                                                org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                                                                                                target.getUuid(), stats.getRank())))
                                                                 .decoration(TextDecoration.ITALIC, false),
                                                 GuiLayoutUtils.line("길드: ", NamedTextColor.GRAY)
                                                                 .append(Component.text(
@@ -132,8 +134,6 @@ public class StatsGUI {
                         List.of(
                                 GuiLayoutUtils.line("보유 코인: ", NamedTextColor.GRAY)
                                         .append(Component.text(stats.getCoins(), NamedTextColor.GOLD)),
-                                GuiLayoutUtils.line("보유 토큰: ", NamedTextColor.GRAY)
-                                        .append(Component.text(stats.getTokens(), NamedTextColor.YELLOW)),
                                 GuiLayoutUtils.blank(),
                                 GuiLayoutUtils.line("클릭하여 상점 열기", NamedTextColor.YELLOW)));
         }

@@ -248,10 +248,13 @@ public class VanillaEffectFeature implements EffectFeature, RegistrableFeature {
 			particles = List.of();
 			invisible = true;
 		} else {
-			List<Potion> effects = entity.getActiveEffects().stream()
-					.map(TimedPotion::potion)
-					.filter(potion -> pending == null || potion.effect() != pending.effect())
-					.collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+			List<Potion> effects = new ArrayList<>();
+			for (TimedPotion timedPotion : entity.getActiveEffects()) {
+				Potion potion = timedPotion.potion();
+				if (pending == null || potion.effect() != pending.effect()) {
+					effects.add(potion);
+				}
+			}
 			if (pending != null) effects.add(pending);
 			if (effects.isEmpty()) {
 				ambient = false;

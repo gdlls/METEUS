@@ -18,13 +18,26 @@ public class KillMessageManager {
     private static final TextColor STREAK_GOLD = TextColor.color(0xFFAA00);
 
     public enum KillMessageStyle {
-        DEFAULT("통합 킬로그", "☠ %victim%님이 %weapon% %killer%님에게 살해당했습니다");
+        // ELITE+ 전용 스타일은 requiredRank 로 잠금. 그 미만 랭크는 선택/사용 불가.
+        // DEFAULT 는 기존 색상(☠·피해자 빨강, 무기·킬러 초록)을 그대로 유지한다.
+        DEFAULT("통합 킬로그", org.qoneq.minestom.rank.Rank.DEFAULT,
+                "§c☠ §c%victim%§f님이 §a%weapon% §a%killer%§f님에게 살해당했습니다"),
+        CLASSIC("클래식", org.qoneq.minestom.rank.Rank.DEFAULT,
+                "§f%killer% §7님이 §f%victim% §7님을 §f%weapon% §7으로 처치했습니다"),
+        DRAMATIC("드라마틱", org.qoneq.minestom.rank.Rank.ELITE,
+                "§6⚔ §e%killer% §7님이 §c%victim% §7님을 §6%weapon% §7으로 처치했습니다"),
+        EPIC("에픽", org.qoneq.minestom.rank.Rank.ELITE,
+                "§d✦ §5%killer% §7님이 §d%victim% §7님을 §5%weapon% §7으로 처치했습니다"),
+        LEGEND("레전드", org.qoneq.minestom.rank.Rank.ELITE,
+                "§b⚡ §9%killer% §7님이 §b%victim% §7님을 §9%weapon% §7으로 처치했습니다");
 
         private final String displayName;
         private final String format;
+        private final org.qoneq.minestom.rank.Rank requiredRank;
 
-        KillMessageStyle(String displayName, String format) {
+        KillMessageStyle(String displayName, org.qoneq.minestom.rank.Rank requiredRank, String format) {
             this.displayName = displayName;
+            this.requiredRank = requiredRank;
             this.format = format;
         }
 
@@ -34,6 +47,10 @@ public class KillMessageManager {
 
         public String getFormat() {
             return format;
+        }
+
+        public org.qoneq.minestom.rank.Rank getRequiredRank() {
+            return requiredRank;
         }
     }
 
@@ -57,19 +74,26 @@ public class KillMessageManager {
     }
 
     public void broadcastKillMessage(Player killer, Player victim, ItemStack weapon) {
-        Component message = Component.empty()
-                .append(Component.text("☠ ", KILL_RED))
-                .append(Component.text(victim.getUsername(), KILL_RED))
-                .append(Component.text("님이 ", NamedTextColor.WHITE))
-                .append(Component.text(getWeaponGlyph(weapon) + " ", KILL_GREEN))
-                .append(Component.text(killer.getUsername(), KILL_GREEN))
-                .append(Component.text("님에게 살해당했습니다 ", NamedTextColor.WHITE))
+        // 킬러가 선택한 스타일 포맷을 실제로 사용 (이전엔 무조건 DEFAULT 하드코딩)
+        KillMessageStyle style = getPlayerStyle(killer.getUuid());
+        String text = style.getFormat()
+                .replace("%killer%", killer.getUsername())
+                .replace("%victim%", victim.getUsername())
+                .replace("%weapon%", getWeaponGlyph(weapon));
+
+        Component message = parseFormat(text)
+                .append(Component.text(" ", NamedTextColor.WHITE))
                 .append(Component.text("(", NamedTextColor.WHITE))
                 .append(Component.text("❤ ", KILL_RED))
                 .append(Component.text(String.format("%.2f", Math.max(0.0f, killer.getHealth())), KILL_RED))
                 .append(Component.text(")", NamedTextColor.WHITE));
 
         MinecraftServer.getConnectionManager().getOnlinePlayers().forEach(p -> p.sendMessage(message));
+    }
+
+    /** § 코드가 포함된 킬 메시지 포맷을 컴포넌트로 변환. */
+    private Component parseFormat(String text) {
+        return org.qoneq.minestom.util.MessageUtils.legacy(text);
     }
 
     public void broadcastKillstreakMessage(Player player, int killstreak) {

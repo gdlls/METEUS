@@ -70,6 +70,11 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 	public static final net.minestom.server.tag.Tag<Double> IMPULSE_IMPACT_Y = net.minestom.server.tag.Tag.Double("impulse_impact_y");
 	public static final net.minestom.server.tag.Tag<Boolean> IMPULSE_IGNORE_FALL = net.minestom.server.tag.Tag.Boolean("impulse_ignore_fall");
 	private static final Tag<Long> LAST_LAVA_FALL_TICK = Tag.Transient("lastLavaFallTick");
+	
+	private static final Key FENCES_KEY = Key.key("minecraft:fences");
+	private static final Key WALLS_KEY = Key.key("minecraft:walls");
+	private static final Key FENCE_GATES_KEY = Key.key("minecraft:fence_gates");
+
 	public static void resetImpulseContext(net.minestom.server.entity.Player p) {
 		p.removeTag(IMPULSE_GRACE_TICKS);
 		p.removeTag(IMPULSE_IMPACT_Y);
@@ -158,12 +163,12 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 				if (entity instanceof Player player) tryResetImpulseContext(player);
 				return;
 			}
-			if (feetBlock.compare(Block.WATER) || aboveBlock.compare(Block.WATER)) {
+			if (isInWater(feetBlock) || isInWater(aboveBlock)) {
 				entity.setTag(FALL_DISTANCE, 0.0);
 				if (entity instanceof Player player) tryResetImpulseContext(player);
 				return;
 			}
-			if (feetBlock.compare(Block.LAVA) || aboveBlock.compare(Block.LAVA)) {
+			if (feetBlock != null && (feetBlock.compare(Block.LAVA) || aboveBlock.compare(Block.LAVA))) {
 				long tick = entity.getAliveTicks();
 				Long lastLavaTick = entity.getTag(LAST_LAVA_FALL_TICK);
 				if (lastLavaTick == null || lastLavaTick != tick) {
@@ -329,9 +334,9 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 		Block block = instance.getBlock(offsetDown);
 		
 		Registries registries = MinecraftServer.process();
-		var fences = registries.blocks().getTag(Key.key("minecraft:fences"));
-		var walls = registries.blocks().getTag(Key.key("minecraft:walls"));
-		var fenceGates = registries.blocks().getTag(Key.key("minecraft:fence_gates"));
+		var fences = registries.blocks().getTag(FENCES_KEY);
+		var walls = registries.blocks().getTag(WALLS_KEY);
+		var fenceGates = registries.blocks().getTag(FENCE_GATES_KEY);
 
 		var key = block.asKey();
 		
@@ -347,5 +352,12 @@ public class VanillaFallFeature implements FallFeature, RegistrableFeature {
 		}
 		
 		return offset;
+	}
+
+	private static boolean isInWater(Block block) {
+		if (block == null) return false;
+		if (block.compare(Block.WATER)) return true;
+		String waterlogged = block.getProperty("waterlogged");
+		return "true".equals(waterlogged);
 	}
 }

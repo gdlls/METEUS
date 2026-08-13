@@ -1,5 +1,6 @@
 package org.qoneq.minestom.command;
 
+import net.minestom.server.command.builder.CommandExecutor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.entity.Player;
 import org.qoneq.minestom.gui.KitSelectorGUI;
@@ -18,12 +19,14 @@ public class KitCommand extends Command {
             kitSelectorGUI.open(player);
         });
 
-        var subCommandArg = ArgumentType.Word("sub").from("custom");
+        var subCommandArg = ArgumentType.Word("sub").from("custom", "커스텀");
         
-        addSyntax((sender, context) -> {
+        CommandExecutor customExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             KitCustomizationGUI.open(player, manager);
-        }, ArgumentType.Literal("custom"));
+        };
+        addSyntax(customExec, ArgumentType.Literal("custom"));
+        addSyntax(customExec, ArgumentType.Literal("커스텀"));
     }
 }

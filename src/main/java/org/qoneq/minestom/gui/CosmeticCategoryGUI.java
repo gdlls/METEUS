@@ -62,8 +62,12 @@ public class CosmeticCategoryGUI {
                 lore.add(GuiLayoutUtils.line("[소유 중]", NamedTextColor.GREEN));
                 lore.add(GuiLayoutUtils.line("클릭하여 즉시 장착", NamedTextColor.YELLOW));
             } else {
+                // 닉네임 사용 중에는 선택 랭크 기준 할인 (실제 구매 처리와 동일하게)
+                org.qoneq.minestom.rank.Rank effectiveRank =
+                        org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                                player.getUuid(), stats.getRank());
                 int originalPrice = cosmetic.getPrice();
-                int discount = stats.getRank().getShopDiscount();
+                int discount = effectiveRank.getShopDiscount();
                 int finalPrice = originalPrice;
                 if (discount > 0) {
                     finalPrice = originalPrice * (100 - discount) / 100;
@@ -73,7 +77,7 @@ public class CosmeticCategoryGUI {
                     lore.add(GuiLayoutUtils.line("가격: ", NamedTextColor.GRAY)
                             .append(Component.text(originalPrice + " 코인", NamedTextColor.GOLD, TextDecoration.STRIKETHROUGH))
                             .append(Component.text(" -> " + finalPrice + " 코인", NamedTextColor.YELLOW)));
-                    lore.add(GuiLayoutUtils.line("(" + stats.getRank().name() + " 랭크 " + discount + "% 할인 적용)", NamedTextColor.WHITE));
+                    lore.add(GuiLayoutUtils.line("(" + effectiveRank.name() + " 랭크 " + discount + "% 할인 적용)", NamedTextColor.WHITE));
                 } else {
                     lore.add(GuiLayoutUtils.line("가격: " + originalPrice + " 코인", NamedTextColor.GOLD));
                 }

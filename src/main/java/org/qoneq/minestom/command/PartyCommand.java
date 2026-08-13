@@ -3,6 +3,7 @@ package org.qoneq.minestom.command;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.builder.CommandExecutor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.entity.Player;
@@ -24,24 +25,28 @@ public class PartyCommand extends Command {
             }
         });
 
-        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
+        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true)
+                .setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var playerNameArg = ArgumentType.Word("playerName").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var subCommandArg = ArgumentType.Word("sub").from("create", "disband", "invite", "accept", "deny", "leave",
-                "kick", "fight", "transfer", "join", "public", "help");
+                "kick", "fight", "transfer", "join", "public", "help",
+                "해체", "수락", "거절", "나가기", "추방", "참가", "공개", "도움말");
         var kitArg = ArgumentType.Word("kit")
                 .from(java.util.Arrays.stream(PVPKit.values()).map(Enum::name).toArray(String[]::new));
-        var battleModeArg = ArgumentType.Word("mode").from("relay", "tournament");
+        var battleModeArg = ArgumentType.Word("mode").from("relay", "tournament", "릴레이", "토너먼트");
         var nameArg = ArgumentType.String("name").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
-        // /party create
-        addSyntax((sender, context) -> {
+        // /party create | /party 생성
+        CommandExecutor createExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             partyManager.createParty(player);
-        }, ArgumentType.Literal("create"));
+        };
+        addSyntax(createExec, ArgumentType.Literal("create"));
+        addSyntax(createExec, ArgumentType.Literal("생성"));
 
-        // /party invite <player>
-        addSyntax((sender, context) -> {
+        // /party invite <player> | /party 초대 <player>
+        CommandExecutor inviteExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             Player target = org.qoneq.minestom.util.PlayerUtils.getOnlinePlayerByUsername(context.get(playerNameArg));
@@ -50,13 +55,15 @@ public class PartyCommand extends Command {
                 return;
             }
             partyManager.invitePlayer(player, target);
-        }, ArgumentType.Literal("invite"), playerNameArg);
+        };
+        addSyntax(inviteExec, ArgumentType.Literal("invite"), playerNameArg);
+        addSyntax(inviteExec, ArgumentType.Literal("초대"), playerNameArg);
 
         // /party accept/deny/leave/kick/disband/public/help
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
-            String sub = context.get(subCommandArg);
+            String sub = toSubEnglish(context.get(subCommandArg));
             if (sub.equals("accept")) {
                 partyManager.acceptInvite(player);
             } else if (sub.equals("deny")) {
@@ -81,8 +88,8 @@ public class PartyCommand extends Command {
             }
         }, subCommandArg);
 
-        // /party kick <player>
-        addSyntax((sender, context) -> {
+        // /party kick <player> | /party 추방 <player>
+        CommandExecutor kickExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             Player target = context.get(playerArg).findFirstPlayer(sender);
@@ -91,10 +98,12 @@ public class PartyCommand extends Command {
                 return;
             }
             partyManager.kickPlayer(player, target);
-        }, ArgumentType.Literal("kick"), playerArg);
+        };
+        addSyntax(kickExec, ArgumentType.Literal("kick"), playerArg);
+        addSyntax(kickExec, ArgumentType.Literal("추방"), playerArg);
 
-        // /party transfer <player>
-        addSyntax((sender, context) -> {
+        // /party transfer <player> | /party 위임 <player>
+        CommandExecutor transferExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             Player target = context.get(playerArg).findFirstPlayer(sender);
@@ -103,10 +112,12 @@ public class PartyCommand extends Command {
                 return;
             }
             partyManager.transferLeader(player, target);
-        }, ArgumentType.Literal("transfer"), playerArg);
+        };
+        addSyntax(transferExec, ArgumentType.Literal("transfer"), playerArg);
+        addSyntax(transferExec, ArgumentType.Literal("위임"), playerArg);
 
-        // /party join <player>
-        addSyntax((sender, context) -> {
+        // /party join <player> | /party 참가 <player>
+        CommandExecutor joinExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             Player target = context.get(playerArg).findFirstPlayer(sender);
@@ -115,7 +126,9 @@ public class PartyCommand extends Command {
                 return;
             }
             partyManager.joinPublicParty(player, target);
-        }, ArgumentType.Literal("join"), playerArg);
+        };
+        addSyntax(joinExec, ArgumentType.Literal("join"), playerArg);
+        addSyntax(joinExec, ArgumentType.Literal("참가"), playerArg);
 
         // /party fight <kit> (Random Split)
         addSyntax((sender, context) -> {
@@ -135,7 +148,7 @@ public class PartyCommand extends Command {
             try {
                 String modeStr = context.get(battleModeArg);
                 PVPKit kit = PVPKit.valueOf(context.get(kitArg).toUpperCase());
-                if (modeStr.equalsIgnoreCase("relay")) {
+                if (modeStr.equalsIgnoreCase("relay") || modeStr.equalsIgnoreCase("릴레이")) {
                     // 릴레이는 랜덤 스플릿의 KOF 버전으로 가정, 혹은 팀전 KOF
                     // 일단 Random Split 기반 KOF
                     org.qoneq.minestom.party.Party party = partyManager.getPlayerParty(player.getUuid());
@@ -160,7 +173,7 @@ public class PartyCommand extends Command {
                         else team2.add(members.get(i));
                     }
                     partyBattleManager.startMultiTeamBattle(java.util.List.of(team1, team2), kit, "릴레이전", PartyBattleManager.BattleMode.RELAY);
-                } else if (modeStr.equalsIgnoreCase("tournament")) {
+                } else if (modeStr.equalsIgnoreCase("tournament") || modeStr.equalsIgnoreCase("토너먼트")) {
                     tournamentManager.startIntraPartyTournament(player, kit);
                 }
             } catch (Exception e) {
@@ -198,6 +211,20 @@ public class PartyCommand extends Command {
                 partyBattleManager.denyPartyVsParty(player);
             }
         }, ArgumentType.Literal("fight"), ArgumentType.Literal("deny"));
+    }
+
+    private static String toSubEnglish(String sub) {
+        return switch (sub) {
+            case "해체" -> "disband";
+            case "수락" -> "accept";
+            case "거절" -> "deny";
+            case "나가기" -> "leave";
+            case "추방" -> "kick";
+            case "참가" -> "join";
+            case "공개" -> "public";
+            case "도움말" -> "help";
+            default -> sub;
+        };
     }
 
     private void sendHelp(Player player) {

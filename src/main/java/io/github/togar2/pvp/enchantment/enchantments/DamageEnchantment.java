@@ -133,18 +133,17 @@ public class DamageEnchantment extends CombatEnchantment {
     }
 
     // Bane of Arthropods의 Slowness effect 포뮬러.
-    // vanilla 1.21.11 DamageEnchantment#doPostDamage:
-    //   - spider/cave_spider: 20 * level ticks (1초/레벨)
-    //   - 그 외 arthropod(bee, silverfish): 80 ticks (4초 고정)
-    // amplifier는 항상 3 (Slowness IV).
+    // vanilla 1.21.11 (data/minecraft/enchantment/bane_of_arthropods.json):
+    // post_attack apply_mob_effect — amplifier 3 (Slowness IV), duration
+    // 1.5s + 0.5s×(level−1) (모든 arthropod 동일). 이전 1.21.0~1.21.3 시대의
+    // "spider 20×level / 그 외 80틱" 하드코딩은 데이터 기반으로 대체됐다.
     public static final int BANE_SLOWNESS_AMPLIFIER = 3;
-    public static final int BANE_SLOWNESS_DURATION_NON_SPIDER_TICKS = 80;
+    public static final float BANE_SLOWNESS_BASE_SECONDS = 1.5F;
+    public static final float BANE_SLOWNESS_PER_LEVEL_SECONDS = 0.5F;
 
     public static int baneSlownessDurationTicks(int baneLevel, EntityType targetType) {
         if (baneLevel <= 0) return 0;
-        if (targetType == EntityType.SPIDER || targetType == EntityType.CAVE_SPIDER) {
-            return 20 * baneLevel;
-        }
-        return BANE_SLOWNESS_DURATION_NON_SPIDER_TICKS;
+        return Math.round((BANE_SLOWNESS_BASE_SECONDS
+                + BANE_SLOWNESS_PER_LEVEL_SECONDS * (baneLevel - 1)) * 20.0F);
     }
 }

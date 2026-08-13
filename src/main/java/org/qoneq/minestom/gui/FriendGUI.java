@@ -84,7 +84,8 @@ public class FriendGUI {
 
         inventory.setItemStack(SLOT_BACK, GuiLayoutUtils.backButton());
         inventory.setItemStack(SLOT_ADD, GuiLayoutUtils.namedButton(
-                Material.EMERALD, "친구 추가", NamedTextColor.WHITE,
+                Material.EMERALD,
+                GuiLayoutUtils.gradientBold("친구 추가", "#A5D6A7", "#2E7D32"),
                 List.of(
                         GuiLayoutUtils.line("플레이어의 이름을 입력하여", NamedTextColor.GRAY),
                         GuiLayoutUtils.line("친구를 추가합니다.", NamedTextColor.GRAY))));
@@ -116,7 +117,7 @@ public class FriendGUI {
 
     private ItemStack buildRequestItem(String requesterName) {
         return ItemStack.builder(Material.PAPER)
-                .set(DataComponents.CUSTOM_NAME, Component.text("친구 요청", NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
+                .set(DataComponents.CUSTOM_NAME, Component.text("친구 요청", NamedTextColor.YELLOW, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, List.of(
                         GuiLayoutUtils.line(requesterName + " 님이 친구 요청을 보냈습니다.", NamedTextColor.GRAY),
                         GuiLayoutUtils.blank(),

@@ -44,32 +44,38 @@ public class GuildGUI {
 
         if (guild == null) {
             inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
-                    Material.EMERALD, "길드 생성",
+                    Material.EMERALD,
+                    GuiLayoutUtils.gradientBold("길드 생성", "#A5D6A7", "#2E7D32"),
                     "나만의 길드를 만드세요!", "클릭하여 길드 생성하기"));
             inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.buttonWithDescription(
-                    Material.BOOK, "길드 가입",
+                    Material.BOOK,
+                    GuiLayoutUtils.gradientBold("길드 가입", "#80DEEA", "#00838F"),
                     "다른 플레이어의 초대를 받아 길드에 가입하세요.",
                     "클릭하여 초대 수락하기"));
         } else {
             inventory.setItemStack(SLOT_INFO, GuiLayoutUtils.namedButton(
-                    Material.PAPER, "내 길드 정보", NamedTextColor.WHITE,
+                    Material.PAPER,
+                    GuiLayoutUtils.gradientBold("내 길드 정보", "#FFD54F", "#F57F17"),
                     List.of(
                             GuiLayoutUtils.line("이름: " + guild.getName(), NamedTextColor.GRAY),
                             GuiLayoutUtils.line("멤버: " + guild.getMembers().size() + "명", NamedTextColor.GRAY),
                             GuiLayoutUtils.blank(),
                             GuiLayoutUtils.line("클릭하여 상세 정보 보기", NamedTextColor.YELLOW))));
             inventory.setItemStack(SLOT_CREATE, GuiLayoutUtils.buttonWithDescription(
-                    Material.PLAYER_HEAD, "길드 초대",
+                    Material.PLAYER_HEAD,
+                    GuiLayoutUtils.gradientBold("길드 초대", "#EA80FC", "#8E24AA"),
                     "다른 플레이어를 초대합니다.", "클릭하여 플레이어 초대하기"));
 
             if (guild.isOwner(player.getUuid())) {
                 inventory.setItemStack(SLOT_INVITE, GuiLayoutUtils.buttonWithDescription(
-                        Material.NAME_TAG, "길드 색상 변경",
+                        Material.NAME_TAG,
+                        GuiLayoutUtils.gradientBold("길드 색상 변경", "#CE93D8", "#6A1B9A"),
                         "길드의 이름 색상을 변경합니다.", "클릭하여 색상 선택 창 열기"));
             }
 
             inventory.setItemStack(SLOT_LEAVE, GuiLayoutUtils.namedButton(
-                    Material.REDSTONE_BLOCK, "길드 탈퇴", NamedTextColor.WHITE,
+                    Material.REDSTONE_BLOCK,
+                    GuiLayoutUtils.gradientBold("길드 탈퇴", "#EF9A9A", "#C62828"),
                     List.of(
                             GuiLayoutUtils.line("현재 길드에서 탈퇴합니다.", NamedTextColor.GRAY),
                             GuiLayoutUtils.blank(),
@@ -126,7 +132,9 @@ public class GuildGUI {
             case SLOT_INVITE -> {
                 if (guild.isOwner(player.getUuid())) {
                     org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
-                    if (stats != null && stats.getRank().canGuildColor()) {
+                    // 닉네임 사용 중에는 선택 랭크 기준
+                    if (stats != null && org.qoneq.minestom.manager.NickManager.getEffectiveRank(
+                            player.getUuid(), stats.getRank()).canGuildColor()) {
                         GuiLayoutUtils.playClick(player);
                         new GuildColorGUI(guild, this).open(player);
                     } else {

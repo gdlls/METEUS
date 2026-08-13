@@ -13,19 +13,29 @@ import java.util.Set;
 public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boolean outOfWorld,
                              boolean unblockable, boolean fire, ScaleWithDifficulty scaleWithDifficulty,
                              boolean magic, boolean explosive, boolean fall, boolean thorns, boolean projectile,
-                             boolean freeze, boolean bypassesCooldown) {
+                             boolean freeze, boolean bypassesCooldown, boolean noImpact, boolean bypassesShield) {
 	private static final DamageTypeInfo DEFAULT = new DamageTypeInfo();
 
 	public DamageTypeInfo() {
 		this(
 				false, false, false,
 				false, false, ScaleWithDifficulty.NEVER,
-				false, false, false, false, false, false, false
+				false, false, false, false, false, false, false,
+				false, false
 		);
 	}
 
 	public static DamageTypeInfo of(RegistryKey<DamageType> type) {
-		return INFO_MAP.getOrDefault(type, DEFAULT);
+		DamageTypeInfo info = INFO_MAP.getOrDefault(type, DEFAULT);
+		// vanilla 1.21.11 data/minecraft/tags/damage_type/bypasses_shield.json:
+		// #bypasses_armor 전체 + cactus/campfire/dry_out/falling_anvil/
+		// falling_stalactite/hot_floor/in_fire/lava/lightning_bolt/sweet_berry_bush.
+		// falling_block은 목록에 없다 (falling_anvil/falling_stalactite만 방패 우회).
+		if (BYPASSES_SHIELD.contains(type)) info = info.bypassesShield(true);
+		// vanilla 1.21.11 data/minecraft/tags/damage_type/no_impact.json: {drown}만
+		// 피격 애니메이션을 생략한다.
+		if (DamageType.DROWN.equals(type)) info = info.noImpact(true);
+		return info;
 	}
 
 	private static final Set<RegistryKey<DamageType>> NO_KNOCKBACK = Set.of(
@@ -41,6 +51,16 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 	);
 	private static final Set<RegistryKey<DamageType>> BYPASSES_INVULNERABILITY = Set.of(
 			DamageType.OUT_OF_WORLD, DamageType.GENERIC_KILL
+	);
+	private static final Set<RegistryKey<DamageType>> BYPASSES_SHIELD = Set.of(
+			DamageType.ON_FIRE, DamageType.IN_WALL, DamageType.CRAMMING, DamageType.DROWN,
+			DamageType.FLY_INTO_WALL, DamageType.GENERIC, DamageType.WITHER, DamageType.DRAGON_BREATH,
+			DamageType.STARVE, DamageType.FALL, DamageType.ENDER_PEARL, DamageType.FREEZE,
+			DamageType.STALAGMITE, DamageType.MAGIC, DamageType.INDIRECT_MAGIC, DamageType.OUT_OF_WORLD,
+			DamageType.GENERIC_KILL, DamageType.SONIC_BOOM, DamageType.OUTSIDE_BORDER,
+			DamageType.CACTUS, DamageType.CAMPFIRE, DamageType.DRY_OUT, DamageType.FALLING_ANVIL,
+			DamageType.FALLING_STALACTITE, DamageType.HOT_FLOOR, DamageType.IN_FIRE, DamageType.LAVA,
+			DamageType.LIGHTNING_BOLT, DamageType.SWEET_BERRY_BUSH
 	);
 	private static final Set<RegistryKey<DamageType>> BYPASSES_EFFECTS = Set.of(
 			DamageType.STARVE
@@ -79,7 +99,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			put(DamageType.ON_FIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
 			put(DamageType.LAVA, new DamageTypeInfo().fire(true));
 			put(DamageType.HOT_FLOOR, new DamageTypeInfo().fire(true));
-			put(DamageType.CAMPFIRE, new DamageTypeInfo().bypassesArmor(true).fire(true));
+			put(DamageType.CAMPFIRE, new DamageTypeInfo().fire(true));
 			put(DamageType.FIREBALL, new DamageTypeInfo().projectile(true).fire(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 			put(DamageType.UNATTRIBUTED_FIREBALL, new DamageTypeInfo().projectile(true).fire(true).scale(ScaleWithDifficulty.WHEN_CAUSED_BY_LIVING_NON_PLAYER));
 
@@ -88,10 +108,13 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 			put(DamageType.CRAMMING, new DamageTypeInfo().bypassesArmor(true).bypassesCooldown(true));
 			put(DamageType.DROWN, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.STARVE, new DamageTypeInfo().bypassesArmor(true).unblockable(true).bypassesCooldown(true));
-			put(DamageType.CACTUS, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.LIGHTNING_BOLT, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.DRY_OUT, new DamageTypeInfo().bypassesArmor(true));
-			put(DamageType.SWEET_BERRY_BUSH, new DamageTypeInfo().bypassesArmor(true));
+			// vanilla 1.21.11 (data/minecraft/tags/damage_type/bypasses_armor.json):
+			// cactus/sweet_berry_bush/campfire/lightning_bolt/dry_out 는 갑옷을
+			// 우회하지 않는다 — 갑옷 포인트가 피해를 줄이고 방어구 내구도가 닳는다.
+			put(DamageType.CACTUS, new DamageTypeInfo());
+			put(DamageType.LIGHTNING_BOLT, new DamageTypeInfo());
+			put(DamageType.DRY_OUT, new DamageTypeInfo());
+			put(DamageType.SWEET_BERRY_BUSH, new DamageTypeInfo());
 			put(DamageType.FLY_INTO_WALL, new DamageTypeInfo().bypassesArmor(true));
 			put(DamageType.OUT_OF_WORLD, new DamageTypeInfo().bypassesArmor(true).outOfWorld(true).unblockable(true).bypassesCooldown(true));
 			put(DamageType.GENERIC, new DamageTypeInfo().bypassesArmor(true));
@@ -147,7 +170,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -156,7 +179,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -165,7 +188,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -174,7 +197,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -183,7 +206,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -192,7 +215,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scale,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -201,7 +224,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -210,7 +233,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -219,7 +242,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -228,7 +251,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -237,7 +260,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -246,7 +269,7 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 
@@ -255,7 +278,25 @@ public record DamageTypeInfo(boolean damagesHelmet, boolean bypassesArmor, boole
 				damagesHelmet, bypassesArmor, outOfWorld,
 				unblockable, fire, scaleWithDifficulty,
 				magic, explosive, fall, thorns, projectile,
-				freeze, bypassesCooldown
+				freeze, bypassesCooldown, noImpact, bypassesShield
+		);
+	}
+
+	public DamageTypeInfo noImpact(boolean noImpact) {
+		return new DamageTypeInfo(
+				damagesHelmet, bypassesArmor, outOfWorld,
+				unblockable, fire, scaleWithDifficulty,
+				magic, explosive, fall, thorns, projectile,
+				freeze, bypassesCooldown, noImpact, bypassesShield
+		);
+	}
+
+	public DamageTypeInfo bypassesShield(boolean bypassesShield) {
+		return new DamageTypeInfo(
+				damagesHelmet, bypassesArmor, outOfWorld,
+				unblockable, fire, scaleWithDifficulty,
+				magic, explosive, fall, thorns, projectile,
+				freeze, bypassesCooldown, noImpact, bypassesShield
 		);
 	}
 

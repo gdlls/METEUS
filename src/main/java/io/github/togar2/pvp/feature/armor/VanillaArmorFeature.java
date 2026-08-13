@@ -48,23 +48,41 @@ public class VanillaArmorFeature implements ArmorFeature {
 	 */
 	public float getDamageWithProtection(LivingEntity entity, DamageType type, float amount, int breachLevel) {
 		// Delegate to VanillaCombatEngine for single source of truth
-		// Step 1: Armor + toughness + breach
+		// vanilla 1.21.11 (LivingEntity.hurtServer:1246-1258): 갑옷/강인도 감소는
+		// bypasses_armor 태그가 아닐 때만 적용된다 (fall/ender_pearl/on_fire/magic/
+		// wither/drown/freeze/starve 등은 갑옷을 우회). 이전에는 이 가드가 없어
+		// 갑옷이 낙하/상태이상 피해까지 줄여 바닐라보다 방어가 강했다.
 		RegistryKey<DamageType> typeKey = MinecraftServer.getDamageTypeRegistry().getKey(type);
+		DamageTypeInfo typeInfo = DamageTypeInfo.of(typeKey);
 		net.minestom.server.entity.damage.Damage source = new net.minestom.server.entity.damage.Damage(typeKey, null, null, null, amount);
-		amount = VanillaCombatEngine.getDamageAfterArmorAbsorb(amount,
-				(float) entity.getAttributeValue(Attribute.ARMOR),
-				(float) entity.getAttributeValue(Attribute.ARMOR_TOUGHNESS),
-				breachLevel);
-		if (amount <= 0.0F) return 0.0F;
 		
-		// Step 2: Resistance effect
-		amount = VanillaCombatEngine.applyResistanceEffect(entity, amount);
-		if (amount <= 0.0F) return 0.0F;
+		// Step 1: Armor + toughness + breach
+		if (!typeInfo.bypassesArmor()) {
+			amount = VanillaCombatEngine.getDamageAfterArmorAbsorb(amount,
+					(float) entity.getAttributeValue(Attribute.ARMOR),
+					(float) entity.getAttributeValue(Attribute.ARMOR_TOUGHNESS),
+					breachLevel);
+			if (amount <= 0.0F) return 0.0F;
+		}
 		
-		// Step 3: Enchantment protection (EPF)
-		float epf = VanillaCombatEngine.getEnchantmentProtectionFactor(entity, source);
-		if (epf > 0.0F) {
-			amount = VanillaCombatEngine.getDamageAfterMagicAbsorb(amount, epf);
+		// Step 2: Resistance effect — vanilla 1.21.11 (LivingEntity.modifyAppliedDamage:
+		// 1825-1857): bypasses_effects(starve)면 전부 건너뛰고, 저항은
+		// bypasses_resistance(out_of_world/generic_kill)도 건너뛴다.
+		if (!DamageTypeInfo.bypassesEffects(typeKey)
+				&& !DamageTypeInfo.bypassesResistance(typeKey)) {
+			amount = VanillaCombatEngine.applyResistanceEffect(entity, amount);
+			if (amount <= 0.0F) return 0.0F;
+		}
+		
+		// Step 3: Enchantment protection EPF — bypasses_effects(starve)와
+		// bypasses_enchantments(sonic_boom) 모두 건너뛴다. getEnchantmentProtectionFactor가
+		// 내부에서 bypasses_invulnerability(보이드)도 차단한다.
+		if (!DamageTypeInfo.bypassesEffects(typeKey)
+				&& !DamageTypeInfo.bypassesEnchantments(typeKey)) {
+			float epf = VanillaCombatEngine.getEnchantmentProtectionFactor(entity, source);
+			if (epf > 0.0F) {
+				amount = VanillaCombatEngine.getDamageAfterMagicAbsorb(amount, epf);
+			}
 		}
 		return amount;
 	}

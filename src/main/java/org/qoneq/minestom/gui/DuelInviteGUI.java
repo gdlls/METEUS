@@ -39,7 +39,7 @@ public class DuelInviteGUI {
         open(player, target, PVPKit.SWORD, 1, true);
     }
 
-    private static void open(Player player, Player target, PVPKit kit, int winningScore) {
+    public static void open(Player player, Player target, PVPKit kit, int winningScore) {
         open(player, target, kit, winningScore, false);
     }
 
@@ -57,10 +57,10 @@ public class DuelInviteGUI {
 
         inventory.setItemStack(INFO_SLOT, infoItem(target));
 
-        PVPKit[] kits = PVPKit.values();
+        java.util.List<PVPKit> kits = getDisplayKits();
         int[] kitSlots = getKitSlots();
-        for (int i = 0; i < kits.length && i < kitSlots.length; i++) {
-            PVPKit current = kits[i];
+        for (int i = 0; i < kits.size() && i < kitSlots.length; i++) {
+            PVPKit current = kits.get(i);
             inventory.setItemStack(kitSlots[i], kitItem(current, current == draft.kit()));
         }
 
@@ -68,10 +68,14 @@ public class DuelInviteGUI {
         inventory.setItemStack(ROUND_SLOT, roundItem(draft.winningScore()));
         inventory.setItemStack(BACK_SLOT, action(Material.ARROW, "이전 메뉴", NamedTextColor.WHITE, List.of(
                 line("플레이어 메뉴로 돌아갑니다.", NamedTextColor.GRAY))));
-        inventory.setItemStack(SEND_SLOT, action(Material.LIME_DYE, "듀얼 요청 보내기", NamedTextColor.WHITE, List.of(
-                line("상대가 수락하면 설정한 조건으로 시작됩니다.", NamedTextColor.GRAY),
-                GuiLayoutUtils.blank(),
-                line("클릭해서 요청", NamedTextColor.YELLOW))));
+        inventory.setItemStack(SEND_SLOT, ItemStack.builder(Material.LIME_DYE)
+                .set(DataComponents.CUSTOM_NAME,
+                        GuiLayoutUtils.gradientBold("듀얼 요청 보내기", "#A5D6A7", "#2E7D32"))
+                .set(DataComponents.LORE, List.of(
+                        line("상대가 수락하면 설정한 조건으로 시작됩니다.", NamedTextColor.GRAY),
+                        GuiLayoutUtils.blank(),
+                        line("클릭해서 요청", NamedTextColor.YELLOW)))
+                .build());
         inventory.setItemStack(CLOSE_SLOT, action(Material.BARRIER, "닫기", NamedTextColor.WHITE, List.of(
                 line("설정을 취소합니다.", NamedTextColor.GRAY))));
 
@@ -128,8 +132,13 @@ public class DuelInviteGUI {
         PVPKit selectedKit = kitBySlot(slot);
         if (selectedKit != null) {
             if (target != null) {
-                GuiLayoutUtils.playClick(player);
-                open(player, target, selectedKit, draft.winningScore());
+                if (selectedKit == PVPKit.CRYSTAL) {
+                    GuiLayoutUtils.playClick(player);
+                    CrystalSubKitGUI.openForDuelInvite(player, target.getUsername(), draft.winningScore());
+                } else {
+                    GuiLayoutUtils.playClick(player);
+                    open(player, target, selectedKit, draft.winningScore());
+                }
             }
             return;
         }
@@ -148,15 +157,23 @@ public class DuelInviteGUI {
         }
     }
 
+    private static java.util.List<PVPKit> getDisplayKits() {
+        java.util.List<PVPKit> displayKits = new java.util.ArrayList<>();
+        for (PVPKit kit : PVPKit.values()) {
+            if (kit != PVPKit.VANILLA) displayKits.add(kit);
+        }
+        return displayKits;
+    }
+
     private static int[] getKitSlots() {
-        return GuiLayoutUtils.getCenteredSlots(PVPKit.values().length, 6);
+        return GuiLayoutUtils.getCenteredSlots(getDisplayKits().size(), 6);
     }
 
     private static PVPKit kitBySlot(int slot) {
-        PVPKit[] kits = PVPKit.values();
+        java.util.List<PVPKit> kits = getDisplayKits();
         int[] kitSlots = getKitSlots();
-        for (int i = 0; i < kitSlots.length && i < kits.length; i++) {
-            if (kitSlots[i] == slot) return kits[i];
+        for (int i = 0; i < kitSlots.length && i < kits.size(); i++) {
+            if (kitSlots[i] == slot) return kits.get(i);
         }
         return null;
     }

@@ -14,7 +14,7 @@ public class SitCommand extends Command {
     public static final net.minestom.server.tag.Tag<Boolean> SIT_TAG = net.minestom.server.tag.Tag.Boolean("is_sitting");
 
     public SitCommand() {
-        super("sit");
+        super("sit", "앉기");
 
         setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player)) {

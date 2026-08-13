@@ -112,12 +112,6 @@ public class CustomEntityProjectile extends Entity {
 		shoot(from, to, power, spread);
 	}
 	
-	@Deprecated
-	public void shootTo(Point to, double power, double spread) {
-		final var from = this.shooter.getPosition().add(0D, shooter.getEyeHeight(), 0D);
-		shoot(from, to, power, spread);
-	}
-	
 	public void shootFromRotation(float pitch, float yaw, float yBias, double power, double spread) {
 		shootFromDirection(
 				VanillaProjectileMath.projectileRotationVector(pitch, yaw, yBias),

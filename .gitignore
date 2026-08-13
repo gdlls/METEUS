@@ -102,3 +102,17 @@ cp.txt
 test_output.txt
 *.py
 *.mca
+
+# Map runtime data (Anvil worlds)
+lobby/
+kit_arena/
+*.schematic
+
+# Test artifacts
+TestMaterial.*
+config-test.*
+meteus-test.*
+google-java-format.jar
+jvm-flags.txt
+test-server.log
+version.json

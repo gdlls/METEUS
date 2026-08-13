@@ -51,7 +51,7 @@ public final class Messages {
 
     /** Localized legacy-coded message for the player's language. */
     public static Component msg(Player player, String key, Object... args) {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(fmt(langOf(player), key, args));
+        return org.qoneq.minestom.util.MessageUtils.legacyAmpersand(fmt(langOf(player), key, args));
     }
 
     private static void put(String key, String ko, String en, String ja) {
@@ -162,9 +162,9 @@ public final class Messages {
                 "§7ラウンド終了 §8» §e%s §f+1点 §8(§e%d §7- §e%d§8)");
         // Compact ELO/coin line shown right under the kill log (a "└" continuation of it).
         put("duel.win.elo",
-                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+50 코인",
-                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+50 coins",
-                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+50コイン");
+                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+5 코인",
+                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+5 coins",
+                "§8 └ §7ELO §f%3$d §a(+%4$d)§8 · §6+5コイン");
         put("duel.lose.elo",
                 "§8 └ §7ELO §f%3$d §c(%4$d)",
                 "§8 └ §7ELO §f%3$d §c(%4$d)",
@@ -325,7 +325,6 @@ public final class Messages {
         put("sb.rank", "랭크", "Rank", "ランク");
         put("sb.kd", "킬뎃", "KDR", "K/D");
         put("sb.coins", "코인", "Coins", "コイン");
-        put("sb.tokens", "토큰", "Tokens", "トークン");
         put("sb.kills", "킬", "Kills", "キル");
         put("sb.deaths", "데스", "Deaths", "デス");
         put("sb.opponent", "상대", "Enemy", "相手");

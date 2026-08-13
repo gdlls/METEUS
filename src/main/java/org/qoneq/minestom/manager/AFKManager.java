@@ -14,10 +14,12 @@ public class AFKManager {
     private static final Tag<Long> LAST_ACTIVITY = Tag.Long("last_activity").defaultValue(0L);
     private static final long AFK_TIMEOUT = 5 * 60 * 1000L; // 5 minutes
     private final OpManager opManager;
+    private final PlayerDataManager playerDataManager;
 
     // 생성자에서 opManager 주입. setOpManager 후 초기화 race 방지.
-    public AFKManager(OpManager opManager) {
+    public AFKManager(OpManager opManager, PlayerDataManager playerDataManager) {
         this.opManager = opManager;
+        this.playerDataManager = playerDataManager;
     }
 
     public void updateActivity(Player player) {
@@ -59,8 +61,9 @@ public class AFKManager {
     public void checkAFK() {
         long now = System.currentTimeMillis();
         for (Player player : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
-            if (opManager != null && opManager.isOp(player))
-                continue; // OP는 면제
+            if (opManager != null && playerDataManager != null
+                    && opManager.hasModeratorPermission(player, playerDataManager))
+                continue; // 운영진(MOD 이상)은 AFK 추방 면제
 
             long last = player.getTag(LAST_ACTIVITY);
             if (last == 0L) last = now; // 처음엔 킥 방지

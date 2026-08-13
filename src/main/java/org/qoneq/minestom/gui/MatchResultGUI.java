@@ -163,7 +163,7 @@ public final class MatchResultGUI {
     }
 
     private static Component deserialize(String s) {
-        return net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(s);
+        return org.qoneq.minestom.util.MessageUtils.legacyAmpersand(s);
     }
 
     private static ItemStack infoItem(Material material, String displayName, String... loreLines) {

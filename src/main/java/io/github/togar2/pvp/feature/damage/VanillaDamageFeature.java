@@ -160,8 +160,6 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 			amount *= 0.75F;
 		}
 		
-		float amountBeforeProcessing = amount;
-		
 		// Invulnerability ticks
 		boolean hurtSoundAndAnimation = true;
 		long newDamageTime = entity.hasTag(NEW_DAMAGE_TIME) ? entity.getTag(NEW_DAMAGE_TIME) : -10000;
@@ -177,6 +175,12 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 			amount = amount - lastDamage;
 		}
 
+		// vanilla 1.21.11 (LivingEntity.hurtServer:1172-1215): lastDamageTaken은
+		// 방패 차단 후·freeze×5·헬멧×0.75 보정 후의 값이다 (갑옷 감소 전).
+		// 이전에는 차단 전(amountBeforeProcessing) 값을 저장해, 방패로 완전 차단한
+		// 직후의 동일 데미지 히트가 바닐라에선 통과하지만 여기선 취소됐다.
+		float lastDamageTaken = amount;
+
 		// Player.hurtArmor is invoked by getDamageAfterArmorAbsorb before
 		// armor points, toughness, resistance and protection enchantments are
 		// applied. Helmet-damaging sources have already damaged the helmet
@@ -191,11 +195,9 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 		int breachLevel = 0;
 		if (attacker instanceof LivingEntity livingAttacker) {
 			net.minestom.server.item.ItemStack weapon = livingAttacker.getItemInHand(net.minestom.server.entity.PlayerHand.MAIN);
-			if (weapon.material() == net.minestom.server.item.Material.MACE) {
-				var enchantments = weapon.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
-				if (enchantments != null) {
-					breachLevel = Math.clamp(enchantments.level(net.minestom.server.item.enchant.Enchantment.BREACH), 0, 4);
-				}
+			var enchantments = weapon.get(net.minestom.server.component.DataComponents.ENCHANTMENTS);
+			if (enchantments != null) {
+				breachLevel = Math.clamp(enchantments.level(net.minestom.server.item.enchant.Enchantment.BREACH), 0, 4);
 			}
 		}
 		amount = armorFeature instanceof VanillaArmorFeature vanillaArmorFeature
@@ -223,13 +225,17 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 				&& shouldApplyDamageExhaustion(amount, player.getAdditionalHearts(), fullyBlocked))
 			exhaustionFeature.addDamageExhaustion(player, damageType);
 		
-		// LivingEntity.lastHurt stores the pre-armor amount even when the hit
-		// was fully absorbed or blocked. Retaining an older value here makes a
-		// subsequent hit inside the ten-tick replacement window disappear.
-		entity.setTag(LAST_DAMAGE_AMOUNT, amountBeforeProcessing);
+		// LivingEntity.lastHurt stores the post-block, pre-armor amount even when
+		// the hit was fully absorbed or blocked (it equals the raw incoming amount
+		// for non-blocked hits). Retaining the vanilla value here keeps the
+		// ten-tick replacement window identical.
+		entity.setTag(LAST_DAMAGE_AMOUNT, lastDamageTaken);
 		
 		if (hurtSoundAndAnimation) {
-			if (!typeInfo.bypassesCooldown() && !fullyBlocked) {
+			// vanilla 1.21.11: timeUntilRegen = 20 is set even for fully-blocked
+			// hits — blocking consumes the invulnerability window, so a follow-up
+			// hit inside it only deals the excess over lastDamageTaken(0).
+			if (!typeInfo.bypassesCooldown()) {
 				entity.setTag(NEW_DAMAGE_TIME, entity.getAliveTicks() + finalDamageEvent.getInvulnerabilityTicks());
 			}
 			
@@ -246,10 +252,11 @@ public class VanillaDamageFeature implements DamageFeature, RegistrableFeature {
 				));
 			}
 			
-			if (!fullyBlocked && !DamageTypeInfo.hasNoKnockback(damage.getType())) {
+			if (!DamageTypeInfo.hasNoKnockback(damage.getType())) {
 				// Vanilla 1.21.11: LivingEntity.hurtServer applies knockback(0.4, xd, zd)
-				// regardless of whether an attacker exists. The direction comes from the
-				// projectile or source position. Explosions are excluded via NO_KNOCKBACK tag.
+				// regardless of blocking or attacker presence — a fully-blocked hit still
+				// pushes the defender. Direction comes from the projectile or source
+				// position. Explosions are excluded via NO_KNOCKBACK tag.
 				knockbackFeature.applyDamageKnockback(damage, entity);
 				// Send immediate velocity update to prevent knockback delay
 				if (entity instanceof CombatPlayer custom)

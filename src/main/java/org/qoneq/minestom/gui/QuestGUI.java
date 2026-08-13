@@ -57,7 +57,7 @@ public class QuestGUI {
 
             ItemStack item = ItemStack.builder(material)
                     .set(DataComponents.CUSTOM_NAME, Component
-                            .text(quest.getDisplayName(), isCompleted ? NamedTextColor.WHITE : NamedTextColor.WHITE)
+                            .text(quest.getDisplayName(), isCompleted ? NamedTextColor.GREEN : NamedTextColor.WHITE)
                             .append(isCompleted ? Component.text(" (완료)", NamedTextColor.GREEN) : Component.empty())
                             .decoration(TextDecoration.ITALIC, false))
                     .set(DataComponents.LORE, getLoreForQuest(quest, isCompleted, currentKills))

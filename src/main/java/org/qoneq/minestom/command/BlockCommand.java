@@ -14,7 +14,8 @@ public class BlockCommand extends Command {
     public BlockCommand(BlockManager blockManager, PlayerDataManager dataManager) {
         super("block", "차단");
 
-        var playerNameArg = ArgumentType.String("playerName");
+        var playerNameArg = ArgumentType.String("playerName")
+                .setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
 
         addSyntax((sender, context) -> {
             if (!(sender instanceof Player player))

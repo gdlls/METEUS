@@ -15,6 +15,7 @@ import org.qoneq.minestom.kit.PVPKit;
 import org.qoneq.minestom.manager.PlayerDataManager;
 import org.qoneq.minestom.manager.KitCustomizationManager;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class KitSelectorGUI {
@@ -30,34 +31,54 @@ public class KitSelectorGUI {
         this.kitCustomizationManager = kitCustomizationManager;
         this.nameTagManager = nameTagManager;
         this.gameManager = gameManager;
-        this.inventory = new Inventory(InventoryType.CHEST_5_ROW, GuiLayoutUtils.title("FFA 킷 선택"));
+        this.inventory = new Inventory(InventoryType.CHEST_6_ROW, GuiLayoutUtils.title("FFA 킷 선택"));
         setup();
     }
 
     private void setup() {
         GuiLayoutUtils.applyChrome(inventory);
 
-        PVPKit[] kits = PVPKit.values();
-        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
-        for (int i = 0; i < kits.length && i < slots.length; i++) {
-            inventory.setItemStack(slots[i], createKitItem(kits[i]));
+        List<PVPKit> displayKits = new ArrayList<>();
+        for (PVPKit kit : PVPKit.values()) {
+            if (kit != PVPKit.VANILLA) {
+                displayKits.add(kit);
+            }
         }
 
-        // 닫기 버튼: 하단 중앙 (slot 40)
-        inventory.setItemStack(40, GuiLayoutUtils.closeButton());
+        inventory.setItemStack(4, ItemStack.builder(Material.IRON_SWORD)
+                .set(DataComponents.CUSTOM_NAME, Component
+                        .text("⚔ FFA 난투장 ⚔", NamedTextColor.RED, TextDecoration.BOLD)
+                        .decoration(TextDecoration.ITALIC, false))
+                .set(DataComponents.LORE, List.of(GuiLayoutUtils.line(
+                        "원하는 킷을 선택하여 전투에 참여하세요.", NamedTextColor.GRAY)))
+                .build());
+
+        int[] slots = GuiLayoutUtils.getCenteredSlots(displayKits.size(), 6);
+        for (int i = 0; i < displayKits.size() && i < slots.length; i++) {
+            inventory.setItemStack(slots[i], createKitItem(displayKits.get(i)));
+        }
+
+        // 닫기 버튼: 하단 중앙 (slot 49)
+        inventory.setItemStack(49, GuiLayoutUtils.closeButton());
     }
 
     public void handleClick(Player player, int slot, boolean isRightClick, boolean isShiftClick) {
-        if (slot == 40) {
+        if (slot == 49) {
             player.closeInventory();
             return;
         }
-        PVPKit[] kits = PVPKit.values();
-        int[] slots = GuiLayoutUtils.getCenteredSlots(kits.length, 5);
+        List<PVPKit> displayKits = new ArrayList<>();
+        for (PVPKit kit : PVPKit.values()) {
+            if (kit != PVPKit.VANILLA) {
+                displayKits.add(kit);
+            }
+        }
 
-        for (int i = 0; i < kits.length && i < slots.length; i++) {
+        int[] slots = GuiLayoutUtils.getCenteredSlots(displayKits.size(), 6);
+
+        for (int i = 0; i < displayKits.size() && i < slots.length; i++) {
             if (slots[i] == slot) {
-                PVPKit kit = kits[i];
+                PVPKit kit = displayKits.get(i);
                 if (isShiftClick && isRightClick) {
                     kitCustomizationManager.clearLayout(player.getUuid(), kit);
                     player.sendMessage(Component.text("[FFA] ", NamedTextColor.GREEN)
@@ -67,18 +88,26 @@ public class KitSelectorGUI {
                 } else if (isRightClick) {
                     KitCustomizationGUI.open(player, kitCustomizationManager, kit, this);
                 } else {
-                    org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
-                    org.qoneq.minestom.game.FFAMode ffa = (org.qoneq.minestom.game.FFAMode) gameManager.getGameMode("ffa");
-                    if (ffa != null) ffa.setKit(player, kit);
-                    nameTagManager.updateNameTag(player);
-                    player.sendMessage(Component.text("[FFA] ", NamedTextColor.GREEN)
-                            .append(Component.text(kit.getDisplayName() + " 킷을 선택했습니다.", NamedTextColor.WHITE)));
-                    player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.MASTER, 1f, 2f));
-                    player.closeInventory();
+                    if (kit == PVPKit.CRYSTAL) {
+                        CrystalSubKitGUI.openForFFA(player);
+                    } else {
+                        applyKit(player, kit);
+                    }
                 }
                 break;
             }
         }
+    }
+
+    public void applyKit(Player player, PVPKit kit) {
+        org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        org.qoneq.minestom.game.FFAMode ffa = (org.qoneq.minestom.game.FFAMode) gameManager.getGameMode("ffa");
+        if (ffa != null) ffa.setKit(player, kit);
+        nameTagManager.updateNameTag(player);
+        player.sendMessage(Component.text("[FFA] ", NamedTextColor.GREEN)
+                .append(Component.text(kit.getDisplayName() + " 킷을 선택했습니다.", NamedTextColor.WHITE)));
+        player.playSound(Sound.sound(SoundEvent.ENTITY_PLAYER_LEVELUP, Sound.Source.MASTER, 1f, 2f));
+        player.closeInventory();
     }
 
     private ItemStack createKitItem(PVPKit kit) {

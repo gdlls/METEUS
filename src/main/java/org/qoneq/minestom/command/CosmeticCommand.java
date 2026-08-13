@@ -1,5 +1,6 @@
 package org.qoneq.minestom.command;
 
+import net.minestom.server.command.builder.CommandExecutor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.entity.Player;
 import org.qoneq.minestom.gui.CosmeticMenuGUI;
@@ -18,10 +19,12 @@ public class CosmeticCommand extends Command {
             cosmeticMenuGUI.open(player);
         });
 
-        addSyntax((sender, context) -> {
+        CommandExecutor killMsgExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             killMessageGUI.open(player);
-        }, ArgumentType.Literal("killmessage"));
+        };
+        addSyntax(killMsgExec, ArgumentType.Literal("killmessage"));
+        addSyntax(killMsgExec, ArgumentType.Literal("킬메시지"));
     }
 }

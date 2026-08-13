@@ -87,7 +87,7 @@ public final class InstancePoolManager {
         instance.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
 
         instance.setTimeRate(0);
-        instance.setTime(6000);
+        instance.setTime(1000);
         instance.setWorldBorder(instance.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
         instance.setExplosionSupplier(new Vanilla121ExplosionSupplier());
         return instance;

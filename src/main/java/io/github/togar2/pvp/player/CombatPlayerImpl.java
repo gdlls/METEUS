@@ -29,6 +29,19 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 	private PhysicsResult previousPhysicsResult = null;
 	private volatile String usernameOverride;
 	
+	private ChunkCache chunkCache;
+	private Chunk lastChunk;
+	private net.minestom.server.instance.Instance lastInstance;
+	
+	private ChunkCache getChunkCache() {
+		if (this.chunkCache == null || this.lastChunk != currentChunk || this.lastInstance != instance) {
+			this.chunkCache = new ChunkCache(instance, currentChunk, Block.AIR);
+			this.lastChunk = currentChunk;
+			this.lastInstance = instance;
+		}
+		return this.chunkCache;
+	}
+	
 	public CombatPlayerImpl(@NotNull PlayerConnection playerConnection, GameProfile profile) {
 		super(playerConnection, profile);
 		// Vanilla permits one experience-orb pickup every two ticks. Minestom's
@@ -119,18 +132,14 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 		
 		// Do movementTick() calculations for the given amount of ticks
 		PhysicsResult prevPhysicsResult = previousPhysicsResult;
-		ChunkCache blockGetter = new ChunkCache(instance, currentChunk, Block.AIR);
+		ChunkCache blockGetter = getChunkCache();
 		for (int i = 0; i < ticks; i++) {
 			PhysicsResult physicsResult;
-			try {
-				physicsResult = PhysicsUtils.simulateMovement(position, velocity, boundingBox,
-						instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), prevPhysicsResult);
-			} catch (NullPointerException e) {
-				if (e.getMessage() != null && e.getMessage().contains("Unloaded chunk")) {
-					return false;
-				}
-				throw e;
+			if (!ChunkUtils.isLoaded(ChunkUtils.retrieve(instance, currentChunk, position))) {
+				return false;
 			}
+			physicsResult = PhysicsUtils.simulateMovement(position, velocity, boundingBox,
+					instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), prevPhysicsResult);
 			prevPhysicsResult = physicsResult;
 			
 			if (physicsResult.isOnGround()) return true;
@@ -165,17 +174,13 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 		if (velocity.y() < 0 && hasEffect(PotionEffect.SLOW_FALLING))
 			aerodynamics = aerodynamics.withGravity(0.01);
 		
-		ChunkCache blockGetter = new ChunkCache(instance, currentChunk, Block.AIR);
+		ChunkCache blockGetter = getChunkCache();
 		PhysicsResult physicsResult;
-		try {
-			physicsResult = PhysicsUtils.simulateMovement(position, velocity.div(tps), boundingBox,
-					instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), previousPhysicsResult);
-		} catch (NullPointerException e) {
-			if (e.getMessage() != null && e.getMessage().contains("Unloaded chunk")) {
-				return;
-			}
-			throw e;
+		if (!ChunkUtils.isLoaded(ChunkUtils.retrieve(instance, currentChunk, position))) {
+			return;
 		}
+		physicsResult = PhysicsUtils.simulateMovement(position, velocity.div(tps), boundingBox,
+				instance.getWorldBorder(), blockGetter, aerodynamics, hasNoGravity(), hasPhysics, onGround, isFlying(), previousPhysicsResult);
 		this.previousPhysicsResult = physicsResult;
 		
 		Chunk finalChunk = ChunkUtils.retrieve(instance, currentChunk, physicsResult.newPosition());
@@ -187,11 +192,9 @@ public class CombatPlayerImpl extends Player implements CombatPlayer {
 		// Levitation effect
 		TimedPotion levitation = getEffect(PotionEffect.LEVITATION);
 		if (levitation != null) {
-			velocity = velocity.withY(
-					((0.05 * (double)
-							(levitation.potion().amplifier() + 1)
-							- (velocity.y() / tps)) * 0.2) * tps
-			);
+			double targetY = 0.05 * (levitation.potion().amplifier() + 1);
+			double currentY = velocity.y() / tps;
+			velocity = velocity.withY(velocity.y() + ((targetY - currentY) * 0.2) * tps);
 		}
 		
 		sendImmediateVelocityUpdate();

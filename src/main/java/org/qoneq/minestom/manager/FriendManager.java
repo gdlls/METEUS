@@ -118,9 +118,9 @@ public class FriendManager {
             return;
         }
 
-        // 랭크별 친구 제한 확인
+        // 랭크별 친구 제한 확인 (닉네임 사용 중에는 선택 랭크 기준)
         PlayerStats stats = playerDataManager.getStats(senderUuid);
-        Rank rank = stats.getRank();
+        Rank rank = NickManager.getEffectiveRank(senderUuid, stats.getRank());
         if (getFriends(senderUuid).size() >= rank.getMaxFriends()) {
             sender.sendMessage(
                     Component.text("친구 목록이 가득 찼습니다! (최대: " + rank.getMaxFriends() + ")", NamedTextColor.RED));
@@ -171,8 +171,16 @@ public class FriendManager {
         UUID accepterUuid = accepter.getUuid();
 
         PlayerStats accepterStats = playerDataManager.getStats(accepterUuid);
-        if (getFriends(accepterUuid).size() >= accepterStats.getRank().getMaxFriends()) {
+        if (getFriends(accepterUuid).size() >= NickManager.getEffectiveRank(
+                accepterUuid, accepterStats.getRank()).getMaxFriends()) {
             accepter.sendMessage(Component.text("친구 목록이 가득 찼습니다!", NamedTextColor.RED));
+            return;
+        }
+
+        PlayerStats requesterStats = playerDataManager.getStats(requesterUuid);
+        if (requesterStats != null && getFriends(requesterUuid).size() >= NickManager.getEffectiveRank(
+                requesterUuid, requesterStats.getRank()).getMaxFriends()) {
+            accepter.sendMessage(Component.text("상대방의 친구 목록이 가득 찼습니다!", NamedTextColor.RED));
             return;
         }
 

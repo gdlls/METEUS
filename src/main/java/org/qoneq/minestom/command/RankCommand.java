@@ -1,5 +1,6 @@
 package org.qoneq.minestom.command;
 
+import net.minestom.server.command.builder.CommandExecutor;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
 import net.minestom.server.entity.Player;
@@ -17,18 +18,22 @@ public class RankCommand extends Command {
             rankingGUI.open(player);
         });
 
-        // /rank list
-        addSyntax((sender, context) -> {
+        // /rank list | /rank 목록
+        CommandExecutor listExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             rankingGUI.open(player);
-        }, ArgumentType.Literal("list"));
+        };
+        addSyntax(listExec, ArgumentType.Literal("list"));
+        addSyntax(listExec, ArgumentType.Literal("목록"));
 
-        // /rank shop
-        addSyntax((sender, context) -> {
+        // /rank shop | /rank 상점
+        CommandExecutor shopExec = (sender, context) -> {
             if (!(sender instanceof Player player))
                 return;
             rankShopGUI.open(player);
-        }, ArgumentType.Literal("shop"));
+        };
+        addSyntax(shopExec, ArgumentType.Literal("shop"));
+        addSyntax(shopExec, ArgumentType.Literal("상점"));
     }
 }

@@ -88,7 +88,10 @@ public class GeneralProtectionListener {
                 event.setCancelled(true);
                 return;
             }
-            if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
+            if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) {
+                removeDoorOtherHalf(event);
+                return;
+            }
 
             // Prevent block breaking during countdown
             if (org.qoneq.minestom.manager.CountdownManager.isCountdowning(event.getPlayer())) {
@@ -103,6 +106,7 @@ public class GeneralProtectionListener {
 
             // If can_build is true, always allow block breaking (for UHC/Crystal)
             if (canBuildValue) {
+                removeDoorOtherHalf(event);
                 return;
             }
 
@@ -114,7 +118,10 @@ public class GeneralProtectionListener {
         });
 
         node.addListener(PlayerBlockPlaceEvent.class, event -> {
-            if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
+            if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) {
+                handleDoorTopHalf(event);
+                return;
+            }
             Player player = event.getPlayer();
 
             // Prevent block placement during countdown
@@ -144,6 +151,8 @@ public class GeneralProtectionListener {
 
             // If can_build is true, always allow block placement (for UHC/Crystal)
             if (canBuildValue) {
+                // Doors need their upper half placed manually (Minestom has no double-block support)
+                handleDoorTopHalf(event);
                 // Check if placed block is a fluid - trigger spreading simulation
                 Block placed = event.getBlock();
                 if (placed.compare(Block.WATER)) {
@@ -162,12 +171,69 @@ public class GeneralProtectionListener {
         });
 
         node.addListener(PlayerBlockInteractEvent.class, event -> {
-            if (WoodAxeBuilderTool.handleInteract(event.getPlayer(), event.getBlockPosition())) {
+            Player player = event.getPlayer();
+            Instance instance = event.getInstance();
+            Block block = event.getBlock();
+
+            if (WoodAxeBuilderTool.handleInteract(player, event.getBlockPosition())) {
                 event.setCancelled(true);
                 return;
             }
-            if (event.getPlayer().getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
-            if (event.getInstance() == lobby) {
+
+            String name = block.name();
+            if (name.endsWith("_door") || name.endsWith("_trapdoor") || name.endsWith("_fence_gate")) {
+                if (instance == lobby || worldManager.isFfaInstance(instance)) {
+                    Boolean canBuild = instance.getTag(net.minestom.server.tag.Tag.Boolean("can_build"));
+                    if (canBuild != null && canBuild) {
+                        String openProp = block.getProperty("open");
+                        if (openProp != null) {
+                            boolean newOpen = !Boolean.parseBoolean(openProp);
+                            instance.setBlock(event.getBlockPosition(), block.withProperty("open", String.valueOf(newOpen)));
+                            
+                            if (name.endsWith("_door")) {
+                                String half = block.getProperty("half");
+                                if ("lower".equals(half)) {
+                                    Block upper = instance.getBlock(event.getBlockPosition().add(0, 1, 0));
+                                    if (upper.name().endsWith("_door")) instance.setBlock(event.getBlockPosition().add(0, 1, 0), upper.withProperty("open", String.valueOf(newOpen)));
+                                } else if ("upper".equals(half)) {
+                                    Block lower = instance.getBlock(event.getBlockPosition().add(0, -1, 0));
+                                    if (lower.name().endsWith("_door")) instance.setBlock(event.getBlockPosition().add(0, -1, 0), lower.withProperty("open", String.valueOf(newOpen)));
+                                }
+                            }
+                            
+                            net.minestom.server.sound.SoundEvent sound = name.endsWith("_fence_gate") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_FENCE_GATE_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_FENCE_GATE_CLOSE) :
+                                name.endsWith("_trapdoor") ? (name.contains("iron") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_IRON_TRAPDOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_IRON_TRAPDOOR_CLOSE) : (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_TRAPDOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_TRAPDOOR_CLOSE)) :
+                                (name.contains("iron") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_IRON_DOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_IRON_DOOR_CLOSE) : (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_DOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_DOOR_CLOSE));
+                            instance.playSound(net.kyori.adventure.sound.Sound.sound(sound, net.kyori.adventure.sound.Sound.Source.BLOCK, 1.0f, newOpen ? 1.0f : 0.9f), event.getBlockPosition());
+                        }
+                    }
+                } else {
+                    String openProp = block.getProperty("open");
+                    if (openProp != null) {
+                        boolean newOpen = !Boolean.parseBoolean(openProp);
+                        instance.setBlock(event.getBlockPosition(), block.withProperty("open", String.valueOf(newOpen)));
+                        
+                        if (name.endsWith("_door")) {
+                            String half = block.getProperty("half");
+                            if ("lower".equals(half)) {
+                                Block upper = instance.getBlock(event.getBlockPosition().add(0, 1, 0));
+                                if (upper.name().endsWith("_door")) instance.setBlock(event.getBlockPosition().add(0, 1, 0), upper.withProperty("open", String.valueOf(newOpen)));
+                            } else if ("upper".equals(half)) {
+                                Block lower = instance.getBlock(event.getBlockPosition().add(0, -1, 0));
+                                if (lower.name().endsWith("_door")) instance.setBlock(event.getBlockPosition().add(0, -1, 0), lower.withProperty("open", String.valueOf(newOpen)));
+                            }
+                        }
+                        
+                        net.minestom.server.sound.SoundEvent sound = name.endsWith("_fence_gate") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_FENCE_GATE_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_FENCE_GATE_CLOSE) :
+                            name.endsWith("_trapdoor") ? (name.contains("iron") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_IRON_TRAPDOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_IRON_TRAPDOOR_CLOSE) : (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_TRAPDOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_TRAPDOOR_CLOSE)) :
+                            (name.contains("iron") ? (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_IRON_DOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_IRON_DOOR_CLOSE) : (newOpen ? net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_DOOR_OPEN : net.minestom.server.sound.SoundEvent.BLOCK_WOODEN_DOOR_CLOSE));
+                        instance.playSound(net.kyori.adventure.sound.Sound.sound(sound, net.kyori.adventure.sound.Sound.Source.BLOCK, 1.0f, newOpen ? 1.0f : 0.9f), event.getBlockPosition());
+                    }
+                }
+            }
+
+            if (player.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE) return;
+            if (instance == lobby) {
                 event.setCancelled(true);
             }
         });
@@ -244,6 +310,13 @@ public class GeneralProtectionListener {
 
             if (previousPos.samePoint(newPos)) return;
 
+            // Anti-glitch: Minestom client physics glitch (e.g. from closing doors) can send NaN or huge movements
+            if (Double.isNaN(newPos.x()) || Double.isNaN(newPos.y()) || Double.isNaN(newPos.z()) ||
+                previousPos.distanceSquared(newPos) > 400.0) { // 20 blocks in one tick
+                event.setNewPosition(previousPos);
+                return;
+            }
+
             afkManager.updateActivity(player);
 
             if (instance == lobby) {
@@ -255,9 +328,15 @@ public class GeneralProtectionListener {
                 double deltaX = newPos.x() - borderCenter.x();
                 double deltaZ = newPos.z() - borderCenter.z();
                 if (Math.abs(deltaX) > BORDER_RADIUS || Math.abs(deltaZ) > BORDER_RADIUS) {
-                    double safeX = borderCenter.x() + Math.max(-BORDER_CLAMP_RADIUS, Math.min(BORDER_CLAMP_RADIUS, deltaX));
-                    double safeZ = borderCenter.z() + Math.max(-BORDER_CLAMP_RADIUS, Math.min(BORDER_CLAMP_RADIUS, deltaZ));
-                    event.setNewPosition(new Pos(safeX, newPos.y(), safeZ, newPos.yaw(), newPos.pitch()));
+                    double prevDeltaX = previousPos.x() - borderCenter.x();
+                    double prevDeltaZ = previousPos.z() - borderCenter.z();
+                    if (Math.abs(prevDeltaX) <= BORDER_RADIUS && Math.abs(prevDeltaZ) <= BORDER_RADIUS) {
+                        event.setNewPosition(previousPos); // Revert to valid position
+                    } else {
+                        double safeX = borderCenter.x() + Math.max(-BORDER_CLAMP_RADIUS, Math.min(BORDER_CLAMP_RADIUS, deltaX));
+                        double safeZ = borderCenter.z() + Math.max(-BORDER_CLAMP_RADIUS, Math.min(BORDER_CLAMP_RADIUS, deltaZ));
+                        event.setNewPosition(new Pos(safeX, newPos.y(), safeZ, newPos.yaw(), newPos.pitch()));
+                    }
                     player.sendMessage(Component.text("§c경기 구역 밖으로 나갈 수 없습니다!", NamedTextColor.RED));
                 }
 
@@ -292,5 +371,56 @@ public class GeneralProtectionListener {
     private static boolean isFluidSource(Block block) {
         String level = block.getProperty("level");
         return level == null || level.equals("0");
+    }
+
+    /**
+     * Places the UPPER half of a door above the block the player just placed.
+     * Vanilla behaviour: the space above must be replaceable, otherwise the
+     * placement is cancelled entirely (no item is consumed).
+     */
+    private static void handleDoorTopHalf(PlayerBlockPlaceEvent event) {
+        Block placed = event.getBlock();
+        if (!placed.name().endsWith("_door")) return;
+
+        Instance instance = event.getInstance();
+        if (instance == null) return;
+        net.minestom.server.coordinate.Point pos = event.getBlockPosition();
+        net.minestom.server.coordinate.Point topPos = pos.add(0, 1, 0);
+
+        Block above = instance.getBlock(topPos);
+        if (!above.registry().isReplaceable()) {
+            event.setCancelled(true);
+            return;
+        }
+
+        Block bottom = org.qoneq.minestom.util.VanillaBlockUpdater.doorPlacement(
+                instance, pos, placed, event.getPlayer().getPosition(),
+                event.getBlockFace(), event.getCursorPosition());
+        Block top = bottom.withProperty("half", "upper");
+        instance.setBlock(topPos, top);
+    }
+
+    /** Removes the other half of a broken door so no floating door half remains. */
+    private static void removeDoorOtherHalf(PlayerBlockBreakEvent event) {
+        Instance instance = event.getInstance();
+        if (instance == null) return;
+        net.minestom.server.coordinate.Point pos = event.getBlockPosition();
+        Block broken = instance.getBlock(pos);
+        if (!broken.name().endsWith("_door")) return;
+
+        String half = broken.getProperty("half");
+        if ("upper".equals(half)) {
+            net.minestom.server.coordinate.Point below = pos.sub(0, 1, 0);
+            Block other = instance.getBlock(below);
+            if (other.name().endsWith("_door") && "lower".equals(other.getProperty("half"))) {
+                instance.setBlock(below, Block.AIR);
+            }
+        } else if ("lower".equals(half)) {
+            net.minestom.server.coordinate.Point above = pos.add(0, 1, 0);
+            Block other = instance.getBlock(above);
+            if (other.name().endsWith("_door") && "upper".equals(other.getProperty("half"))) {
+                instance.setBlock(above, Block.AIR);
+            }
+        }
     }
 }

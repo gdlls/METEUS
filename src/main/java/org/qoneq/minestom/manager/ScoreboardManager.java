@@ -31,7 +31,7 @@ public class ScoreboardManager {
             .append(Component.text("\n§f최고의 PvP 서버\n"));
     private static final Set<String> LINE_IDS = Set.of(
             "empty1", "empty2", "empty3", "empty4",
-            "rank", "kd", "coins", "tokens",
+            "rank", "kd", "coins",
             "kills", "deaths", "opponent", "distance",
             "map", "kit", "red_ping", "blue_ping",
             "mode", "streak", "best_streak", "score", "win_score",
@@ -40,6 +40,15 @@ public class ScoreboardManager {
             "team2_player_0", "team2_player_1", "team2_player_2", "team2_player_3",
             "footer");
     private static final int MAX_TEAM_PLAYERS_ON_SCOREBOARD = 4;
+
+    private static final Component SPACE_1 = Component.text(" ");
+    private static final Component SPACE_2 = Component.text("  ");
+    private static final Component SPACE_3 = Component.text("   ");
+    private static final Component SPACE_4 = Component.text("    ");
+    private static final Component SPACE_5 = Component.text("     ");
+    private static final Component FOOTER = Component.text("§e§lmeteus.xgs.kr");
+    private static final Component TEAM_RED = Component.text("§c레드 팀");
+    private static final Component TEAM_BLUE = Component.text("§9블루 팀");
 
     private final PlayerDataManager playerDataManager;
     private final DuelManager duelManager;
@@ -230,16 +239,18 @@ public class ScoreboardManager {
     }
 
     private void updateLobbyScoreboard(Sidebar sidebar, SidebarState state, Player player, PlayerStats stats) {
-        String kd = String.format("%.2f", stats.getKDRatio());
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 11);
-        setLine(sidebar, state, "rank", "rank:" + stats.getRank().name(),
-                Component.text("§f랭크: ").append(formatRankForScoreboard(stats.getRank())), 10);
+        long _kdRatio = Math.round(stats.getKDRatio() * 100);
+        String kd = (_kdRatio / 100) + "." + (_kdRatio % 100 < 10 ? "0" : "") + (_kdRatio % 100);
+        // 닉네임 사용 중에는 선택 랭크만 표시
+        Rank displayRank = NickManager.getEffectiveRank(player.getUuid(), stats.getRank());
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 11);
+        setLine(sidebar, state, "rank", "rank:" + displayRank.name(),
+                Component.text("§f랭크: ").append(formatRankForScoreboard(player, displayRank)), 10);
         setLine(sidebar, state, "kd", "kd:" + kd,
                 Component.text("§f킬뎃: §e" + kd), 9);
         setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 8);
-        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 7);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 6);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 5);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 7);
+        setLine(sidebar, state, "footer", "footer", FOOTER, 6);
 
         removeLine(sidebar, state, "kills");
         removeLine(sidebar, state, "deaths");
@@ -257,7 +268,8 @@ public class ScoreboardManager {
     }
 
     private void updateGameScoreboard(Sidebar sidebar, SidebarState state, Player player, PlayerStats stats) {
-        String kd = String.format("%.2f", stats.getKDRatio());
+        long _kdRatio = Math.round(stats.getKDRatio() * 100);
+        String kd = (_kdRatio / 100) + "." + (_kdRatio % 100 < 10 ? "0" : "") + (_kdRatio % 100);
         UUID opponentUuid = CombatListener.getLastAttacker(player.getUuid());
         String opponentName = "없음";
         String distance = "0.0";
@@ -266,22 +278,22 @@ public class ScoreboardManager {
                     .getOnlinePlayerByUuid(opponentUuid);
             if (opponent != null) {
                 opponentName = opponent.getUsername();
-                distance = String.format("%.1f", player.getPosition().distance(opponent.getPosition()));
+                long _dist = Math.round(player.getPosition().distance(opponent.getPosition()) * 10);
+                distance = (_dist / 10) + "." + (_dist % 10);
             }
         }
 
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 13);
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 13);
         setLine(sidebar, state, "opponent", "opponent:" + opponentName, Component.text("§f상대: §e" + opponentName), 12);
         setLine(sidebar, state, "distance", "distance:" + distance, Component.text("§f거리: §e" + distance + "m"), 11);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 10);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 10);
         setLine(sidebar, state, "kd", "kd:" + kd,
                 Component.text("§f킬뎃: §e" + kd), 9);
         setLine(sidebar, state, "kills", "kills:" + stats.getKills(), Component.text("§f킬: §a" + stats.getKills()), 8);
         setLine(sidebar, state, "deaths", "deaths:" + stats.getDeaths(), Component.text("§f데스: §c" + stats.getDeaths()), 7);
         setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 6);
-        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 5);
-        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 4);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 3);
+        setLine(sidebar, state, "empty3", "space:3", SPACE_3, 5);
+        setLine(sidebar, state, "footer", "footer", FOOTER, 4);
 
         removeLine(sidebar, state, "rank");
         removeLine(sidebar, state, "map");
@@ -295,7 +307,8 @@ public class ScoreboardManager {
     }
 
     private void updateKitFfaScoreboard(Sidebar sidebar, SidebarState state, Player player, PlayerStats stats) {
-        String kd = String.format("%.2f", stats.getKDRatio());
+        long _kdRatio = Math.round(stats.getKDRatio() * 100);
+        String kd = (_kdRatio / 100) + "." + (_kdRatio % 100 < 10 ? "0" : "") + (_kdRatio % 100);
         String kitName = "선택 없음";
         PVPKit kit = getKitFfaKit(player);
         if (kit != null) {
@@ -305,23 +318,22 @@ public class ScoreboardManager {
         // best_streak과 empty4가 score 7에 동시에 배치되어 sidebar 충돌 →
         // 최상단 줄이 사라져 보이는 버그. best_streak을 7, empty4를 6.5 사이로
         // 분리해서 안정적으로 두 줄이 모두 노출되게 한다.
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 15);
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 15);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 14);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 13);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 13);
         setLine(sidebar, state, "kills", "kills:" + stats.getKills(), Component.text("§f킬: §a" + stats.getKills()), 12);
         setLine(sidebar, state, "deaths", "deaths:" + stats.getDeaths(), Component.text("§f데스: §c" + stats.getDeaths()), 11);
         setLine(sidebar, state, "kd", "kd:" + kd, Component.text("§f킬뎃: §e" + kd), 10);
-        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 9);
+        setLine(sidebar, state, "empty3", "space:3", SPACE_3, 9);
         setLine(sidebar, state, "streak", "streak:" + stats.getCurrentKillstreak(),
                 Component.text("§f연속킬: §b" + stats.getCurrentKillstreak()), 8);
         setLine(sidebar, state, "best_streak", "best_streak:" + stats.getBestKillstreak(),
                 Component.text("§f최고: §d" + stats.getBestKillstreak()), 7);
-        setLine(sidebar, state, "empty4", "space:4", Component.text("    "), 6);
+        setLine(sidebar, state, "empty4", "space:4", SPACE_4, 6);
         setLine(sidebar, state, "coins", "coins:" + stats.getCoins(), Component.text("§f코인: §e" + stats.getCoins()), 5);
-        setLine(sidebar, state, "tokens", "tokens:" + stats.getTokens(), Component.text("§f토큰: §6" + stats.getTokens()), 4);
 
-        setLine(sidebar, state, "distance", "space:5", Component.text("     "), 3);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 2);
+        setLine(sidebar, state, "distance", "space:5", SPACE_5, 4);
+        setLine(sidebar, state, "footer", "footer", FOOTER, 3);
 
         removeLine(sidebar, state, "mode");
         removeLine(sidebar, state, "rank");
@@ -373,13 +385,13 @@ public class ScoreboardManager {
             }
         }
 
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 8);
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 8);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 7);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 6);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 6);
         setLine(sidebar, state, "red_ping", "red:" + redPing, Component.text("§c레드 팀 핑: §f" + redPing), 5);
         setLine(sidebar, state, "blue_ping", "blue:" + bluePing, Component.text("§9블루 팀 핑: §f" + bluePing), 4);
-        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 3);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), 2);
+        setLine(sidebar, state, "empty3", "space:3", SPACE_3, 3);
+        setLine(sidebar, state, "footer", "footer", FOOTER, 2);
 
         removeLine(sidebar, state, "rank");
         removeLine(sidebar, state, "coins");
@@ -390,7 +402,6 @@ public class ScoreboardManager {
         removeLine(sidebar, state, "kd");
         removeLine(sidebar, state, "kills");
         removeLine(sidebar, state, "deaths");
-        removeLine(sidebar, state, "tokens");
         removeLine(sidebar, state, "streak");
         removeLine(sidebar, state, "best_streak");
         removeLine(sidebar, state, "empty4");
@@ -413,21 +424,21 @@ public class ScoreboardManager {
         removeLine(sidebar, state, "team2_header");
         clearTeamLines(sidebar, state);
 
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 12);
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 12);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 11);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 10);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 10);
         
-        setLine(sidebar, state, "team1_header", "team1_header", Component.text("§c레드 팀"), 9);
+        setLine(sidebar, state, "team1_header", "team1_header", TEAM_RED, 9);
         setLine(sidebar, state, "opponent", "p1:" + p1Name, Component.text("§f" + p1Name + " §7(" + p1Ping + "ms)"), 8);
         
-        setLine(sidebar, state, "empty3", "space:3", Component.text("   "), 7);
+        setLine(sidebar, state, "empty3", "space:3", SPACE_3, 7);
         
-        setLine(sidebar, state, "team2_header", "team2_header", Component.text("§9블루 팀"), 6);
+        setLine(sidebar, state, "team2_header", "team2_header", TEAM_BLUE, 6);
         setLine(sidebar, state, "streak", "p2:" + p2Name, Component.text("§f" + p2Name + " §7(" + p2Ping + "ms)"), 5);
 
         int footerScore = 2;
         if (arena.getWinningScore() >= 1) {
-            setLine(sidebar, state, "empty4", "space:4", Component.text("    "), 4);
+            setLine(sidebar, state, "empty4", "space:4", SPACE_4, 4);
             setLine(sidebar, state, "score", "score:" + arena.getPlayer1Score() + ":" + arena.getPlayer2Score(),
                     Component.text("§f스코어: §c" + arena.getPlayer1Score() + " §7- §9" + arena.getPlayer2Score()), 3);
             setLine(sidebar, state, "win_score", "win:" + arena.getWinningScore(),
@@ -439,8 +450,8 @@ public class ScoreboardManager {
             removeLine(sidebar, state, "win_score");
         }
 
-        setLine(sidebar, state, "map", "space:footer", Component.text("     "), footerScore + 1);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), footerScore);
+        setLine(sidebar, state, "map", "space:footer", SPACE_5, footerScore + 1);
+        setLine(sidebar, state, "footer", "footer", FOOTER, footerScore);
     }
 
     private void updateTeamBattleScoreboard(Sidebar sidebar, SidebarState state, PartyBattleManager.PartyBattle battle) {
@@ -451,17 +462,17 @@ public class ScoreboardManager {
         
         String kitName = kitName(battle.getKit());
 
-        setLine(sidebar, state, "empty1", "space:1", Component.text(" "), 15);
+        setLine(sidebar, state, "empty1", "space:1", SPACE_1, 15);
         setLine(sidebar, state, "kit", "kit:" + kitName, Component.text("§f킷: §e" + kitName), 14);
-        setLine(sidebar, state, "empty2", "space:2", Component.text("  "), 13);
+        setLine(sidebar, state, "empty2", "space:2", SPACE_2, 13);
         
         List<List<Player>> teams = battle.getTeams();
         if (teams.size() >= 1) {
-            setLine(sidebar, state, "team1_header", "team1", Component.text("§c레드 팀"), 12);
+            setLine(sidebar, state, "team1_header", "team1", TEAM_RED, 12);
             setTeamLines(sidebar, state, "team1_player_", teams.get(0), 11);
         }
         if (teams.size() >= 2) {
-            setLine(sidebar, state, "team2_header", "team2", Component.text("§9블루 팀"), 7);
+            setLine(sidebar, state, "team2_header", "team2", TEAM_BLUE, 7);
             setTeamLines(sidebar, state, "team2_player_", teams.get(1), 6);
         }
 
@@ -479,8 +490,8 @@ public class ScoreboardManager {
             removeLine(sidebar, state, "win_score");
         }
 
-        setLine(sidebar, state, "map", "space:footer", Component.text("     "), footerScore + 1);
-        setLine(sidebar, state, "footer", "footer", Component.text("§e§lmeteus.xgs.kr"), footerScore);
+        setLine(sidebar, state, "map", "space:footer", SPACE_5, footerScore + 1);
+        setLine(sidebar, state, "footer", "footer", FOOTER, footerScore);
     }
 
     private void setTeamLines(Sidebar sidebar, SidebarState state, String idPrefix, List<Player> players, int topScore) {
@@ -523,7 +534,6 @@ public class ScoreboardManager {
         removeLine(sidebar, state, "kd");
         removeLine(sidebar, state, "kills");
         removeLine(sidebar, state, "deaths");
-        removeLine(sidebar, state, "tokens");
         removeLine(sidebar, state, "streak");
         removeLine(sidebar, state, "best_streak");
         removeLine(sidebar, state, "empty4");
@@ -605,11 +615,12 @@ public class ScoreboardManager {
         state.lines.clear();
     }
 
-    private Component formatRankForScoreboard(Rank rank) {
+    private Component formatRankForScoreboard(Player player, Rank rank) {
         if (rank == Rank.DEFAULT) {
             return Component.text("DEFAULT", NamedTextColor.GRAY);
         }
-        return rank.getPrefixComponent();
+        // MASTER+ 전용 랭크 색상 설정 시 그 색상으로 표시
+        return org.qoneq.minestom.manager.RankManager.getRankPrefix(player.getUuid(), rank);
     }
 
     private static class SidebarState {

@@ -12,7 +12,7 @@ public class UtilityCommands {
     public static void register(WorldManager worldManager, GameManager gameManager) {
         var commandManager = net.minestom.server.MinecraftServer.getCommandManager();
 
-        commandManager.register(new Command("ffa") {
+        commandManager.register(new Command("ffa", "난투") {
             {
                 setDefaultExecutor((sender, context) -> {
                     if (!(sender instanceof Player player))

@@ -17,11 +17,14 @@ import java.util.List;
 
 public class KillMessageGUI {
     private final KillMessageManager manager;
+    private final org.qoneq.minestom.manager.PlayerDataManager playerDataManager;
     private static final String GUI_TITLE = "킬 메시지 선택";
     private SettingsGUI settingsGUI;
 
-    public KillMessageGUI(KillMessageManager manager) {
+    public KillMessageGUI(KillMessageManager manager,
+            org.qoneq.minestom.manager.PlayerDataManager playerDataManager) {
         this.manager = manager;
+        this.playerDataManager = playerDataManager;
     }
 
     /** 설정 메뉴에서 열었을 때, 선택 후 다시 돌아갈 화면. */
@@ -53,23 +56,37 @@ public class KillMessageGUI {
 
     private ItemStack createGuiItem(KillMessageStyle style, KillMessageStyle current, Player player) {
         boolean selected = style == current;
+        // 닉네임 사용 중에는 선택 랭크 기준으로 게이트 (ELITE+ 전용 스타일 잠금)
+        org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        org.qoneq.minestom.rank.Rank effectiveRank = stats != null
+                ? org.qoneq.minestom.manager.NickManager.getEffectiveRank(player.getUuid(), stats.getRank())
+                : org.qoneq.minestom.rank.Rank.DEFAULT;
+        boolean locked = !effectiveRank.isAtLeast(style.getRequiredRank());
 
         List<Component> lore = new ArrayList<>();
         String preview = style.getFormat()
                 .replace("%killer%", player.getUsername())
                 .replace("%victim%", "(희생자)");
-        lore.add(GuiLayoutUtils.line(preview, NamedTextColor.WHITE));
+        lore.add(org.qoneq.minestom.util.MessageUtils.legacy(preview));
         lore.add(GuiLayoutUtils.blank());
-        lore.add(GuiLayoutUtils.line(selected ? "● 현재 선택 중" : "클릭하여 이 스타일을 선택합니다.",
-                selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        if (locked) {
+            lore.add(GuiLayoutUtils.line("🔒 ", NamedTextColor.RED)
+                    .append(style.getRequiredRank().getPrefixComponent())
+                    .append(Component.text(" 랭크 이상 전용", NamedTextColor.RED)));
+        } else {
+            lore.add(GuiLayoutUtils.line(selected ? "● 현재 선택 중" : "클릭하여 이 스타일을 선택합니다.",
+                    selected ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        }
 
-        ItemStack item = ItemStack.builder(Material.DIAMOND_SWORD)
+        ItemStack item = ItemStack.builder(locked ? Material.BARRIER : Material.DIAMOND_SWORD)
                 .set(DataComponents.CUSTOM_NAME,
                         Component.text(style.getDisplayName(),
-                                selected ? NamedTextColor.GREEN : NamedTextColor.WHITE, TextDecoration.BOLD)
+                                locked ? NamedTextColor.DARK_GRAY
+                                        : (selected ? NamedTextColor.GREEN : NamedTextColor.WHITE),
+                                TextDecoration.BOLD)
                                 .decoration(TextDecoration.ITALIC, false))
                 .set(DataComponents.LORE, lore)
-                .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected ? true : null)
+                .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, selected && !locked ? true : null)
                 .build();
         return item;
     }
@@ -88,9 +105,20 @@ public class KillMessageGUI {
         List<KillMessageStyle> styles = manager.getAvailableStyles();
         int[] slots = GuiLayoutUtils.getCenteredSlots(styles.size(), 3);
 
+        org.qoneq.minestom.model.PlayerStats stats = playerDataManager.getStats(player.getUuid());
+        org.qoneq.minestom.rank.Rank effectiveRank = stats != null
+                ? org.qoneq.minestom.manager.NickManager.getEffectiveRank(player.getUuid(), stats.getRank())
+                : org.qoneq.minestom.rank.Rank.DEFAULT;
+
         for (int i = 0; i < styles.size() && i < slots.length; i++) {
             if (slots[i] == slot) {
                 KillMessageStyle selectedStyle = styles.get(i);
+                if (!effectiveRank.isAtLeast(selectedStyle.getRequiredRank())) {
+                    GuiLayoutUtils.playDeny(player);
+                    player.sendMessage(Component.text("§c" + selectedStyle.getRequiredRank().name()
+                            + " 랭크 이상만 사용할 수 있는 킬 메시지입니다."));
+                    return;
+                }
                 manager.setPlayerStyle(player.getUuid(), selectedStyle);
                 GuiLayoutUtils.playSuccess(player);
                 player.sendMessage(Component.text("§a킬 메시지 스타일이 '" + selectedStyle.getDisplayName()

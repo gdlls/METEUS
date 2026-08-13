@@ -109,6 +109,12 @@ public class FireworkRocketEntity extends CustomEntityProjectile {
 		float damageAmount = 5.0F + explosions.size() * 2;
 		Instance instance = getInstance();
 		Entity owner = getShooter();
+		// vanilla 1.21.11 (FireworkRocketEntity.explode:222-225): 발사자(shooter)는
+		// 거리/차폐와 무관하게 풀 데미지(5 + 2×폭발수)를 받는다. 이후 폴오프 루프는
+		// shooter를 제외한다.
+		if (owner instanceof LivingEntity livingShooter) {
+			livingShooter.damage(new Damage(DamageType.FIREWORKS, this, owner, null, damageAmount));
+		}
 		Vec rocketPos = getPosition().asVec();
 		
 		// Vanilla FireworkRocketEntity.dealExplosionDamage: bounding box inflated by 5.0,

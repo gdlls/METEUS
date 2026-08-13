@@ -11,7 +11,7 @@ import org.qoneq.minestom.manager.PartyBattleManager;
 
 public class LeaveCommand extends Command {
     public LeaveCommand(GameManager gameManager, DuelManager duelManager, PartyBattleManager partyBattleManager) {
-        super("leave", "exit", "quit");
+        super("leave", "exit", "quit", "나가기");
 
         setDefaultExecutor((sender, context) -> {
             if (!(sender instanceof Player player)) {

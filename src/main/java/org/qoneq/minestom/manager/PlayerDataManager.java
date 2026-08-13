@@ -8,7 +8,7 @@ import java.sql.*;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -41,7 +41,7 @@ public class PlayerDataManager {
     private KitCustomizationManager kitCustomizationManager;
     
     // Batch write queue to reduce DB I/O - flush every 5 seconds
-    private final ConcurrentLinkedQueue<UUID> pendingSaves = new ConcurrentLinkedQueue<>();
+    private final Set<UUID> pendingSaves = ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicBoolean batchSchedulerStarted =
             new java.util.concurrent.atomic.AtomicBoolean(false);
 
@@ -64,7 +64,18 @@ public class PlayerDataManager {
      */
     public PlayerStats getStats(UUID uuid) {
         PlayerStats stats = cache.get(uuid);
-        return stats != null ? stats : preloadStats(uuid).join();
+        if (stats != null) return stats;
+        
+        net.minestom.server.entity.Player online = net.minestom.server.MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(uuid);
+        if (online != null) {
+            org.qoneq.minestom.util.SafeLog.warn("WARNING: getStats() missed cache for online player " + online.getUsername() + " (UUID: " + uuid + "). Returning dummy to prevent thread blocking!", new RuntimeException("Thread block averted"));
+            PlayerStats dummy = new PlayerStats();
+            dummy.setUuid(uuid);
+            dummy.setName(online.getUsername());
+            return dummy;
+        }
+        
+        return preloadStats(uuid).join();
     }
 
     public java.util.concurrent.CompletableFuture<PlayerStats> preloadStats(UUID uuid) {
@@ -93,6 +104,31 @@ public class PlayerDataManager {
 
     public void setPlayerRank(UUID uuid, Rank rank) {
         getStats(uuid).setRank(rank);
+    }
+
+    /**
+     * 운영진(OWNER/ADMIN/MODERATOR) 이름 목록(소문자)을 비동기로 조회한다.
+     * NickManager 의 오프라인 운영진 사칭 방지에 사용되며, 캐시는 호출자가 관리한다.
+     */
+    public java.util.concurrent.CompletableFuture<Set<String>> getStaffNames() {
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+            Set<String> names = new HashSet<>();
+            try (Connection conn = db.getConnection();
+                    PreparedStatement ps = conn.prepareStatement(
+                            "SELECT name FROM player_stats WHERE rank IN ('OWNER','ADMIN','MODERATOR') AND name IS NOT NULL")) {
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String name = rs.getString("name");
+                        if (name != null && !name.isBlank()) {
+                            names.add(name.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                org.qoneq.minestom.util.SafeLog.warn("Failed to load staff names", e);
+            }
+            return names;
+        }, dbExecutor);
     }
 
     public java.util.concurrent.CompletableFuture<UUID> getUuidByName(String name) {
@@ -125,7 +161,6 @@ public class PlayerDataManager {
                 stats.setKills(rs.getInt("kills"));
                 stats.setDeaths(rs.getInt("deaths"));
                 stats.setCoins(rs.getInt("coins"));
-                stats.setTokens(rs.getInt("tokens"));
                 stats.setElo(rs.getInt("elo"));
                 try { stats.deserializeKitElos(rs.getString("kit_elos")); } catch (SQLException ignore) {}
                 boolean eloCalibrated = false;
@@ -157,6 +192,7 @@ public class PlayerDataManager {
                 
                 try { stats.setLobbyFlyEnabled(rs.getInt("lobby_fly_enabled") == 1); } catch (SQLException ignore) {}
                 try { stats.setOnlySeeSameKit(rs.getInt("only_same_kit") == 1); } catch (SQLException ignore) {}
+                try { stats.setHasAgreedToRules(rs.getInt("has_agreed_to_rules") == 1); } catch (SQLException ignore) {}
 
                 String cosmetics = rs.getString("cosmetics");
                 if (cosmetics != null && !cosmetics.isEmpty()) {
@@ -248,10 +284,10 @@ public class PlayerDataManager {
         
         // Collect all dirty stats
         Set<UUID> toSave = new HashSet<>();
-        UUID uuid;
-        while ((uuid = pendingSaves.poll()) != null) {
+        for (UUID uuid : pendingSaves) {
             toSave.add(uuid);
         }
+        pendingSaves.removeAll(toSave);
         
         if (toSave.isEmpty()) return;
         
@@ -313,13 +349,13 @@ public class PlayerDataManager {
         }
     }
 
-    private static final String SAVE_QUERY = "INSERT INTO player_stats (uuid, name, kills, deaths, coins, tokens, elo, kit_elos, elo_calibrated, rank, clan, total_play_time, monthly_play_time, "
+    private static final String SAVE_QUERY = "INSERT INTO player_stats (uuid, name, kills, deaths, coins, elo, kit_elos, elo_calibrated, rank, clan, total_play_time, monthly_play_time, "
             + "last_attendance_time, periodic_kills, last_periodic_reset, completed_quests, completed_periodic_quests, "
             + "current_killstreak, best_killstreak, current_win_streak, best_win_streak, total_wins, duel_wins, duel_losses, "
-            + "duel_win_streak, best_duel_win_streak, cosmetics, equipped_cosmetics, first_join, emergency_enabled, lobby_fly_enabled, only_same_kit, show_tier, show_guild, kit_daily_streaks, kit_best_streaks, recent_elo_gains) "
+            + "duel_win_streak, best_duel_win_streak, cosmetics, equipped_cosmetics, first_join, emergency_enabled, lobby_fly_enabled, only_same_kit, show_tier, show_guild, kit_daily_streaks, kit_best_streaks, recent_elo_gains, has_agreed_to_rules) "
             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             + "ON CONFLICT(uuid) DO UPDATE SET name=excluded.name, kills=excluded.kills, deaths=excluded.deaths, coins=excluded.coins, "
-            + "tokens=excluded.tokens, elo=excluded.elo, kit_elos=excluded.kit_elos, elo_calibrated=excluded.elo_calibrated, rank=excluded.rank, clan=excluded.clan, " 
+            + "elo=excluded.elo, kit_elos=excluded.kit_elos, elo_calibrated=excluded.elo_calibrated, rank=excluded.rank, clan=excluded.clan, " 
             + "total_play_time=excluded.total_play_time, monthly_play_time=excluded.monthly_play_time, "
             + "last_attendance_time=excluded.last_attendance_time, periodic_kills=excluded.periodic_kills, "
             + "last_periodic_reset=excluded.last_periodic_reset, completed_quests=excluded.completed_quests, "
@@ -331,7 +367,7 @@ public class PlayerDataManager {
             + "equipped_cosmetics=excluded.equipped_cosmetics, first_join=excluded.first_join, " 
             + "emergency_enabled=excluded.emergency_enabled, lobby_fly_enabled=excluded.lobby_fly_enabled, only_same_kit=excluded.only_same_kit, "
             + "show_tier=excluded.show_tier, show_guild=excluded.show_guild, "
-            + "kit_daily_streaks=excluded.kit_daily_streaks, kit_best_streaks=excluded.kit_best_streaks, recent_elo_gains=excluded.recent_elo_gains";
+            + "kit_daily_streaks=excluded.kit_daily_streaks, kit_best_streaks=excluded.kit_best_streaks, recent_elo_gains=excluded.recent_elo_gains, has_agreed_to_rules=excluded.has_agreed_to_rules";
 
     private boolean saveStatsInternal(PlayerStats stats) {
         try (Connection conn = db.getConnection();
@@ -352,7 +388,6 @@ public class PlayerDataManager {
         ps.setInt(i++, stats.getKills());
         ps.setInt(i++, stats.getDeaths());
         ps.setInt(i++, stats.getCoins());
-        ps.setInt(i++, stats.getTokens());
         ps.setInt(i++, stats.getElo());
         ps.setString(i++, stats.serializeKitElos());
         ps.setInt(i++, stats.isEloCalibrated() ? 1 : 0);
@@ -397,6 +432,7 @@ public class PlayerDataManager {
         ps.setString(i++, stats.serializeKitDailyStreaks());
         ps.setString(i++, stats.serializeKitBestStreaks());
         ps.setString(i++, stats.serializeRecentEloGains());
+        ps.setInt(i++, stats.hasAgreedToRules() ? 1 : 0);
     }
 
     /**

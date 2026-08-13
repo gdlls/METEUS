@@ -41,12 +41,15 @@ public class PlayerCosmetics {
         return equippedCosmetics.containsKey(type);
     }
 
+    private final Set<Cosmetic> unmodifiableOwnedCosmetics = Collections.unmodifiableSet(ownedCosmetics);
+    private final Map<CosmeticType, Cosmetic> unmodifiableEquippedCosmetics = Collections.unmodifiableMap(equippedCosmetics);
+
     public Set<Cosmetic> getOwnedCosmetics() {
-        return new HashSet<>(ownedCosmetics);
+        return unmodifiableOwnedCosmetics;
     }
 
     public Map<CosmeticType, Cosmetic> getEquippedCosmetics() {
-        return new HashMap<>(equippedCosmetics);
+        return unmodifiableEquippedCosmetics;
     }
 
     public Set<String> getOwnedCosmeticsAsStrings() {

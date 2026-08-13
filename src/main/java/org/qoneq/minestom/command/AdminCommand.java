@@ -2,11 +2,11 @@ package org.qoneq.minestom.command;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.minestom.server.MinecraftServer;
+import net.minestom.server.command.CommandSender;
 import net.minestom.server.command.builder.Command;
 import net.minestom.server.command.builder.arguments.ArgumentType;
+import net.minestom.server.entity.GameMode;
 import net.minestom.server.entity.Player;
-import net.minestom.server.utils.entity.EntityFinder;
 import org.qoneq.minestom.manager.BanManager;
 import org.qoneq.minestom.manager.EconomyManager;
 import org.qoneq.minestom.manager.MotdManager;
@@ -15,25 +15,36 @@ import org.qoneq.minestom.manager.RankManager;
 import org.qoneq.minestom.manager.StealthManager;
 import org.qoneq.minestom.manager.OpManager;
 import org.qoneq.minestom.model.PlayerStats;
+import org.qoneq.minestom.rank.Rank;
 import org.qoneq.minestom.util.MessageUtils;
+import org.qoneq.minestom.game.GameManager;
+import org.qoneq.minestom.game.FFAMode;
+import net.minestom.server.utils.entity.EntityFinder;
+import net.minestom.server.MinecraftServer;
 
+/**
+ * 관리자 전용 명령어 단일 진입점 (/admin, /a, /관리자).
+ *
+ * <p>과거에 별도 최상위 명령어로 등록되어 있던 관리자 명령어 (op, deop, kick, gamemode,
+ * stealth, spectate, proxy-rotate-secret 등) 를 모두 이 아래 서브명령어로 통합했다.
+ * 콘솔 전용(/stop, cban/give/...)과 플레이어 기능(/where)은 의도적으로 제외한다.</p>
+ */
 public class AdminCommand extends Command {
+    private final OpManager opManager;
+    private final PlayerDataManager dataManager;
+
     public AdminCommand(BanManager banManager, PlayerDataManager dataManager, EconomyManager economyManager,
             RankManager rankManager, MotdManager motdManager, StealthManager stealthManager, OpManager opManager,
-            org.qoneq.minestom.manager.WorldManager worldManager, org.qoneq.minestom.manager.BoostManager boostManager,
-            org.qoneq.minestom.guild.GuildManager guildManager, org.qoneq.minestom.manager.MuteManager muteManager) {
-        super("admin", "a");
+            org.qoneq.minestom.guild.GuildManager guildManager,
+            org.qoneq.minestom.manager.MuteManager muteManager, GameManager gameManager) {
+        super("admin", "a", "관리자");
+        this.opManager = opManager;
+        this.dataManager = dataManager;
 
-        setCondition((sender, commandString) -> {
-            if (sender instanceof Player p) {
-                if (opManager.isOp(p)) return true;
-                PlayerStats stats = dataManager.getStats(p.getUuid());
-                return stats != null && stats.getRank().isAtLeastModerator();
-            }
-            return true;
-        });
+        setCondition((sender, commandString) -> isModerator(sender));
 
-        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true);
+        var playerArg = ArgumentType.Entity("player").onlyPlayers(true).singleEntity(true)
+                .setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var playerOfflineArg = ArgumentType.String("player_name").setSuggestionCallback(org.qoneq.minestom.util.PlayerUtils::suggestOnlinePlayers);
         var reasonArg = ArgumentType.StringArray("reason");
         var durationArg = ArgumentType.String("duration").setSuggestionCallback((sender, context, suggestion) -> {
@@ -44,7 +55,7 @@ public class AdminCommand extends Command {
         });
         var amountArg = ArgumentType.Integer("amount");
         var actionArg = ArgumentType.Word("action").from("add", "set", "remove");
-        var rankEnumArg = ArgumentType.Word("rank_name").from(org.qoneq.minestom.rank.Rank.names());
+        var rankEnumArg = ArgumentType.Word("rank_name").from(Rank.names());
         var gmArg = ArgumentType.Word("mode").from("survival", "creative", "adventure", "spectator", "0", "1", "2", "3");
         var statArg = ArgumentType.Word("stat").from("kills", "deaths", "wins", "losses", "killstreak", "winstreak");
 
@@ -58,21 +69,20 @@ public class AdminCommand extends Command {
             sender.sendMessage(Component.text("§e/a unban §7<이름>    §f| §e/a ipban §7<P> <사유>"));
             sender.sendMessage(Component.text("§e/a unmute §7<P>     §f| §e/a kick §7<P> [사유]"));
             sender.sendMessage(Component.text("§e/a rank §7<P> <R>   §f| §e/a gm §7<M> [P]"));
-            sender.sendMessage(Component.text("§e/a coin/token §7<A> <P> <V>"));
+            sender.sendMessage(Component.text("§e/a coin §7<A> <P> <V>     §f| §e/a boost §7<on/off> [분]"));
             sender.sendMessage(Component.text("§e/a mute §7<P> <K> <S> §f| §e/a clanstatedit §7<길드> <A> <S> <V>"));
+            sender.sendMessage(Component.text("§e/a op/deop §7<P>   §f| §e/a spectate §7<P>"));
             sender.sendMessage(Component.text("§e/a motd §7<T>       §f| §e/a stealth §f(은신)"));
-            sender.sendMessage(Component.text("§e/a boost §f(메뉴)    §f| §e/a map §7<이름>"));
             sender.sendMessage(Component.text("§e/a perf §f(성능)     §f| §e/a axeshield §f(토글)"));
+            sender.sendMessage(Component.text("§e/a axeshield §f(토글) §f| §e/a proxysecret §7<16자+>"));
             sender.sendMessage(Component.text("§e/a elo §7<P> <set/add> <KIT> <Score>"));
+            sender.sendMessage(Component.text("§e/a ac §f(상태) §7| §e/a ac reset/toggle §7<...>"));
             sender.sendMessage(Component.text("§8§l━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"));
         });
 
         // --- Mute / Unmute ---
-        addSubcommand(new Command("mute") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastModerator();
-                return true;
-            });
+        addSubcommand(new Command("mute", "뮤트") {{
+            setCondition((sender, commandString) -> isModerator(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -90,11 +100,8 @@ public class AdminCommand extends Command {
             }, playerArg, durationArg, reasonArg);
         }});
 
-        addSubcommand(new Command("unmute") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastModerator();
-                return true;
-            });
+        addSubcommand(new Command("unmute", "뮤트해제") {{
+            setCondition((sender, commandString) -> isModerator(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -105,27 +112,21 @@ public class AdminCommand extends Command {
         }});
 
         // --- Ban / Unban / TempBan / IPBan ---
-        addSubcommand(new Command("ipban") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("ipban", "아이피밴") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
                 String reason = String.join(" ", context.get(reasonArg));
-                String ip = target.getPlayerConnection().getRemoteAddress().toString().split("/")[1].split(":")[0];
+                String ip = extractIp(target);
                 banManager.ipBan(ip, -1, reason);
                 target.kick(banManager.formatBanMessage(reason + " (IP 차단)", null));
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 IP (" + ip + ")를 영구 차단했습니다."));
             }, playerArg, reasonArg);
         }});
 
-        addSubcommand(new Command("unbanip") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("unbanip", "아이피밴해제") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 String ip = context.get(playerOfflineArg);
                 banManager.unbanIp(ip);
@@ -133,11 +134,8 @@ public class AdminCommand extends Command {
             }, playerOfflineArg);
         }});
 
-        addSubcommand(new Command("ban") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("ban", "밴") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -148,11 +146,8 @@ public class AdminCommand extends Command {
             }, playerArg, reasonArg);
         }});
 
-        addSubcommand(new Command("tempban") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastModerator();
-                return true;
-            });
+        addSubcommand(new Command("tempban", "임시밴") {{
+            setCondition((sender, commandString) -> isModerator(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -171,11 +166,8 @@ public class AdminCommand extends Command {
             }, playerArg, durationArg, reasonArg);
         }});
 
-        addSubcommand(new Command("unban") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("unban", "밴해제") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 String targetName = context.get(playerOfflineArg);
                 banManager.unban(targetName);
@@ -184,11 +176,8 @@ public class AdminCommand extends Command {
         }});
 
         // --- Kick ---
-        addSubcommand(new Command("kick") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastModerator();
-                return true;
-            });
+        addSubcommand(new Command("kick", "퇴장") {{
+            setCondition((sender, commandString) -> isModerator(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -205,11 +194,8 @@ public class AdminCommand extends Command {
         }});
 
         // --- GameMode ---
-        addSubcommand(new Command("gm") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("gm", "게임모드") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 if (!(sender instanceof Player player)) return;
                 player.setGameMode(parseGameMode(context.get(gmArg)));
@@ -223,12 +209,9 @@ public class AdminCommand extends Command {
             }, gmArg, playerArg);
         }});
 
-        // --- Economy (Coin/Token) ---
-        addSubcommand(new Command("coin") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isOwner();
-                return true;
-            });
+        // --- Economy (Coin) ---
+        addSubcommand(new Command("coin", "코인") {{
+            setCondition((sender, commandString) -> isOwner(sender));
             addSyntax((sender, context) -> {
                 String action = context.get(actionArg);
                 Player target = context.get(playerArg).findFirstPlayer(sender);
@@ -240,44 +223,22 @@ public class AdminCommand extends Command {
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 코인을 " + action + "했습니다."));
             }, actionArg, playerArg, amountArg);
         }});
-        addSubcommand(new Command("token") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isOwner();
-                return true;
-            });
-            addSyntax((sender, context) -> {
-                String action = context.get(actionArg);
-                Player target = context.get(playerArg).findFirstPlayer(sender);
-                int amount = context.get(amountArg);
-                if (target == null) return;
-                if (action.equals("add")) economyManager.addTokens(target, amount);
-                else if (action.equals("set")) economyManager.setTokens(target, amount);
-                else if (action.equals("remove")) economyManager.removeTokens(target, amount);
-                sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 토큰을 " + action + "했습니다."));
-            }, actionArg, playerArg, amountArg);
-        }});
 
         // --- Rank ---
-        addSubcommand(new Command("rank") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isOwner();
-                return true;
-            });
+        addSubcommand(new Command("rank", "랭크") {{
+            setCondition((sender, commandString) -> isOwner(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
-                org.qoneq.minestom.rank.Rank rank = org.qoneq.minestom.rank.Rank.valueOf(context.get(rankEnumArg).toUpperCase());
+                Rank rank = Rank.valueOf(context.get(rankEnumArg).toUpperCase());
                 rankManager.setPlayerRank(target.getUuid(), rank);
                 sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 랭크를 " + rank.name() + "로 설정했습니다."));
             }, playerArg, rankEnumArg);
         }});
 
         // --- Stat Edit ---
-        addSubcommand(new Command("statedit") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("statedit", "스탯수정") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
@@ -288,6 +249,9 @@ public class AdminCommand extends Command {
                     case "kills" -> stats.setKills(val);
                     case "deaths" -> stats.setDeaths(val);
                     case "wins" -> stats.setTotalWins(val);
+                    case "losses" -> stats.setDuelLosses(val);
+                    case "killstreak" -> stats.setBestKillstreak(val);
+                    case "winstreak" -> stats.setBestWinStreak(val);
                 }
                 dataManager.save(target.getUuid());
                 sender.sendMessage(Component.text("§a스탯 수정 완료."));
@@ -295,22 +259,19 @@ public class AdminCommand extends Command {
         }});
 
         // --- ELO Edit ---
-        addSubcommand(new Command("elo") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("elo", "엘로") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             var eloActionArg = ArgumentType.Word("action").from("set", "add");
             var kitEnumArg = ArgumentType.Word("kit_name").from(java.util.Arrays.stream(org.qoneq.minestom.kit.PVPKit.values()).map(Enum::name).toArray(String[]::new));
             var scoreArg = ArgumentType.Integer("score");
-            
+
             addSyntax((sender, context) -> {
                 Player target = context.get(playerArg).findFirstPlayer(sender);
                 if (target == null) return;
                 String action = context.get(eloActionArg);
                 String kitStr = context.get(kitEnumArg);
                 int score = context.get(scoreArg);
-                
+
                 org.qoneq.minestom.kit.PVPKit kit;
                 try {
                     kit = org.qoneq.minestom.kit.PVPKit.valueOf(kitStr.toUpperCase());
@@ -318,18 +279,18 @@ public class AdminCommand extends Command {
                     sender.sendMessage(Component.text("§c올바르지 않은 킷 이름입니다."));
                     return;
                 }
-                
+
                 PlayerStats stats = dataManager.getStats(target.getUuid());
                 if (stats == null) {
                     sender.sendMessage(Component.text("§c플레이어 스탯을 찾을 수 없습니다."));
                     return;
                 }
-                
+
                 int currentElo = stats.getKitElo(kit);
                 int newElo = action.equals("set") ? score : currentElo + score;
                 stats.setKitElo(kit, newElo);
                 dataManager.save(target.getUuid());
-                
+
                 // Update NameTag immediately (Scoreboard is updated automatically via dirty flags)
                 if (org.qoneq.minestom.Main.getNameTagManager() != null) {
                     org.qoneq.minestom.Main.getNameTagManager().updateNameTag(target);
@@ -345,23 +306,20 @@ public class AdminCommand extends Command {
         }});
 
         // --- Clan Stat Edit ---
-        addSubcommand(new Command("clanstatedit") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("clanstatedit", "길드스탯수정") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 String clanName = context.get(clanArg);
                 String action = context.get(clanActionArg);
                 String stat = context.get(clanStatArg).toLowerCase();
                 int val = context.get(amountArg);
-                
+
                 org.qoneq.minestom.guild.Guild guild = guildManager.getGuild(clanName);
                 if (guild == null) {
                     sender.sendMessage(Component.text("§c해당 길드를 찾을 수 없습니다."));
                     return;
                 }
-                
+
                 switch (stat) {
                     case "kills" -> {
                         if (action.equals("set")) {
@@ -382,49 +340,119 @@ public class AdminCommand extends Command {
             }, clanArg, clanActionArg, clanStatArg, amountArg);
         }});
 
-        // --- Others ---
-        addSubcommand(new Command("motd") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
+        // --- OP / DeOP ---
+        addSubcommand(new Command("op", "오피") {{
+            setCondition((sender, commandString) -> isOwner(sender));
+            addSyntax((sender, context) -> {
+                Player target = context.get(playerArg).findFirstPlayer(sender);
+                if (target == null) {
+                    sender.sendMessage(Component.text("§c해당 플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
+                    return;
+                }
+                opManager.addOp(target.getUuid());
+                sender.sendMessage(Component.text("§a" + target.getUsername() + "님에게 관리자(OP) 권한을 부여했습니다."));
+                target.sendMessage(Component.text("§a당신은 이제 관리자(OP)입니다."));
+            }, playerArg);
+        }});
+
+        addSubcommand(new Command("deop", "오피박탈") {{
+            setCondition((sender, commandString) -> isOwner(sender));
+            addSyntax((sender, context) -> {
+                Player target = context.get(playerArg).findFirstPlayer(sender);
+                if (target == null) {
+                    sender.sendMessage(Component.text("§c해당 플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
+                    return;
+                }
+                opManager.removeOp(target.getUuid());
+                // OP 박탈 후에도 랭크가 있으면 그 랭크의 표시 레벨을 즉시 재적용
+                PlayerStats targetStats = dataManager.getStats(target.getUuid());
+                if (targetStats != null) {
+                    target.setPermissionLevel(targetStats.getRank().getPermissionLevel());
+                    target.refreshCommands();
+                }
+                sender.sendMessage(Component.text("§a" + target.getUsername() + "님의 관리자(OP) 권한을 박탈했습니다."));
+                target.sendMessage(Component.text("§c당신의 관리자(OP) 권한이 박탈되었습니다."));
+            }, playerArg);
+        }});
+
+        // --- Spectate ---
+        addSubcommand(new Command("spectate", "관전") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
+            setDefaultExecutor((sender, context) -> {
+                sender.sendMessage(Component.text("§c사용법: /a spectate <플레이어>"));
             });
+            addSyntax((sender, context) -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage(Component.text("§c이 명령어는 플레이어만 사용할 수 있습니다."));
+                    return;
+                }
+                Player target = context.get(playerArg).findFirstPlayer(player);
+                if (target == null) {
+                    player.sendMessage(Component.text("§c해당 플레이어를 찾을 수 없습니다."));
+                    return;
+                }
+                if (player.equals(target)) {
+                    player.sendMessage(Component.text("§c자기 자신을 관전할 수 없습니다."));
+                    return;
+                }
+                // stealth player는 관전 불가 (은신 가시성 보호).
+                PlayerStats targetStats = dataManager.getStats(target.getUuid());
+                if (targetStats != null && targetStats.isStealthed()) {
+                    player.sendMessage(Component.text("§c해당 플레이어는 은신 상태로 관전할 수 없습니다.", NamedTextColor.RED));
+                    return;
+                }
+                player.setGameMode(GameMode.SPECTATOR);
+                player.setInstance(target.getInstance(), target.getPosition());
+                player.sendMessage(Component.text("§a" + target.getUsername() + "님의 플레이를 관전합니다."));
+            }, playerArg);
+        }});
+
+        // --- Proxy secret rotation ---
+        addSubcommand(new Command("proxysecret", "시크릿교체") {{
+            setCondition((sender, commandString) -> isOwner(sender));
+            setDefaultExecutor((sender, context) -> {
+                sender.sendMessage(Component.text("§c사용법: /a proxysecret <newSecret> (16자 이상)", NamedTextColor.RED));
+            });
+            var secretArg = ArgumentType.String("newSecret");
+            addSyntax((sender, context) -> {
+                String newSecret = context.get(secretArg);
+                if (newSecret == null || newSecret.length() < 16) {
+                    sender.sendMessage(Component.text("§c[PROXY] secret은 16자 이상이어야 합니다.", NamedTextColor.RED));
+                    return;
+                }
+                try {
+                    org.qoneq.minestom.proxy.ProxyLauncher.stageRotationSecret(
+                            java.nio.file.Paths.get("proxy-runtime"), newSecret);
+                    sender.sendMessage(Component.text("§a[PROXY] 새 secret staging 완료. Velocity를 재시작하세요.", NamedTextColor.GREEN));
+                    sender.sendMessage(Component.text("§7[PROXY] 다운타임 예상: 30-60초", NamedTextColor.GRAY));
+                } catch (Exception e) {
+                    sender.sendMessage(Component.text("§c[PROXY] " + e.getMessage(), NamedTextColor.RED));
+                }
+            }, secretArg);
+        }});
+
+        // --- Others ---
+        addSubcommand(new Command("motd", "모트드") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 motdManager.setMotd(String.join(" ", context.get(reasonArg)));
                 sender.sendMessage(Component.text("§aMOTD 변경 완료."));
             }, reasonArg);
         }});
-        addSubcommand(new Command("stealth") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("stealth", "은신") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             setDefaultExecutor((sender, context) -> {
                 if (sender instanceof Player p) stealthManager.toggleStealth(p);
             });
         }});
-        addSubcommand(new Command("boost") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
-            setDefaultExecutor((sender, context) -> {
-                if (sender instanceof Player p) boostManager.openBoostMenu(p);
-            });
-        }});
-        addSubcommand(new Command("perf") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("perf", "성능") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             setDefaultExecutor((sender, context) -> {
                 sender.sendMessage(Component.text(org.qoneq.minestom.manager.PerformanceMonitor.getCurrentStats(), NamedTextColor.YELLOW));
             });
         }});
-        addSubcommand(new Command("axeshield") {{
-            setCondition((sender, commandString) -> {
-                if (sender instanceof Player p) return opManager.isOp(p) || dataManager.getStats(p.getUuid()).getRank().isAtLeastAdmin();
-                return true;
-            });
+        addSubcommand(new Command("axeshield", "도끼방패") {{
+            setCondition((sender, commandString) -> isAdmin(sender));
             addSyntax((sender, context) -> {
                 boolean currentState = io.github.togar2.pvp.feature.block.VanillaBlockFeature.isAxeShieldDisableEnabled();
                 boolean newState = !currentState;
@@ -432,6 +460,55 @@ public class AdminCommand extends Command {
                 sender.sendMessage(Component.text("§a[!] 도끼 방패 격파/스턴 기능이 " + (newState ? "§e[활성화]" : "§c[비활성화]") + "§a 상태로 스왑(변경)되었습니다."));
             });
         }});
+
+        // --- Where ---
+        addSubcommand(new Command("where", "위치") {{
+            setCondition((sender, commandString) -> isModerator(sender));
+            setDefaultExecutor((sender, context) -> {
+                sender.sendMessage(Component.text("사용법: /a where <플레이어>", NamedTextColor.RED));
+            });
+            addSyntax((sender, context) -> {
+                EntityFinder finder = context.get(playerArg);
+                Player target = finder.findFirstPlayer(sender);
+
+                if (target == null) {
+                    sender.sendMessage(Component.text("해당 플레이어를 찾을 수 없습니다.", NamedTextColor.RED));
+                    return;
+                }
+
+                var gameMode = gameManager.getPlayerGame(target);
+                String kitName = "없음";
+
+                if (gameMode instanceof FFAMode ffa) {
+                    org.qoneq.minestom.kit.PVPKit kit = ffa.getKit(target);
+                    if (kit != null) {
+                        kitName = kit.getDisplayName();
+                    }
+                }
+
+                sender.sendMessage(Component.text()
+                        .append(Component.text(target.getUsername(), NamedTextColor.YELLOW))
+                        .append(Component.text(" 님은 현재 ", NamedTextColor.WHITE))
+                        .append(Component.text(kitName, NamedTextColor.GREEN))
+                        .append(Component.text(" 킷으로 플레이 중입니다.", NamedTextColor.WHITE))
+                        .build());
+
+            }, playerArg);
+        }});
+
+        // --- Stop ---
+        addSubcommand(new Command("stop", "종료") {{
+            setCondition((sender, commandString) -> isOwner(sender) || !(sender instanceof Player));
+            setDefaultExecutor((sender, context) -> {
+                System.out.println("서버가 종료됩니다...");
+                if (sender instanceof Player p) {
+                    p.sendMessage(Component.text("서버가 종료됩니다...", NamedTextColor.RED));
+                }
+                MinecraftServer.stopCleanly();
+                System.exit(0);
+            });
+        }});
+
     }
 
     public static long parseDuration(String input) {
@@ -453,12 +530,53 @@ public class AdminCommand extends Command {
         }
     }
 
-    private net.minestom.server.entity.GameMode parseGameMode(String mode) {
+    private GameMode parseGameMode(String mode) {
         return switch (mode.toLowerCase()) {
-            case "1", "creative" -> net.minestom.server.entity.GameMode.CREATIVE;
-            case "2", "adventure" -> net.minestom.server.entity.GameMode.ADVENTURE;
-            case "3", "spectator" -> net.minestom.server.entity.GameMode.SPECTATOR;
-            default -> net.minestom.server.entity.GameMode.SURVIVAL;
+            case "1", "creative" -> GameMode.CREATIVE;
+            case "2", "adventure" -> GameMode.ADVENTURE;
+            case "3", "spectator" -> GameMode.SPECTATOR;
+            default -> GameMode.SURVIVAL;
         };
+    }
+
+    // ── fail-closed 권한 헬퍼 (콘솔은 항상 허용) ──
+    // 매트릭스 단일 진실의 원천은 OpManager.canModerate/canAdmin/canOwner.
+
+    private boolean isModerator(CommandSender sender) {
+        if (!(sender instanceof Player p)) return true;
+        return OpManager.canModerate(opManager.isOp(p), rankOf(p));
+    }
+
+    private boolean isAdmin(CommandSender sender) {
+        if (!(sender instanceof Player p)) return true;
+        return OpManager.canAdmin(opManager.isOp(p), rankOf(p));
+    }
+
+    private boolean isOwner(CommandSender sender) {
+        if (!(sender instanceof Player p)) return true;
+        return OpManager.canOwner(opManager.isOp(p), rankOf(p));
+    }
+
+    private Rank rankOf(Player p) {
+        try {
+            PlayerStats stats = dataManager.getStats(p.getUuid());
+            return stats != null ? stats.getRank() : null;
+        } catch (Exception ignored) {
+            return null; // DB 조회 실패 시 fail-closed (권한 거부)
+        }
+    }
+
+    /**
+     * 원격 주소에서 IP만 안전하게 추출. IPv4/IPv6/hostname 형식 모두 처리하며
+     * 예외를 던지지 않는다. (기존 split("/")[1].split(":")[0] 은 IPv6에서 잘못된 값을 뽑았음)
+     */
+    private static String extractIp(Player player) {
+        java.net.SocketAddress address = player.getPlayerConnection().getRemoteAddress();
+        if (address instanceof java.net.InetSocketAddress inet) {
+            java.net.InetAddress inetAddress = inet.getAddress();
+            if (inetAddress != null) return inetAddress.getHostAddress();
+            return inet.getHostString();
+        }
+        return address != null ? address.toString() : "unknown";
     }
 }

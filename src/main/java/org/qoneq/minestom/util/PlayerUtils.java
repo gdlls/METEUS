@@ -82,9 +82,14 @@ public final class PlayerUtils {
                                             net.minestom.server.command.builder.CommandContext context,
                                             net.minestom.server.command.builder.suggestion.Suggestion suggestion) {
         String input = suggestion.getInput();
+        // 플레이어당 toLowerCase() 할당을 피하기 위해 대소문자 무시 비교는
+        // regionMatches 로 처리한다 (플레이어 수만큼의 String 객체 생성 제거).
+        String prefix = (input == null || input.isBlank()) ? null : input;
+        int prefixLength = prefix == null ? 0 : prefix.length();
         for (Player p : MinecraftServer.getConnectionManager().getOnlinePlayers()) {
             String name = p.getUsername();
-            if (input == null || input.isBlank() || name.toLowerCase().startsWith(input.toLowerCase())) {
+            if (prefix == null
+                    || name.regionMatches(true, 0, prefix, 0, prefixLength)) {
                 suggestion.addEntry(new net.minestom.server.command.builder.suggestion.SuggestionEntry(name));
             }
         }

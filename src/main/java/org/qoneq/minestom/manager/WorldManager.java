@@ -45,6 +45,12 @@ public class WorldManager {
     private final Map<InstanceContainer, AtomicInteger> instancePlayerCount = new ConcurrentHashMap<>();
     private static final int MAX_PLAYERS_PER_INSTANCE = 50;
     private static final int MAX_INSTANCES_PER_KIT = 10;
+    
+    private static final net.minestom.server.tag.Tag<String> TAG_KIT = net.minestom.server.tag.Tag.String("kit");
+    private static final net.minestom.server.tag.Tag<Boolean> TAG_FFA = net.minestom.server.tag.Tag.Boolean("ffa");
+    private static final net.minestom.server.tag.Tag<Boolean> TAG_CAN_BUILD = net.minestom.server.tag.Tag.Boolean("can_build");
+    private static final net.minestom.server.tag.Tag<Boolean> TAG_DUEL = net.minestom.server.tag.Tag.Boolean("duel");
+    private static final net.minestom.server.tag.Tag<Boolean> TAG_DUEL_IN_PROGRESS = net.minestom.server.tag.Tag.Boolean("duel_in_progress");
 
     public void init(RegionManager regionManager) {
         this.regionManager = regionManager;
@@ -61,10 +67,7 @@ public class WorldManager {
             }
         });
 
-        // Prefer the bundled schematics so the shaded JAR is actually standalone.
-        // Existing Anvil folders remain a compatibility fallback for deployments
-        // that intentionally replace the bundled maps.
-        lobby = createSchematicInstance("/lobby.schematic", LOBBY_WORLD, true);
+        lobby = loadAnvilInstance(LOBBY_WORLD);
         instances.put("lobby", lobby);
 
         // Initialize Default FFA (Sword) from 'pvp_arena' folder
@@ -96,7 +99,7 @@ public class WorldManager {
         instance.setGenerator(unit -> {});
         
         instance.setTimeRate(0);
-        instance.setTime(6000);
+        instance.setTime(1000);
         
         configureExplosion(instance);
 
@@ -109,52 +112,7 @@ public class WorldManager {
         return instance;
     }
 
-    private InstanceContainer createSchematicInstance(String resourcePath, String fallbackWorld,
-            boolean lobbyMap) {
-        java.io.File fallback = new java.io.File(fallbackWorld);
-        if (fallback.exists() && fallback.isDirectory()) {
-            System.out.println("[METEUS] Found local Anvil map for " + fallbackWorld + ", using it instead of bundled schematic.");
-            return loadAnvilInstance(fallbackWorld);
-        }
 
-        if (WorldManager.class.getResource(resourcePath) == null) {
-            return loadAnvilInstance(fallbackWorld);
-        }
-
-        InstanceContainer instance = MinecraftServer.getInstanceManager().createInstanceContainer();
-        instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
-        instance.setChunkLoader(new org.qoneq.minestom.util.SafeAnvilLoader(Paths.get(fallbackWorld)));
-        instance.setGenerator(unit -> {});
-        instance.setTimeRate(0);
-        instance.setTime(6000);
-        configureExplosion(instance);
-        try {
-            Pos computedSpawn = org.qoneq.minestom.util.SchematicLoader
-                    .installFromResource(resourcePath, instance);
-            if (lobbyMap) {
-                lobbySpawn = LOBBY_SPAWN;
-            } else {
-                kitArenaSpawn = computedSpawn;
-            }
-            preloadSpawnChunks(instance, computedSpawn);
-            
-            org.qoneq.minestom.util.VanillaBlockUpdater.updateInstance(instance);
-            
-            // Save the newly loaded schematic to Anvil format right away
-            instance.saveChunksToStorage().join();
-            System.out.println("[METEUS] Saved schematic " + resourcePath + " to Anvil folder " + fallbackWorld);
-            
-            return instance;
-        } catch (java.io.IOException | RuntimeException e) {
-            MinecraftServer.getInstanceManager().unregisterInstance(instance);
-            if (fallback.isDirectory()) {
-                org.qoneq.minestom.util.SafeLog.warn(
-                        "Failed to load " + resourcePath + "; using Anvil fallback", e);
-                return loadAnvilInstance(fallbackWorld);
-            }
-            throw new IllegalStateException("Failed to initialize bundled world " + resourcePath, e);
-        }
-    }
 
     private void extractResource(String path) {
         try {
@@ -280,9 +238,8 @@ public class WorldManager {
     }
 
     private InstanceContainer createFfaInstance() {
-        InstanceContainer ffa = createSchematicInstance(
-                "/kit_arena.schematic", KIT_ARENA_WORLD, false);
-        ffa.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
+        InstanceContainer ffa = loadAnvilInstance(KIT_ARENA_WORLD);
+        ffa.setTag(TAG_FFA, true);
         return ffa;
     }
 
@@ -305,8 +262,8 @@ public class WorldManager {
         return ffaKitInstances.computeIfAbsent(kit, k -> {
             InstanceContainer base = instances.get("ffa");
             net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
-            shared.setTag(net.minestom.server.tag.Tag.Boolean("ffa"), true);
-            shared.setTag(net.minestom.server.tag.Tag.String("kit"), kit.name());
+            shared.setTag(TAG_FFA, true);
+            shared.setTag(TAG_KIT, kit.name());
             configureExplosion(shared);
             ffaInstances.add(shared);
             ffaPlayerCountPerKit.put(k, new java.util.concurrent.atomic.AtomicInteger(0));
@@ -323,13 +280,18 @@ public class WorldManager {
         if (shared == null) return;
         ffaInstances.remove(shared);
         // instance가 등록 해제되려면 모든 player가 떠난 상태여야 함.
-        // 안전하게 다음 tick에 unregister.
-        MinecraftServer.getSchedulerManager().scheduleTask(() -> {
+        // 안전하게 모든 플레이어가 떠날 때까지 대기 후 unregister.
+        final Runnable[] cleanup = new Runnable[1];
+        cleanup[0] = () -> {
             if (shared.getPlayers().isEmpty()) {
                 MinecraftServer.getInstanceManager().unregisterInstance(shared);
+            } else {
+                MinecraftServer.getSchedulerManager().buildTask(cleanup[0])
+                    .delay(net.minestom.server.timer.TaskSchedule.tick(20)).schedule();
             }
-            return net.minestom.server.timer.TaskSchedule.stop();
-        }, net.minestom.server.timer.TaskSchedule.tick(1));
+        };
+        MinecraftServer.getSchedulerManager().buildTask(cleanup[0])
+            .delay(net.minestom.server.timer.TaskSchedule.tick(1)).schedule();
     }
 
     /**
@@ -362,7 +324,7 @@ public class WorldManager {
             inst.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
             inst.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
             inst.setTimeRate(0);
-            inst.setTime(6000);
+            inst.setTime(1000);
             inst.setWorldBorder(inst.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
             configureExplosion(inst);
             preloadSpawnChunks(inst, PVP_ARENA_SPAWN);
@@ -372,7 +334,7 @@ public class WorldManager {
         // Use the first container as the base for the SharedInstance
         InstanceContainer base = list.get(0);
         net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
-        shared.setTag(net.minestom.server.tag.Tag.Boolean("duel"), true);
+        shared.setTag(TAG_DUEL, true);
         configureExplosion(shared);
         return shared;
     }
@@ -391,7 +353,7 @@ public class WorldManager {
             inst.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
             inst.setGenerator(org.qoneq.minestom.util.SumoArenaGenerator.create());
             inst.setTimeRate(0);
-            inst.setTime(6000);
+            inst.setTime(1000);
             inst.setWorldBorder(inst.getWorldBorder().withCenter(0, 0).withDiameter(200));
             configureExplosion(inst);
             // Spawn is around (0, 65, 0)
@@ -401,7 +363,9 @@ public class WorldManager {
 
         InstanceContainer base = list.get(0);
         net.minestom.server.instance.SharedInstance shared = MinecraftServer.getInstanceManager().createSharedInstance(base);
-        shared.setTag(net.minestom.server.tag.Tag.Boolean("duel"), true);
+        shared.setTag(TAG_DUEL, true);
+        // 리플레이 템플릿 감지용 SUMO 표식
+        shared.setTag(net.minestom.server.tag.Tag.Boolean("sumo"), true);
         configureExplosion(shared);
         return shared;
     }
@@ -412,8 +376,7 @@ public class WorldManager {
     public void onPlayerJoinInstance(InstanceContainer instance) {
         instancePlayerCount.computeIfAbsent(instance, k -> new AtomicInteger(0)).incrementAndGet();
         // kit refcount 갱신
-        net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
-        String kitName = instance.getTag(kitTag);
+        String kitName = instance.getTag(TAG_KIT);
         if (kitName != null) {
             try {
                 PVPKit kit = PVPKit.valueOf(kitName);
@@ -431,8 +394,7 @@ public class WorldManager {
             count.decrementAndGet();
         }
         // kit refcount 감소
-        net.minestom.server.tag.Tag<String> kitTag = net.minestom.server.tag.Tag.String("kit");
-        String kitName = instance.getTag(kitTag);
+        String kitName = instance.getTag(TAG_KIT);
         if (kitName != null) {
             try {
                 PVPKit kit = PVPKit.valueOf(kitName);
@@ -445,12 +407,13 @@ public class WorldManager {
      * Get current player count for an instance.
      */
     public int getInstancePlayerCount(InstanceContainer instance) {
-        return instancePlayerCount.getOrDefault(instance, new AtomicInteger(0)).get();
+        AtomicInteger count = instancePlayerCount.get(instance);
+        return count != null ? count.get() : 0;
     }
 
     private InstanceContainer createFfaInstanceForKit(PVPKit kit) {
         InstanceContainer instance = createFfaInstance();
-        instance.setTag(net.minestom.server.tag.Tag.Boolean("can_build"), kit.isMapDamaging());
+        instance.setTag(TAG_CAN_BUILD, kit.isMapDamaging());
         String key = "ffa_" + kit.name().toLowerCase() + "_" + System.currentTimeMillis();
         instances.put(key, instance);
         ffaInstances.add(instance);
@@ -463,7 +426,7 @@ public class WorldManager {
      */
     public void markInstanceAsDuel(InstanceContainer instance) {
         if (instance != null) {
-            instance.setTag(net.minestom.server.tag.Tag.Boolean("duel_in_progress"), true);
+            instance.setTag(TAG_DUEL_IN_PROGRESS, true);
         }
     }
 
@@ -472,7 +435,7 @@ public class WorldManager {
      */
     public boolean isDuelInProgress(net.minestom.server.instance.Instance instance) {
         if (instance == null) return false;
-        Boolean tag = instance.getTag(net.minestom.server.tag.Tag.Boolean("duel_in_progress"));
+        Boolean tag = instance.getTag(TAG_DUEL_IN_PROGRESS);
         return tag != null && tag;
     }
 
@@ -481,7 +444,7 @@ public class WorldManager {
      */
     public void clearDuelMark(InstanceContainer instance) {
         if (instance != null) {
-            instance.setTag(net.minestom.server.tag.Tag.Boolean("duel_in_progress"), false);
+            instance.setTag(TAG_DUEL_IN_PROGRESS, false);
         }
     }
 
@@ -533,7 +496,7 @@ public class WorldManager {
         instance.setChunkSupplier(net.minestom.server.instance.LightingChunk::new);
         instance.setGenerator(org.qoneq.minestom.util.DuelArenaGenerator.create());
         instance.setTimeRate(0);
-        instance.setTime(6000);
+        instance.setTime(1000);
         instance.setWorldBorder(instance.getWorldBorder().withCenter(0, 0).withDiameter(org.qoneq.minestom.util.DuelArenaGenerator.HALF * 2));
         configureExplosion(instance);
         preloadSpawnChunks(instance, PVP_ARENA_SPAWN);

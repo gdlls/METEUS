@@ -63,15 +63,16 @@ public class CosmeticManager {
             return false;
         }
 
-        // 랭크 확인
-        if (!stats.getRank().isAtLeast(cosmetic.getRequiredRank())) {
+        // 랭크 확인 (닉네임 사용 중에는 선택 랭크 기준)
+        Rank effectiveRank = NickManager.getEffectiveRank(player.getUuid(), stats.getRank());
+        if (!effectiveRank.isAtLeast(cosmetic.getRequiredRank())) {
             player.sendMessage(Component.text("§c이 치장품은 " + cosmetic.getRequiredRank().getPrefixComponent() + " §c랭크 이상이 필요합니다!"));
             return false;
         }
 
-        // 할인율 적용
+        // 할인율 적용 (선택 랭크 기준)
         int originalPrice = cosmetic.getPrice();
-        int discount = stats.getRank().getShopDiscount();
+        int discount = effectiveRank.getShopDiscount();
         int finalPrice = originalPrice;
         if (discount > 0) {
             finalPrice = originalPrice * (100 - discount) / 100;
@@ -81,7 +82,7 @@ public class CosmeticManager {
         if (stats.getCoins() < finalPrice) {
             player.sendMessage(Component.text("§c코인이 부족합니다! (필요: §e" + finalPrice + "§c, 보유: §e" + stats.getCoins() + "§c)"));
             if (discount > 0) {
-                player.sendMessage(Component.text("§7(" + stats.getRank().getPrefixComponent() + " §7랭크 할인 §e" + discount + "% §7적용됨)"));
+                player.sendMessage(Component.text("§7(" + effectiveRank.getPrefixComponent() + " §7랭크 할인 §e" + discount + "% §7적용됨)"));
             }
             return false;
         }

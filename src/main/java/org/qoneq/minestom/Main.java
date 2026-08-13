@@ -67,6 +67,11 @@ public class Main {
         return scoreboardManagerInstance;
     }
 
+    private static org.qoneq.minestom.manager.ReportManager reportManagerInstance;
+    public static org.qoneq.minestom.manager.ReportManager getReportManager() {
+        return reportManagerInstance;
+    }
+
     private static org.qoneq.minestom.game.GameManager gameManagerInstance;
     public static org.qoneq.minestom.game.GameManager getGameManager() {
         return gameManagerInstance;
@@ -81,9 +86,19 @@ public class Main {
         System.setProperty("minestom.entity-view-distance", "10");
         System.setProperty("minestom.tps", "20");
 
-        org.qoneq.minestom.config.Config config = new org.qoneq.minestom.config.Config();
+        // -Dmeteus.config=경로 로 다른 config 파일을 쓸 수 있다 (테스트/멀티 환경).
+        org.qoneq.minestom.config.Config config = new org.qoneq.minestom.config.Config(
+                System.getProperty("meteus.config", "config.yml"));
+        int dispatcherThreads = config.getInt("performance.dispatcher-threads", 1);
+        if (dispatcherThreads > 1) {
+            System.setProperty("minestom.thread-count-scheduler", String.valueOf(dispatcherThreads));
+        }
         io.github.togar2.pvp.feature.block.VanillaBlockFeature.setAxeShieldDisableEnabled(
                 config.getBoolean("combat.axe-shield-disable", true));
+        org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine.setAllowAttributeSwapping(
+                config.getBoolean("combat.allow-attribute-swapping", true));
+        org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine.setSkipDamageTickWhenShieldBlocked(
+                config.getBoolean("combat.skip-damage-tick-when-shield-blocked", true));
 
         ProxySettings proxySettings = ProxySettings.fromConfig(config);
         String resolvedForwardingSecret =
@@ -99,7 +114,7 @@ public class Main {
         net.minestom.server.instance.block.BlockManager placementBlockManager = MinecraftServer.getBlockManager();
         for (Block block : Block.values()) {
             String name = block.name();
-            if (name.endsWith("_fence") || name.endsWith("_pane") || name.endsWith("_wall") || name.endsWith("_stairs") || name.equals("minecraft:iron_bars")) {
+            if (name.endsWith("_fence") || name.endsWith("_fence_gate") || name.endsWith("_pane") || name.endsWith("_wall") || name.endsWith("_stairs") || name.endsWith("_door") || name.endsWith("_trapdoor") || name.endsWith("_button") || name.endsWith("_torch") || name.equals("minecraft:iron_bars") || name.equals("minecraft:lever")) {
                 placementBlockManager.registerBlockPlacementRule(new org.qoneq.minestom.rule.VanillaPlacementRule(block));
             }
         }
@@ -120,13 +135,11 @@ public class Main {
         // Listener is attached later (after worldManager / partyManager /
         // gameManager / duelManager / blockManager are constructed).
 
-        // Register only real current-version block behaviour. Bundled legacy
-        // schematic names are translated locally by SchematicLoader and must
-        // never mutate Minestom's global block registry.
+        // Register only real current-version block behaviour.
         org.qoneq.minestom.util.BlockHandlerUtils.registerDefaultHandlers();
 
         DatabaseManager databaseManager = new DatabaseManager();
-        databaseManager.init("meteus.db");
+        databaseManager.init(config.getString("database.path", "meteus.db"));
         BanManager banManager = new BanManager(databaseManager);
 
         PlayerDataManager playerDataManager = new PlayerDataManager(databaseManager);
@@ -168,9 +181,11 @@ public class Main {
         ScoreboardManager scoreboardManager = new ScoreboardManager(playerDataManager, duelManager, partyBattleManager, guildManager);
         scoreboardManagerInstance = scoreboardManager;
         scoreboardManager.setGameManager(gameManager);
+        // OP 판정은 NickManager(스태프 이름 사칭 방지)가 필요하므로 NickManager 보다 먼저 생성한다.
+        OpManager opManager = new OpManager(new java.io.File("meteus_data"));
         NickManager nickManager = new NickManager(
-                playerDataManager, skinManager, nameTagManager, scoreboardManager);
-        BoostManager boostManager = new BoostManager(globalEventHandler);
+                playerDataManager, skinManager, nameTagManager, scoreboardManager,
+                opManager, worldManager);
         EconomyManager economyManager = new EconomyManager(playerDataManager, scoreboardManager);
         
         BlockManager blockManager = new BlockManager(databaseManager);
@@ -202,14 +217,23 @@ public class Main {
         org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine.setSweepFilter(
                 (attacker, target) -> combatListener.canCombatEffect(attacker, target));
 
-        OpManager opManager = new OpManager(new java.io.File("meteus_data"));
-        AFKManager afkManager = new AFKManager(opManager);
+        AFKManager afkManager = new AFKManager(opManager, playerDataManager);
         StealthManager stealthManager = new StealthManager(playerDataManager);
         MuteManager muteManager = new MuteManager(new java.io.File("meteus_data"));
         ChatManager chatManager = new ChatManager(guildManager, playerDataManager, partyManager, friendManager, banManager, muteManager);
         org.qoneq.minestom.manager.PerformanceMonitor.start(globalEventHandler, 60);
         KillMessageManager killMessageManager = new KillMessageManager();
         killMessageManagerInstance = killMessageManager;
+
+        // ── 리플레이 / 신고 시스템 ──
+        org.qoneq.minestom.replay.ReplayConfig.load(config);
+        org.qoneq.minestom.replay.ReplayManager replayManager =
+                new org.qoneq.minestom.replay.ReplayManager(worldManager, skinManager,
+                        gameManager, duelManager);
+        replayManager.start();
+        replayManager.registerListeners(globalEventHandler);
+        ReportManager reportManager = new ReportManager(databaseManager, replayManager, worldManager);
+        reportManagerInstance = reportManager;
 
         gameManager.setStealthManager(stealthManager);
         gameManager.setBlockManager(blockManager);
@@ -233,28 +257,32 @@ public class Main {
         org.qoneq.minestom.gui.GuildGUI guildGUI = new org.qoneq.minestom.gui.GuildGUI(guildManager, playerDataManager);
         org.qoneq.minestom.gui.FriendGUI friendGUI = new org.qoneq.minestom.gui.FriendGUI(friendManager);
         org.qoneq.minestom.gui.KillMessageGUI killMessageGUI = new org.qoneq.minestom.gui.KillMessageGUI(
-                killMessageManager);
+                killMessageManager, playerDataManager);
         org.qoneq.minestom.gui.PartyGUI partyGUI = new org.qoneq.minestom.gui.PartyGUI(partyManager);
         KitSelectorGUI kitSelectorGUI = new KitSelectorGUI(playerDataManager, kitCustomizationManager, nameTagManager,
                 gameManager);
 
-        org.qoneq.minestom.gui.TokenExchangeGUI tokenExchangeGUI = new org.qoneq.minestom.gui.TokenExchangeGUI(
-                playerDataManager);
         org.qoneq.minestom.gui.ShopGUI shopGUI = new org.qoneq.minestom.gui.ShopGUI(playerDataManager, economyManager);
         org.qoneq.minestom.gui.SettingsGUI settingsGUI = new org.qoneq.minestom.gui.SettingsGUI(playerDataManager, gameManager, lobbyManager);
         org.qoneq.minestom.gui.CosmeticMenuGUI cosmeticMenuGUI = new org.qoneq.minestom.gui.CosmeticMenuGUI(
                 cosmeticManager);
         org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI = new org.qoneq.minestom.gui.KitCustomizationSelectionGUI(playerDataManager);
+        
+        org.qoneq.minestom.gui.NickGUI nickGUI = new org.qoneq.minestom.gui.NickGUI(nickManager, playerDataManager);
+        org.qoneq.minestom.gui.ChatColorGUI chatColorGUI = new org.qoneq.minestom.gui.ChatColorGUI(chatManager, playerDataManager);
+        org.qoneq.minestom.gui.RankColorGUI rankColorGUI = new org.qoneq.minestom.gui.RankColorGUI(rankManager, playerDataManager);
+        org.qoneq.minestom.gui.BlockGUI blockGUI = new org.qoneq.minestom.gui.BlockGUI(blockManager);
+        org.qoneq.minestom.gui.ReportGUI reportGUI = new org.qoneq.minestom.gui.ReportGUI();
+        
         org.qoneq.minestom.gui.MainMenuGUI mainMenuGUI = new org.qoneq.minestom.gui.MainMenuGUI(playerDataManager,
-                rankingGUI, friendGUI, partyGUI, cosmeticMenuGUI, guildGUI, tokenExchangeGUI, rankShopGUI, settingsGUI,
-                kitSelectionGUI, duelManager);
+                rankingGUI, friendGUI, partyGUI, cosmeticMenuGUI, guildGUI, rankShopGUI, settingsGUI,
+                kitSelectionGUI, duelManager, nickGUI, chatColorGUI, rankColorGUI, blockGUI, reportGUI);
         org.qoneq.minestom.gui.StatsGUI statsGUI = new org.qoneq.minestom.gui.StatsGUI(playerDataManager, mainMenuGUI);
         org.qoneq.minestom.gui.MatchResultGUI matchResultGUI =
                 new org.qoneq.minestom.gui.MatchResultGUI(matchResultManager);
         mainMenuGUI.setStatsGUI(statsGUI);
 
         rankShopGUI.setMainMenuGUI(mainMenuGUI);
-        tokenExchangeGUI.setMainMenuGUI(mainMenuGUI);
         guildGUI.setMainMenuGUI(mainMenuGUI);
         rankingGUI.setMainMenuGUI(mainMenuGUI);
         settingsGUI.setMainMenuGUI(mainMenuGUI);
@@ -262,6 +290,11 @@ public class Main {
         partyGUI.setMainMenuGUI(mainMenuGUI);
         cosmeticMenuGUI.setMainMenuGUI(mainMenuGUI);
         kitSelectionGUI.setMainMenuGUI(mainMenuGUI);
+        nickGUI.setMainMenuGUI(mainMenuGUI);
+        chatColorGUI.setMainMenuGUI(mainMenuGUI);
+        rankColorGUI.setMainMenuGUI(mainMenuGUI);
+        blockGUI.setMainMenuGUI(mainMenuGUI);
+        reportGUI.setMainMenuGUI(mainMenuGUI);
 
         // 통계 화면 버튼 연결 (퀘스트 / 순위표 / 친구 / 상점)
         statsGUI.setQuestGUI(questGUI);
@@ -275,8 +308,11 @@ public class Main {
         settingsGUI.setKillMessageGUI(killMessageGUI);
         killMessageGUI.setSettingsGUI(settingsGUI);
 
+        org.qoneq.minestom.gui.ReportsGUI reportsGUI =
+                new org.qoneq.minestom.gui.ReportsGUI(reportManager, replayManager, opManager, playerDataManager);
+
         UtilityListener.register(rankShopGUI, questGUI, rankingGUI, guildGUI, friendGUI, partyGUI, cosmeticMenuGUI,
-                mainMenuGUI, kitSelectorGUI, statsGUI, killMessageGUI, tokenExchangeGUI, shopGUI, settingsGUI,
+                mainMenuGUI, kitSelectorGUI, statsGUI, killMessageGUI, shopGUI, settingsGUI,
                 kitSelectionGUI,
                 playerDataManager,
                 rankManager,
@@ -284,7 +320,13 @@ public class Main {
                 kitCustomizationManager,
                 worldManager,
                 gameManager,
-                duelManager);
+                duelManager,
+                reportsGUI,
+                nickGUI,
+                chatColorGUI,
+                rankColorGUI,
+                blockGUI,
+                reportGUI);
         globalEventHandler.addListener(net.minestom.server.event.inventory.InventoryPreClickEvent.class, event -> {
             if (!(event.getInventory() instanceof net.minestom.server.inventory.Inventory inventory)) return;
             String guiId = inventory.getTag(net.minestom.server.tag.Tag.String("gui_id"));
@@ -300,6 +342,8 @@ public class Main {
         // Server-authoritative packet validation must be live, not just covered by helper tests.
         MiningAuthorityListener.register(globalEventHandler);
         PlacementAuthorityListener.register(globalEventHandler);
+        // 리플레이 블록 기록은 취소 로직 이후에 등록해 최종 승인된 변화만 기록한다.
+        replayManager.registerBlockListeners(globalEventHandler);
         // Register post-protection effects after cancellation rules so denied mutations never
         // create drops, sounds, or particles.
         BlockDropListener.register(globalEventHandler, gameManager);
@@ -325,8 +369,13 @@ public class Main {
         combatListener.setDuelManager(duelManager);
         
         org.qoneq.minestom.listener.SitCleanupListener.register(globalEventHandler);
-        MiscCommands.register();
         org.qoneq.minestom.security.SecurityManager.register(globalEventHandler);
+        // 비정상적인 위치/회전 패킷 감지 (테러 방지)
+        new org.qoneq.minestom.security.BadMovementGuard().register(globalEventHandler);
+        // 패킷/상호작용 홍수(테러) 가드 — 패킷 스팸으로 서버를 다운시키는 공격 차단
+        new org.qoneq.minestom.security.PacketGuard(config).register(globalEventHandler);
+
+        RuleAgreementListener.register(globalEventHandler, playerDataManager);
 
         byte[] serverIcon = loadServerIcon();
         int maxPlayers = config.getInt("server.max-players", 2026);
@@ -367,36 +416,20 @@ public class Main {
             java.util.concurrent.CompletableFuture<net.minestom.server.entity.PlayerSkin> skinFuture =
                     skinManager.fetchSkin(player.getUsername());
             try {
-                // 명시적 0.5초 타임아웃. 5초 block은 PvP 로그인 UX에 치명적.
-                // 실패시 catch 블록에서 디폴트 stats + 안내 메시지 (이미 구현됨).
                 java.util.concurrent.CompletableFuture.allOf(
                         playerDataManager.preloadStats(player.getUuid()),
                         kitCustomizationManager.preloadLayouts(player.getUuid()),
                         friendManager.preloadFriends(player.getUuid()),
                         blockManager.preloadBlocks(player.getUuid())
-                ).get(500, TimeUnit.MILLISECONDS);
-            } catch (java.util.concurrent.TimeoutException timeout) {
-                org.qoneq.minestom.util.SafeLog.warn(
-                        "Timed out while preloading login data for " + player.getUsername(),
-                        timeout);
-                player.kick(Component.text(
-                        "플레이어 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
-                        NamedTextColor.RED));
-                return;
+                ).orTimeout(2, TimeUnit.SECONDS).join();
             } catch (java.util.concurrent.CompletionException failure) {
-                org.qoneq.minestom.util.SafeLog.warn("Failed to preload login data", failure);
-                player.kick(Component.text(
-                        "플레이어 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
-                        NamedTextColor.RED));
-                return;
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                player.kick(Component.text(
-                        "플레이어 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
-                        NamedTextColor.RED));
-                return;
-            } catch (java.util.concurrent.ExecutionException failure) {
-                org.qoneq.minestom.util.SafeLog.warn("Failed to preload login data", failure);
+                if (failure.getCause() instanceof java.util.concurrent.TimeoutException) {
+                    org.qoneq.minestom.util.SafeLog.warn(
+                            "Timed out while preloading login data for " + player.getUsername(),
+                            failure.getCause());
+                } else {
+                    org.qoneq.minestom.util.SafeLog.warn("Failed to preload login data", failure);
+                }
                 player.kick(Component.text(
                         "플레이어 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
                         NamedTextColor.RED));
@@ -422,9 +455,10 @@ public class Main {
 
         globalEventHandler.addListener(PlayerSpawnEvent.class, event -> {
             final Player player = event.getPlayer();
+            // NPC(리플레이 재생용) 는 실제 접속 플레이어가 아니므로 모든 로그인 처리 스킵
+            if (player instanceof org.qoneq.minestom.replay.ReplayNPCPlayer) return;
 
             if (event.isFirstSpawn()) {
-                System.out.println("[JOIN] " + player.getUsername() + " (" + player.getUuid() + ") joined the server");
                 // PlayerIndex 갱신 (O(1) username → Player lookup)
                 org.qoneq.minestom.util.PlayerIndex.onJoin(player);
                 PlayerStats stats = playerDataManager.getStats(player.getUuid());
@@ -468,13 +502,11 @@ public class Main {
                             net.kyori.adventure.sound.Sound.Source.MASTER, 1.0f, 1.0f));
                 }
 
-                if (opManager.isOp(player) || stats.getRank().isAtLeastAdmin()) {
-                    player.setPermissionLevel(4);
-                    player.refreshCommands();
-                } else if (stats.getRank().isAtLeastModerator()) {
-                    player.setPermissionLevel(2);
-                    player.refreshCommands();
-                }
+                // 랭크 기반 permission level (OWNER=4, ADMIN=3, MOD=2). ops.json OP 가 최우선.
+                int permissionLevel = stats.getRank().getPermissionLevel();
+                if (opManager.isOp(player)) permissionLevel = 4;
+                player.setPermissionLevel(permissionLevel);
+                player.refreshCommands();
 
                 player.setInvulnerable(true);
                 lobbyManager.giveLobbyItems(player);
@@ -493,7 +525,10 @@ public class Main {
             boolean inLobby = player.getInstance() == worldManager.getLobby();
             PlayerStats currentStats = playerDataManager.getStats(player.getUuid());
             if (currentStats != null) {
-                player.setAllowFlying(inLobby && currentStats.getRank().canFly() && currentStats.isLobbyFlyEnabled());
+                // 닉네임 사용 중에는 선택 랭크의 비행 혜택만 적용
+                org.qoneq.minestom.rank.Rank effectiveRank =
+                        NickManager.getEffectiveRank(player.getUuid(), currentStats.getRank());
+                player.setAllowFlying(inLobby && effectiveRank.canFly() && currentStats.isLobbyFlyEnabled());
             } else {
                 player.setAllowFlying(false);
             }
@@ -532,6 +567,9 @@ public class Main {
         });
 
         globalEventHandler.addListener(net.minestom.server.event.entity.EntitySpawnEvent.class, event -> {
+            // 리플레이 재생 엔티티는 화살 자동 제거에서 제외
+            if (Boolean.TRUE.equals(event.getEntity().getTag(
+                    net.minestom.server.tag.Tag.Boolean("replay_entity")))) return;
             if (event.getEntity().getEntityType() == net.minestom.server.entity.EntityType.ARROW || 
                 event.getEntity().getEntityType() == net.minestom.server.entity.EntityType.SPECTRAL_ARROW) {
                 MinecraftServer.getSchedulerManager().buildTask(event.getEntity()::remove)
@@ -611,9 +649,8 @@ public class Main {
             playerPreviousInstance.remove(player.getUuid());
             partyManager.onDisconnect(player);
             guildManager.onDisconnect(player);
-        // SecurityManager flood/spam track clear
+        // Use immediate async save to avoid losing data on disconnect
         org.qoneq.minestom.security.SecurityManager.clearPlayer(player.getUuid());
-        // Immediate save: putting it in batch queue only might cause data loss on server stop before 3-second flush.
             playerDataManager.saveImmediate(player.getUuid());
             playerDataManager.unload(player.getUuid());
         });
@@ -635,40 +672,35 @@ public class Main {
         commandManager.register(new CosmeticCommand(cosmeticManager, cosmeticMenuGUI, killMessageGUI));
         commandManager.register(new FriendCommand(friendManager, friendGUI));
         commandManager.register(new GuildCommand(guildManager, guildGUI, playerDataManager));
+        // 관리자 전용 명령어는 모두 /admin (a, 관리자) 아래 서브명령어로 통합됨.
         commandManager.register(new AdminCommand(banManager, playerDataManager, economyManager, rankManager,
-                motdManager, stealthManager, opManager, worldManager, boostManager, guildManager, muteManager));
-        commandManager.register(new GamemodeCommand(opManager, playerDataManager));
-        commandManager.register(new KickCommand(opManager, playerDataManager));
+                motdManager, stealthManager, opManager, guildManager, muteManager, gameManager));
         commandManager.register(new RankCommand(rankingGUI, rankShopGUI));
-        commandManager.register(new StealthCommand(stealthManager));
         commandManager.register(new NickCommand(nickManager));
+        commandManager.register(new RankColorCommand(rankManager, playerDataManager));
+        commandManager.register(new ChatColorCommand(chatManager, playerDataManager));
         commandManager.register(new MatchResultCommand(matchResultGUI));
-        commandManager.register(new OpCommand(opManager, playerDataManager));
-        commandManager.register(new DeopCommand(opManager, playerDataManager));
         commandManager.register(new AFKCommand(afkManager));
         commandManager.register(new SitCommand());
-        commandManager.register(new SpectateCommand(gameManager, opManager, playerDataManager));
 
         commandManager.register(new KitCommand(kitSelectorGUI, kitCustomizationManager));
-        commandManager.register(new ExchangeCommand(tokenExchangeGUI));
         commandManager.register(new ListCommand(friendManager));
-        commandManager.register(new RulesCommand());
-        commandManager.register(new WhereCommand(gameManager, opManager));
+        commandManager.register(new RulesCommand(playerDataManager));
+        commandManager.register(new AgreeCommand(playerDataManager));
         commandManager.register(new ShopCommand(shopGUI, rankShopGUI));
         commandManager.register(new BlockCommand(blockManager, playerDataManager));
         commandManager.register(new LobbyCommand(gameManager, duelManager, partyBattleManager, lobbyManager, scoreboardManager));
         commandManager.register(new SpawnCommand(worldManager));
-        commandManager.register(new StopCommand());
-        // Proxy secret rotation (admin only)
-        commandManager.register(new org.qoneq.minestom.command.ProxyRotateSecretCommand(opManager));
         commandManager.register(new LeaveCommand(gameManager, duelManager, partyBattleManager));
+        commandManager.register(new ReportCommand(reportManager));
+        commandManager.register(new ReportsCommand(reportsGUI, reportManager, replayManager, opManager, playerDataManager));
+        commandManager.register(new ReplayCommand(replayManager, opManager, playerDataManager));
 
 
-        TeleportCommands.register(worldManager);
         UtilityCommands.register(worldManager, gameManager);
-        ConsoleCommand.register(playerDataManager, opManager);
+        ConsoleCommand.register(playerDataManager);
 
-        Command mainMenuCmd = new Command("menu");
+        Command mainMenuCmd = new Command("menu", "메뉴");
         mainMenuCmd.setDefaultExecutor((sender, context) -> {
             if (sender instanceof Player p) mainMenuGUI.open(p);
         });
@@ -676,7 +708,7 @@ public class Main {
 
         commandManager.register(new HelpCommand());
 
-        Command questCmd = new Command("quests", "quest");
+        Command questCmd = new Command("quests", "quest", "퀘스트");
         questCmd.setDefaultExecutor((sender, context) -> {
             if (sender instanceof Player p) questGUI.open(p);
         });
@@ -706,6 +738,7 @@ public class Main {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             System.out.println("Saving all data before shutdown...");
             worldManager.saveAllInstances();
+            replayManager.onShutdown();
             playerDataManager.saveAllAndAwait();
             instancePoolManager.close();
             skinManager.close();

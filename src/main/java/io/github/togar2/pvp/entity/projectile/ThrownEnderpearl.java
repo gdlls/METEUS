@@ -37,6 +37,12 @@ public class ThrownEnderpearl extends CustomEntityProjectile implements ItemHold
 	public boolean onHit(Entity entity) {
 		if (entity instanceof LivingEntity living) {
 			living.damage(new Damage(DamageType.THROWN, this, getShooter(), null, 0));
+			// Vanilla LivingEntity.serverDamage: projectile sources knock the victim
+			// with takeKnockback(0.4, -getKnockback()) even for 0-damage hits
+			// (ProjectileEntity.getKnockback returns the projectile's own velocity;
+			// the no_knockback tag excludes only outside_border).
+			net.minestom.server.coordinate.Vec velocity = getVelocity();
+			living.takeKnockback(0.4f, -velocity.x(), -velocity.z());
 		}
 		teleportOwner();
 		return true;
