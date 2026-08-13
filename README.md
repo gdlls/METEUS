@@ -14,7 +14,7 @@
 - **멀티스레드 성능 최적화** — Minestom 비동기 파이프라인을 살리면서도
   플레이어 체감을 깨지 않는 선에서 처리량 극대화.
 - **보안 강화** — 패켓 위변조 검증, 청크/엔티티 델로딩, 메모리 누수 방지.
-- **PvP 메타 시스템** — 키트, 코스메틱, 길드, 파티, 랭킹, 퀘스트, 듀얼, 토너먼트.
+- **PvP 메타 시스템** — 키트, 치장품(코스메틱), 길드, 파티, 랭킹, 퀘스트, 듀얼, 토너먼트, 단일 코인 경제.
 
 ## 요구 사항
 
@@ -119,7 +119,7 @@ src/test/java/                   # JUnit 5 테스트 (컴뱃/Elo/코스메틱/�
 기존의 `/op`, `/deop`, `/kick`, `/gamemode`, `/stealth`, `/spectate`,
 `/proxy-rotate-secret` 최상위 명령어는 제거되고 `/a` 서브명령어로 대체됩니다
 (`/a op`, `/a deop`, `/a kick`, `/a gm`, `/a stealth`, `/a spectate`, `/a proxysecret`).
-`/stop`, `cban/give/setrank/setcoins/settokens` 은 콘솔 전용으로 유지됩니다.
+`/stop`, `cban/give/setrank/setcoins` 은 콘솔 전용으로 유지됩니다.
 
 ### 운영진 역할 / 권한
 
@@ -130,11 +130,11 @@ src/test/java/                   # JUnit 5 테스트 (컴뱃/Elo/코스메틱/�
 | 권한 | OWNER / OP | ADMIN | MODERATOR |
 |------|:---:|:---:|:---:|
 | `/a op`, `/a deop` | ✓ | | |
-| `/a coin`, `/a token`, `/a rank` | ✓ | | |
+| `/a coin`, `/a rank` | ✓ | | |
 | `/a proxysecret` | ✓ | | |
 | `/a ban`, `/a unban`, `/a ipban`, `/a unbanip` | ✓ | ✓ | |
 | `/a gm`, `/a statedit`, `/a elo`, `/a clanstatedit` | ✓ | ✓ | |
-| `/a motd`, `/a stealth`, `/a boost`, `/a perf`, `/a axeshield` | ✓ | ✓ | |
+| `/a motd`, `/a stealth`, `/a perf`, `/a axeshield` | ✓ | ✓ | |
 | `/a spectate` | ✓ | ✓ | |
 | `/a mute`, `/a unmute`, `/a tempban`, `/a kick` | ✓ | ✓ | ✓ |
 | `/reports`, `/replay` (신고 처리/리플레이) | ✓ | ✓ | ✓ |
