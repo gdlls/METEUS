@@ -116,3 +116,12 @@ google-java-format.jar
 jvm-flags.txt
 test-server.log
 version.json
+
+# Tooling caches
+node_modules/
+__pycache__/
+.freebuff/
+
+# Vanilla extracts (do not redistribute)
+/data/
+/assets/
