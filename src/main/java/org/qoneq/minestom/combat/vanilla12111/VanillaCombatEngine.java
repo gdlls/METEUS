@@ -158,7 +158,7 @@ public final class VanillaCombatEngine {
      * false면 바닐라 1.21.11과 동일하게 차단 히트도 무적 틱을 소모한다 (차단 히트가
      * 0.5초 간격으로만 온전히 처리되고 후속타가 lastDamageTaken에 묶인다).
      */
-    private static volatile boolean skipDamageTickWhenShieldBlocked = false;
+    private static volatile boolean skipDamageTickWhenShieldBlocked = true;
 
     public static void setSkipDamageTickWhenShieldBlocked(boolean skip) {
         skipDamageTickWhenShieldBlocked = skip;
