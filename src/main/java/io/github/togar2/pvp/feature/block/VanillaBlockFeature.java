@@ -10,6 +10,7 @@ import io.github.togar2.pvp.feature.cooldown.ItemCooldownFeature;
 import io.github.togar2.pvp.feature.item.ItemDamageFeature;
 import net.minestom.server.MinecraftServer;
 import net.minestom.server.component.DataComponents;
+import net.minestom.server.coordinate.Point;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.entity.Entity;
@@ -216,19 +217,17 @@ public class VanillaBlockFeature implements BlockFeature, RegistrableFeature {
 		return stack.get(DataComponents.BLOCKS_ATTACKS) == null ? null : new BlockingItem(hand, stack);
 	}
 
-	private static double getBlockingAngleRadians(LivingEntity entity, Pos sourcePos) {
+	/** LivingEntity.applyItemBlocking: view vector uses head yaw only (pitch 0). */
+	public static double getBlockingAngleRadians(LivingEntity entity, Point sourcePos) {
 		Pos entityPos = entity.getPosition();
-		Vec sourceDirection = sourcePos.asVec().sub(entityPos.asVec()).withY(0);
-		if (sourceDirection.lengthSquared() <= 1.0E-7) return 0.0;
-
-		Vec lookDirection = entityPos.direction().withY(0);
-		if (lookDirection.lengthSquared() <= 1.0E-7) return Math.PI;
-
-		double dot = Math.clamp(sourceDirection.normalize().dot(lookDirection.normalize()), -1.0, 1.0);
+		Vec sourceDirection = Vec.fromPoint(sourcePos).sub(entityPos.asVec()).withY(0);
+		if (sourceDirection.lengthSquared() <= 1.0E-7) return Math.PI / 2;
+		Vec lookDirection = entityPos.withPitch(0).direction();
+		double dot = Math.clamp(sourceDirection.normalize().dot(lookDirection), -1.0, 1.0);
 		return Math.acos(dot);
 	}
 
-	private static float getBlockedDamage(float amount, Damage damage, BlocksAttacks blocksAttacks, double angle) {
+	public static float getBlockedDamage(float amount, Damage damage, BlocksAttacks blocksAttacks, double angle) {
 		if (blocksAttacks == null) return amount;
 
 		float blocked = 0.0f;

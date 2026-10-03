@@ -1289,55 +1289,32 @@ public final class VanillaCombatEngine {
         if (disableEnd != null && System.currentTimeMillis() < disableEnd) {
             return 0.0F; // shield disabled, cannot block
         }
-        // 1.21.11: blocking = holding shield in either hand + right-click to use.
-        boolean blockingWithShield = p.isUsingItem()
-                && (p.getItemInHand(PlayerHand.MAIN).material() != null
-                    && p.getItemInHand(PlayerHand.MAIN).material().key().asString().equals("minecraft:shield")
-                || p.getItemInHand(PlayerHand.OFF).material() != null
-                    && p.getItemInHand(PlayerHand.OFF).material().key().asString().equals("minecraft:shield"));
-        if (!blockingWithShield) return 0.0F;
-        // vanilla 1.21.11: LivingEntity.getItemBlockingWith (LivingEntity.java:3510-3519)
-        // — 사용 시작 후 blockDelayTicks(shield: 0.25s = 5틱) 경과 전에는 blocking 아님.
-        // 이전 구현은 이 지연이 없어 우클릭 직후(0틱)에도 방어가 됐음.
-        if (p.getCurrentItemUseTime() < 5) return 0.0F;
-        ItemStack off = p.getItemInHand(PlayerHand.OFF);
-        ItemStack main = p.getItemInMainHand();
-        ItemStack blocking = null;
-        if (off.material() != null && off.material().key().asString().equals("minecraft:shield")) blocking = off;
-        else if (main.material() != null && main.material().key().asString().equals("minecraft:shield")) blocking = main;
-        if (blocking == null) return 0.0F;
-        
-        // 방향 체크 (전면 180도). vanilla 1.21.11은 sourcePosition이 null이면
-        // angle = π 로 처리해 방어 불가 (LivingEntity.applyItemBlocking:1302-1311).
-        Vec attackerPos = null;
-        if (source.getSourcePosition() != null) {
-            attackerPos = source.getSourcePosition().asVec();
-        } else if (source.getAttacker() != null) {
-            attackerPos = source.getAttacker().getPosition().asVec();
-        }
-        if (attackerPos == null) return 0.0F;
-        {
-            double dx = attackerPos.x() - p.getPosition().x();
-            double dz = attackerPos.z() - p.getPosition().z();
-            double lenSq = dx * dx + dz * dz;
-            if (lenSq > 0.0001D) {
-                double invLen = 1.0D / Math.sqrt(lenSq);
-                Vec toAttackerXZ = new Vec(dx * invLen, 0.0D, dz * invLen);
-                Vec lookDir = p.getPosition().direction();
-                Vec lookDirXZ = new Vec(lookDir.x(), 0.0D, lookDir.z()).normalize();
-                if (toAttackerXZ.dot(lookDirXZ) < 0.0D) {
-                    return 0.0F; // 후방 공격 차단 실패
-                }
-            }
-        }
+        // LivingEntity.getItemBlockingWith: the item actually being used, with BLOCKS_ATTACKS,
+        // after blockDelayTicks.
+        if (!p.isUsingItem()) return 0.0F;
+        PlayerHand useHand = p.getItemUseHand();
+        if (useHand == null) return 0.0F;
+        ItemStack blocking = p.getItemInHand(useHand);
+        var blocksAttacks = blocking.get(DataComponents.BLOCKS_ATTACKS);
+        if (blocksAttacks == null) return 0.0F;
+        if (p.getCurrentItemUseTime() < Math.round(blocksAttacks.blockDelaySeconds() * 20.0F)) return 0.0F;
+
+        // DamageSource.getSourcePosition: explicit position, else the direct entity's position.
+        net.minestom.server.coordinate.Point sourcePos = source.getSourcePosition();
+        if (sourcePos == null && source.getSource() != null) sourcePos = source.getSource().getPosition();
+        if (sourcePos == null && source.getAttacker() != null) sourcePos = source.getAttacker().getPosition();
+        double angle = sourcePos == null ? Math.PI
+                : io.github.togar2.pvp.feature.block.VanillaBlockFeature.getBlockingAngleRadians(p, sourcePos);
 
         boolean projectile = isProjectile(source);
-        float absorbed = damage; // 1-1: 100% 차단 (기본 damage_reductions: base 0, factor 1)
-        
-        // 방패 내구도 차감. vanilla 1.21.11 (BlocksAttacks.ItemDamageFunction.DEFAULT
-        // threshold 1.0, base 0, factor 1 → floor(차단량), 차단량 < 1.0 이면 0)
-        // — 이전 `1 + floor(damage)` 는 전체 데미지 기준 +1 이라 내구도가 2배로 닳았음.
-        int shieldDamage = absorbed >= 1.0F ? (int) Math.floor(absorbed) : 0;
+        float absorbed = damage - io.github.togar2.pvp.feature.block.VanillaBlockFeature.getBlockedDamage(
+                damage, source, blocksAttacks, angle);
+        if (absorbed <= 0.0F) return 0.0F;
+
+        // BlocksAttacks.ItemDamageFunction.apply: blocked < threshold ? 0 : floor(base + factor * blocked)
+        var itemDamage = blocksAttacks.itemDamage();
+        int shieldDamage = absorbed < itemDamage.threshold() ? 0
+                : Math.max(0, (int) Math.floor(itemDamage.base() + itemDamage.factor() * absorbed));
         int unbreaking = getEnchantmentLevel(blocking, "minecraft:unbreaking");
         int actualDamage = 0;
         for (int i = 0; i < shieldDamage; i++) {
@@ -1350,13 +1327,13 @@ public final class VanillaCombatEngine {
             Integer currentBoxed = blocking.get(DataComponents.DAMAGE);
             int current = currentBoxed != null ? currentBoxed : 0;
             if (current + actualDamage >= max) {
-                p.setItemInHand(blocking == off ? PlayerHand.OFF : PlayerHand.MAIN, ItemStack.AIR);
+                p.setItemInHand(useHand, ItemStack.AIR);
                 // vanilla 1.21.11 breakItem (LivingEntity.java:1416-1428): breakSound
                 // 컴포넌트(item.shield.break)를 0.8F 볼륨 + 0.8+rand×0.4F 피치로 재생,
                 // 파티클 5개(spawnItemParticles). broadcastEntityEvent는 사용하지 않음.
                 playLocalSound(p, sound("item.shield.break"), 0.8F, 0.8F + (float) Math.random() * 0.4F);
             } else {
-                p.setItemInHand(blocking == off ? PlayerHand.OFF : PlayerHand.MAIN, blocking.with(DataComponents.DAMAGE, current + actualDamage));
+                p.setItemInHand(useHand, blocking.with(DataComponents.DAMAGE, current + actualDamage));
             }
         }
 
