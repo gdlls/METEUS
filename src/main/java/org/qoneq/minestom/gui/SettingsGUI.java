@@ -19,6 +19,7 @@ public class SettingsGUI {
     private final PlayerDataManager dataManager;
     private final GameManager gameManager;
     private org.qoneq.minestom.manager.LobbyManager lobbyManager;
+    private org.qoneq.minestom.manager.NameTagManager nameTagManager;
     private MainMenuGUI mainMenuGUI;
     private KillMessageGUI killMessageGUI;
 
@@ -30,6 +31,11 @@ public class SettingsGUI {
 
     public SettingsGUI(PlayerDataManager dataManager, GameManager gameManager, org.qoneq.minestom.manager.NameTagManager nameTagManager, org.qoneq.minestom.manager.ScoreboardManager scoreboardManager, org.qoneq.minestom.manager.LobbyManager lobbyManager) {
         this(dataManager, gameManager, lobbyManager);
+        this.nameTagManager = nameTagManager;
+    }
+
+    private org.qoneq.minestom.manager.NameTagManager nameTags() {
+        return nameTagManager != null ? nameTagManager : org.qoneq.minestom.Main.getNameTagManager();
     }
 
     public void setMainMenuGUI(MainMenuGUI mainMenuGUI) {
@@ -181,7 +187,7 @@ public class SettingsGUI {
                 player.sendMessage(Component.text(
                         "[!] 네임태그 티어 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
                         newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
+                nameTags().updateNameTag(player);
                 GuiLayoutUtils.playClick(player);
                 setupMenu(inventory, player);
             }
@@ -191,7 +197,7 @@ public class SettingsGUI {
                 player.sendMessage(Component.text(
                         "[!] 네임태그 길드 표시 설정이 " + (newState ? "활성화" : "비활성화") + "되었습니다.",
                         newState ? NamedTextColor.GREEN : NamedTextColor.RED));
-                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(player);
+                nameTags().updateNameTag(player);
                 GuiLayoutUtils.playClick(player);
                 setupMenu(inventory, player);
             }

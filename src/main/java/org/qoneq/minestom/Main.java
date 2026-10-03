@@ -263,7 +263,7 @@ public class Main {
                 gameManager);
 
         org.qoneq.minestom.gui.ShopGUI shopGUI = new org.qoneq.minestom.gui.ShopGUI(playerDataManager, economyManager);
-        org.qoneq.minestom.gui.SettingsGUI settingsGUI = new org.qoneq.minestom.gui.SettingsGUI(playerDataManager, gameManager, lobbyManager);
+        org.qoneq.minestom.gui.SettingsGUI settingsGUI = new org.qoneq.minestom.gui.SettingsGUI(playerDataManager, gameManager, nameTagManager, scoreboardManager, lobbyManager);
         org.qoneq.minestom.gui.CosmeticMenuGUI cosmeticMenuGUI = new org.qoneq.minestom.gui.CosmeticMenuGUI(
                 cosmeticManager);
         org.qoneq.minestom.gui.KitCustomizationSelectionGUI kitSelectionGUI = new org.qoneq.minestom.gui.KitCustomizationSelectionGUI(playerDataManager);

@@ -479,8 +479,8 @@ public class DuelManager {
                     loser.sendMessage(legacy("§c듀얼에서 패배했습니다. §7(친선전 - ELO 변동 없음)"));
                 }
                 
-                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
-                org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
+                nameTagManager.updateNameTag(winner);
+                nameTagManager.updateNameTag(loser);
 
                 // 듀얼 종료 시 scoreboard 즉시 갱신 (KD/Elo/coins 변동 반영)
                 var sb = org.qoneq.minestom.Main.getScoreboardManager();
