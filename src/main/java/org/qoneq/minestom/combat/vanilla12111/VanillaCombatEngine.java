@@ -1,5 +1,7 @@
 package org.qoneq.minestom.combat.vanilla12111;
 
+import java.util.List;
+import java.util.ArrayList;
 import io.github.togar2.pvp.damage.DamageTypeInfo;
 import io.github.togar2.pvp.entity.EntityTypeTags;
 import io.github.togar2.pvp.entity.projectile.WindChargeProjectile;
@@ -201,6 +203,10 @@ public final class VanillaCombatEngine {
             // Vanilla 1.21.11 Player.attack — all internal handling done here.
             performAttack(player, victim);
         });
+        // ServerGamePacketListenerImpl.handlePlayerAction STAB → PiercingWeapon.attack.
+        // The 1.21.11 client sends STAB instead of an attack packet for piercing weapons (spears).
+        node.addListener(net.minestom.server.event.player.PlayerStabEvent.class,
+                event -> performStab(event.getPlayer(), auth));
         node.addListener(net.minestom.server.event.player.PlayerChangeHeldSlotEvent.class, event -> {
             // Paper update-equipment-on-player-actions=true와 동일: 속성 스왑 차단
             // 모드에서는 핫바 슬롯 변경을 *즉시* 쿨다운에 반영해 같은 틱의
@@ -267,6 +273,122 @@ public final class VanillaCombatEngine {
      */
     public interface CombatAuthorization {
         boolean canAttack(Player attacker, LivingEntity victim);
+    }
+
+    /** PiercingWeapon.attack: stab every entity along the attack range ray. */
+    public static void performStab(Player attacker, CombatAuthorization auth) {
+        if (attacker.getGameMode() == GameMode.SPECTATOR || attacker.getInstance() == null) return;
+        ItemStack weapon = attacker.getItemInMainHand();
+        var piercing = weapon.get(DataComponents.PIERCING_WEAPON);
+        if (piercing == null) return;
+        double attackSpeed = attacker.getAttributeValue(Attribute.ATTACK_SPEED);
+        Float minimumAttackCharge = weapon.get(DataComponents.MINIMUM_ATTACK_CHARGE);
+        if (minimumAttackCharge != null && minimumAttackCharge > 0.0F
+                && (attacker.getTag(ATTACK_STRENGTH_TICKER) + 5) / ((float) (20.0D / Math.max(attackSpeed, 0.0001D))) < minimumAttackCharge) {
+            return;
+        }
+
+        boolean hitAny = false;
+        for (LivingEntity target : getStabTargets(attacker, weapon)) {
+            if (!auth.canAttack(attacker, target)) continue;
+            hitAny |= stabAttack(attacker, target, weapon, attackSpeed, piercing.dealsKnockback(), piercing.dismounts());
+        }
+        onAttack(attacker);
+        lungeForwardMaybe(attacker);
+        if (hitAny && piercing.hitSound() != null) playLocalSound(attacker, piercing.hitSound(), 1.0F, 1.0F);
+        if (piercing.sound() != null) playLocalSound(attacker, piercing.sound(), 1.0F, 1.0F);
+        attacker.swingMainHand();
+    }
+
+    /** ProjectileUtil.getHitEntitiesAlong(entity, AttackRange, ...) without block occlusion. */
+    private static List<LivingEntity> getStabTargets(Player attacker, ItemStack weapon) {
+        boolean creative = attacker.getGameMode() == GameMode.CREATIVE;
+        var range = weapon.get(DataComponents.ATTACK_RANGE);
+        double minRange = range == null ? 0.0D : (creative ? range.minCreativeReach() : range.minReach());
+        double maxRange = range == null
+                ? attacker.getAttributeValue(Attribute.ENTITY_INTERACTION_RANGE) + (creative ? 2.0D : 0.0D)
+                : (creative ? range.maxCreativeReach() : range.maxReach());
+        double margin = range == null ? 0.3D : range.hitboxMargin();
+
+        Pos pos = attacker.getPosition();
+        Vec eye = pos.asVec().add(0, attacker.getEyeHeight(), 0);
+        Vec look = pos.direction();
+        double forward = Math.max(0.0D, KnownMovement.value(attacker).dot(look));
+        Vec start = eye.add(look.mul(minRange));
+        Vec end = eye.add(look.mul(maxRange + forward));
+
+        List<LivingEntity> hits = new ArrayList<>();
+        for (Entity entity : attacker.getInstance().getNearbyEntities(eye, maxRange + forward + margin + 3.0D)) {
+            if (!(entity instanceof LivingEntity living) || entity == attacker) continue;
+            if (living.isDead() || living.isRemoved() || living.isInvulnerable()) continue;
+            if (entity instanceof Player p && p.getGameMode() == GameMode.SPECTATOR) continue;
+            if (entity.getEntityType() == EntityType.ARMOR_STAND
+                    && ((ArmorStandMeta) entity.getEntityMeta()).isMarker()) continue;
+            if (segmentIntersectsBox(start, end, entity, margin)) hits.add(living);
+        }
+        return hits;
+    }
+
+    static boolean segmentIntersectsBox(Vec start, Vec end, Entity entity, double margin) {
+        var bb = entity.getBoundingBox();
+        Pos p = entity.getPosition();
+        double[] min = {p.x() + bb.minX() - margin, p.y() + bb.minY() - margin, p.z() + bb.minZ() - margin};
+        double[] max = {p.x() + bb.maxX() + margin, p.y() + bb.maxY() + margin, p.z() + bb.maxZ() + margin};
+        double[] o = {start.x(), start.y(), start.z()};
+        double[] d = {end.x() - start.x(), end.y() - start.y(), end.z() - start.z()};
+        double tMin = 0.0D, tMax = 1.0D;
+        for (int i = 0; i < 3; i++) {
+            if (Math.abs(d[i]) < 1.0E-9D) {
+                if (o[i] < min[i] || o[i] > max[i]) return false;
+            } else {
+                double t1 = (min[i] - o[i]) / d[i];
+                double t2 = (max[i] - o[i]) / d[i];
+                tMin = Math.max(tMin, Math.min(t1, t2));
+                tMax = Math.min(tMax, Math.max(t1, t2));
+                if (tMin > tMax) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Player.stabAttack (dealsDamage = true). */
+    private static boolean stabAttack(Player attacker, LivingEntity target, ItemStack weapon, double attackSpeed,
+                                      boolean dealsKnockback, boolean dismounts) {
+        if (!canAttack(attacker, target)) return false;
+        float baseDamage = (float) attacker.getAttributeValue(Attribute.ATTACK_DAMAGE);
+        Damage damageSource = new Damage(PLAYER_ATTACK_KEY, attacker, attacker, attacker.getPosition(), 0.0F);
+        float magicBoost = getWeaponDamageBonus(weapon, target);
+        if (!attacker.isUsingItem() || attacker.getItemUseHand() != PlayerHand.MAIN) {
+            float charge = getAttackStrengthScale(attacker, 0.5F, attackSpeed);
+            magicBoost *= charge;
+            baseDamage *= 0.2F + charge * charge * 0.8F;
+        }
+        if (dealsKnockback && deflectProjectile(attacker, target)) return true;
+
+        float healthBefore = target.getHealth();
+        Vec velocityBefore = target.getVelocity();
+        boolean damaged = applyDamage(target, damageSource, baseDamage + magicBoost, weapon);
+        if (dealsKnockback) {
+            causeExtraKnockback(attacker, target,
+                    0.4F + ((float) attacker.getAttributeValue(Attribute.ATTACK_KNOCKBACK) + getKnockbackEnchantBonus(weapon)) / 2.0F,
+                    velocityBefore);
+        }
+        boolean dismounted = false;
+        if (dismounts && target.getVehicle() != null) {
+            dismounted = true;
+            target.getVehicle().removePassenger(target);
+        }
+        if (!damaged && !dealsKnockback && !dismounted) return false;
+
+        attackVisualEffects(attacker, target, false, false, true, true, magicBoost);
+        setLastHurtMob(attacker, target);
+        itemAttackInteraction(attacker, target, weapon, damageSource);
+        damageStatsAndHearts(attacker, target, healthBefore);
+        causeFoodExhaustion(attacker, 0.1F);
+        if (damaged && target instanceof Player victimPlayer) {
+            org.qoneq.minestom.listener.CombatListener.markLastAttacker(victimPlayer.getUuid(), attacker.getUuid());
+        }
+        return true;
     }
 
     //  Player.attack 1:1 (Player.java:967-1021)
@@ -893,6 +1015,10 @@ public final class VanillaCombatEngine {
     }
 
     private static void attackVisualEffects(Player attacker, Entity target, boolean crit, boolean sweep, boolean strong, float magicDamage) {
+        attackVisualEffects(attacker, target, crit, sweep, strong, false, magicDamage);
+    }
+
+    private static void attackVisualEffects(Player attacker, Entity target, boolean crit, boolean sweep, boolean strong, boolean stab, float magicDamage) {
         // vanilla 1.21.11 (Player.attackVisualEffects:1071-1089): 서버가 재생하는 건
         // 사운드뿐이다. crit()/magicCrit() (Player.java:1198-1199, 1256-1257)은 비어
         // 있어 크리티컬/인챈트 파티클은 클라이언트가 자체 판정으로 그린다.
@@ -900,7 +1026,7 @@ public final class VanillaCombatEngine {
         if (crit) {
             playLocalSound(attacker, sound("entity.player.attack.crit"), 1.0F, 1.0F);
         }
-        if (!crit && !sweep) {
+        if (!crit && !sweep && !stab) {
             playLocalSound(attacker, strong ? sound("entity.player.attack.strong") : sound("entity.player.attack.weak"), 1.0F, 1.0F);
         }
     }
