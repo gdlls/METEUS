@@ -577,15 +577,12 @@ public final class VanillaCombatEngine {
     public static boolean isSweepAttack(Player attacker, boolean strongHit, boolean critical, boolean sprintBonus) {
         // vanilla 1.21.11 (Player.isSweepAttack, Player.java:1057-1066):
         //   full && !crit && !knockback && onGround && 수평이동속도 < speed×2.5 && 검.
-        // Minestom velocity는 blocks/second이므로 per-tick(÷20)으로 환산해 비교.
+        // getKnownMovement() = last client-reported per-tick movement delta.
         if (!strongHit || critical || sprintBonus) return false;
         if (!attacker.isOnGround()) return false;
         double speed = attacker.getAttributeValue(Attribute.MOVEMENT_SPEED);
-        if (speed <= 0.0D) return false;
-        Vec vel = attacker.getVelocity();
-        double perTickX = vel.x() / 20.0D;
-        double perTickZ = vel.z() / 20.0D;
-        double horizSq = perTickX * perTickX + perTickZ * perTickZ;
+        Vec known = KnownMovement.value(attacker);
+        double horizSq = known.x() * known.x() + known.z() * known.z();
         double maxAllowed = (speed * 2.5D) * (speed * 2.5D);
         if (horizSq >= maxAllowed) return false;
         return isSword(attacker.getItemInMainHand());
@@ -762,7 +759,21 @@ public final class VanillaCombatEngine {
      * 사거리 버퍼를 빼먹은 버그 — 바닐라보다 3블록 짧았음)
      */
     public static boolean isWithinMeleeAttackRange(Player attacker, Entity target) {
-        double reach = (attacker.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE ? 5.0D : 3.0D) + 3.0D;
+        boolean creative = attacker.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE;
+        var useHand = attacker.getItemUseHand();
+        ItemStack active = attacker.isUsingItem() && useHand != null ? attacker.getItemInHand(useHand) : attacker.getItemInMainHand();
+        var range = active.get(net.minestom.server.component.DataComponents.ATTACK_RANGE);
+        double minReach;
+        double maxReach;
+        if (range != null) {
+            minReach = (creative ? range.minCreativeReach() : range.minReach()) - range.hitboxMargin() - 3.0D;
+            maxReach = (creative ? range.maxCreativeReach() : range.maxReach()) + range.hitboxMargin() + 3.0D;
+        } else {
+            double interaction = attacker.getAttributeValue(net.minestom.server.entity.attribute.Attribute.ENTITY_INTERACTION_RANGE)
+                    + (creative ? 2.0D : 0.0D);
+            minReach = -3.0D;
+            maxReach = interaction + 3.0D;
+        }
 
         var attackerPos = attacker.getPosition();
         double eyeX = attackerPos.x();
@@ -784,7 +795,8 @@ public final class VanillaCombatEngine {
         double dx = eyeX - clampX;
         double dy = eyeY - clampY;
         double dz = eyeZ - clampZ;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz) <= reach;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return dist >= minReach && dist <= maxReach;
     }
 
     private static boolean canAttack(Player attacker, Entity target) {
@@ -818,9 +830,7 @@ public final class VanillaCombatEngine {
     }
 
     private static void applyKnockbackInternal(LivingEntity victim, float strength, double x, double z) {
-        if (strength <= 0.0F) return;
-        double resistance = Math.clamp(victim.getAttributeValue(Attribute.KNOCKBACK_RESISTANCE), 0.0D, MAX_KNOCKBACK_RESISTANCE);
-        strength *= (float) (1.0D - resistance);
+        // LivingEntity.takeKnockback already applies KNOCKBACK_RESISTANCE and tick scaling.
         if (strength <= 0.0F) return;
         victim.takeKnockback(strength, x, z);
     }
@@ -963,12 +973,12 @@ public final class VanillaCombatEngine {
                     && attacker.getTeam().equals(other.getTeam())) continue;
             Vec direction = nearby.getPosition().asVec().sub(target.getPosition().asVec());
             double dist = direction.length();
-            if (dist > radius || dist < 1.0E-4D) continue;
+            if (dist > radius) continue;
             double power = (radius - dist) * MACE_KNOCKBACK_POWER
                     * (fallDistance > MACE_SMASH_HEAVY_FALL ? 2.0D : 1.0D)
                     * (1.0D - Math.clamp(le.getAttributeValue(Attribute.KNOCKBACK_RESISTANCE), 0.0D, MAX_KNOCKBACK_RESISTANCE));
             if (power <= 0.0D) continue;
-            Vec dir = direction.normalize();
+            Vec dir = dist < 1.0E-4D ? Vec.ZERO : direction.normalize();
             nearby.setVelocity(nearby.getVelocity().add(new Vec(dir.x() * power * 20.0D, 0.7F * 20.0D, dir.z() * power * 20.0D)));
         }
     }
@@ -1036,7 +1046,7 @@ public final class VanillaCombatEngine {
             }
             double magnitude = (1.0D - dist / doubleRadius) * exposure * multiplier * (1.0D - resistance);
             if (magnitude <= 0.0D) continue;
-            Vec dir = direction.normalize();
+            Vec dir = dist < 1.0E-4D ? Vec.ZERO : direction.normalize();
             nearby.setVelocity(nearby.getVelocity().add(dir.mul(magnitude * 20.0D)));
             if (nearby instanceof Player pushed) {
                 VanillaFallFeature.startImpulseContext(pushed, false);
@@ -1279,55 +1289,32 @@ public final class VanillaCombatEngine {
         if (disableEnd != null && System.currentTimeMillis() < disableEnd) {
             return 0.0F; // shield disabled, cannot block
         }
-        // 1.21.11: blocking = holding shield in either hand + right-click to use.
-        boolean blockingWithShield = p.isUsingItem()
-                && (p.getItemInHand(PlayerHand.MAIN).material() != null
-                    && p.getItemInHand(PlayerHand.MAIN).material().key().asString().equals("minecraft:shield")
-                || p.getItemInHand(PlayerHand.OFF).material() != null
-                    && p.getItemInHand(PlayerHand.OFF).material().key().asString().equals("minecraft:shield"));
-        if (!blockingWithShield) return 0.0F;
-        // vanilla 1.21.11: LivingEntity.getItemBlockingWith (LivingEntity.java:3510-3519)
-        // — 사용 시작 후 blockDelayTicks(shield: 0.25s = 5틱) 경과 전에는 blocking 아님.
-        // 이전 구현은 이 지연이 없어 우클릭 직후(0틱)에도 방어가 됐음.
-        if (p.getCurrentItemUseTime() < 5) return 0.0F;
-        ItemStack off = p.getItemInHand(PlayerHand.OFF);
-        ItemStack main = p.getItemInMainHand();
-        ItemStack blocking = null;
-        if (off.material() != null && off.material().key().asString().equals("minecraft:shield")) blocking = off;
-        else if (main.material() != null && main.material().key().asString().equals("minecraft:shield")) blocking = main;
-        if (blocking == null) return 0.0F;
-        
-        // 방향 체크 (전면 180도). vanilla 1.21.11은 sourcePosition이 null이면
-        // angle = π 로 처리해 방어 불가 (LivingEntity.applyItemBlocking:1302-1311).
-        Vec attackerPos = null;
-        if (source.getSourcePosition() != null) {
-            attackerPos = source.getSourcePosition().asVec();
-        } else if (source.getAttacker() != null) {
-            attackerPos = source.getAttacker().getPosition().asVec();
-        }
-        if (attackerPos == null) return 0.0F;
-        {
-            double dx = attackerPos.x() - p.getPosition().x();
-            double dz = attackerPos.z() - p.getPosition().z();
-            double lenSq = dx * dx + dz * dz;
-            if (lenSq > 0.0001D) {
-                double invLen = 1.0D / Math.sqrt(lenSq);
-                Vec toAttackerXZ = new Vec(dx * invLen, 0.0D, dz * invLen);
-                Vec lookDir = p.getPosition().direction();
-                Vec lookDirXZ = new Vec(lookDir.x(), 0.0D, lookDir.z()).normalize();
-                if (toAttackerXZ.dot(lookDirXZ) < 0.0D) {
-                    return 0.0F; // 후방 공격 차단 실패
-                }
-            }
-        }
+        // LivingEntity.getItemBlockingWith: the item actually being used, with BLOCKS_ATTACKS,
+        // after blockDelayTicks.
+        if (!p.isUsingItem()) return 0.0F;
+        PlayerHand useHand = p.getItemUseHand();
+        if (useHand == null) return 0.0F;
+        ItemStack blocking = p.getItemInHand(useHand);
+        var blocksAttacks = blocking.get(DataComponents.BLOCKS_ATTACKS);
+        if (blocksAttacks == null) return 0.0F;
+        if (p.getCurrentItemUseTime() < Math.round(blocksAttacks.blockDelaySeconds() * 20.0F)) return 0.0F;
+
+        // DamageSource.getSourcePosition: explicit position, else the direct entity's position.
+        net.minestom.server.coordinate.Point sourcePos = source.getSourcePosition();
+        if (sourcePos == null && source.getSource() != null) sourcePos = source.getSource().getPosition();
+        if (sourcePos == null && source.getAttacker() != null) sourcePos = source.getAttacker().getPosition();
+        double angle = sourcePos == null ? Math.PI
+                : io.github.togar2.pvp.feature.block.VanillaBlockFeature.getBlockingAngleRadians(p, sourcePos);
 
         boolean projectile = isProjectile(source);
-        float absorbed = damage; // 1-1: 100% 차단 (기본 damage_reductions: base 0, factor 1)
-        
-        // 방패 내구도 차감. vanilla 1.21.11 (BlocksAttacks.ItemDamageFunction.DEFAULT
-        // threshold 1.0, base 0, factor 1 → floor(차단량), 차단량 < 1.0 이면 0)
-        // — 이전 `1 + floor(damage)` 는 전체 데미지 기준 +1 이라 내구도가 2배로 닳았음.
-        int shieldDamage = absorbed >= 1.0F ? (int) Math.floor(absorbed) : 0;
+        float absorbed = damage - io.github.togar2.pvp.feature.block.VanillaBlockFeature.getBlockedDamage(
+                damage, source, blocksAttacks, angle);
+        if (absorbed <= 0.0F) return 0.0F;
+
+        // BlocksAttacks.ItemDamageFunction.apply: blocked < threshold ? 0 : floor(base + factor * blocked)
+        var itemDamage = blocksAttacks.itemDamage();
+        int shieldDamage = absorbed < itemDamage.threshold() ? 0
+                : Math.max(0, (int) Math.floor(itemDamage.base() + itemDamage.factor() * absorbed));
         int unbreaking = getEnchantmentLevel(blocking, "minecraft:unbreaking");
         int actualDamage = 0;
         for (int i = 0; i < shieldDamage; i++) {
@@ -1340,13 +1327,13 @@ public final class VanillaCombatEngine {
             Integer currentBoxed = blocking.get(DataComponents.DAMAGE);
             int current = currentBoxed != null ? currentBoxed : 0;
             if (current + actualDamage >= max) {
-                p.setItemInHand(blocking == off ? PlayerHand.OFF : PlayerHand.MAIN, ItemStack.AIR);
+                p.setItemInHand(useHand, ItemStack.AIR);
                 // vanilla 1.21.11 breakItem (LivingEntity.java:1416-1428): breakSound
                 // 컴포넌트(item.shield.break)를 0.8F 볼륨 + 0.8+rand×0.4F 피치로 재생,
                 // 파티클 5개(spawnItemParticles). broadcastEntityEvent는 사용하지 않음.
                 playLocalSound(p, sound("item.shield.break"), 0.8F, 0.8F + (float) Math.random() * 0.4F);
             } else {
-                p.setItemInHand(blocking == off ? PlayerHand.OFF : PlayerHand.MAIN, blocking.with(DataComponents.DAMAGE, current + actualDamage));
+                p.setItemInHand(useHand, blocking.with(DataComponents.DAMAGE, current + actualDamage));
             }
         }
 
@@ -1410,25 +1397,15 @@ public final class VanillaCombatEngine {
         
         if (damageEvent.isCancelled()) return;
 
-        // vanilla 1.21.11 absorption. Minestom의 PotionEffect.ABSORPTION
-        // (amplifier + 1 = absorption level, 1 level = 2 hearts = 4 HP)을 활용.
-        // togar2 AbsorptionPotionEffect는 MAX_ABSORPTION attribute에 amplifier당
-        // 4.0 HP를 더하므로 (Absorption I = 4 HP, Absorption II = 8 HP). 이전
-        // `(amp+1) * 2.0F` 공식은 1 level = 1 heart (2 HP)만 흡수해서 vanilla의 절반만
-        // 적용되던 2x 버그. 4.0 HP per amplifier로 정정.
-        // 기존엔 custom tag "vanilla_absorption"으로만 관리해서 Absorption 포션 효과와
-        // 불일치. 이제 vanilla 1.21.11과 100% 일치.
-        var absorbEffect = victim.getEffect(PotionEffect.ABSORPTION);
-        float absorption = absorbEffect == null ? 0.0F : (absorbEffect.potion().amplifier() + 1) * 4.0F;
-        // 토템으로 부여된 임시 absorption (vanilla_absorption tag) 추가
-        absorption += victim.getTag(ABSORPTION);
-        float preAbsorb = amount;
-        amount = Math.max(amount - absorption, 0.0F);
-        float absorbedByHearts = preAbsorb - amount;
-        // 토템 absorption만 차감 (포션은 Minestom이 직접 관리)
-        float totemAbsorption = victim.getTag(ABSORPTION);
-        totemAbsorption = Math.max(0.0F, totemAbsorption - absorbedByHearts);
-        victim.setTag(ABSORPTION, totemAbsorption);
+        // LivingEntity.actuallyHurt: absorption amount is consumed before health.
+        // Players store it as additional hearts (set by the Absorption effect).
+        float absorption = victim instanceof Player ap ? ap.getAdditionalHearts() : victim.getTag(ABSORPTION);
+        float absorbed = Math.min(amount, absorption);
+        amount -= absorbed;
+        if (absorbed > 0.0F) {
+            if (victim instanceof Player ap) ap.setAdditionalHearts(absorption - absorbed);
+            else victim.setTag(ABSORPTION, absorption - absorbed);
+        }
         if (amount != 0.0F) {
             victim.setHealth(victim.getHealth() - amount);
             // vanilla 1.21.11: Player.actuallyHurt (Player.java:776-777) — 실제 체력

@@ -1,5 +1,11 @@
 package io.github.togar2.pvp.feature.food;
 
+import net.minestom.server.entity.EntityPose;
+
+import net.minestom.server.coordinate.Pos;
+
+import net.minestom.server.instance.Instance;
+
 import io.github.togar2.pvp.events.PlayerExhaustEvent;
 import io.github.togar2.pvp.feature.FeatureType;
 import io.github.togar2.pvp.feature.RegistrableFeature;
@@ -88,29 +94,37 @@ public class VanillaExhaustionFeature implements ExhaustionFeature, RegistrableF
 	
 	protected void onMove(PlayerMoveEvent event) {
 		Player player = event.getPlayer();
+		if (player.getVehicle() != null) return;
 		
 		double xDiff = event.getNewPosition().x() - player.getPosition().x();
 		double yDiff = event.getNewPosition().y() - player.getPosition().y();
 		double zDiff = event.getNewPosition().z() - player.getPosition().z();
+		boolean onGround = event.isOnGround();
 		
-		// Check if movement was a jump
-		if (yDiff > 0.0D && player.isOnGround()) {
-			if (player.isSprinting()) {
-				addExhaustion(player, MODERN_SPRINT_JUMP_EXHAUSTION);
-			} else {
-				addExhaustion(player, MODERN_JUMP_EXHAUSTION);
-			}
+		// ServerGamePacketListenerImpl: jumpFromGround when leaving the ground while moving up.
+		if (player.isOnGround() && !onGround && yDiff > 0.0D) {
+			addExhaustion(player, player.isSprinting() ? MODERN_SPRINT_JUMP_EXHAUSTION : MODERN_JUMP_EXHAUSTION);
 		}
 		
-		if (player.isOnGround()) {
-			int l = (int) Math.round(Math.sqrt(xDiff * xDiff + zDiff * zDiff) * 100.0f);
-			if (l > 0) addExhaustion(player, (player.isSprinting() ? 0.1f : 0.0f) * (float) l * 0.01f);
-		} else {
-			if (Objects.requireNonNull(player.getInstance()).getBlock(player.getPosition()).compare(Block.WATER)) {
-				int l = (int) Math.round(Math.sqrt(xDiff * xDiff + yDiff * yDiff + zDiff * zDiff) * 100.0f);
-				if (l > 0) addExhaustion(player, 0.01f * (float) l * 0.01f);
-			}
+		// ServerPlayer.checkMovementStatistics
+		Instance instance = player.getInstance();
+		Pos pos = event.getNewPosition();
+		boolean eyeInWater = instance != null && isWater(instance.getBlock(pos.add(0, player.getEyeHeight(), 0)));
+		boolean inWater = eyeInWater || (instance != null && isWater(instance.getBlock(pos)));
+		if (player.getPose() == EntityPose.SWIMMING || eyeInWater) {
+			int l = Math.round((float) Math.sqrt(xDiff * xDiff + yDiff * yDiff + zDiff * zDiff) * 100.0F);
+			if (l > 0) addExhaustion(player, MODERN_SWIM_METER_EXHAUSTION * l * 0.01F);
+		} else if (inWater) {
+			int l = Math.round((float) Math.sqrt(xDiff * xDiff + zDiff * zDiff) * 100.0F);
+			if (l > 0) addExhaustion(player, MODERN_SWIM_METER_EXHAUSTION * l * 0.01F);
+		} else if (onGround && player.isSprinting()) {
+			int l = Math.round((float) Math.sqrt(xDiff * xDiff + zDiff * zDiff) * 100.0F);
+			if (l > 0) addExhaustion(player, MODERN_SPRINT_METER_EXHAUSTION * l * 0.01F);
 		}
+	}
+	
+	private static boolean isWater(Block block) {
+		return block.compare(Block.WATER) || "true".equals(block.getProperty("waterlogged"));
 	}
 	
 	@Override
