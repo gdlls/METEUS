@@ -303,7 +303,8 @@ public abstract class AbstractArrow extends CustomEntityProjectile {
 				.mul(knockback * 0.6D * resistanceModifier);
 
 		if (horizontalKnockback.lengthSquared() <= 0) return Vec.ZERO;
-		return horizontalKnockback.add(0, 0.1D * resistanceModifier, 0).mul(ServerFlag.SERVER_TICKS_PER_SECOND);
+		// AbstractArrow.doKnockback: push(x, 0.1, z) - the vertical 0.1 is not scaled by resistance.
+		return horizontalKnockback.add(0, 0.1D, 0).mul(ServerFlag.SERVER_TICKS_PER_SECOND);
 	}
 	
 	public double getBaseDamage() {

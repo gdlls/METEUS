@@ -973,12 +973,12 @@ public final class VanillaCombatEngine {
                     && attacker.getTeam().equals(other.getTeam())) continue;
             Vec direction = nearby.getPosition().asVec().sub(target.getPosition().asVec());
             double dist = direction.length();
-            if (dist > radius || dist < 1.0E-4D) continue;
+            if (dist > radius) continue;
             double power = (radius - dist) * MACE_KNOCKBACK_POWER
                     * (fallDistance > MACE_SMASH_HEAVY_FALL ? 2.0D : 1.0D)
                     * (1.0D - Math.clamp(le.getAttributeValue(Attribute.KNOCKBACK_RESISTANCE), 0.0D, MAX_KNOCKBACK_RESISTANCE));
             if (power <= 0.0D) continue;
-            Vec dir = direction.normalize();
+            Vec dir = dist < 1.0E-4D ? Vec.ZERO : direction.normalize();
             nearby.setVelocity(nearby.getVelocity().add(new Vec(dir.x() * power * 20.0D, 0.7F * 20.0D, dir.z() * power * 20.0D)));
         }
     }
@@ -1046,7 +1046,7 @@ public final class VanillaCombatEngine {
             }
             double magnitude = (1.0D - dist / doubleRadius) * exposure * multiplier * (1.0D - resistance);
             if (magnitude <= 0.0D) continue;
-            Vec dir = direction.normalize();
+            Vec dir = dist < 1.0E-4D ? Vec.ZERO : direction.normalize();
             nearby.setVelocity(nearby.getVelocity().add(dir.mul(magnitude * 20.0D)));
             if (nearby instanceof Player pushed) {
                 VanillaFallFeature.startImpulseContext(pushed, false);
