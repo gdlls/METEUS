@@ -40,11 +40,8 @@ public final class CombatMath {
      *   result = damage × (1 − modifiedArmorFraction)
      */
     public static float getDamageAfterArmorAbsorb(float damage, float armorValue, float armorToughness, float breachLevel) {
-        if (armorValue <= 0.0F) return damage;
-        float toughnessReduction = damage / (2.0F + armorToughness / 4.0F);
-        float pointsAfterToughness = armorValue - toughnessReduction;
-        float effectivePoints = Math.max(armorValue / 5.0F, pointsAfterToughness);
-        float cappedPoints = Math.min(ARMOR_REDUCTION_CAP, effectivePoints);
+        float toughness = 2.0F + armorToughness / 4.0F;
+        float cappedPoints = clamp(armorValue - damage / toughness, armorValue * 0.2F, ARMOR_REDUCTION_CAP);
         float armorFraction = cappedPoints / 25.0F;
         float modifiedFraction = Math.max(0.0F, Math.min(1.0F,
                 armorFraction - breachLevel * BREACH_ARMOR_EFFECTIVENESS_PER_LEVEL));
@@ -52,8 +49,7 @@ public final class CombatMath {
     }
 
     public static float getDamageAfterMagicAbsorb(float damage, float epf) {
-        if (epf <= 0.0F) return damage;
-        float capped = Math.min(EPF_CAP, epf);
+        float capped = clamp(epf, 0.0F, EPF_CAP);
         return damage * (1.0F - capped / 25.0F);
     }
 
@@ -100,5 +96,10 @@ public final class CombatMath {
     public static float getKnockbackBonus(int level) {
         if (level <= 0) return 0.0F;
         return level;
+    }
+
+    /** Mth.clamp semantics: the lower bound wins when min > max. */
+    static float clamp(float value, float min, float max) {
+        return value < min ? min : Math.min(value, max);
     }
 }

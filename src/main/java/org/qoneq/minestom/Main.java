@@ -98,7 +98,7 @@ public class Main {
         org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine.setAllowAttributeSwapping(
                 config.getBoolean("combat.allow-attribute-swapping", true));
         org.qoneq.minestom.combat.vanilla12111.VanillaCombatEngine.setSkipDamageTickWhenShieldBlocked(
-                config.getBoolean("combat.skip-damage-tick-when-shield-blocked", true));
+                config.getBoolean("combat.skip-damage-tick-when-shield-blocked", false));
 
         ProxySettings proxySettings = ProxySettings.fromConfig(config);
         String resolvedForwardingSecret =

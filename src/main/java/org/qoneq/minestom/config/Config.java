@@ -142,7 +142,7 @@ public class Config {
         // 깔끔하게 동작한다 (매 히트 차단 사운드/넉백/방패 내구도 적용). false면
         // 바닐라처럼 차단 히트도 무적을 소모해 차단이 0.5초 간격으로만 온전히
         // 처리되고 후속타가 약화된다.
-        addDefault("combat.skip-damage-tick-when-shield-blocked", true);
+        addDefault("combat.skip-damage-tick-when-shield-blocked", false);
 
         // Replay / report settings
         addDefault("replay.enabled", true);

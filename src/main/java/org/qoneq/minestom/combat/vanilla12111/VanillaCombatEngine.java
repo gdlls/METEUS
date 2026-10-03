@@ -158,7 +158,7 @@ public final class VanillaCombatEngine {
      * false면 바닐라 1.21.11과 동일하게 차단 히트도 무적 틱을 소모한다 (차단 히트가
      * 0.5초 간격으로만 온전히 처리되고 후속타가 lastDamageTaken에 묶인다).
      */
-    private static volatile boolean skipDamageTickWhenShieldBlocked = true;
+    private static volatile boolean skipDamageTickWhenShieldBlocked = false;
 
     public static void setSkipDamageTickWhenShieldBlocked(boolean skip) {
         skipDamageTickWhenShieldBlocked = skip;
@@ -577,15 +577,12 @@ public final class VanillaCombatEngine {
     public static boolean isSweepAttack(Player attacker, boolean strongHit, boolean critical, boolean sprintBonus) {
         // vanilla 1.21.11 (Player.isSweepAttack, Player.java:1057-1066):
         //   full && !crit && !knockback && onGround && 수평이동속도 < speed×2.5 && 검.
-        // Minestom velocity는 blocks/second이므로 per-tick(÷20)으로 환산해 비교.
+        // getKnownMovement() = last client-reported per-tick movement delta.
         if (!strongHit || critical || sprintBonus) return false;
         if (!attacker.isOnGround()) return false;
         double speed = attacker.getAttributeValue(Attribute.MOVEMENT_SPEED);
-        if (speed <= 0.0D) return false;
-        Vec vel = attacker.getVelocity();
-        double perTickX = vel.x() / 20.0D;
-        double perTickZ = vel.z() / 20.0D;
-        double horizSq = perTickX * perTickX + perTickZ * perTickZ;
+        Vec known = KnownMovement.value(attacker);
+        double horizSq = known.x() * known.x() + known.z() * known.z();
         double maxAllowed = (speed * 2.5D) * (speed * 2.5D);
         if (horizSq >= maxAllowed) return false;
         return isSword(attacker.getItemInMainHand());
@@ -762,7 +759,21 @@ public final class VanillaCombatEngine {
      * 사거리 버퍼를 빼먹은 버그 — 바닐라보다 3블록 짧았음)
      */
     public static boolean isWithinMeleeAttackRange(Player attacker, Entity target) {
-        double reach = (attacker.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE ? 5.0D : 3.0D) + 3.0D;
+        boolean creative = attacker.getGameMode() == net.minestom.server.entity.GameMode.CREATIVE;
+        var useHand = attacker.getItemUseHand();
+        ItemStack active = attacker.isUsingItem() && useHand != null ? attacker.getItemInHand(useHand) : attacker.getItemInMainHand();
+        var range = active.get(net.minestom.server.component.DataComponents.ATTACK_RANGE);
+        double minReach;
+        double maxReach;
+        if (range != null) {
+            minReach = (creative ? range.minCreativeReach() : range.minReach()) - range.hitboxMargin() - 3.0D;
+            maxReach = (creative ? range.maxCreativeReach() : range.maxReach()) + range.hitboxMargin() + 3.0D;
+        } else {
+            double interaction = attacker.getAttributeValue(net.minestom.server.entity.attribute.Attribute.ENTITY_INTERACTION_RANGE)
+                    + (creative ? 2.0D : 0.0D);
+            minReach = -3.0D;
+            maxReach = interaction + 3.0D;
+        }
 
         var attackerPos = attacker.getPosition();
         double eyeX = attackerPos.x();
@@ -784,7 +795,8 @@ public final class VanillaCombatEngine {
         double dx = eyeX - clampX;
         double dy = eyeY - clampY;
         double dz = eyeZ - clampZ;
-        return Math.sqrt(dx * dx + dy * dy + dz * dz) <= reach;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return dist >= minReach && dist <= maxReach;
     }
 
     private static boolean canAttack(Player attacker, Entity target) {
@@ -818,9 +830,7 @@ public final class VanillaCombatEngine {
     }
 
     private static void applyKnockbackInternal(LivingEntity victim, float strength, double x, double z) {
-        if (strength <= 0.0F) return;
-        double resistance = Math.clamp(victim.getAttributeValue(Attribute.KNOCKBACK_RESISTANCE), 0.0D, MAX_KNOCKBACK_RESISTANCE);
-        strength *= (float) (1.0D - resistance);
+        // LivingEntity.takeKnockback already applies KNOCKBACK_RESISTANCE and tick scaling.
         if (strength <= 0.0F) return;
         victim.takeKnockback(strength, x, z);
     }
@@ -1410,25 +1420,15 @@ public final class VanillaCombatEngine {
         
         if (damageEvent.isCancelled()) return;
 
-        // vanilla 1.21.11 absorption. Minestom의 PotionEffect.ABSORPTION
-        // (amplifier + 1 = absorption level, 1 level = 2 hearts = 4 HP)을 활용.
-        // togar2 AbsorptionPotionEffect는 MAX_ABSORPTION attribute에 amplifier당
-        // 4.0 HP를 더하므로 (Absorption I = 4 HP, Absorption II = 8 HP). 이전
-        // `(amp+1) * 2.0F` 공식은 1 level = 1 heart (2 HP)만 흡수해서 vanilla의 절반만
-        // 적용되던 2x 버그. 4.0 HP per amplifier로 정정.
-        // 기존엔 custom tag "vanilla_absorption"으로만 관리해서 Absorption 포션 효과와
-        // 불일치. 이제 vanilla 1.21.11과 100% 일치.
-        var absorbEffect = victim.getEffect(PotionEffect.ABSORPTION);
-        float absorption = absorbEffect == null ? 0.0F : (absorbEffect.potion().amplifier() + 1) * 4.0F;
-        // 토템으로 부여된 임시 absorption (vanilla_absorption tag) 추가
-        absorption += victim.getTag(ABSORPTION);
-        float preAbsorb = amount;
-        amount = Math.max(amount - absorption, 0.0F);
-        float absorbedByHearts = preAbsorb - amount;
-        // 토템 absorption만 차감 (포션은 Minestom이 직접 관리)
-        float totemAbsorption = victim.getTag(ABSORPTION);
-        totemAbsorption = Math.max(0.0F, totemAbsorption - absorbedByHearts);
-        victim.setTag(ABSORPTION, totemAbsorption);
+        // LivingEntity.actuallyHurt: absorption amount is consumed before health.
+        // Players store it as additional hearts (set by the Absorption effect).
+        float absorption = victim instanceof Player ap ? ap.getAdditionalHearts() : victim.getTag(ABSORPTION);
+        float absorbed = Math.min(amount, absorption);
+        amount -= absorbed;
+        if (absorbed > 0.0F) {
+            if (victim instanceof Player ap) ap.setAdditionalHearts(absorption - absorbed);
+            else victim.setTag(ABSORPTION, absorption - absorbed);
+        }
         if (amount != 0.0F) {
             victim.setHealth(victim.getHealth() - amount);
             // vanilla 1.21.11: Player.actuallyHurt (Player.java:776-777) — 실제 체력
