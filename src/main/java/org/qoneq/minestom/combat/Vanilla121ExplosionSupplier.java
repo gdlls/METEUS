@@ -64,7 +64,9 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                         && additionalData.getBoolean("anchor");
                 var damageType = anchor ? DamageType.BAD_RESPAWN_POINT
                         : (causingEntity != null ? DamageType.PLAYER_EXPLOSION : DamageType.EXPLOSION);
-                Damage damageObj = new Damage(damageType, causingEntity, causingEntity, null, 0);
+                // Vanilla DamageSource.getSourcePosition() for crystals/TNT/anchors is the explosion center,
+                // so shields block based on where the explosion is, not where the attacker stands.
+                Damage damageObj = new Damage(damageType, causingEntity, causingEntity, centerPos, 0);
 
                 io.github.togar2.pvp.events.ExplosionEvent explosionEvent =
                         new io.github.togar2.pvp.events.ExplosionEvent(instance, new ArrayList<>(blocks), entities, damageObj);
@@ -86,7 +88,6 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                             : entity.getPosition().y() + entity.getEyeHeight()) - centerPos.y();
                     double dz = entity.getPosition().z() - centerPos.z();
                     double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (distance == 0.0D) continue;
 
                     double exposure = VanillaExplosionUtils.getExposure(centerPos, entity);
                     double impact = (1.0D - normalizedDistance) * exposure;
@@ -116,7 +117,9 @@ public class Vanilla121ExplosionSupplier implements ExplosionSupplier {
                     }
                     if (knockbackStrength <= 0.0D) continue;
 
-                    Vec knockback = new Vec(dx / distance, dy / distance, dz / distance).mul(knockbackStrength);
+                    // Vanilla Vec3.normalize() returns ZERO for a zero-length vector; damage still applies.
+                    Vec knockback = distance < 1.0E-5D ? Vec.ZERO
+                            : new Vec(dx / distance, dy / distance, dz / distance).mul(knockbackStrength);
                     if (entity instanceof Player player) {
                         // Vanilla: only non-spectator players (and non-flying creative) get knockback sync.
                         if (player.getGameMode() != GameMode.SPECTATOR

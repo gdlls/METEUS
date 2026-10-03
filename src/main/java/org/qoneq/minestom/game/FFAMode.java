@@ -194,8 +194,8 @@ public class FFAMode extends AbstractGameMode {
             playerDataManager.saveImmediate(winnerStats.getUuid());
             playerDataManager.saveImmediate(leaverStats.getUuid());
             
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(leaver);
+            nameTagManager.updateNameTag(winner);
+            nameTagManager.updateNameTag(leaver);
         }
 
         if (matchResultManager != null) {
@@ -451,8 +451,8 @@ public class FFAMode extends AbstractGameMode {
             playerDataManager.saveImmediate(winnerStats.getUuid());
             playerDataManager.saveImmediate(loserStats.getUuid());
             
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(winner);
-            org.qoneq.minestom.Main.getNameTagManager().updateNameTag(loser);
+            nameTagManager.updateNameTag(winner);
+            nameTagManager.updateNameTag(loser);
         } else {
             if (winnerStats != null) {
                 winnerStats.addKill();
