@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.slime binary
+*.jar binary
+*.png binary
+*.mca binary
+*.dat binary
+*.zip binary

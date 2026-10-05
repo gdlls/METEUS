@@ -1,0 +1,3115 @@
+{
+  "maps": {
+    "slime": [
+      "Aegis",
+      "Aegis2v2",
+      "Aquarius",
+      "Clearing",
+      "Condo",
+      "Condo2v2",
+      "Condo4v4",
+      "Crumble",
+      "DessertedIslands",
+      "Entangled",
+      "Fire",
+      "Fire2v2",
+      "Fire4v4",
+      "Fossil",
+      "Fractal",
+      "Highset",
+      "Jagged",
+      "Jagged2v2",
+      "Jinzhu",
+      "Museum",
+      "Neon",
+      "Onionring",
+      "Palette",
+      "Plateau",
+      "RailRoad",
+      "Sanctuary",
+      "Senti",
+      "Sentiel",
+      "Skychurch",
+      "Spleef",
+      "Submerged",
+      "Towers",
+      "Tundra",
+      "Villa",
+      "Winterhelm",
+      "Yue_1",
+      "acropolis1v1",
+      "acropolis2v2",
+      "airshow1v1",
+      "airshow2v2",
+      "amazon1v1",
+      "amazon2v2",
+      "aquarium3",
+      "aquarium3v3v3v3",
+      "aquarium4",
+      "aquarium4v4v4v4",
+      "archway3v3v3v3",
+      "archway4v4v4v4",
+      "ashfire1v1",
+      "ashfire2v2",
+      "ashore3v3v3v3",
+      "ashore4v4v4v4",
+      "ashoreranked",
+      "atlantis",
+      "atlantis3",
+      "blossom1v1",
+      "blossom2v2",
+      "boletum3v3v3v3",
+      "boletum4v4v4v4",
+      "boo",
+      "boo2v2",
+      "boo4v4",
+      "breakdown3v3v3v3",
+      "breakdown4v4v4v4",
+      "brickland",
+      "brickland2",
+      "buildbattle",
+      "buildbattle10",
+      "buildbattle11",
+      "buildbattle12",
+      "buildbattle13",
+      "buildbattle14",
+      "buildbattle2",
+      "buildbattle21",
+      "buildbattle22",
+      "buildbattle23",
+      "buildbattle24",
+      "buildbattle25",
+      "buildbattle3",
+      "buildbattle4",
+      "buildbattle5",
+      "bwlobby",
+      "carapace",
+      "carapace3",
+      "carapace3v3v3v3",
+      "carapace4v4v4v4",
+      "catalyst3v3v3v3",
+      "catalyst4v4v4v4",
+      "cauldron3v3v3v3",
+      "cauldron4v4v4v4",
+      "chained3v3v3v3",
+      "chained4v4v4v4",
+      "christmas",
+      "christmas3",
+      "closeup3v3v3v3",
+      "closeup4v4v4v4",
+      "colloseum",
+      "colloseum2v2",
+      "congress3v3v3v3",
+      "congress4v4v4v4",
+      "crogorm1v1",
+      "crogorm2v2",
+      "cryptic",
+      "cryptic4v4",
+      "desert",
+      "dreamgrove3v3v3v3",
+      "dreamgrove4v4v4v4",
+      "eastwood",
+      "eastwood3",
+      "eggrun3v3v3v3",
+      "eggrun4v4v4v4",
+      "entangle",
+      "fortdoon3v3v3v3",
+      "fortdoon4v4v4v4",
+      "gardens",
+      "gardens4v4",
+      "gardenssolo",
+      "glacier",
+      "glacier1v1",
+      "glacier2",
+      "glacier2v2",
+      "grassland3v3v3v3",
+      "grassland4v4v4v4",
+      "graveship3v3v3v3",
+      "graveship4v4v4v4",
+      "helltemple3v3v3v3",
+      "helltemple4v4v4v4",
+      "inca1v1",
+      "inca2v2",
+      "invasion3v3v3v3",
+      "invasion4v4v4v4",
+      "jurassic3v3v3v3",
+      "jurassic4v4v4v4",
+      "kitpvp",
+      "kitpvplobby",
+      "lectus3v3v3v3",
+      "lectus4v4v4v4",
+      "lighthouse",
+      "lighthouse1v1",
+      "lighthouse2",
+      "lighthouse2v2",
+      "lighthouse3",
+      "lighthouse4",
+      "lighthouse_1",
+      "lightstone1v1",
+      "lightstone2v2",
+      "lionstemple4v4",
+      "mosdalr",
+      "mushroom",
+      "mushroom2v2",
+      "mystic1v1",
+      "mystic2v2",
+      "neonn",
+      "nice",
+      "nutcracker1v1",
+      "nutcracker2v2",
+      "orchestra1v1",
+      "orchestra2v2",
+      "pernicious",
+      "pernicious1v1",
+      "pernicious2",
+      "pernicious2v2",
+      "pernicious_1",
+      "pharoah3v3v3v3",
+      "pharoah4v4v4v4",
+      "picnic",
+      "picnic4v4",
+      "pirate",
+      "pirate2v2",
+      "planet983v3v3v3",
+      "planet984v4v4v4",
+      "polemus",
+      "pvp1",
+      "pvp4",
+      "pvplobby",
+      "rick",
+      "rooftop1v1",
+      "rooftop2v2",
+      "rooted1v1",
+      "rooted2v2",
+      "rootedcancau",
+      "ruins",
+      "ruins4v4",
+      "sandcastle3v3v3v3",
+      "sandcastle4v4v4v4",
+      "sandgreek",
+      "sandgreek2v2",
+      "ship",
+      "ship2v2",
+      "skyrise1v1",
+      "skyrise2v2",
+      "solace1v1",
+      "solace2v2",
+      "solacepearl",
+      "speedway",
+      "speedway1v1",
+      "speedway2",
+      "speedway2v2",
+      "speedway_1",
+      "steampunk1v1",
+      "steampunk2v2",
+      "stoneage",
+      "stoneage2v2",
+      "stoneheng",
+      "stoneheng2v2",
+      "submerged1v1",
+      "submerged2v2",
+      "sumok",
+      "swashbuckle3v3v3v3",
+      "swashbuckle4v4v4v4",
+      "swlobby",
+      "swlobby1",
+      "swlobby2",
+      "swlobby3",
+      "swlobby4",
+      "swlobby5",
+      "swlobby6",
+      "swlobby7",
+      "tb1",
+      "tblh",
+      "tblh2v2",
+      "tblh4v4",
+      "tblobby",
+      "tblobby1",
+      "tblobby2",
+      "tblobby3",
+      "tblobby4",
+      "tblobby5",
+      "temple3v3v3v3",
+      "temple4v4v4v4",
+      "tnt",
+      "tnt1",
+      "tnt2",
+      "tnt3",
+      "tnt4",
+      "tnt5",
+      "tntlobby",
+      "tntlobby1",
+      "tntrun1",
+      "toro1v1",
+      "toro2v2",
+      "torocancau",
+      "toroluckyblock",
+      "treenan3v3v3v3",
+      "treenan4v4v4v4",
+      "unchained3v3v3v3",
+      "unchained4v4v4v4",
+      "varyth",
+      "waterfall1v1",
+      "waterfall2v2",
+      "whitecrystal",
+      "winter",
+      "winter2",
+      "wizard",
+      "world",
+      "yue1v1",
+      "yue2v2",
+      "zarzul1v1",
+      "zarzul2v2"
+    ],
+    "slimeBytes": 36037279,
+    "vanilla": {
+      "lobby": [
+        "minigame/lobby2"
+      ],
+      "pvp": [
+        "pvp/server/lobby",
+        "pvp/server/kit_arena",
+        "pvp/server/duel_arena"
+      ]
+    }
+  },
+  "bedwars": [
+    {
+      "world": "aquarium3",
+      "group": "3v3v3v3",
+      "displayName": "Aquarium",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "aquarium4",
+      "group": "4v4v4v4",
+      "displayName": "Aquarium",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "atlantis",
+      "group": "4v4v4v4",
+      "displayName": "Atlantis",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "atlantis3",
+      "group": "3v3v3v3",
+      "displayName": "Atlantis",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "breakdown3v3v3v3",
+      "group": "3v3v3v3",
+      "displayName": "Break Down",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "breakdown4v4v4v4",
+      "group": "4v4v4v4",
+      "displayName": "Break Down",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "brickland",
+      "group": "Solo",
+      "displayName": "BrickLand",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "brickland2",
+      "group": "Doubles",
+      "displayName": "Brickland",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "christmas",
+      "group": "4v4v4v4",
+      "displayName": "Christmas",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "christmas3",
+      "group": "3v3v3v3",
+      "displayName": "Christmas",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "closeup3v3v3v3",
+      "group": "3v3v3v3",
+      "displayName": "Close Up",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "closeup4v4v4v4",
+      "group": "4v4v4v4",
+      "displayName": "Close Up",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "colloseum",
+      "group": "Solo",
+      "displayName": "Colosseum",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "colloseum2v2",
+      "group": "Doubles",
+      "displayName": "Colosseum",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "eastwood",
+      "group": "4v4v4v4",
+      "displayName": "",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "eastwood3",
+      "group": "3v3v3v3",
+      "displayName": "Eastwood",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "grassland3v3v3v3",
+      "group": "3v3v3v3",
+      "displayName": "Grass Land",
+      "maxInTeam": 3,
+      "teams": 4,
+      "minPlayers": 6,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "grassland4v4v4v4",
+      "group": "4v4v4v4",
+      "displayName": "Grass Land",
+      "maxInTeam": 4,
+      "teams": 4,
+      "minPlayers": 8,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "lighthouse",
+      "group": "Solo",
+      "displayName": "",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "lighthouse2",
+      "group": "Doubles",
+      "displayName": "Lighthouse",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "lighthouse_1",
+      "group": "1v1",
+      "displayName": "Lighthouse",
+      "maxInTeam": 1,
+      "teams": 2,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "pernicious_1",
+      "group": "1v1",
+      "displayName": "Pernicious",
+      "maxInTeam": 1,
+      "teams": 2,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "ship",
+      "group": "Solo",
+      "displayName": "Ship",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "ship2v2",
+      "group": "Doubles",
+      "displayName": "Ship",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "speedway",
+      "group": "Solo",
+      "displayName": "",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "speedway1v1",
+      "group": "Solo",
+      "displayName": "Speedway 1v1",
+      "maxInTeam": 1,
+      "teams": 2,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "speedway2",
+      "group": "Doubles",
+      "displayName": "Speedway",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "speedway_1",
+      "group": "1v1",
+      "displayName": "Speedway",
+      "maxInTeam": 1,
+      "teams": 2,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "stoneage",
+      "group": "Solo",
+      "displayName": "Stone Age",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "stoneage2v2",
+      "group": "Doubles",
+      "displayName": "Stone Age",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "winter",
+      "group": "Solo",
+      "displayName": "Winter",
+      "maxInTeam": 1,
+      "teams": 8,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "winter2",
+      "group": "Doubles",
+      "displayName": "Winter",
+      "maxInTeam": 2,
+      "teams": 8,
+      "minPlayers": 4,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    },
+    {
+      "world": "yue_1",
+      "group": "1v1",
+      "displayName": "Yue",
+      "maxInTeam": 1,
+      "teams": 2,
+      "minPlayers": 2,
+      "teamGenerators": [
+        "Emerald",
+        "Gold",
+        "Iron"
+      ]
+    }
+  ],
+  "bedwarsMenuMaps": [
+    "1v1",
+    "acropolis1v1",
+    "acropolis2v2",
+    "airshow1v1",
+    "airshow2v2",
+    "amazon1v1",
+    "amazon2v2",
+    "aquarium",
+    "aquarium3",
+    "archway3v3v3v3",
+    "archway4v4v4v4",
+    "ashfire1v1",
+    "ashfire2v2",
+    "ashore3v3v3v3",
+    "ashore4v4v4v4",
+    "blossom1v1",
+    "blossom2v2",
+    "boletum3v3v3v3",
+    "boletum4v4v4v4",
+    "carapace",
+    "carapace3",
+    "catalyst3v3v3v3",
+    "catalyst4v4v4v4",
+    "cauldron3v3v3v3",
+    "cauldron4v4v4v4",
+    "chained3v3v3v3",
+    "chained4v4v4v4",
+    "congress3v3v3v3",
+    "congress4v4v4v4",
+    "crogorm1v1",
+    "crogorm2v2",
+    "cryptic",
+    "doubles",
+    "dreamgrove3v3v3v3",
+    "dreamgrove4v4v4v4",
+    "eastwood",
+    "eastwood3",
+    "eggrun3v3v3v3",
+    "eggrun4v4v4v4",
+    "fortdoon3v3v3v3",
+    "fortdoon4v4v4v4",
+    "gardens",
+    "glacier",
+    "glacier2",
+    "graveship3v3v3v3",
+    "graveship4v4v4v4",
+    "helltemple3v3v3v3",
+    "helltemple4v4v4v4",
+    "inca1v1",
+    "inca2v2",
+    "invasion3v3v3v3",
+    "invasion4v4v4v4",
+    "jurassic3v3v3v3",
+    "jurassic4v4v4v4",
+    "lectus3v3v3v3",
+    "lectus4v4v4v4",
+    "lighthouse",
+    "lighthouse2",
+    "lighthouse3",
+    "lighthouse_1",
+    "lightstone1v1",
+    "lightstone2v2",
+    "mystic1v1",
+    "mystic2v2",
+    "nutcracker1v1",
+    "nutcracker2v2",
+    "orchestra1v1",
+    "orchestra2v2",
+    "pernicious",
+    "pernicious2",
+    "pernicious_1",
+    "pharoah3v3v3v3",
+    "pharoah4v4v4v4",
+    "picnic",
+    "planet983v3v3v3",
+    "planet984v4v4v4",
+    "rooftop1v1",
+    "rooftop2v2",
+    "rooted1v1",
+    "rooted2v2",
+    "ruins",
+    "sandcastle3v3v3v3",
+    "sandcastle4v4v4v4",
+    "skyrise1v1",
+    "skyrise2v2",
+    "solace1v1",
+    "solace2v2",
+    "solo",
+    "speedway",
+    "speedway2",
+    "speedway_1",
+    "squads",
+    "submerged1v1",
+    "submerged2v2",
+    "swashbuckle3v3v3v3",
+    "swashbuckle4v4v4v4",
+    "temple3v3v3v3",
+    "temple4v4v4v4",
+    "toro1v1",
+    "toro2v2",
+    "treenan3v3v3v3",
+    "treenan4v4v4v4",
+    "triples",
+    "unchained3v3v3v3",
+    "unchained4v4v4v4",
+    "waterfall1v1",
+    "waterfall2v2",
+    "yue1v1",
+    "yue2v2",
+    "yue_1",
+    "zarzul1v1",
+    "zarzul2v2"
+  ],
+  "bridge": {
+    "arenas": [
+      {
+        "id": "condo",
+        "world": "Condo",
+        "mapName": "Grand 1v1",
+        "teamSize": 1,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "condo2",
+        "world": "Condo2v2",
+        "mapName": "Grand 2v2",
+        "teamSize": 2,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "condo4",
+        "world": "Condo4v4",
+        "mapName": "Grand 4v4",
+        "teamSize": 4,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "Fire",
+        "world": "Fire",
+        "mapName": "Fire 1v1",
+        "teamSize": 1,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "Fire2",
+        "world": "Fire2v2",
+        "mapName": "Fire 2v2",
+        "teamSize": 2,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "Fire4",
+        "world": "Fire4v4",
+        "mapName": "Fire 4v4",
+        "teamSize": 4,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "lighthouse",
+        "world": "tblh",
+        "mapName": "LightCity",
+        "teamSize": 1,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "lighthouse2v2",
+        "world": "tblh2v2",
+        "mapName": "LightCity 2v2",
+        "teamSize": 2,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "lighthouse4v4",
+        "world": "tblh4v4",
+        "mapName": "LightCity 4v4",
+        "teamSize": 4,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "boo",
+        "world": "boo",
+        "mapName": "Big",
+        "teamSize": 1,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "boo2v2",
+        "world": "boo2v2",
+        "mapName": "Big 2v2",
+        "teamSize": 2,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      },
+      {
+        "id": "boo4v4",
+        "world": "boo4v4",
+        "mapName": "Big 4v4",
+        "teamSize": 4,
+        "teams": 2,
+        "mode": "POINTS",
+        "modeValue": 5
+      }
+    ],
+    "kitLevels": {
+      "Archer": 2,
+      "Healer": 6,
+      "MediumTank": 12,
+      "Terminator": 20,
+      "Hardcore": 100
+    },
+    "enabledKits": [
+      "Archer",
+      "Hardcore",
+      "Healer",
+      "Knight",
+      "LightTank",
+      "MediumTank",
+      "Naked",
+      "PremiumHardcore",
+      "Terminator"
+    ]
+  },
+  "buildbattle": [
+    {
+      "id": "solo#1",
+      "world": "buildbattle",
+      "mapName": "건축 배틀 (솔로)",
+      "type": "SOLO",
+      "min": 2,
+      "max": 12,
+      "plots": 12
+    },
+    {
+      "id": "solo#2",
+      "world": "buildbattle2",
+      "mapName": "건축 배틀 (솔로)",
+      "type": "SOLO",
+      "min": 2,
+      "max": 12,
+      "plots": 12
+    },
+    {
+      "id": "solo#3",
+      "world": "buildbattle3",
+      "mapName": "건축 배틀 (솔로)",
+      "type": "SOLO",
+      "min": 2,
+      "max": 12,
+      "plots": 12
+    },
+    {
+      "id": "solo#4",
+      "world": "buildbattle4",
+      "mapName": "건축 배틀 (솔로)",
+      "type": "SOLO",
+      "min": 2,
+      "max": 12,
+      "plots": 12
+    },
+    {
+      "id": "solo#5",
+      "world": "buildbattle5",
+      "mapName": "건축 배틀 (솔로)",
+      "type": "SOLO",
+      "min": 2,
+      "max": 12,
+      "plots": 12
+    },
+    {
+      "id": "dou#1",
+      "world": "buildbattle10",
+      "mapName": "건축 배틀 (듀오)",
+      "type": "TEAM",
+      "min": 4,
+      "max": 24,
+      "plots": 12
+    },
+    {
+      "id": "dou#2",
+      "world": "buildbattle11",
+      "mapName": "건축 배틀 (듀오)",
+      "type": "TEAM",
+      "min": 4,
+      "max": 24,
+      "plots": 12
+    },
+    {
+      "id": "dou#3",
+      "world": "buildbattle12",
+      "mapName": "건축 배틀 (듀오)",
+      "type": "TEAM",
+      "min": 4,
+      "max": 24,
+      "plots": 12
+    },
+    {
+      "id": "dou#4",
+      "world": "buildbattle13",
+      "mapName": "건축 배틀 (듀오)",
+      "type": "TEAM",
+      "min": 4,
+      "max": 24,
+      "plots": 12
+    },
+    {
+      "id": "dou#5",
+      "world": "buildbattle14",
+      "mapName": "건축 배틀 (듀오)",
+      "type": "TEAM",
+      "min": 4,
+      "max": 24,
+      "plots": 12
+    },
+    {
+      "id": "gtb#1",
+      "world": "buildbattle21",
+      "mapName": "건축 맞히기",
+      "type": "GUESS_THE_BUILD",
+      "min": 2,
+      "max": 16,
+      "plots": 12
+    },
+    {
+      "id": "gtb#2",
+      "world": "buildbattle22",
+      "mapName": "건축 맞히기",
+      "type": "GUESS_THE_BUILD",
+      "min": 2,
+      "max": 16,
+      "plots": 12
+    },
+    {
+      "id": "gtb#3",
+      "world": "buildbattle23",
+      "mapName": "건축 맞히기",
+      "type": "GUESS_THE_BUILD",
+      "min": 2,
+      "max": 16,
+      "plots": 12
+    },
+    {
+      "id": "gtb#4",
+      "world": "buildbattle24",
+      "mapName": "건축 맞히기",
+      "type": "GUESS_THE_BUILD",
+      "min": 2,
+      "max": 16,
+      "plots": 12
+    },
+    {
+      "id": "gtb#5",
+      "world": "buildbattle25",
+      "mapName": "건축 맞히기",
+      "type": "GUESS_THE_BUILD",
+      "min": 2,
+      "max": 16,
+      "plots": 12
+    }
+  ],
+  "tntrun": {
+    "arenas": [
+      {
+        "id": "tnt",
+        "world": "tnt"
+      },
+      {
+        "id": "tnt2",
+        "world": "tnt4"
+      },
+      {
+        "id": "tnt1",
+        "world": "tnt5"
+      }
+    ],
+    "lobbyWorld": "tntlobby1"
+  },
+  "skywars": {
+    "maps": [
+      {
+        "name": "mushroom",
+        "displayName": "Mushroom",
+        "minPlayers": 2,
+        "events": []
+      },
+      {
+        "name": "mushroom2v2",
+        "displayName": "Mushroom",
+        "minPlayers": 4,
+        "events": []
+      },
+      {
+        "name": "pirate",
+        "displayName": "Pirate",
+        "minPlayers": 2,
+        "events": [
+          "DisableRegenEvent",
+          "ShrinkingBorderEvent"
+        ]
+      },
+      {
+        "name": "pirate2v2",
+        "displayName": "Pirate",
+        "minPlayers": 4,
+        "events": []
+      },
+      {
+        "name": "sandgreek",
+        "displayName": "Garden Greek",
+        "minPlayers": 2,
+        "events": []
+      },
+      {
+        "name": "sandgreek2v2",
+        "displayName": "Garden Greek",
+        "minPlayers": 2,
+        "events": []
+      },
+      {
+        "name": "stoneheng",
+        "displayName": "Stone Henge",
+        "minPlayers": 2,
+        "events": []
+      },
+      {
+        "name": "stoneheng2v2",
+        "displayName": "Stone Henge",
+        "minPlayers": 2,
+        "events": []
+      }
+    ],
+    "kits": [
+      "Armorer",
+      "Enchanter",
+      "Troll"
+    ],
+    "chestTables": [
+      "basiccenterchest",
+      "basicchest",
+      "centerchest",
+      "chest",
+      "opcenterchest",
+      "opchest"
+    ]
+  },
+  "menus": [
+    {
+      "file": "1v1.yml",
+      "title": "베드워즈 1v1",
+      "openCommand": [
+        "bw1v1"
+      ],
+      "items": 4,
+      "actions": {
+        "player bw": 2,
+        "openguimenu 1v1map": 2,
+        "player rejoin": 2
+      }
+    },
+    {
+      "file": "1v1map.yml",
+      "title": "베드워즈 1v1",
+      "openCommand": [
+        "bw1v1map"
+      ],
+      "items": 10,
+      "actions": {
+        "player bw": 18,
+        "openguimenu 1v1": 2
+      }
+    },
+    {
+      "file": "admincmd.yml",
+      "title": "관리자 명령어",
+      "openCommand": [
+        "admincmd"
+      ],
+      "items": 8,
+      "actions": {}
+    },
+    {
+      "file": "bb.yml",
+      "title": "빌드 배틀",
+      "openCommand": [
+        "bbmenu"
+      ],
+      "items": 3,
+      "actions": {
+        "player bb": 6
+      }
+    },
+    {
+      "file": "cmds.yml",
+      "title": "명령어",
+      "openCommand": [
+        "cmd"
+      ],
+      "items": 11,
+      "actions": {
+        "openguimenu admincmd": 2
+      }
+    },
+    {
+      "file": "doubles.yml",
+      "title": "베드워즈 듀오",
+      "openCommand": [
+        "bw듀오"
+      ],
+      "items": 4,
+      "actions": {
+        "player bw": 2,
+        "openguimenu Doublesmap": 2,
+        "player rejoin": 2
+      }
+    },
+    {
+      "file": "doublesmap.yml",
+      "title": "베드워즈 듀오",
+      "openCommand": [
+        "bw듀오map"
+      ],
+      "items": 26,
+      "actions": {
+        "player bw": 50,
+        "openguimenu Doubles": 2
+      }
+    },
+    {
+      "file": "kk.yml",
+      "title": "TNT 런",
+      "openCommand": [
+        "gfhdfgdfghdfhdghtryc"
+      ],
+      "items": 3,
+      "actions": {
+        "player tr": 6
+      }
+    },
+    {
+      "file": "menu1.yml",
+      "title": "플레이어 메뉴",
+      "openCommand": [
+        "menu1"
+      ],
+      "items": 12,
+      "actions": {
+        "player rules": 2,
+        "openguimenu help": 2,
+        "player warps": 2,
+        "player kits": 2,
+        "player bank": 2,
+        "player ranks": 2,
+        "player discord": 2,
+        "player vote": 2
+      }
+    },
+    {
+      "file": "serverselector.yml",
+      "title": "METEUS » 게임 선택",
+      "openCommand": "selector",
+      "items": 14,
+      "actions": {
+        "console swm": 6,
+        "player warp": 4,
+        "player lobby": 2,
+        "player pvp": 2,
+        "player networkmenu": 2,
+        "player profile": 2,
+        "player party": 2
+      }
+    },
+    {
+      "file": "solo.yml",
+      "title": "베드워즈 솔로",
+      "openCommand": [
+        "bw솔로"
+      ],
+      "items": 4,
+      "actions": {
+        "player bw": 2,
+        "openguimenu Solomap": 2,
+        "player rejoin": 2
+      }
+    },
+    {
+      "file": "solomap.yml",
+      "title": "베드워즈 솔로",
+      "openCommand": [
+        "bw솔로map"
+      ],
+      "items": 26,
+      "actions": {
+        "player bw": 50,
+        "openguimenu Solo": 2
+      }
+    },
+    {
+      "file": "squads.yml",
+      "title": "베드워즈 스쿼드",
+      "openCommand": [
+        "bw스쿼드"
+      ],
+      "items": 4,
+      "actions": {
+        "player bw": 2,
+        "openguimenu Squadsmap": 2,
+        "player rejoin": 2
+      }
+    },
+    {
+      "file": "squadsmap.yml",
+      "title": "베드워즈 스쿼드",
+      "openCommand": [
+        "bw스쿼드map"
+      ],
+      "items": 28,
+      "actions": {
+        "player bw": 54,
+        "openguimenu Squads": 2
+      }
+    },
+    {
+      "file": "swduo.yml",
+      "title": "스카이워즈 Duo",
+      "openCommand": [
+        "swdd"
+      ],
+      "items": 2,
+      "actions": {
+        "player sw": 2
+      }
+    },
+    {
+      "file": "swduom.yml",
+      "title": "스카이워즈 Duo",
+      "openCommand": [
+        "swd"
+      ],
+      "items": 6,
+      "actions": {
+        "player sw": 10,
+        "openguimenu swd": 2
+      }
+    },
+    {
+      "file": "swsolo.yml",
+      "title": "스카이워즈 솔로",
+      "openCommand": [
+        "swl"
+      ],
+      "items": 2,
+      "actions": {
+        "player sw": 2
+      }
+    },
+    {
+      "file": "swsolom.yml",
+      "title": "스카이워즈 솔로",
+      "openCommand": [
+        "swk"
+      ],
+      "items": 6,
+      "actions": {
+        "player sw": 10,
+        "openguimenu sw": 2
+      }
+    },
+    {
+      "file": "tb.yml",
+      "title": "더 브릿지",
+      "openCommand": [
+        "tbmenu"
+      ],
+      "items": 4,
+      "actions": {
+        "player tb": 2,
+        "openguimenu tb1v1": 2,
+        "openguimenu tb2v2": 2,
+        "openguimenu tb4v4": 2
+      }
+    },
+    {
+      "file": "tb1v1.yml",
+      "title": "더 브릿지 솔로",
+      "openCommand": [
+        "tb1v1"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 8,
+        "openguimenu tb": 1,
+        "openguimenu Squads": 1
+      }
+    },
+    {
+      "file": "tb2v2.yml",
+      "title": "더 브릿지 듀오",
+      "openCommand": [
+        "tb2v2"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 8,
+        "openguimenu tb": 1,
+        "openguimenu Squads": 1
+      }
+    },
+    {
+      "file": "tb4v4.yml",
+      "title": "더 브릿지 쿼드",
+      "openCommand": [
+        "tb4v4"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 8,
+        "openguimenu tb": 1,
+        "openguimenu Squads": 1
+      }
+    },
+    {
+      "file": "tba1v1.yml",
+      "title": "더 브릿지 1v1",
+      "openCommand": [
+        "tbaa"
+      ],
+      "items": 3,
+      "actions": {
+        "player tb": 2,
+        "openguimenu tbm": 2
+      }
+    },
+    {
+      "file": "tba2v2.yml",
+      "title": "더 브릿지 2v2",
+      "openCommand": [
+        "gfhfghgfh"
+      ],
+      "items": 3,
+      "actions": {
+        "player tb": 2,
+        "openguimenu tbm2v2": 2
+      }
+    },
+    {
+      "file": "tba3v3.yml",
+      "title": "더 브릿지 4v4",
+      "openCommand": [
+        "gfhfghgfh4535"
+      ],
+      "items": 3,
+      "actions": {
+        "player tb": 2,
+        "openguimenu tbm3v3": 2
+      }
+    },
+    {
+      "file": "tbm.yml",
+      "title": "더 브릿지 1v1",
+      "openCommand": [
+        "tbmm"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 10,
+        "openguimenu tba1v1": 2
+      }
+    },
+    {
+      "file": "tbm2v2.yml",
+      "title": "더 브릿지 2v2",
+      "openCommand": [
+        "hfghfghf"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 10,
+        "openguimenu tba2v2": 2
+      }
+    },
+    {
+      "file": "tbm3v3.yml",
+      "title": "더 브릿지 4v4",
+      "openCommand": [
+        "hfghfghf4353"
+      ],
+      "items": 6,
+      "actions": {
+        "player tb": 10,
+        "openguimenu tba3v3": 2
+      }
+    },
+    {
+      "file": "triples.yml",
+      "title": "베드워즈 트리오",
+      "openCommand": [
+        "bw트리오"
+      ],
+      "items": 4,
+      "actions": {
+        "player bw": 2,
+        "openguimenu Triplesmap": 2,
+        "player rejoin": 2
+      }
+    },
+    {
+      "file": "triplesmap.yml",
+      "title": "베드워즈 트리오",
+      "openCommand": [
+        "bw트리오map"
+      ],
+      "items": 28,
+      "actions": {
+        "player bw": 54,
+        "openguimenu Triples": 2
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "id": "44",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "pvplobby",
+      "x": -5.5,
+      "y": 88.0,
+      "z": 0.5,
+      "yaw": 37.5351,
+      "type": "PLAYER",
+      "commands": [
+        "battle join 1v1"
+      ],
+      "skinName": "alexgl",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "68",
+      "name": "BotSteve",
+      "world": "Highset",
+      "x": 42.5111,
+      "y": 72.0,
+      "z": 6.3153,
+      "yaw": 89.0441,
+      "type": "PLAYER",
+      "commands": [],
+      "skinName": "Steve",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "80",
+      "name": "로비로 돌아가기",
+      "world": "Condo",
+      "x": 9.6998,
+      "y": "-4.66858937858E7",
+      "z": -37.2999,
+      "yaw": 133.3842,
+      "type": "PLAYER",
+      "commands": [
+        "warp othergames"
+      ],
+      "skinName": "idk",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "87",
+      "name": "<<우클릭>>",
+      "world": "bwlobby",
+      "x": 193.5,
+      "y": 112.0,
+      "z": 261.5,
+      "yaw": -74.5671,
+      "type": "PLAYER",
+      "commands": [
+        "bw quests"
+      ],
+      "skinName": "osaid",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "89",
+      "name": "<<우클릭>>",
+      "world": "pvplobby",
+      "x": -10.5,
+      "y": 88.0,
+      "z": -1.5,
+      "yaw": -29.3933,
+      "type": "PLAYER",
+      "commands": [
+        "duelbot"
+      ],
+      "skinName": "m3sher",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "92",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "pvplobby",
+      "x": 0.5,
+      "y": 88.0,
+      "z": -6.5,
+      "yaw": -46.3736,
+      "type": "PLAYER",
+      "commands": [
+        "battle join 3v3"
+      ],
+      "skinName": "alexandgeorgin",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "91",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "pvplobby",
+      "x": -0.5,
+      "y": 88.0,
+      "z": -1.5,
+      "yaw": -104.1892,
+      "type": "PLAYER",
+      "commands": [
+        "battle join 2v2"
+      ],
+      "skinName": "sapnap",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "125",
+      "name": "마녀",
+      "world": "Highset",
+      "x": 39.1492,
+      "y": 72.0,
+      "z": 2.4009,
+      "yaw": 90.7878,
+      "type": "WITCH",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "129",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3240.1666,
+      "y": 5.0,
+      "z": 304.6834,
+      "yaw": 230.6801,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "128",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3340.9969,
+      "y": 5.0,
+      "z": 304.5274,
+      "yaw": 129.6192,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "127",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3312.3688,
+      "y": 5.0,
+      "z": 348.2395,
+      "yaw": 324.2654,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "126",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3268.9099,
+      "y": 5.0,
+      "z": 348.2015,
+      "yaw": 46.7061,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "139",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3269.5021,
+      "y": 5.0,
+      "z": 341.312,
+      "yaw": 114.9676,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "138",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3268.4191,
+      "y": 5.0,
+      "z": 384.4821,
+      "yaw": 38.6201,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "137",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3341.242,
+      "y": 5.0,
+      "z": 383.6634,
+      "yaw": 25.2878,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "136",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3341.0911,
+      "y": 5.0,
+      "z": 311.6745,
+      "yaw": -6.9156,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "135",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3311.8798,
+      "y": 5.0,
+      "z": 239.4884,
+      "yaw": -53.8855,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "134",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3239.3726,
+      "y": 5.0,
+      "z": 240.4577,
+      "yaw": -50.4319,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "133",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3239.8438,
+      "y": 5.0,
+      "z": 269.6999,
+      "yaw": -116.5969,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "132",
+      "name": "NPC 층 변경",
+      "world": "buildbattle",
+      "x": 3341.6154,
+      "y": 5.0,
+      "z": 239.5771,
+      "yaw": 61.9937,
+      "type": "VILLAGER",
+      "commands": [],
+      "skinName": null,
+      "hasSignedSkin": false
+    },
+    {
+      "id": "147",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tblobby",
+      "x": 0.5,
+      "y": 76.0,
+      "z": 28.5,
+      "yaw": -171.6402,
+      "type": "PLAYER",
+      "commands": [
+        "dm open tba"
+      ],
+      "skinName": "cheetahh",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "161",
+      "name": "로비로 돌아가기",
+      "world": "tntlobby",
+      "x": 6.4132,
+      "y": 23.0,
+      "z": -61.1865,
+      "yaw": 169.3432,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "166",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "swlobby",
+      "x": 4.5,
+      "y": 66.0,
+      "z": 14.5,
+      "yaw": 82.7095,
+      "type": "PLAYER",
+      "commands": [
+        "sw options"
+      ],
+      "skinName": "coll",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "169",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": -3.5,
+      "y": 64.0,
+      "z": -37.5,
+      "yaw": 37.7152,
+      "type": "PLAYER",
+      "commands": [
+        "pvp"
+      ],
+      "skinName": "sky",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "183",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": 8.5,
+      "y": 64.0,
+      "z": -35.5,
+      "yaw": -19.2331,
+      "type": "PLAYER",
+      "commands": [
+        "warp bblobby"
+      ],
+      "skinName": "__on_",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "181",
+      "name": "sdsddsfsdfsfdsdddddd",
+      "world": "lobby2",
+      "x": 16.5,
+      "y": 64.0,
+      "z": -31.5,
+      "yaw": -3.6119,
+      "type": "PLAYER",
+      "commands": [
+        "pvp"
+      ],
+      "skinName": "sahyro",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "180",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": 12.5,
+      "y": 64.0,
+      "z": -33.5,
+      "yaw": 1.3296,
+      "type": "PLAYER",
+      "commands": [],
+      "skinName": "idk",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "177",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": 15.5,
+      "y": 64.0,
+      "z": -28.5,
+      "yaw": -71.5431,
+      "type": "PLAYER",
+      "commands": [
+        "warp tblobby"
+      ],
+      "skinName": "mryeast",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "173",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": 4.5,
+      "y": 64.0,
+      "z": -37.5,
+      "yaw": -32.2519,
+      "type": "PLAYER",
+      "commands": [
+        "swm goto swlobby7 %player%"
+      ],
+      "skinName": "quandle",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "171",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": 0.5,
+      "y": 64.0,
+      "z": -39.5,
+      "yaw": -42.9435,
+      "type": "PLAYER",
+      "commands": [
+        "warp bwlobby"
+      ],
+      "skinName": "bedwars",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "184",
+      "name": "<< 클릭하여 확인 >>",
+      "world": "lobby2",
+      "x": -13.5,
+      "y": 64.0,
+      "z": -28.5,
+      "yaw": 77.6094,
+      "type": "PLAYER",
+      "commands": [
+        "gmenu main"
+      ],
+      "skinName": "ytskyishere",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "186",
+      "name": "<< 클릭하여 열기 >>",
+      "world": "lobby2",
+      "x": 12.5,
+      "y": 63.0,
+      "z": 20.5,
+      "yaw": 130.4332,
+      "type": "PLAYER",
+      "commands": [
+        "dm open cmds"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "191",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "bwlobby",
+      "x": 193.5,
+      "y": 112.0,
+      "z": 235.5,
+      "yaw": -18.5598,
+      "type": "PLAYER",
+      "commands": [
+        "bwmenu 3v3v3v3"
+      ],
+      "skinName": "bedlessnoob",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "190",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "bwlobby",
+      "x": 190.5,
+      "y": 112.0,
+      "z": 240.5,
+      "yaw": -140.6276,
+      "type": "PLAYER",
+      "commands": [
+        "bwmenu 4v4v4v4"
+      ],
+      "skinName": "gamerboy80",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "189",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "bwlobby",
+      "x": 188.5,
+      "y": 112.0,
+      "z": 245.5,
+      "yaw": -93.8761,
+      "type": "PLAYER",
+      "commands": [
+        "bwmenu Solo"
+      ],
+      "skinName": "guiny_",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "188",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "bwlobby",
+      "x": 188.5,
+      "y": 112.0,
+      "z": 251.5,
+      "yaw": -163.8622,
+      "type": "PLAYER",
+      "commands": [
+        "bwmenu 1v1"
+      ],
+      "skinName": "wallibear",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "187",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "bwlobby",
+      "x": 190.5,
+      "y": 112.0,
+      "z": 256.5,
+      "yaw": -171.9642,
+      "type": "PLAYER",
+      "commands": [
+        "bwmenu Doubles"
+      ],
+      "skinName": "manhal_iq_",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "201",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "pvplobby",
+      "x": -2.5,
+      "y": 85.5,
+      "z": 9.5,
+      "yaw": -145.1463,
+      "type": "PLAYER",
+      "commands": [
+        "ajp start pvp"
+      ],
+      "skinName": "das",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "205",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": -14.5,
+      "y": 64.0,
+      "z": -31.5,
+      "yaw": 90.1863,
+      "type": "PLAYER",
+      "commands": [
+        "pvp"
+      ],
+      "skinName": "var1en",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "216",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tntlobby1",
+      "x": 10.5,
+      "y": 62.0,
+      "z": -1.5,
+      "yaw": 55.3339,
+      "type": "PLAYER",
+      "commands": [
+        "dm open kk"
+      ],
+      "skinName": "idk",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "229",
+      "name": "<< 뒤로 가기 >>",
+      "world": "swlobby7",
+      "x": 300.5,
+      "y": 73.0,
+      "z": 292.5,
+      "yaw": -167.1717,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "228",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "swlobby7",
+      "x": 283.5,
+      "y": 73.0,
+      "z": 291.5,
+      "yaw": -179.6892,
+      "type": "PLAYER",
+      "commands": [
+        "sw options"
+      ],
+      "skinName": "blackgost",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "226",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "swlobby7",
+      "x": 299.5,
+      "y": 77.0,
+      "z": 305.5,
+      "yaw": -179.679,
+      "type": "PLAYER",
+      "commands": [
+        "dm open swd"
+      ],
+      "skinName": "nikall",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "225",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "swlobby7",
+      "x": 286.5,
+      "y": 77.0,
+      "z": 305.5,
+      "yaw": 128.9457,
+      "type": "PLAYER",
+      "commands": [
+        "dm open sw"
+      ],
+      "skinName": "b7p",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "300",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "nice",
+      "x": 2.5,
+      "y": 78.0,
+      "z": -19.5,
+      "yaw": 134.0276,
+      "type": "PLAYER",
+      "commands": [
+        "bb join maxplayers solo"
+      ],
+      "skinName": "keshavxd",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "301",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "nice",
+      "x": -5.5,
+      "y": 78.0,
+      "z": -20.5,
+      "yaw": -93.728,
+      "type": "PLAYER",
+      "commands": [
+        "bb join maxplayers gtb"
+      ],
+      "skinName": "orng2",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "302",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "nice",
+      "x": -1.5,
+      "y": 78.0,
+      "z": -19.5,
+      "yaw": -122.4937,
+      "type": "PLAYER",
+      "commands": [
+        "bb join maxplayers team"
+      ],
+      "skinName": "b7p",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "230",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "pvplobby",
+      "x": -11.5,
+      "y": 88.0,
+      "z": -6.5,
+      "yaw": 14.5945,
+      "type": "PLAYER",
+      "commands": [
+        "duel fights"
+      ],
+      "skinName": "gavnostar32",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "231",
+      "name": "<< 뒤로 가기 >>",
+      "world": "bwlobby",
+      "x": 202.5,
+      "y": 111.0,
+      "z": 261.5,
+      "yaw": 137.9603,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "234",
+      "name": "<< 뒤로 가기 >>",
+      "world": "tntlobby1",
+      "x": 10.5,
+      "y": 62.0,
+      "z": 2.5,
+      "yaw": 155.1145,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "236",
+      "name": "<< 뒤로 가기 >>",
+      "world": "nice",
+      "x": 6.5,
+      "y": 78.0,
+      "z": -20.5,
+      "yaw": -172.7511,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "237",
+      "name": "<< 뒤로 가기 >>",
+      "world": "pvplobby",
+      "x": 6.5,
+      "y": 83.5,
+      "z": 7.5,
+      "yaw": 78.7408,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "239",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tblobby",
+      "x": -5.5,
+      "y": 76.0,
+      "z": 30.5,
+      "yaw": -179.8717,
+      "type": "PLAYER",
+      "commands": [
+        "dm open tba2v2"
+      ],
+      "skinName": "dmyy",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "240",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tblobby",
+      "x": 6.483,
+      "y": 76.0,
+      "z": 30.5952,
+      "yaw": -86.1625,
+      "type": "PLAYER",
+      "commands": [
+        "dm open tba3v3"
+      ],
+      "skinName": "muichirotokitou",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "241",
+      "name": "<< 뒤로 가기 >>",
+      "world": "tblobby",
+      "x": -6.5722,
+      "y": 75.0625,
+      "z": 22.4594,
+      "yaw": -167.1224,
+      "type": "PLAYER",
+      "commands": [
+        "lobby"
+      ],
+      "skinName": "oak12",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "242",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tntlobby1",
+      "x": 34.5,
+      "y": 62.0,
+      "z": 11.5,
+      "yaw": -151.3672,
+      "type": "PLAYER",
+      "commands": [
+        "ajp start tnt1"
+      ],
+      "skinName": "das",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "243",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "tblobby",
+      "x": 7.5,
+      "y": 75.0,
+      "z": 22.5,
+      "yaw": 68.6022,
+      "type": "PLAYER",
+      "commands": [
+        "ajp start tb"
+      ],
+      "skinName": "das",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "257",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": -11.5,
+      "y": 64.0,
+      "z": -33.5,
+      "yaw": -55.9286,
+      "type": "PLAYER",
+      "commands": [
+        "pvp"
+      ],
+      "skinName": "Paotzyyy",
+      "hasSignedSkin": true
+    },
+    {
+      "id": "256",
+      "name": "<< 클릭하여 입장 >>",
+      "world": "lobby2",
+      "x": -7.5,
+      "y": 64.0,
+      "z": -35.5,
+      "yaw": -6.7806,
+      "type": "PLAYER",
+      "commands": [
+        "pvp"
+      ],
+      "skinName": "qFrost_",
+      "hasSignedSkin": true
+    }
+  ],
+  "holograms": [
+    {
+      "name": "1",
+      "world": "bwlobby",
+      "location": "bwlobby:197.642:112.200:249.062",
+      "lines": [
+        "1. %ajlb_lb_bw1058_stats_finalkills_1_name%-%ajlb_lb_bw1058_stats_finalkills_1_value%"
+      ]
+    },
+    {
+      "name": "bb",
+      "world": "nice",
+      "location": "nice:-9.512:82.356:-25.318",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_buildbattle_wins_1_name%-%ajlb_lb_buildbattle_wins_1_value%",
+        "2. %ajlb_lb_buildbattle_wins_2_name%-%ajlb_lb_buildbattle_wins_2_value%",
+        "3. %ajlb_lb_buildbattle_wins_3_name%-%ajlb_lb_buildbattle_wins_3_value%",
+        "4. %ajlb_lb_buildbattle_wins_4_name%-%ajlb_lb_buildbattle_wins_4_value%",
+        "5. %ajlb_lb_buildbattle_wins_5_name%-%ajlb_lb_buildbattle_wins_5_value%",
+        "6. %ajlb_lb_buildbattle_wins_6_name%-%ajlb_lb_buildbattle_wins_6_value%",
+        "7. %ajlb_lb_buildbattle_wins_7_name%-%ajlb_lb_buildbattle_wins_7_value%",
+        "8. %ajlb_lb_buildbattle_wins_8_name%-%ajlb_lb_buildbattle_wins_8_value%",
+        "9. %ajlb_lb_buildbattle_wins_9_name%-%ajlb_lb_buildbattle_wins_9_value%",
+        "10. %ajlb_lb_buildbattle_wins_10_name%-%ajlb_lb_buildbattle_wins_10_value%"
+      ]
+    },
+    {
+      "name": "bwb",
+      "world": "bwlobby",
+      "location": "bwlobby:177.300:119.595:244.967",
+      "lines": [
+        "침대 파괴 순위",
+        "",
+        "1. %ajlb_lb_bw1058_stats_bedsdestroyed_1_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_1_value%",
+        "2. %ajlb_lb_bw1058_stats_bedsdestroyed_2_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_2_value%",
+        "3. %ajlb_lb_bw1058_stats_bedsdestroyed_3_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_3_value%",
+        "4. %ajlb_lb_bw1058_stats_bedsdestroyed_4_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_4_value%",
+        "5. %ajlb_lb_bw1058_stats_bedsdestroyed_5_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_5_value%",
+        "6. %ajlb_lb_bw1058_stats_bedsdestroyed_6_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_6_value%",
+        "7. %ajlb_lb_bw1058_stats_bedsdestroyed_7_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_7_value%",
+        "8. %ajlb_lb_bw1058_stats_bedsdestroyed_8_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_8_value%",
+        "9. %ajlb_lb_bw1058_stats_bedsdestroyed_9_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_9_value%",
+        "10. %ajlb_lb_bw1058_stats_bedsdestroyed_10_name%-%ajlb_lb_bw1058_stats_bedsdestroyed_10_value%"
+      ]
+    },
+    {
+      "name": "bwf",
+      "world": "bwlobby",
+      "location": "bwlobby:177.300:119.603:251.993",
+      "lines": [
+        "최다 최종 처치",
+        "",
+        "1. %ajlb_lb_bw1058_stats_finalkills_1_name%-%ajlb_lb_bw1058_stats_finalkills_1_value%",
+        "2. %ajlb_lb_bw1058_stats_finalkills_2_name%-%ajlb_lb_bw1058_stats_finalkills_2_value%",
+        "3. %ajlb_lb_bw1058_stats_finalkills_3_name%-%ajlb_lb_bw1058_stats_finalkills_3_value%",
+        "4. %ajlb_lb_bw1058_stats_finalkills_4_name%-%ajlb_lb_bw1058_stats_finalkills_4_value%",
+        "5. %ajlb_lb_bw1058_stats_finalkills_5_name%-%ajlb_lb_bw1058_stats_finalkills_5_value%",
+        "6. %ajlb_lb_bw1058_stats_finalkills_6_name%-%ajlb_lb_bw1058_stats_finalkills_6_value%",
+        "7. %ajlb_lb_bw1058_stats_finalkills_7_name%-%ajlb_lb_bw1058_stats_finalkills_7_value%",
+        "8. %ajlb_lb_bw1058_stats_finalkills_8_name%-%ajlb_lb_bw1058_stats_finalkills_8_value%",
+        "9. %ajlb_lb_bw1058_stats_finalkills_9_name%-%ajlb_lb_bw1058_stats_finalkills_9_value%",
+        "10.%ajlb_lb_bw1058_stats_finalkills_10_name%-%ajlb_lb_bw1058_stats_finalkills_10_value%"
+      ]
+    },
+    {
+      "name": "bww",
+      "world": "bwlobby",
+      "location": "bwlobby:176.300:117.096:248.300",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_bw1058_stats_wins_1_name%-%ajlb_lb_bw1058_stats_wins_1_value%",
+        "2. %ajlb_lb_bw1058_stats_wins_2_name%-%ajlb_lb_bw1058_stats_wins_2_value%",
+        "3. %ajlb_lb_bw1058_stats_wins_3_name%-%ajlb_lb_bw1058_stats_wins_3_value%",
+        "4. %ajlb_lb_bw1058_stats_wins_4_name%-%ajlb_lb_bw1058_stats_wins_4_value%",
+        "5. %ajlb_lb_bw1058_stats_wins_5_name%-%ajlb_lb_bw1058_stats_wins_5_value%",
+        "6. %ajlb_lb_bw1058_stats_wins_6_name%-%ajlb_lb_bw1058_stats_wins_6_value%",
+        "7. %ajlb_lb_bw1058_stats_wins_7_name%-%ajlb_lb_bw1058_stats_wins_7_value%",
+        "8. %ajlb_lb_bw1058_stats_wins_8_name%-%ajlb_lb_bw1058_stats_wins_8_value%",
+        "9. %ajlb_lb_bw1058_stats_wins_9_name%-%ajlb_lb_bw1058_stats_wins_9_value%",
+        "10. %ajlb_lb_bw1058_stats_wins_10_name%-%ajlb_lb_bw1058_stats_wins_10_value%"
+      ]
+    },
+    {
+      "name": "cmd",
+      "world": "lobby2",
+      "location": "lobby2:23.528:65.880:14.803",
+      "lines": [
+        "&u+------------------------------------+",
+        "모든 명령어는 /help에서 확인하세요!",
+        "규칙은 /rules를 입력해 확인할 수 있습니다.",
+        "&u+------------------------------------+"
+      ]
+    },
+    {
+      "name": "cos",
+      "world": "lobby2",
+      "location": "lobby2:-21.066:66.253:-19.257",
+      "lines": [
+        "+-----------------------------------+",
+        "강력한 치장 아이템이 준비되어 있습니다!",
+        "꼭 한번 사용해 보세요!!",
+        "+-----------------------------------+"
+      ]
+    },
+    {
+      "name": "kk",
+      "world": "lobby2",
+      "location": "lobby2:-3.500:66.840:-35.500",
+      "lines": [
+        "BedWars",
+        "%math_0:0_{bw1058_group_count_Triples}+{bw1058_group_count_Squads}+{bw1058_group_count_Solo}+{bw1058_group_count_1v1}+{bw1058_group_count_Doubles}+{playerlist_bw_amount}% 플레이 중"
+      ]
+    },
+    {
+      "name": "par",
+      "world": "lobby2",
+      "location": "lobby2:28.045:66.253:-21.314",
+      "lines": [
+        "+--------------------------------------------+",
+        "이것이 파쿠르를 즐기는 방법입니다",
+        "첫 도전만에 클리어하기는 어려울 거예요!!",
+        "+--------------------------------------------+"
+      ]
+    },
+    {
+      "name": "pk",
+      "world": "pvplobby",
+      "location": "pvplobby:11.013:92.128:9.061",
+      "lines": [
+        "최다 처치",
+        "",
+        "1. %ajlb_lb_mcduels_globalkills_1_name%-%ajlb_lb_mcduels_globalkills_1_value%",
+        "2. %ajlb_lb_mcduels_globalkills_2_name%-%ajlb_lb_mcduels_globalkills_2_value%",
+        "3. %ajlb_lb_mcduels_globalkills_3_name%-%ajlb_lb_mcduels_globalkills_3_value%",
+        "4. %ajlb_lb_mcduels_globalkills_4_name%-%ajlb_lb_mcduels_globalkills_4_value%",
+        "5. %ajlb_lb_mcduels_globalkills_5_name%-%ajlb_lb_mcduels_globalkills_5_value%",
+        "6. %ajlb_lb_mcduels_globalkills_6_name%-%ajlb_lb_mcduels_globalkills_6_value%",
+        "7. %ajlb_lb_mcduels_globalkills_7_name%-%ajlb_lb_mcduels_globalkills_7_value%",
+        "8. %ajlb_lb_mcduels_globalkills_8_name%-%ajlb_lb_mcduels_globalkills_8_value%",
+        "9. %ajlb_lb_mcduels_globalkills_9_name%-%ajlb_lb_mcduels_globalkills_9_value%",
+        "10. %ajlb_lb_mcduels_globalkills_10_name%-%ajlb_lb_mcduels_globalkills_10_value%"
+      ]
+    },
+    {
+      "name": "pw",
+      "world": "pvplobby",
+      "location": "pvplobby:5.141:90.907:14.632",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_mcduels_globalwins_1_name%-%ajlb_lb_mcduels_globalwins_1_value%",
+        "2. %ajlb_lb_mcduels_globalwins_2_name%-%ajlb_lb_mcduels_globalwins_2_value%",
+        "3. %ajlb_lb_mcduels_globalwins_3_name%-%ajlb_lb_mcduels_globalwins_3_value%",
+        "4. %ajlb_lb_mcduels_globalwins_4_name%-%ajlb_lb_mcduels_globalwins_4_value%",
+        "5. %ajlb_lb_mcduels_globalwins_5_name%-%ajlb_lb_mcduels_globalwins_5_value%",
+        "6. %ajlb_lb_mcduels_globalwins_6_name%-%ajlb_lb_mcduels_globalwins_6_value%",
+        "7. %ajlb_lb_mcduels_globalwins_7_name%-%ajlb_lb_mcduels_globalwins_7_value%",
+        "8. %ajlb_lb_mcduels_globalwins_8_name%-%ajlb_lb_mcduels_globalwins_8_value%",
+        "9. %ajlb_lb_mcduels_globalwins_9_name%-%ajlb_lb_mcduels_globalwins_9_value%",
+        "10. %ajlb_lb_mcduels_globalwins_10_name%-%ajlb_lb_mcduels_globalwins_10_value%"
+      ]
+    },
+    {
+      "name": "sec",
+      "world": "lobby2",
+      "location": "lobby2:-17.328:66.253:12.651",
+      "lines": [
+        "&u+------------------------------------+",
+        "로비 곳곳에 많은 비밀이 숨겨져 있습니다!",
+        "직접 찾아볼 만한 가치가 있어요",
+        "&u+------------------------------------+"
+      ]
+    },
+    {
+      "name": "sel",
+      "world": "lobby2",
+      "location": "lobby2:-0.028:65.865:-26.263",
+      "lines": [
+        "+-------------------------------------------+",
+        "NPC에서 원하는 게임 모드를 선택할 수 있습니다!",
+        "다양한 게임 모드가 준비되어 있습니다",
+        "+-----------------------------------------+"
+      ]
+    },
+    {
+      "name": "Swk",
+      "world": "swlobby7",
+      "location": "swlobby7:301.711:77.250:275.335",
+      "lines": [
+        "최다 처치",
+        "",
+        "1. %ajlb_lb_swr_kills_1_name%-%ajlb_lb_swr_kills_1_value%",
+        "2. %ajlb_lb_swr_kills_2_name%-%ajlb_lb_swr_kills_2_value%",
+        "3. %ajlb_lb_swr_kills_3_name%-%ajlb_lb_swr_kills_3_value%",
+        "4. %ajlb_lb_swr_kills_4_name%-%ajlb_lb_swr_kills_4_value%",
+        "5. %ajlb_lb_swr_kills_5_name%-%ajlb_lb_swr_kills_5_value%",
+        "6. %ajlb_lb_swr_kills_6_name%-%ajlb_lb_swr_kills_6_value%",
+        "7. %ajlb_lb_swr_kills_7_name%-%ajlb_lb_swr_kills_7_value%",
+        "8. %ajlb_lb_swr_kills_8_name%-%ajlb_lb_swr_kills_8_value%",
+        "9. %ajlb_lb_swr_kills_9_name%-%ajlb_lb_swr_kills_9_value%",
+        "10. %ajlb_lb_swr_kills_10_name%-%ajlb_lb_swr_kills_10_value%"
+      ]
+    },
+    {
+      "name": "Swl",
+      "world": "swlobby7",
+      "location": "swlobby7:301.615:77.250:282.003",
+      "lines": [
+        "최고 레벨 플레이어",
+        "",
+        "1. %ajlb_lb_swr_level_1_name%-%ajlb_lb_swr_level_1_value%",
+        "2. %ajlb_lb_swr_level_2_name%-%ajlb_lb_swr_level_2_value%",
+        "3. %ajlb_lb_swr_level_3_name%-%ajlb_lb_swr_level_3_value%",
+        "4. %ajlb_lb_swr_level_4_name%-%ajlb_lb_swr_level_4_value%",
+        "5. %ajlb_lb_swr_level_5_name%-%ajlb_lb_swr_level_5_value%",
+        "6. %ajlb_lb_swr_level_6_name%-%ajlb_lb_swr_level_6_value%",
+        "7. %ajlb_lb_swr_level_7_name%-%ajlb_lb_swr_level_7_value%",
+        "8. %ajlb_lb_swr_level_8_name%-%ajlb_lb_swr_level_8_value%",
+        "9. %ajlb_lb_swr_level_9_name%-%ajlb_lb_swr_level_9_value%",
+        "10. %ajlb_lb_swr_level_10_name%-%ajlb_lb_swr_level_10_value%"
+      ]
+    },
+    {
+      "name": "Sww",
+      "world": "swlobby7",
+      "location": "swlobby7:302.137:77.250:288.734",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_swr_wins_1_name%-%ajlb_lb_swr_wins_1_value%",
+        "2. %ajlb_lb_swr_wins_2_name%-%ajlb_lb_swr_wins_2_value%",
+        "3. %ajlb_lb_swr_wins_3_name%-%ajlb_lb_swr_wins_3_value%",
+        "4. %ajlb_lb_swr_wins_4_name%-%ajlb_lb_swr_wins_4_value%",
+        "5. %ajlb_lb_swr_wins_5_name%-%ajlb_lb_swr_wins_5_value%",
+        "6. %ajlb_lb_swr_wins_6_name%-%ajlb_lb_swr_wins_6_value%",
+        "7. %ajlb_lb_swr_wins_7_name%-%ajlb_lb_swr_wins_7_value%",
+        "8. %ajlb_lb_swr_wins_8_name%-%ajlb_lb_swr_wins_8_value%",
+        "9. %ajlb_lb_swr_wins_9_name%-%ajlb_lb_swr_wins_9_value%",
+        "10. %ajlb_lb_swr_wins_10_name%-%ajlb_lb_swr_wins_10_value%"
+      ]
+    },
+    {
+      "name": "tbk",
+      "world": "tblobby",
+      "location": "tblobby:7.336:80.374:10.886",
+      "lines": [
+        "최다 처치",
+        "",
+        "1. %ajlb_lb_thebridge_kills_1_name%-%ajlb_lb_thebridge_kills_1_value%",
+        "2. %ajlb_lb_thebridge_kills_2_name%-%ajlb_lb_thebridge_kills_2_value%",
+        "3. %ajlb_lb_thebridge_kills_3_name%-%ajlb_lb_thebridge_kills_3_value%",
+        "4. %ajlb_lb_thebridge_kills_4_name%-%ajlb_lb_thebridge_kills_4_value%",
+        "5. %ajlb_lb_thebridge_kills_5_name%-%ajlb_lb_thebridge_kills_5_value%",
+        "6. %ajlb_lb_thebridge_kills_6_name%-%ajlb_lb_thebridge_kills_6_value%",
+        "7. %ajlb_lb_thebridge_kills_7_name%-%ajlb_lb_thebridge_kills_7_value%",
+        "8. %ajlb_lb_thebridge_kills_8_name%-%ajlb_lb_thebridge_kills_8_value%",
+        "9. %ajlb_lb_thebridge_kills_9_name%-%ajlb_lb_thebridge_kills_9_value%",
+        "10. %ajlb_lb_thebridge_kills_10_name%-%ajlb_lb_thebridge_kills_10_value%"
+      ]
+    },
+    {
+      "name": "tbw",
+      "world": "tblobby",
+      "location": "tblobby:7.453:78.876:17.136",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_thebridge_wins_1_name%-%ajlb_lb_thebridge_wins_1_value%",
+        "2. %ajlb_lb_thebridge_wins_2_name%-%ajlb_lb_thebridge_wins_2_value%",
+        "3. %ajlb_lb_thebridge_wins_3_name%-%ajlb_lb_thebridge_wins_3_value%",
+        "4. %ajlb_lb_thebridge_wins_4_name%-%ajlb_lb_thebridge_wins_4_value%",
+        "5. %ajlb_lb_thebridge_wins_5_name%-%ajlb_lb_thebridge_wins_5_value%",
+        "6. %ajlb_lb_thebridge_wins_6_name%-%ajlb_lb_thebridge_wins_6_value%",
+        "7. %ajlb_lb_thebridge_wins_7_name%-%ajlb_lb_thebridge_wins_7_value%",
+        "8. %ajlb_lb_thebridge_wins_8_name%-%ajlb_lb_thebridge_wins_8_value%",
+        "9. %ajlb_lb_thebridge_wins_9_name%-%ajlb_lb_thebridge_wins_9_value%",
+        "10. %ajlb_lb_thebridge_wins_10_name%-%ajlb_lb_thebridge_wins_10_value%"
+      ]
+    },
+    {
+      "name": "tr",
+      "world": "tntlobby1",
+      "location": "tntlobby1:21.931:66.236:-6.700",
+      "lines": [
+        "최다 승리",
+        "",
+        "1. %ajlb_lb_ajtr_stats_wins_1_name%-%ajlb_lb_ajtr_stats_wins_1_value%",
+        "2. %ajlb_lb_ajtr_stats_wins_2_name%-%ajlb_lb_ajtr_stats_wins_2_value%",
+        "3. %ajlb_lb_ajtr_stats_wins_3_name%-%ajlb_lb_ajtr_stats_wins_3_value%",
+        "4. %ajlb_lb_ajtr_stats_wins_4_name%-%ajlb_lb_ajtr_stats_wins_4_value%",
+        "5. %ajlb_lb_ajtr_stats_wins_5_name%-%ajlb_lb_ajtr_stats_wins_5_value%",
+        "6. %ajlb_lb_ajtr_stats_wins_6_name%-%ajlb_lb_ajtr_stats_wins_6_value%",
+        "7. %ajlb_lb_ajtr_stats_wins_7_name%-%ajlb_lb_ajtr_stats_wins_7_value%",
+        "8. %ajlb_lb_ajtr_stats_wins_8_name%-%ajlb_lb_ajtr_stats_wins_8_value%",
+        "9. %ajlb_lb_ajtr_stats_wins_9_name%-%ajlb_lb_ajtr_stats_wins_9_value%",
+        "10. %ajlb_lb_ajtr_stats_wins_10_name%-%ajlb_lb_ajtr_stats_wins_10_value%"
+      ]
+    },
+    {
+      "name": "wel",
+      "world": "lobby2",
+      "location": "lobby2:0.461:66.365:-4.125",
+      "lines": [
+        "&u+---------------------------------+",
+        "환영합니다, {player}님!",
+        "즐거운 시간 보내세요",
+        "유용한 명령어는 /help를 입력하세요",
+        "&u+---------------------------------+"
+      ]
+    }
+  ],
+  "pvp": {
+    "kits": [
+      {
+        "id": "SWORD",
+        "display": "SWORD",
+        "icon": "DIAMOND_SWORD"
+      },
+      {
+        "id": "AXE",
+        "display": "AXE",
+        "icon": "IRON_AXE"
+      },
+      {
+        "id": "DPOT",
+        "display": "Pot",
+        "icon": "DIAMOND_CHESTPLATE"
+      },
+      {
+        "id": "NPOT",
+        "display": "NPot",
+        "icon": "NETHERITE_CHESTPLATE"
+      },
+      {
+        "id": "UHC",
+        "display": "UHC",
+        "icon": "GOLDEN_APPLE"
+      },
+      {
+        "id": "SMP",
+        "display": "SMP",
+        "icon": "SHIELD"
+      },
+      {
+        "id": "MACE",
+        "display": "MACE",
+        "icon": "MACE"
+      },
+      {
+        "id": "CRYSTAL",
+        "display": "CRYSTAL",
+        "icon": "END_CRYSTAL"
+      },
+      {
+        "id": "VANILLA",
+        "display": "Vanilla",
+        "icon": "NETHERITE_SWORD"
+      },
+      {
+        "id": "ONEHIT",
+        "display": "OneHit",
+        "icon": "GOLDEN_SWORD"
+      },
+      {
+        "id": "SUMO",
+        "display": "Sumo",
+        "icon": "SLIME_BLOCK"
+      }
+    ],
+    "cosmeticsByType": {
+      "ITEM_SKIN": 1,
+      "TRAIL": 21,
+      "KILL_EFFECT": 21,
+      "DEATH_EFFECT": 21,
+      "WIN_CELEBRATION": 1
+    },
+    "ranks": [
+      {
+        "id": "DEFAULT",
+        "price": 0
+      },
+      {
+        "id": "VIP",
+        "price": 4900
+      },
+      {
+        "id": "MVP",
+        "price": 9900
+      },
+      {
+        "id": "DIAMOND",
+        "price": 16900
+      },
+      {
+        "id": "ELITE",
+        "price": 24900
+      },
+      {
+        "id": "MASTER",
+        "price": 34900
+      },
+      {
+        "id": "YOUTUBER",
+        "price": -1
+      },
+      {
+        "id": "MODERATOR",
+        "price": -1
+      },
+      {
+        "id": "ADMIN",
+        "price": -1
+      },
+      {
+        "id": "OWNER",
+        "price": -1
+      }
+    ]
+  },
+  "gadgets": {
+    "banners": 0,
+    "discoarmor": 0,
+    "emotes": 0,
+    "gadgets": 0,
+    "hats": 0,
+    "mainmenu": 0,
+    "morphs": 0,
+    "particles": 0,
+    "pets": 0
+  },
+  "mapGroups": {
+    "기타": [
+      "Aegis",
+      "Aquarius",
+      "Clearing",
+      "Crumble",
+      "DessertedIslands",
+      "Entangled",
+      "Fossil",
+      "Fractal",
+      "Highset",
+      "Jagged",
+      "Jinzhu",
+      "Museum",
+      "Neon",
+      "Onionring",
+      "Palette",
+      "Plateau",
+      "RailRoad",
+      "Sanctuary",
+      "Senti",
+      "Sentiel",
+      "Skychurch",
+      "Spleef",
+      "Submerged",
+      "Towers",
+      "Tundra",
+      "Villa",
+      "Winterhelm",
+      "desert",
+      "entangle",
+      "kitpvp",
+      "lighthouse4",
+      "mosdalr",
+      "neonn",
+      "polemus",
+      "pvp1",
+      "pvp4",
+      "rick",
+      "rootedcancau",
+      "solacepearl",
+      "sumok",
+      "tb1",
+      "tnt1",
+      "tnt2",
+      "tnt3",
+      "tntrun1",
+      "torocancau",
+      "toroluckyblock",
+      "varyth",
+      "whitecrystal",
+      "wizard",
+      "world"
+    ],
+    "BedWars 형식 이름 (아레나·메뉴 없음)": [
+      "Aegis2v2",
+      "Jagged2v2",
+      "aquarium3v3v3v3",
+      "aquarium4v4v4v4",
+      "ashoreranked",
+      "carapace3v3v3v3",
+      "carapace4v4v4v4",
+      "cryptic4v4",
+      "gardens4v4",
+      "gardenssolo",
+      "glacier1v1",
+      "glacier2v2",
+      "lighthouse1v1",
+      "lighthouse2v2",
+      "lionstemple4v4",
+      "pernicious1v1",
+      "pernicious2v2",
+      "picnic4v4",
+      "ruins4v4",
+      "speedway2v2",
+      "steampunk1v1",
+      "steampunk2v2"
+    ],
+    "Bridge (아레나 설정 있음)": [
+      "Condo",
+      "Condo2v2",
+      "Condo4v4",
+      "Fire",
+      "Fire2v2",
+      "Fire4v4",
+      "boo",
+      "boo2v2",
+      "boo4v4",
+      "tblh",
+      "tblh2v2",
+      "tblh4v4"
+    ],
+    "BedWars (아레나 설정 있음)": [
+      "Yue_1",
+      "aquarium3",
+      "aquarium4",
+      "atlantis",
+      "atlantis3",
+      "breakdown3v3v3v3",
+      "breakdown4v4v4v4",
+      "brickland",
+      "brickland2",
+      "christmas",
+      "christmas3",
+      "closeup3v3v3v3",
+      "closeup4v4v4v4",
+      "colloseum",
+      "colloseum2v2",
+      "eastwood",
+      "eastwood3",
+      "grassland3v3v3v3",
+      "grassland4v4v4v4",
+      "lighthouse",
+      "lighthouse2",
+      "lighthouse_1",
+      "pernicious_1",
+      "ship",
+      "ship2v2",
+      "speedway",
+      "speedway1v1",
+      "speedway2",
+      "speedway_1",
+      "stoneage",
+      "stoneage2v2",
+      "winter",
+      "winter2"
+    ],
+    "BedWars 메뉴에만 있음 (아레나 없음)": [
+      "acropolis1v1",
+      "acropolis2v2",
+      "airshow1v1",
+      "airshow2v2",
+      "amazon1v1",
+      "amazon2v2",
+      "archway3v3v3v3",
+      "archway4v4v4v4",
+      "ashfire1v1",
+      "ashfire2v2",
+      "ashore3v3v3v3",
+      "ashore4v4v4v4",
+      "blossom1v1",
+      "blossom2v2",
+      "boletum3v3v3v3",
+      "boletum4v4v4v4",
+      "carapace",
+      "carapace3",
+      "catalyst3v3v3v3",
+      "catalyst4v4v4v4",
+      "cauldron3v3v3v3",
+      "cauldron4v4v4v4",
+      "chained3v3v3v3",
+      "chained4v4v4v4",
+      "congress3v3v3v3",
+      "congress4v4v4v4",
+      "crogorm1v1",
+      "crogorm2v2",
+      "cryptic",
+      "dreamgrove3v3v3v3",
+      "dreamgrove4v4v4v4",
+      "eggrun3v3v3v3",
+      "eggrun4v4v4v4",
+      "fortdoon3v3v3v3",
+      "fortdoon4v4v4v4",
+      "gardens",
+      "glacier",
+      "glacier2",
+      "graveship3v3v3v3",
+      "graveship4v4v4v4",
+      "helltemple3v3v3v3",
+      "helltemple4v4v4v4",
+      "inca1v1",
+      "inca2v2",
+      "invasion3v3v3v3",
+      "invasion4v4v4v4",
+      "jurassic3v3v3v3",
+      "jurassic4v4v4v4",
+      "lectus3v3v3v3",
+      "lectus4v4v4v4",
+      "lighthouse3",
+      "lightstone1v1",
+      "lightstone2v2",
+      "mystic1v1",
+      "mystic2v2",
+      "nutcracker1v1",
+      "nutcracker2v2",
+      "orchestra1v1",
+      "orchestra2v2",
+      "pernicious",
+      "pernicious2",
+      "pharoah3v3v3v3",
+      "pharoah4v4v4v4",
+      "picnic",
+      "planet983v3v3v3",
+      "planet984v4v4v4",
+      "rooftop1v1",
+      "rooftop2v2",
+      "rooted1v1",
+      "rooted2v2",
+      "ruins",
+      "sandcastle3v3v3v3",
+      "sandcastle4v4v4v4",
+      "skyrise1v1",
+      "skyrise2v2",
+      "solace1v1",
+      "solace2v2",
+      "submerged1v1",
+      "submerged2v2",
+      "swashbuckle3v3v3v3",
+      "swashbuckle4v4v4v4",
+      "temple3v3v3v3",
+      "temple4v4v4v4",
+      "toro1v1",
+      "toro2v2",
+      "treenan3v3v3v3",
+      "treenan4v4v4v4",
+      "unchained3v3v3v3",
+      "unchained4v4v4v4",
+      "waterfall1v1",
+      "waterfall2v2",
+      "yue1v1",
+      "yue2v2",
+      "zarzul1v1",
+      "zarzul2v2"
+    ],
+    "BuildBattle": [
+      "buildbattle",
+      "buildbattle10",
+      "buildbattle11",
+      "buildbattle12",
+      "buildbattle13",
+      "buildbattle14",
+      "buildbattle2",
+      "buildbattle21",
+      "buildbattle22",
+      "buildbattle23",
+      "buildbattle24",
+      "buildbattle25",
+      "buildbattle3",
+      "buildbattle4",
+      "buildbattle5"
+    ],
+    "게임 로비": [
+      "bwlobby",
+      "kitpvplobby",
+      "nice",
+      "pvplobby",
+      "swlobby",
+      "swlobby1",
+      "swlobby2",
+      "swlobby3",
+      "swlobby4",
+      "swlobby5",
+      "swlobby6",
+      "swlobby7",
+      "tblobby",
+      "tblobby1",
+      "tblobby2",
+      "tblobby3",
+      "tblobby4",
+      "tblobby5",
+      "tntlobby",
+      "tntlobby1"
+    ],
+    "SkyWars (원본 맵)": [
+      "mushroom",
+      "mushroom2v2",
+      "pirate",
+      "pirate2v2",
+      "sandgreek",
+      "sandgreek2v2",
+      "stoneheng",
+      "stoneheng2v2"
+    ],
+    "TNT런": [
+      "tnt",
+      "tnt4",
+      "tnt5"
+    ]
+  }
+}
