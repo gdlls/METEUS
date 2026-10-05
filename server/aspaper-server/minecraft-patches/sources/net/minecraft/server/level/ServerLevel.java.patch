@@ -1,0 +1,187 @@
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -598,7 +_,31 @@
+     }
+     // Paper end - chunk tick iteration
+ 
+-    public ServerLevel(
++    public com.infernalsuite.asp.level.SlimeInMemoryWorld slimeInstance; // ASP
++
++    public ServerLevel(
++            MinecraftServer server,
++            Executor dispatcher,
++            LevelStorageSource.LevelStorageAccess levelStorageAccess,
++            net.minecraft.world.level.storage.PrimaryLevelData serverLevelData, // CraftBukkit
++            ResourceKey<Level> dimension,
++            LevelStem levelStem,
++            boolean isDebug,
++            long biomeZoomSeed,
++            List<CustomSpawner> customSpawners,
++            boolean tickTime,
++            @Nullable RandomSequences randomSequences,
++            org.bukkit.World.Environment env, // CraftBukkit
++            org.bukkit.generator.ChunkGenerator gen, // CraftBukkit
++            org.bukkit.generator.BiomeProvider biomeProvider // CraftBukkit
++    ) {
++        //ASP start
++        this(null, server, dispatcher, levelStorageAccess, serverLevelData, dimension, levelStem,
++                isDebug, biomeZoomSeed, customSpawners, tickTime, randomSequences, env, gen, biomeProvider);
++    }
++
++    public ServerLevel(
++        com.infernalsuite.asp.level.@Nullable SlimeBootstrap bootstrap,
+         MinecraftServer server,
+         Executor dispatcher,
+         LevelStorageSource.LevelStorageAccess levelStorageAccess,
+@@ -614,6 +_,7 @@
+         org.bukkit.generator.ChunkGenerator gen, // CraftBukkit
+         org.bukkit.generator.BiomeProvider biomeProvider // CraftBukkit
+     ) {
++        //ASP end
+         // CraftBukkit start
+         super(serverLevelData, dimension, server.registryAccess(), levelStem.type(), false, isDebug, biomeZoomSeed, server.getMaxChainedNeighborUpdates(), gen, biomeProvider, env, spigotConfig -> server.paperConfigurations.createWorldConfig(io.papermc.paper.configuration.PaperConfigurations.createWorldContextMap(levelStorageAccess.levelDirectory.path(), serverLevelData.getLevelName(), dimension.identifier(), spigotConfig, server.registryAccess(), serverLevelData.getGameRules())), dispatcher); // Paper - create paper world configs & Async-Anti-Xray: Pass executor
+         this.levelStorageAccess = levelStorageAccess;
+@@ -641,6 +_,13 @@
+             chunkGenerator = new org.bukkit.craftbukkit.generator.CustomChunkGenerator(this, chunkGenerator, gen);
+         }
+         // CraftBukkit end
++        // ASP START
++        ChunkGenerator result = this.getGenerator(bootstrap);
++        if (result != null) {
++            chunkGenerator = result;
++        }
++        // ASP END
++
+         boolean flag = server.forceSynchronousWrites();
+         DataFixer fixerUpper = server.getFixerUpper();
+         // Paper - rewrite chunk system
+@@ -724,6 +_,12 @@
+         this.dragonFight = dragonFight;
+     }
+ 
++    // ASP START
++    public ChunkGenerator getGenerator(com.infernalsuite.asp.level.SlimeBootstrap bootstrap) {
++        return null;
++    }
++    // ASP END
++
+     public void setWeatherParameters(int clearTime, int weatherTime, boolean isRaining, boolean isThundering) {
+         this.serverLevelData.setClearWeatherTime(clearTime);
+         this.serverLevelData.setRainTime(weatherTime);
+@@ -1701,18 +_,22 @@
+                 .callEvent();
+         }
+         // Paper end - Add BlockBreakProgressUpdateEvent
+-        for (ServerPlayer serverPlayer : this.server.getPlayerList().getPlayers()) {
++        // METEUS AGC - only this level's players can be in range (was every player of the
++        // server); range before the visibility test, and one immutable packet for all of them
++        ClientboundBlockDestructionPacket agcPacket = null;
++        for (ServerPlayer serverPlayer : this.players) {
+             if (serverPlayer.level() == this && serverPlayer.getId() != breakerId) {
+                 double d = pos.getX() - serverPlayer.getX();
+                 double d1 = pos.getY() - serverPlayer.getY();
+                 double d2 = pos.getZ() - serverPlayer.getZ();
+-                // CraftBukkit start
+-                if (breakerPlayer != null && !serverPlayer.getBukkitEntity().canSee(breakerPlayer.getBukkitEntity())) {
+-                    continue;
+-                }
+-                // CraftBukkit end
+                 if (d * d + d1 * d1 + d2 * d2 < 1024.0) {
+-                    serverPlayer.connection.send(new ClientboundBlockDestructionPacket(breakerId, pos, progress));
++                    // CraftBukkit start
++                    if (breakerPlayer != null && !serverPlayer.getBukkitEntity().canSee(breakerPlayer.getBukkitEntity())) {
++                        continue;
++                    }
++                    // CraftBukkit end
++                    if (agcPacket == null) agcPacket = new ClientboundBlockDestructionPacket(breakerId, pos, progress);
++                    serverPlayer.connection.send(agcPacket);
+                 }
+             }
+         }
+@@ -2095,10 +_,26 @@
+         );
+         int i = 0;
+ 
++        // METEUS AGC start - particles for everyone here reach 32 blocks (512 with the override):
++        // look only at the players the level's SPAWN_RANGE map lists for the source chunk
++        // (every player within 8 chunks, current on each section change) instead of all of them.
++        if (!overrideLimiter && receivers == this.players) {
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> nearby = this.moonrise$getNearbyPlayers()
++                .getPlayersByBlock(Mth.floor(x), Mth.floor(z), ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.SPAWN_RANGE);
++            if (nearby == null) {
++                return 0;
++            }
++            final ServerPlayer[] raw = nearby.getRawDataUnchecked();
++            for (int i1 = 0, len = nearby.size(); i1 < len; i1++) {
++                if (this.agcSendParticles(raw[i1], sender, overrideLimiter, x, y, z, clientboundLevelParticlesPacket)) {
++                    i++;
++                }
++            }
++            return i;
++        }
++        // METEUS AGC end
+         for (int i1 = 0; i1 < receivers.size(); i1++) { // Paper - particle API
+-            ServerPlayer serverPlayer = receivers.get(i1); // Paper - particle API
+-            if (sender != null && !serverPlayer.getBukkitEntity().canSee(sender.getBukkitEntity())) continue; // CraftBukkit
+-            if (this.sendParticles(serverPlayer, overrideLimiter, x, y, z, clientboundLevelParticlesPacket)) {
++            if (this.agcSendParticles(receivers.get(i1), sender, overrideLimiter, x, y, z, clientboundLevelParticlesPacket)) { // Paper - particle API // METEUS AGC
+                 i++;
+             }
+         }
+@@ -2106,6 +_,13 @@
+         return i;
+     }
+ 
++    // METEUS AGC - one receiver of sendParticlesSource
++    private boolean agcSendParticles(ServerPlayer serverPlayer, @Nullable Entity sender, boolean overrideLimiter,
++                                     double x, double y, double z, Packet<?> packet) {
++        if (sender != null && !serverPlayer.getBukkitEntity().canSee(sender.getBukkitEntity())) return false; // CraftBukkit
++        return this.sendParticles(serverPlayer, overrideLimiter, x, y, z, packet);
++    }
++
+     public <T extends ParticleOptions> boolean sendParticles(
+         ServerPlayer player,
+         T particle,
+@@ -2131,7 +_,12 @@
+             return false;
+         } else {
+             BlockPos blockPos = player.blockPosition();
+-            if (blockPos.closerToCenterThan(new Vec3(x, y, z), overrideLimiter ? 512.0 : 32.0)) {
++            // METEUS AGC - BlockPos.closerToCenterThan without a Vec3 per receiver
++            final double dx = blockPos.getX() + 0.5 - x;
++            final double dy = blockPos.getY() + 0.5 - y;
++            final double dz = blockPos.getZ() + 0.5 - z;
++            final double range = overrideLimiter ? 512.0 : 32.0;
++            if (dx * dx + dy * dy + dz * dz < range * range) {
+                 player.connection.send(packet);
+                 return true;
+             } else {
+@@ -2207,10 +_,27 @@
+ 
+     @Override
+     public WorldBorder getWorldBorder() {
+-        WorldBorder worldBorder = this.getDataStorage().computeIfAbsent(WorldBorder.TYPE);
++        // METEUS AGC start - the border is read for every movement, spawn and
++        // block check; the saved-data map lookup (record-keyed HashMap) showed
++        // up at about 4% of a busy tick. Reuse the same object until the
++        // storage maps anything new; applyInitialSettings is a no-op once it
++        // has run for that object, which it has before it is cached.
++        net.minecraft.world.level.storage.DimensionDataStorage storage = this.getDataStorage();
++        WorldBorder cached = this.meteusWorldBorder;
++        if (cached != null && this.meteusWorldBorderStorage == storage && this.meteusWorldBorderVersion == storage.meteusVersion) {
++            return cached;
++        }
++        WorldBorder worldBorder = storage.computeIfAbsent(WorldBorder.TYPE);
+         worldBorder.applyInitialSettings(this.levelData.getGameTime());
++        this.meteusWorldBorderVersion = storage.meteusVersion;
++        this.meteusWorldBorderStorage = storage;
++        this.meteusWorldBorder = worldBorder;
++        // METEUS AGC end
+         return worldBorder;
+     }
++    private @Nullable WorldBorder meteusWorldBorder; // METEUS AGC
++    private int meteusWorldBorderVersion; // METEUS AGC
++    private net.minecraft.world.level.storage.@Nullable DimensionDataStorage meteusWorldBorderStorage; // METEUS AGC
+ 
+     @Override
+     public RecipeManager recipeAccess() {

@@ -1,0 +1,87 @@
+--- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
++++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
+@@ -234,7 +_,53 @@
+     private long lastPlayed = 0;
+     private boolean hasPlayedBefore = false;
+     private final ConversationTracker conversationTracker = new ConversationTracker();
+-    private final Map<UUID, Set<WeakReference<Plugin>>> invertedVisibilityEntities = new HashMap<>();
++    // METEUS AGC start - a 1024-bit filter of the overridden entities' ids next to the map: the
++    // entity tracker asks canSee for every tracked entity and nearby player each tick, and in
++    // games that hide players the map is never empty. A clear bit means "not in the map"
++    // (no false negatives), so the lookup is only made for possible members. Only
++    // get/put/remove/clear/containsKey/isEmpty are used on this map.
++    private final long[] agcHiddenFilter = new long[16];
++
++    private static int agcFilterBit(final UUID id) {
++        final long mixed = id.getMostSignificantBits() ^ id.getLeastSignificantBits();
++        return (int) (mixed ^ (mixed >>> 32) ^ (mixed >>> 17)) & 1023;
++    }
++
++    private boolean agcMayBeInverted(final UUID id) {
++        final int bit = agcFilterBit(id);
++        return (this.agcHiddenFilter[bit >>> 6] & (1L << (bit & 63))) != 0L;
++    }
++
++    private void agcRebuildFilter() {
++        java.util.Arrays.fill(this.agcHiddenFilter, 0L);
++        for (final UUID id : this.invertedVisibilityEntities.keySet()) {
++            final int bit = agcFilterBit(id);
++            this.agcHiddenFilter[bit >>> 6] |= 1L << (bit & 63);
++        }
++    }
++
++    private final Map<UUID, Set<WeakReference<Plugin>>> invertedVisibilityEntities = new HashMap<>() {
++        @Override
++        public Set<WeakReference<Plugin>> put(final UUID key, final Set<WeakReference<Plugin>> value) {
++            final int bit = agcFilterBit(key);
++            CraftPlayer.this.agcHiddenFilter[bit >>> 6] |= 1L << (bit & 63);
++            return super.put(key, value);
++        }
++
++        @Override
++        public Set<WeakReference<Plugin>> remove(final Object key) {
++            final Set<WeakReference<Plugin>> removed = super.remove(key);
++            if (removed != null) CraftPlayer.this.agcRebuildFilter();
++            return removed;
++        }
++
++        @Override
++        public void clear() {
++            super.clear();
++            CraftPlayer.this.agcRebuildFilter();
++        }
++    };
++    // METEUS AGC end
+     private final Set<UUID> unlistedEntities = new HashSet<>(); // Paper - Add Listing API for Player
+     private static final WeakHashMap<Plugin, WeakReference<Plugin>> pluginWeakReferences = new WeakHashMap<>();
+     private int hash = 0;
+@@ -2055,9 +_,28 @@
+         return this.canSee((org.bukkit.entity.Entity) player);
+     }
+ 
++    /**
++     * METEUS AGC: {@link #canSee(org.bukkit.entity.Entity)} for a server entity. Without any
++     * visibility override the answer is "same entity, or visible by default", read from the
++     * server entity; its Bukkit wrapper is only fetched when an override exists.
++     */
++    public boolean agcCanSee(net.minecraft.world.entity.Entity entity) {
++        if (this.invertedVisibilityEntities.isEmpty()) return this.getHandle() == entity || entity.visibleByDefault;
++        // Same answer as canSee(entity.getBukkitEntity()) without the wrapper: self, else the
++        // default visibility inverted by an override for this entity's id.
++        if (this.getHandle() == entity) return true;
++        final UUID id = entity.getUUID();
++        return entity.visibleByDefault ^ (this.agcMayBeInverted(id) && this.invertedVisibilityEntities.containsKey(id));
++    }
++
+     @Override
+     public boolean canSee(org.bukkit.entity.Entity entity) {
+-        return this.equals(entity) || entity.isVisibleByDefault() ^ this.invertedVisibilityEntities.containsKey(entity.getUniqueId()); // SPIGOT-7312: Can always see self
++        // METEUS AGC: the entity tracker asks this for every tracked entity and
++        // player each tick; without any visibility override the map lookup
++        // (UUID hash + probe) cannot change the answer, so skip it.
++        if (this.invertedVisibilityEntities.isEmpty()) return this.equals(entity) || entity.isVisibleByDefault();
++        final UUID agcId = entity.getUniqueId(); // METEUS AGC - filter before the map
++        return this.equals(entity) || entity.isVisibleByDefault() ^ (this.agcMayBeInverted(agcId) && this.invertedVisibilityEntities.containsKey(agcId)); // SPIGOT-7312: Can always see self
+     }
+ 
+     public boolean canSeePlayer(UUID uuid) {

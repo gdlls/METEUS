@@ -1,0 +1,25 @@
+--- a/net/minecraft/world/level/block/entity/BlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BlockEntity.java
+@@ -197,7 +_,22 @@
+     }
+ 
+     public static @Nullable BlockEntity loadStatic(BlockPos pos, BlockState state, CompoundTag tag, HolderLookup.Provider registries) {
++        // AGC start - block entities the 1.13 converters would have fixed.
++        // Some arena maps were converted to the flattened format without them:
++        // flower pot and note block entities no longer exist (dropped quietly,
++        // as the converter does), and a trapped chest kept the chest id, so the
++        // chest failed to load and could not be opened (TrappedChestBlockEntityFix).
++        String rawId = tag.getStringOr("id", "");
++        if ("minecraft:flower_pot".equals(rawId) || "minecraft:noteblock".equals(rawId) || "minecraft:note".equals(rawId)) {
++            return null;
++        }
++        // AGC end
+         BlockEntityType<?> blockEntityType = tag.read("id", TYPE_CODEC).orElse(null);
++        // AGC start - TrappedChestBlockEntityFix
++        if (blockEntityType == BlockEntityType.CHEST && state.is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST)) {
++            blockEntityType = BlockEntityType.TRAPPED_CHEST;
++        }
++        // AGC end
+         if (blockEntityType == null) {
+             LOGGER.error("Skipping block entity with invalid type: {}", tag.get("id"));
+             return null;

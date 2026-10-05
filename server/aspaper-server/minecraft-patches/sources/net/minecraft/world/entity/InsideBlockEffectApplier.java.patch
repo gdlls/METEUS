@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/entity/InsideBlockEffectApplier.java
++++ b/net/minecraft/world/entity/InsideBlockEffectApplier.java
+@@ -68,15 +_,19 @@
+         private void flushStep() {
+             for (InsideBlockEffectType insideBlockEffectType : APPLY_ORDER) {
+                 List<Consumer<Entity>> list = this.beforeEffectsInStep.get(insideBlockEffectType);
++                if (!list.isEmpty()) { // METEUS AGC - addAll copies even an empty list (toArray) for every type, entity and step
+                 this.finalEffects.addAll(list);
+                 list.clear();
++                } // METEUS AGC
+                 if (this.effectsInStep.remove(insideBlockEffectType) instanceof final Consumer<Entity> recordedEffect) { // Paper - track position inside effect was triggered on - better than null check to avoid diff.
+                     this.finalEffects.add(recordedEffect); // Paper - track position inside effect was triggered on
+                 }
+ 
+                 List<Consumer<Entity>> list1 = this.afterEffectsInStep.get(insideBlockEffectType);
++                if (!list1.isEmpty()) { // METEUS AGC
+                 this.finalEffects.addAll(list1);
+                 list1.clear();
++                } // METEUS AGC
+             }
+         }
+ 

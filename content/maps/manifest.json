@@ -1,0 +1,1538 @@
+{
+  "source": "minigame/slime_worlds (old tree)",
+  "imported": [
+    {
+      "name": "acropolis1v1",
+      "size": 178828,
+      "slimeVersion": 13,
+      "sha256": "834c33b5c1a50941c6aa8e5c14f06b63dd83a077f1fbb3552554c8455a31c0a5"
+    },
+    {
+      "name": "acropolis2v2",
+      "size": 178875,
+      "slimeVersion": 13,
+      "sha256": "d31b799972cab09d73ef1c650157bdfbbded0c3572d0ffc11620286ebbc7e246"
+    },
+    {
+      "name": "Aegis",
+      "size": 68348,
+      "slimeVersion": 13,
+      "sha256": "e3ba38ac98d493850357004c1011ede6ddf0358d040a40e16ef3303114a7ba95"
+    },
+    {
+      "name": "Aegis2v2",
+      "size": 68536,
+      "slimeVersion": 13,
+      "sha256": "c80aa6c50b31f21f4c4bc5d335af5127d2b5405f0967ce19a0819c0ecc50a8bc"
+    },
+    {
+      "name": "airshow1v1",
+      "size": 95198,
+      "slimeVersion": 13,
+      "sha256": "8f4522451a4c8c763cc79ed50f6cdaaaf6a1f17803f8b7f3ffad91ca3b5987cc"
+    },
+    {
+      "name": "airshow2v2",
+      "size": 106310,
+      "slimeVersion": 13,
+      "sha256": "94a7b7e18f25d186d1f83ccf31d6dc172433af70f03aedf485749ad578669a0f"
+    },
+    {
+      "name": "amazon1v1",
+      "size": 200969,
+      "slimeVersion": 13,
+      "sha256": "52d100c4cd29b38e6feccacffcb49747bcc2876941303b4c8930d430c7c515c6"
+    },
+    {
+      "name": "amazon2v2",
+      "size": 200969,
+      "slimeVersion": 13,
+      "sha256": "52d100c4cd29b38e6feccacffcb49747bcc2876941303b4c8930d430c7c515c6"
+    },
+    {
+      "name": "aquarium3",
+      "size": 70667,
+      "slimeVersion": 13,
+      "sha256": "9e37df8e8cd5499af7d5761ddddbde9bdd0f60745079dd2205054d67be091297"
+    },
+    {
+      "name": "aquarium3v3v3v3",
+      "size": 70239,
+      "slimeVersion": 13,
+      "sha256": "58fabfbf82304ab74a6b68e9e3563b1e5ffff9f84a33e6c3f806f96c79854c7f"
+    },
+    {
+      "name": "aquarium4",
+      "size": 70667,
+      "slimeVersion": 13,
+      "sha256": "9e37df8e8cd5499af7d5761ddddbde9bdd0f60745079dd2205054d67be091297"
+    },
+    {
+      "name": "aquarium4v4v4v4",
+      "size": 70272,
+      "slimeVersion": 13,
+      "sha256": "9213e377f07aa24fc7fa8fcf01032b149cf639f4d836eae8ea86b0d8dbaca41e"
+    },
+    {
+      "name": "archway3v3v3v3",
+      "size": 52308,
+      "slimeVersion": 13,
+      "sha256": "95c806b620be2be5090c4068147553a4eadadb13b0f429ae27986a3b6929d9df"
+    },
+    {
+      "name": "archway4v4v4v4",
+      "size": 52341,
+      "slimeVersion": 13,
+      "sha256": "7d7ef216b4d045ba460824e33f01835e9b7a8111b16c0cf0d8fc8df0d890c475"
+    },
+    {
+      "name": "ashfire1v1",
+      "size": 117844,
+      "slimeVersion": 13,
+      "sha256": "1e1ebac4d632ef1ea180bf887450108c9ae8b804498d8f54a2b06c19ae9daf95"
+    },
+    {
+      "name": "ashfire2v2",
+      "size": 117844,
+      "slimeVersion": 13,
+      "sha256": "1e1ebac4d632ef1ea180bf887450108c9ae8b804498d8f54a2b06c19ae9daf95"
+    },
+    {
+      "name": "ashore3v3v3v3",
+      "size": 61679,
+      "slimeVersion": 13,
+      "sha256": "c0733d6448ff7d5b6629e47069c26c4d040bca927d1e80ddef7cf180315991b0"
+    },
+    {
+      "name": "ashore4v4v4v4",
+      "size": 61679,
+      "slimeVersion": 13,
+      "sha256": "c0733d6448ff7d5b6629e47069c26c4d040bca927d1e80ddef7cf180315991b0"
+    },
+    {
+      "name": "ashoreranked",
+      "size": 61702,
+      "slimeVersion": 13,
+      "sha256": "6e4c2ce7adaa3002c385ba1ae8e82af1893d1c9b5ec09247b1a7f8abb6a17e01"
+    },
+    {
+      "name": "atlantis",
+      "size": 58633,
+      "slimeVersion": 13,
+      "sha256": "8bbecdfb8c0673d559d770c7df6d4062cec9ecd334ce07e7879a0c07d830d0cd"
+    },
+    {
+      "name": "atlantis3",
+      "size": 58633,
+      "slimeVersion": 13,
+      "sha256": "8bbecdfb8c0673d559d770c7df6d4062cec9ecd334ce07e7879a0c07d830d0cd"
+    },
+    {
+      "name": "blossom1v1",
+      "size": 165981,
+      "slimeVersion": 13,
+      "sha256": "ce96ea650117df495b84d29ffdba7f37fa9d50552e0368a484dc764e0d14e775"
+    },
+    {
+      "name": "blossom2v2",
+      "size": 166524,
+      "slimeVersion": 13,
+      "sha256": "5873018be8be71749ea55705178a3f2443efce44407ea7a20dcbeb7f1c01eb3a"
+    },
+    {
+      "name": "boletum3v3v3v3",
+      "size": 51632,
+      "slimeVersion": 13,
+      "sha256": "808adb46172560d99879f43f58d17417374fd48b53fed0026f8c2bb5e0afd836"
+    },
+    {
+      "name": "boletum4v4v4v4",
+      "size": 51632,
+      "slimeVersion": 13,
+      "sha256": "808adb46172560d99879f43f58d17417374fd48b53fed0026f8c2bb5e0afd836"
+    },
+    {
+      "name": "boo",
+      "size": 16964,
+      "slimeVersion": 13,
+      "sha256": "024086b01eb9937363fc2c944de95b85260d96ebdb39d18b299294f51ed36ce4"
+    },
+    {
+      "name": "boo2v2",
+      "size": 16951,
+      "slimeVersion": 13,
+      "sha256": "bb70e3446b607c78197e835ad879d17c2f785eb6dc69f99c7a4223d68f86455c"
+    },
+    {
+      "name": "boo4v4",
+      "size": 16950,
+      "slimeVersion": 13,
+      "sha256": "43f279d434a712853ea01f9ca1e1283826c5e603331e3f8c120cee6eadd87742"
+    },
+    {
+      "name": "breakdown3v3v3v3",
+      "size": 34448,
+      "slimeVersion": 13,
+      "sha256": "f3451bdb2e5f75bdd7d353f429061b65f7d50750bdb08dd8e8799ad6dd23dc4f"
+    },
+    {
+      "name": "breakdown4v4v4v4",
+      "size": 34448,
+      "slimeVersion": 13,
+      "sha256": "f3451bdb2e5f75bdd7d353f429061b65f7d50750bdb08dd8e8799ad6dd23dc4f"
+    },
+    {
+      "name": "brickland",
+      "size": 16517,
+      "slimeVersion": 13,
+      "sha256": "aa8bc25661485709222f1a344dc5b1b1a5c588a84d487e0ef0bc01d6d3a880c4"
+    },
+    {
+      "name": "brickland2",
+      "size": 16701,
+      "slimeVersion": 13,
+      "sha256": "56fbb49117cc4a0cfa97165fa03c4dab296d4d703a10d8460cda26c6661642bf"
+    },
+    {
+      "name": "buildbattle",
+      "size": 158747,
+      "slimeVersion": 13,
+      "sha256": "3ec8cac8fbc6d8bb3e669ebae709eeef7a9553a0a297487c8d1d183050f4366e"
+    },
+    {
+      "name": "buildbattle10",
+      "size": 158335,
+      "slimeVersion": 13,
+      "sha256": "059c33630ae256aa8b828872f1137c3ebba21cbc58561c982c9dd2fae66b8fa5"
+    },
+    {
+      "name": "buildbattle11",
+      "size": 158671,
+      "slimeVersion": 13,
+      "sha256": "a21f6eabf7e7dc63e0698a11db66f82febd488077f6df621993aece72a2ba0b6"
+    },
+    {
+      "name": "buildbattle12",
+      "size": 158899,
+      "slimeVersion": 13,
+      "sha256": "af141bf2adc3a21b0b91bd7a49ed06d566e4cecfad8866dcaa6fd69dc934747a"
+    },
+    {
+      "name": "buildbattle13",
+      "size": 158184,
+      "slimeVersion": 13,
+      "sha256": "15a7a57e0f68ad9d26b960796f17b139b06af480067cbed4191a462b0f1bc215"
+    },
+    {
+      "name": "buildbattle14",
+      "size": 158899,
+      "slimeVersion": 13,
+      "sha256": "af141bf2adc3a21b0b91bd7a49ed06d566e4cecfad8866dcaa6fd69dc934747a"
+    },
+    {
+      "name": "buildbattle2",
+      "size": 159355,
+      "slimeVersion": 13,
+      "sha256": "a48ed556ad17302f24ec2a6da30c475f24145760db66880ce857e669f577280e"
+    },
+    {
+      "name": "buildbattle21",
+      "size": 158012,
+      "slimeVersion": 13,
+      "sha256": "3e90acc10f850a9bc91c39c41e0efcfe76ffd3dcd68ddc8540b6fe33b1c5f14f"
+    },
+    {
+      "name": "buildbattle22",
+      "size": 159186,
+      "slimeVersion": 13,
+      "sha256": "06bf0671939be1c81aa26b976cf4736f16abfe2d87c4e7fb17c8495305f009cd"
+    },
+    {
+      "name": "buildbattle23",
+      "size": 158620,
+      "slimeVersion": 13,
+      "sha256": "b364aec7a931a588b78194266240cb741db463c30c26fdc41aeca260a86c5c5c"
+    },
+    {
+      "name": "buildbattle24",
+      "size": 159186,
+      "slimeVersion": 13,
+      "sha256": "06bf0671939be1c81aa26b976cf4736f16abfe2d87c4e7fb17c8495305f009cd"
+    },
+    {
+      "name": "buildbattle25",
+      "size": 158336,
+      "slimeVersion": 13,
+      "sha256": "f5920096b10b56a3bae2202e040ddfac8c49bc511b5bd2cb421ca5fdaf958292"
+    },
+    {
+      "name": "buildbattle3",
+      "size": 157881,
+      "slimeVersion": 13,
+      "sha256": "fc4a10545ca47a8a6d172388cd2fe6556561b5b16aabbe199c27186fcdf3c5fc"
+    },
+    {
+      "name": "buildbattle4",
+      "size": 158889,
+      "slimeVersion": 13,
+      "sha256": "037923329a7349a51a8338de4a3e51e1094bb05b5599ddfd73c3f64b8d128f68"
+    },
+    {
+      "name": "buildbattle5",
+      "size": 160029,
+      "slimeVersion": 13,
+      "sha256": "9237df03af4271b8c16faca945004cc19c78046901411e659cd113a0b10b0bf8"
+    },
+    {
+      "name": "bwlobby",
+      "size": 1126864,
+      "slimeVersion": 13,
+      "sha256": "7112646b6f98501b3d730ef59c96f27066db9e014d2910240a1f7b3688d0e8eb"
+    },
+    {
+      "name": "carapace",
+      "size": 47759,
+      "slimeVersion": 13,
+      "sha256": "0309b6ee53e2fe039c71033f0df2cfff5cc8ff263481c496306fabd9cadaf3a7"
+    },
+    {
+      "name": "carapace3",
+      "size": 47745,
+      "slimeVersion": 13,
+      "sha256": "e0755fcd748b55569dd19180a888076a9933226ffb7a1561fa9484130f3c44a1"
+    },
+    {
+      "name": "carapace3v3v3v3",
+      "size": 44714,
+      "slimeVersion": 13,
+      "sha256": "0c4db12bc5fb4ee054ab9fd6139c45257faf77b198b675d37a9909c0836377a2"
+    },
+    {
+      "name": "carapace4v4v4v4",
+      "size": 44714,
+      "slimeVersion": 13,
+      "sha256": "0c4db12bc5fb4ee054ab9fd6139c45257faf77b198b675d37a9909c0836377a2"
+    },
+    {
+      "name": "catalyst3v3v3v3",
+      "size": 87313,
+      "slimeVersion": 13,
+      "sha256": "096b2fd8e4b24185dc79aae3710085b954c4f068f594c768ce37a24de8c4a9a7"
+    },
+    {
+      "name": "catalyst4v4v4v4",
+      "size": 87313,
+      "slimeVersion": 13,
+      "sha256": "096b2fd8e4b24185dc79aae3710085b954c4f068f594c768ce37a24de8c4a9a7"
+    },
+    {
+      "name": "cauldron3v3v3v3",
+      "size": 132220,
+      "slimeVersion": 13,
+      "sha256": "51fc603063e962d50414a79db36650b3859c24b40e3bcc6f44ad914eb1e4b593"
+    },
+    {
+      "name": "cauldron4v4v4v4",
+      "size": 132220,
+      "slimeVersion": 13,
+      "sha256": "51fc603063e962d50414a79db36650b3859c24b40e3bcc6f44ad914eb1e4b593"
+    },
+    {
+      "name": "chained3v3v3v3",
+      "size": 65573,
+      "slimeVersion": 13,
+      "sha256": "67e089648c7bfc5e2f1381433ea35c6c2a6df31813e2cdca29c594dac88cb979"
+    },
+    {
+      "name": "chained4v4v4v4",
+      "size": 65573,
+      "slimeVersion": 13,
+      "sha256": "67e089648c7bfc5e2f1381433ea35c6c2a6df31813e2cdca29c594dac88cb979"
+    },
+    {
+      "name": "christmas",
+      "size": 123862,
+      "slimeVersion": 13,
+      "sha256": "4f079f310f16d54224ee4b7e4c22bd5fe907132db7e2c57379107c9b64d793db"
+    },
+    {
+      "name": "christmas3",
+      "size": 123862,
+      "slimeVersion": 13,
+      "sha256": "4f079f310f16d54224ee4b7e4c22bd5fe907132db7e2c57379107c9b64d793db"
+    },
+    {
+      "name": "closeup3v3v3v3",
+      "size": 96431,
+      "slimeVersion": 13,
+      "sha256": "f04487ab7010a7bdd625c107ddc8f47c671ed41b9a03d5d9d9aca0d3821018a3"
+    },
+    {
+      "name": "closeup4v4v4v4",
+      "size": 96431,
+      "slimeVersion": 13,
+      "sha256": "f04487ab7010a7bdd625c107ddc8f47c671ed41b9a03d5d9d9aca0d3821018a3"
+    },
+    {
+      "name": "colloseum",
+      "size": 24411,
+      "slimeVersion": 13,
+      "sha256": "287628f06eff030218be3d47e48c50a5fc246cd3b709912d5ddf773b785e9608"
+    },
+    {
+      "name": "colloseum2v2",
+      "size": 24411,
+      "slimeVersion": 13,
+      "sha256": "287628f06eff030218be3d47e48c50a5fc246cd3b709912d5ddf773b785e9608"
+    },
+    {
+      "name": "Condo",
+      "size": 13987,
+      "slimeVersion": 13,
+      "sha256": "b767431f96b7d9a243490264acded72d273d951e9dacfad5ecd1fe2e55c8ba2e"
+    },
+    {
+      "name": "Condo2v2",
+      "size": 13939,
+      "slimeVersion": 13,
+      "sha256": "fe51fd5a37d47fd2d94d58771f2cf0bceaacc3ef3356f520baa41a1627ec7615"
+    },
+    {
+      "name": "Condo4v4",
+      "size": 13940,
+      "slimeVersion": 13,
+      "sha256": "2d33aa83b9c18323c0610c74f84f397aef7f477a13510597f0454ffa34d67e81"
+    },
+    {
+      "name": "congress3v3v3v3",
+      "size": 106460,
+      "slimeVersion": 13,
+      "sha256": "090f7953c80d7f59865497097b9e4d3ea90e4c5e801ba199a135353656059555"
+    },
+    {
+      "name": "congress4v4v4v4",
+      "size": 106460,
+      "slimeVersion": 13,
+      "sha256": "090f7953c80d7f59865497097b9e4d3ea90e4c5e801ba199a135353656059555"
+    },
+    {
+      "name": "crogorm1v1",
+      "size": 104832,
+      "slimeVersion": 13,
+      "sha256": "a4bf5321137721b0c1c9a1607bc805839cfecdaff7a413498c96be70469f621d"
+    },
+    {
+      "name": "crogorm2v2",
+      "size": 104832,
+      "slimeVersion": 13,
+      "sha256": "a4bf5321137721b0c1c9a1607bc805839cfecdaff7a413498c96be70469f621d"
+    },
+    {
+      "name": "cryptic",
+      "size": 58119,
+      "slimeVersion": 13,
+      "sha256": "384304d99b64761ed41e68b647576cf9f14de8894c9705684c0b6449d711522a"
+    },
+    {
+      "name": "cryptic4v4",
+      "size": 62078,
+      "slimeVersion": 13,
+      "sha256": "fea63d33ef6a0ac6e792330dab6ea41408485f35be57ce4e21c78f755cf5f8f6"
+    },
+    {
+      "name": "desert",
+      "size": 63327,
+      "slimeVersion": 13,
+      "sha256": "a56f95ac289163fc8992bac402c10c9229f8a2e3265bc852ae1576f9665877e3"
+    },
+    {
+      "name": "dreamgrove3v3v3v3",
+      "size": 80686,
+      "slimeVersion": 13,
+      "sha256": "bd55043d15f34cf5a534fc3a06be800d916a65f043a94d1cb3e713891d4cdbc7"
+    },
+    {
+      "name": "dreamgrove4v4v4v4",
+      "size": 80686,
+      "slimeVersion": 13,
+      "sha256": "bd55043d15f34cf5a534fc3a06be800d916a65f043a94d1cb3e713891d4cdbc7"
+    },
+    {
+      "name": "eastwood",
+      "size": 79687,
+      "slimeVersion": 13,
+      "sha256": "9e229a0634d8c6997b19506cb39be3dea7c36083233b78a76cf428272a29c98e"
+    },
+    {
+      "name": "eastwood3",
+      "size": 79687,
+      "slimeVersion": 13,
+      "sha256": "9e229a0634d8c6997b19506cb39be3dea7c36083233b78a76cf428272a29c98e"
+    },
+    {
+      "name": "eggrun3v3v3v3",
+      "size": 74566,
+      "slimeVersion": 13,
+      "sha256": "3c0c5f7b9ca31f6fc6e9ac33ba73ae793f651b046821b6f22df7218a71cc0e07"
+    },
+    {
+      "name": "eggrun4v4v4v4",
+      "size": 74566,
+      "slimeVersion": 13,
+      "sha256": "3c0c5f7b9ca31f6fc6e9ac33ba73ae793f651b046821b6f22df7218a71cc0e07"
+    },
+    {
+      "name": "entangle",
+      "size": 188360,
+      "slimeVersion": 13,
+      "sha256": "3da3c839b05f9cdba2e0d7110d9d4fb61e67d8d3e8dcc8758a5d909f2e07bd9d"
+    },
+    {
+      "name": "Fire",
+      "size": 24910,
+      "slimeVersion": 13,
+      "sha256": "1806d8179bfee4401bda475c718d4f9cb4b26269a21dfb3125a01d1057ac0fa5"
+    },
+    {
+      "name": "Fire2v2",
+      "size": 25002,
+      "slimeVersion": 13,
+      "sha256": "163e75f69e0cdb604d402426bc74fd4c3e29face1a81bfd24f439fd3487179c3"
+    },
+    {
+      "name": "Fire4v4",
+      "size": 25002,
+      "slimeVersion": 13,
+      "sha256": "163e75f69e0cdb604d402426bc74fd4c3e29face1a81bfd24f439fd3487179c3"
+    },
+    {
+      "name": "fortdoon3v3v3v3",
+      "size": 99155,
+      "slimeVersion": 13,
+      "sha256": "2b12d2cba84c85d79b3af24357451e464c92405360f569b590729fe4599ccc63"
+    },
+    {
+      "name": "fortdoon4v4v4v4",
+      "size": 99155,
+      "slimeVersion": 13,
+      "sha256": "2b12d2cba84c85d79b3af24357451e464c92405360f569b590729fe4599ccc63"
+    },
+    {
+      "name": "Fractal",
+      "size": 135438,
+      "slimeVersion": 13,
+      "sha256": "2b648f8cfc88278e9e3dc9ec2efb48c7211f6bf59d85393c8eb08be7f9b667c7"
+    },
+    {
+      "name": "gardens",
+      "size": 81334,
+      "slimeVersion": 13,
+      "sha256": "e22477e0629515c070605bad30e61457d2065624743424057303f051053d8110"
+    },
+    {
+      "name": "gardens4v4",
+      "size": 82000,
+      "slimeVersion": 13,
+      "sha256": "8ecd5a02bd616dec6ef699093bf1311bb46f164e147be5c9855d4cb9d863222a"
+    },
+    {
+      "name": "gardenssolo",
+      "size": 82000,
+      "slimeVersion": 13,
+      "sha256": "8ecd5a02bd616dec6ef699093bf1311bb46f164e147be5c9855d4cb9d863222a"
+    },
+    {
+      "name": "glacier",
+      "size": 80139,
+      "slimeVersion": 13,
+      "sha256": "7972503085ee0d671a30871d7f81fded89668be3b2355f5ca82e58bad80d226a"
+    },
+    {
+      "name": "glacier1v1",
+      "size": 80379,
+      "slimeVersion": 13,
+      "sha256": "613b5cc57c3b18af55f0602a1d5a6ed2f0a74f73503da4ebc9ce073dcd2b75a7"
+    },
+    {
+      "name": "glacier2",
+      "size": 80139,
+      "slimeVersion": 13,
+      "sha256": "7972503085ee0d671a30871d7f81fded89668be3b2355f5ca82e58bad80d226a"
+    },
+    {
+      "name": "glacier2v2",
+      "size": 80379,
+      "slimeVersion": 13,
+      "sha256": "613b5cc57c3b18af55f0602a1d5a6ed2f0a74f73503da4ebc9ce073dcd2b75a7"
+    },
+    {
+      "name": "grassland3v3v3v3",
+      "size": 91299,
+      "slimeVersion": 13,
+      "sha256": "8dd5e2a8d80e8639989dca8040eabeac44a5c7b6f08e998ce054a6a5d834a935"
+    },
+    {
+      "name": "grassland4v4v4v4",
+      "size": 91299,
+      "slimeVersion": 13,
+      "sha256": "8dd5e2a8d80e8639989dca8040eabeac44a5c7b6f08e998ce054a6a5d834a935"
+    },
+    {
+      "name": "graveship3v3v3v3",
+      "size": 121514,
+      "slimeVersion": 13,
+      "sha256": "de9ec8dd78210fe651e73e83fc9d4775a674fe013c8291c4190c4a07d78b6127"
+    },
+    {
+      "name": "graveship4v4v4v4",
+      "size": 121514,
+      "slimeVersion": 13,
+      "sha256": "de9ec8dd78210fe651e73e83fc9d4775a674fe013c8291c4190c4a07d78b6127"
+    },
+    {
+      "name": "helltemple3v3v3v3",
+      "size": 130049,
+      "slimeVersion": 13,
+      "sha256": "cc3ce897435a14cd2172000091939fd0363ae288e5f9069972aeb1c72046bb1d"
+    },
+    {
+      "name": "helltemple4v4v4v4",
+      "size": 130049,
+      "slimeVersion": 13,
+      "sha256": "cc3ce897435a14cd2172000091939fd0363ae288e5f9069972aeb1c72046bb1d"
+    },
+    {
+      "name": "Highset",
+      "size": 226389,
+      "slimeVersion": 13,
+      "sha256": "f84483b4d5b1e0665f71587f58ebbf889740f5ccfc8c7ec9b50b7644db1c5580"
+    },
+    {
+      "name": "inca1v1",
+      "size": 171288,
+      "slimeVersion": 13,
+      "sha256": "07b445c35f3d1976d517c4ab5b075ecb5e0393a1e4e3f55cc831301af084b5ca"
+    },
+    {
+      "name": "inca2v2",
+      "size": 171288,
+      "slimeVersion": 13,
+      "sha256": "07b445c35f3d1976d517c4ab5b075ecb5e0393a1e4e3f55cc831301af084b5ca"
+    },
+    {
+      "name": "invasion3v3v3v3",
+      "size": 64805,
+      "slimeVersion": 13,
+      "sha256": "8ce860e7e5c21c1e687c343ed998f4845ce131eb5930cb5e1e68ab7f93e168b3"
+    },
+    {
+      "name": "invasion4v4v4v4",
+      "size": 64805,
+      "slimeVersion": 13,
+      "sha256": "8ce860e7e5c21c1e687c343ed998f4845ce131eb5930cb5e1e68ab7f93e168b3"
+    },
+    {
+      "name": "Jagged",
+      "size": 65159,
+      "slimeVersion": 13,
+      "sha256": "c16833c00e619c51c3355259d321623c4aa8d562c5ba83e986afea7a6aa91b11"
+    },
+    {
+      "name": "Jagged2v2",
+      "size": 63745,
+      "slimeVersion": 13,
+      "sha256": "0f0684e412097189e33dee3b3b0491ccb02f3e7734098daedb4f6e4af85a72bc"
+    },
+    {
+      "name": "jurassic3v3v3v3",
+      "size": 114584,
+      "slimeVersion": 13,
+      "sha256": "6c2522c3e42e3d3c42639ae8ceee064f6e19347416375bdcf8b570c550c0617a"
+    },
+    {
+      "name": "jurassic4v4v4v4",
+      "size": 114584,
+      "slimeVersion": 13,
+      "sha256": "6c2522c3e42e3d3c42639ae8ceee064f6e19347416375bdcf8b570c550c0617a"
+    },
+    {
+      "name": "lectus3v3v3v3",
+      "size": 66413,
+      "slimeVersion": 13,
+      "sha256": "b31b52e22802e516c31024711c837740c9dac74cd7cff3738191cd38a5a5a5e3"
+    },
+    {
+      "name": "lectus4v4v4v4",
+      "size": 66413,
+      "slimeVersion": 13,
+      "sha256": "b31b52e22802e516c31024711c837740c9dac74cd7cff3738191cd38a5a5a5e3"
+    },
+    {
+      "name": "lighthouse",
+      "size": 113054,
+      "slimeVersion": 13,
+      "sha256": "2b03b61e85710b40a3ef0234ebead79619d511994d4728cbec958dcdcc914812"
+    },
+    {
+      "name": "lighthouse1v1",
+      "size": 114036,
+      "slimeVersion": 13,
+      "sha256": "0f17397c12a4aeaaaa64cf0f3227c81c58c0501ac8e8cbe257495ba010409907"
+    },
+    {
+      "name": "lighthouse2",
+      "size": 113054,
+      "slimeVersion": 13,
+      "sha256": "2b03b61e85710b40a3ef0234ebead79619d511994d4728cbec958dcdcc914812"
+    },
+    {
+      "name": "lighthouse2v2",
+      "size": 114036,
+      "slimeVersion": 13,
+      "sha256": "0f17397c12a4aeaaaa64cf0f3227c81c58c0501ac8e8cbe257495ba010409907"
+    },
+    {
+      "name": "lighthouse3",
+      "size": 64737,
+      "slimeVersion": 13,
+      "sha256": "4cf1c260974a2c48bcc4884564c76b97ce79b52b7ffa2fc28b1cb70d2bc45605"
+    },
+    {
+      "name": "lighthouse4",
+      "size": 64604,
+      "slimeVersion": 13,
+      "sha256": "eee2a42410a81c14b17f2890121a7c68e52622030267b829d788d5a7f2202fb6"
+    },
+    {
+      "name": "lighthouse_1",
+      "size": 19254,
+      "slimeVersion": 13,
+      "sha256": "19607e585510afc1e8fdf7c9dd3164fa827ce5a1550a75ea28cdea05b07d1c62"
+    },
+    {
+      "name": "lightstone1v1",
+      "size": 133261,
+      "slimeVersion": 13,
+      "sha256": "e43614f62dc1464bfef6aeb0b2d33907ceb70a6d08bbb9ddea373e3dcf29e6ff"
+    },
+    {
+      "name": "lightstone2v2",
+      "size": 133261,
+      "slimeVersion": 13,
+      "sha256": "e43614f62dc1464bfef6aeb0b2d33907ceb70a6d08bbb9ddea373e3dcf29e6ff"
+    },
+    {
+      "name": "lionstemple4v4",
+      "size": 56344,
+      "slimeVersion": 13,
+      "sha256": "75151e4ce024cefd2a1035d30736f0ec45d2c1d03b2bc85ef0dc3330a588565a"
+    },
+    {
+      "name": "mosdalr",
+      "size": 160574,
+      "slimeVersion": 13,
+      "sha256": "142fa7c13cd1d9654669f157b4555075f7b6910e3adf0ddf2f0665e1feff4540"
+    },
+    {
+      "name": "Museum",
+      "size": 245976,
+      "slimeVersion": 13,
+      "sha256": "eb9cbd236152ec69c0c8974b0717bc620817d23b373616e783a704b80aced522"
+    },
+    {
+      "name": "mushroom",
+      "size": 57265,
+      "slimeVersion": 13,
+      "sha256": "b664d2686c35054bfae8750d2249f509b1e429a037a7a5483353943a254a4928"
+    },
+    {
+      "name": "mushroom2v2",
+      "size": 57386,
+      "slimeVersion": 13,
+      "sha256": "424bb132664e0d2698a8462a9a2870b74c90ac81a55eda0b731b9843967a1c30"
+    },
+    {
+      "name": "mystic1v1",
+      "size": 68648,
+      "slimeVersion": 13,
+      "sha256": "22842768f095e10a9a23e7ccc9ff74ef18b93279c9c27afb1c7c947381c10586"
+    },
+    {
+      "name": "mystic2v2",
+      "size": 68648,
+      "slimeVersion": 13,
+      "sha256": "22842768f095e10a9a23e7ccc9ff74ef18b93279c9c27afb1c7c947381c10586"
+    },
+    {
+      "name": "Neon",
+      "size": 326066,
+      "slimeVersion": 13,
+      "sha256": "4bc2ce0432013645a31c2481614c50cd78fd0389dc78d60f0fa736dfc04c3825"
+    },
+    {
+      "name": "nice",
+      "size": 126092,
+      "slimeVersion": 13,
+      "sha256": "dcfb65376f4b35ce3d1912952007d0ed7a57c5e84f4736c9296a6f117224c80a"
+    },
+    {
+      "name": "nutcracker1v1",
+      "size": 135271,
+      "slimeVersion": 13,
+      "sha256": "43e1222aacb500f6c1bf8a5017c19eb363ba8845fefa4869b706039dfef0fbfe"
+    },
+    {
+      "name": "nutcracker2v2",
+      "size": 135271,
+      "slimeVersion": 13,
+      "sha256": "43e1222aacb500f6c1bf8a5017c19eb363ba8845fefa4869b706039dfef0fbfe"
+    },
+    {
+      "name": "orchestra1v1",
+      "size": 97674,
+      "slimeVersion": 13,
+      "sha256": "65ed4979fd37488c2a7dc0c9ae739b19aeab96553b3ff372a66604a776e4cbce"
+    },
+    {
+      "name": "orchestra2v2",
+      "size": 97674,
+      "slimeVersion": 13,
+      "sha256": "65ed4979fd37488c2a7dc0c9ae739b19aeab96553b3ff372a66604a776e4cbce"
+    },
+    {
+      "name": "pernicious",
+      "size": 92115,
+      "slimeVersion": 13,
+      "sha256": "c260e8c248e9180eda90cfa37199f98cc09d357682891e306ac95972227c5bd7"
+    },
+    {
+      "name": "pernicious1v1",
+      "size": 99193,
+      "slimeVersion": 13,
+      "sha256": "72b7fda8a5e1b0ff6a334d2bcde8d8bab51a6a4881ad19bd10e444f8e2ed031e"
+    },
+    {
+      "name": "pernicious2",
+      "size": 92115,
+      "slimeVersion": 13,
+      "sha256": "c260e8c248e9180eda90cfa37199f98cc09d357682891e306ac95972227c5bd7"
+    },
+    {
+      "name": "pernicious2v2",
+      "size": 99193,
+      "slimeVersion": 13,
+      "sha256": "72b7fda8a5e1b0ff6a334d2bcde8d8bab51a6a4881ad19bd10e444f8e2ed031e"
+    },
+    {
+      "name": "pernicious_1",
+      "size": 18296,
+      "slimeVersion": 13,
+      "sha256": "23559a624310f7db29483fc1a1e02d66b18f2f69b09119e6167480aa0015b551"
+    },
+    {
+      "name": "pharoah3v3v3v3",
+      "size": 115089,
+      "slimeVersion": 13,
+      "sha256": "aa2e2d0756efc273a88f84fb871a63aeca76985ee28d0d4ac297f0ccc7289db0"
+    },
+    {
+      "name": "pharoah4v4v4v4",
+      "size": 115089,
+      "slimeVersion": 13,
+      "sha256": "aa2e2d0756efc273a88f84fb871a63aeca76985ee28d0d4ac297f0ccc7289db0"
+    },
+    {
+      "name": "picnic",
+      "size": 36522,
+      "slimeVersion": 13,
+      "sha256": "02ea1ea2d9708868f7be6b285a7ab35061b969e74ca7ab91434139f35fad3df1"
+    },
+    {
+      "name": "picnic4v4",
+      "size": 35309,
+      "slimeVersion": 13,
+      "sha256": "3aec3139b18186587cbb4556ebd2ff173b52013b9d0ca86d023d2976aeba058e"
+    },
+    {
+      "name": "pirate",
+      "size": 74957,
+      "slimeVersion": 13,
+      "sha256": "5143bc6e2463f8d923af2e3562076c85b71180b322b18a825e870fe90b262d79"
+    },
+    {
+      "name": "pirate2v2",
+      "size": 75282,
+      "slimeVersion": 13,
+      "sha256": "6e92e46dbdb52d7faed519f23d32469ff6e967e55de28a23eb2f2560c4f251af"
+    },
+    {
+      "name": "planet983v3v3v3",
+      "size": 163589,
+      "slimeVersion": 13,
+      "sha256": "8104eb6baf9ec8fc4df76089fd99fe4c81362613839e9ca6086267626f5d6c0f"
+    },
+    {
+      "name": "planet984v4v4v4",
+      "size": 163759,
+      "slimeVersion": 13,
+      "sha256": "3f3c24ed71fb9a89ee782f64d2642ddf2b6e71df30a11fd1b2774b4f8af0099e"
+    },
+    {
+      "name": "polemus",
+      "size": 315083,
+      "slimeVersion": 13,
+      "sha256": "9d04856a521fb557468e400d4a0ad7d1ccb2eab3d96881d59b065fcc4a1a293b"
+    },
+    {
+      "name": "pvp1",
+      "size": 10228,
+      "slimeVersion": 13,
+      "sha256": "4127d004f18a5e0d935b010e3fe7b52a1e143c8c585ce3a23de011522c0dfccb"
+    },
+    {
+      "name": "pvp4",
+      "size": 132121,
+      "slimeVersion": 13,
+      "sha256": "a53ee0e20ff05521f205c846ca459d1e81e91215115d5482b525f31ab34cf364"
+    },
+    {
+      "name": "pvplobby",
+      "size": 803001,
+      "slimeVersion": 13,
+      "sha256": "9ea43ec518ac7b6d28706d1786ed74e6a1d7789abfb119c3c08745f6994d5bfc"
+    },
+    {
+      "name": "rick",
+      "size": 28156,
+      "slimeVersion": 13,
+      "sha256": "f20725c0982dd78d855b4b6a0babf455ed060a7c7be62020c907fd43a93e752a"
+    },
+    {
+      "name": "rooftop1v1",
+      "size": 444684,
+      "slimeVersion": 13,
+      "sha256": "cf0cd123e57c60a805004b8bd0ac1971dd189ffd7e41cfbee603f788b79f39a2"
+    },
+    {
+      "name": "rooftop2v2",
+      "size": 444684,
+      "slimeVersion": 13,
+      "sha256": "cf0cd123e57c60a805004b8bd0ac1971dd189ffd7e41cfbee603f788b79f39a2"
+    },
+    {
+      "name": "rooted1v1",
+      "size": 115273,
+      "slimeVersion": 13,
+      "sha256": "2e57abbd9fbc7330e299b3ad3bd4f3a90ca8f76bad80766003b22b22969b6c1c"
+    },
+    {
+      "name": "rooted2v2",
+      "size": 115273,
+      "slimeVersion": 13,
+      "sha256": "2e57abbd9fbc7330e299b3ad3bd4f3a90ca8f76bad80766003b22b22969b6c1c"
+    },
+    {
+      "name": "rootedcancau",
+      "size": 114901,
+      "slimeVersion": 13,
+      "sha256": "7d56fc264b07d4d50aae47157845210cb96771f57877cb41c7662a056fd14886"
+    },
+    {
+      "name": "ruins",
+      "size": 43613,
+      "slimeVersion": 13,
+      "sha256": "0bc175a361bb960a3bbf76929efe61ee00e8d68fc4123b50df8cbbbb5404efe9"
+    },
+    {
+      "name": "ruins4v4",
+      "size": 42560,
+      "slimeVersion": 13,
+      "sha256": "e2df8347b0d636b84217242b2d24f167c29a4ebeaf17fc486dd3aa6ce0d27b5c"
+    },
+    {
+      "name": "sandcastle3v3v3v3",
+      "size": 86090,
+      "slimeVersion": 13,
+      "sha256": "4c714fcfbf4d1610f250b9bc03f7e7fe9ebb229b79604b9227f8dbd9a28652d6"
+    },
+    {
+      "name": "sandcastle4v4v4v4",
+      "size": 86090,
+      "slimeVersion": 13,
+      "sha256": "4c714fcfbf4d1610f250b9bc03f7e7fe9ebb229b79604b9227f8dbd9a28652d6"
+    },
+    {
+      "name": "sandgreek",
+      "size": 137504,
+      "slimeVersion": 13,
+      "sha256": "ac605fffc004db0d4e6d6865991647f98f2541c9f243ed61e170862a8ed2d9b8"
+    },
+    {
+      "name": "sandgreek2v2",
+      "size": 151668,
+      "slimeVersion": 13,
+      "sha256": "66cd848eab40589e324f271e171648c41dcbc684eb6cc51430db82d5a7b68cf6"
+    },
+    {
+      "name": "ship",
+      "size": 55415,
+      "slimeVersion": 13,
+      "sha256": "58125f589741f5ff907641ca5d3aab69bc58bbf8daa6f1fb55aa942f402eaa70"
+    },
+    {
+      "name": "ship2v2",
+      "size": 54894,
+      "slimeVersion": 13,
+      "sha256": "e9e310b1d9917af5bdb2e1796ec185eec1f264b59b6ab9924b6fe798cb877563"
+    },
+    {
+      "name": "skyrise1v1",
+      "size": 269661,
+      "slimeVersion": 13,
+      "sha256": "8d3dad33da3fb8bc4879fcd3669c8805cc7556941d372c1c6af072bffbc8bf54"
+    },
+    {
+      "name": "skyrise2v2",
+      "size": 269825,
+      "slimeVersion": 13,
+      "sha256": "4b5840e7b0ab4c240c2dcec93751c898cb0e506d2df27d46e0c0558f7498efe2"
+    },
+    {
+      "name": "solace1v1",
+      "size": 93538,
+      "slimeVersion": 13,
+      "sha256": "3dd7fd5f4e124367b11d68181ce468d787032b2363cfdb920366ab3ee2780a62"
+    },
+    {
+      "name": "solace2v2",
+      "size": 93538,
+      "slimeVersion": 13,
+      "sha256": "3dd7fd5f4e124367b11d68181ce468d787032b2363cfdb920366ab3ee2780a62"
+    },
+    {
+      "name": "solacepearl",
+      "size": 93538,
+      "slimeVersion": 13,
+      "sha256": "3dd7fd5f4e124367b11d68181ce468d787032b2363cfdb920366ab3ee2780a62"
+    },
+    {
+      "name": "speedway",
+      "size": 44634,
+      "slimeVersion": 13,
+      "sha256": "0d7620079628960ee61f37324f74894ea20a6b8257884728f0ae26379eb831e8"
+    },
+    {
+      "name": "speedway1v1",
+      "size": 43218,
+      "slimeVersion": 13,
+      "sha256": "2af5216d98fd25bf34a1a4bfafde897b88130a439a81e05cea1741d01ca71dab"
+    },
+    {
+      "name": "speedway2",
+      "size": 44634,
+      "slimeVersion": 13,
+      "sha256": "0d7620079628960ee61f37324f74894ea20a6b8257884728f0ae26379eb831e8"
+    },
+    {
+      "name": "speedway2v2",
+      "size": 43218,
+      "slimeVersion": 13,
+      "sha256": "2af5216d98fd25bf34a1a4bfafde897b88130a439a81e05cea1741d01ca71dab"
+    },
+    {
+      "name": "speedway_1",
+      "size": 13130,
+      "slimeVersion": 13,
+      "sha256": "eb714b333fbc87662f71de9ca406b770db241c091bf1a75dcd3ea7bba402c8e5"
+    },
+    {
+      "name": "Spleef",
+      "size": 2519986,
+      "slimeVersion": 13,
+      "sha256": "9075343a2a342f7c161459639d67290daf821376b135bbddd5a56177c2dd5474"
+    },
+    {
+      "name": "steampunk1v1",
+      "size": 165652,
+      "slimeVersion": 13,
+      "sha256": "1e4caaf255da23e23f99aae88f873a1cdb987622851819e1cb4f2d89313dd6a3"
+    },
+    {
+      "name": "steampunk2v2",
+      "size": 165652,
+      "slimeVersion": 13,
+      "sha256": "1e4caaf255da23e23f99aae88f873a1cdb987622851819e1cb4f2d89313dd6a3"
+    },
+    {
+      "name": "stoneage",
+      "size": 65915,
+      "slimeVersion": 13,
+      "sha256": "139fdf7d9f3ed1087ef273b6820482a8978ec4502b282a32c9f42bcb340102e3"
+    },
+    {
+      "name": "stoneage2v2",
+      "size": 65915,
+      "slimeVersion": 13,
+      "sha256": "139fdf7d9f3ed1087ef273b6820482a8978ec4502b282a32c9f42bcb340102e3"
+    },
+    {
+      "name": "stoneheng",
+      "size": 34384,
+      "slimeVersion": 13,
+      "sha256": "a1a68783cd63c4737a593dbf4add3af8e0e01b2bf657aa3899726b66fe898185"
+    },
+    {
+      "name": "stoneheng2v2",
+      "size": 35185,
+      "slimeVersion": 13,
+      "sha256": "699128efaf07e87ee828d74e84b7be471a626a47176b1c78cad19df842b14cfb"
+    },
+    {
+      "name": "submerged1v1",
+      "size": 44706,
+      "slimeVersion": 13,
+      "sha256": "a249a8fa661e58dc80bde232a8051fb9a5109c5a9108cbb2adfb70b99d7f0043"
+    },
+    {
+      "name": "submerged2v2",
+      "size": 44706,
+      "slimeVersion": 13,
+      "sha256": "a249a8fa661e58dc80bde232a8051fb9a5109c5a9108cbb2adfb70b99d7f0043"
+    },
+    {
+      "name": "sumok",
+      "size": 146045,
+      "slimeVersion": 13,
+      "sha256": "109c4965919dee480228a833b2353a1a4711b2c28f0f7b7e5fdc86857ba137e4"
+    },
+    {
+      "name": "swashbuckle3v3v3v3",
+      "size": 60176,
+      "slimeVersion": 13,
+      "sha256": "9189a2c5dbdf39e40a0a3cc62ba4d3a7f78d47a3f6281bb40b6e3e9ff1240a23"
+    },
+    {
+      "name": "swashbuckle4v4v4v4",
+      "size": 60176,
+      "slimeVersion": 13,
+      "sha256": "9189a2c5dbdf39e40a0a3cc62ba4d3a7f78d47a3f6281bb40b6e3e9ff1240a23"
+    },
+    {
+      "name": "swlobby",
+      "size": 333696,
+      "slimeVersion": 13,
+      "sha256": "53196b7b634484a9a256421a4e3db96608d6dce96f387259821f89ecf012e454"
+    },
+    {
+      "name": "swlobby1",
+      "size": 231373,
+      "slimeVersion": 13,
+      "sha256": "c05f17716af7b28c5001a1972f091ecb1b7dabf87121ae9829c57422d73ae06f"
+    },
+    {
+      "name": "swlobby2",
+      "size": 104957,
+      "slimeVersion": 13,
+      "sha256": "0c77b6a4a8d26087af2f5c35c6a473cc4b5f3e6b7bedc0c7c6a566ebab98684a"
+    },
+    {
+      "name": "swlobby3",
+      "size": 255798,
+      "slimeVersion": 13,
+      "sha256": "b3cf3fc94588181c8e275b6df571b0a9cf1a6e5145d727948e6d0f9f3093a090"
+    },
+    {
+      "name": "swlobby4",
+      "size": 112477,
+      "slimeVersion": 13,
+      "sha256": "c18993b91305f4e7739ac84855fbd226a123c08020ee7682404ae173e2db1822"
+    },
+    {
+      "name": "swlobby5",
+      "size": 166819,
+      "slimeVersion": 13,
+      "sha256": "f700ca706f1d7765a9bb256db27005ae1344336824ec0677b976c6ce872cdc55"
+    },
+    {
+      "name": "swlobby6",
+      "size": 889161,
+      "slimeVersion": 13,
+      "sha256": "5db2f6f8d4b8da5634311fc78bdadeec343ca4d0a83f2d3fba7373b07c372b50"
+    },
+    {
+      "name": "swlobby7",
+      "size": 368933,
+      "slimeVersion": 13,
+      "sha256": "b3fd61e8f8d20f582b08146737e778316564ac07456f47653c6179db6600b072"
+    },
+    {
+      "name": "tb1",
+      "size": 2200390,
+      "slimeVersion": 13,
+      "sha256": "3835185b81ace8a6e05ea82a2d0d2842ce3369e9056ceed326802a5771af4de4"
+    },
+    {
+      "name": "tblh",
+      "size": 21438,
+      "slimeVersion": 13,
+      "sha256": "3769a4fda4232fd61f6bce879f25149be54a672e41df5884dbb77831106cf7e6"
+    },
+    {
+      "name": "tblh2v2",
+      "size": 20605,
+      "slimeVersion": 13,
+      "sha256": "346916c8ae26e8b6e275048e525283db2549ded73719a6a50c7a32ae07211fdd"
+    },
+    {
+      "name": "tblh4v4",
+      "size": 20634,
+      "slimeVersion": 13,
+      "sha256": "fbe5da1fb70ce4a12e555d4306adf2ca642bf7c0db0f03c283470e34c4033180"
+    },
+    {
+      "name": "tblobby",
+      "size": 33522,
+      "slimeVersion": 13,
+      "sha256": "16da6311d4867aa2075004b084f4e5e61f47ad9edb1f2be1d0df4b975ad1ae29"
+    },
+    {
+      "name": "tblobby1",
+      "size": 271,
+      "slimeVersion": 13,
+      "sha256": "72115a9076f70f23fcbd070620ec2ffd9a80886de79b0e282a317404e6dced05"
+    },
+    {
+      "name": "tblobby2",
+      "size": 522930,
+      "slimeVersion": 13,
+      "sha256": "b7596ed4de58a3cb4063de5009d5c4fee6d71d3b396d976396177a696c34ee70"
+    },
+    {
+      "name": "tblobby3",
+      "size": 129073,
+      "slimeVersion": 13,
+      "sha256": "c87016f7963c8b7cec0cd4273974bfc5abb07258aaf4d1ec5bf7649309511267"
+    },
+    {
+      "name": "tblobby4",
+      "size": 479725,
+      "slimeVersion": 13,
+      "sha256": "071223dffa69b2540885e552699ec9bc017e9b753d75fcbbf58046df0fefbfc0"
+    },
+    {
+      "name": "tblobby5",
+      "size": 792120,
+      "slimeVersion": 13,
+      "sha256": "642109c5f952632065a3d462efd8e0bcca1c192b93c5d4ce06088d43ad7a6c87"
+    },
+    {
+      "name": "temple3v3v3v3",
+      "size": 79536,
+      "slimeVersion": 13,
+      "sha256": "4a47844cb94c1726c411b3e6144affd4ba58c280f0bb4c0463154a063ba1d534"
+    },
+    {
+      "name": "temple4v4v4v4",
+      "size": 79536,
+      "slimeVersion": 13,
+      "sha256": "4a47844cb94c1726c411b3e6144affd4ba58c280f0bb4c0463154a063ba1d534"
+    },
+    {
+      "name": "tnt",
+      "size": 56534,
+      "slimeVersion": 13,
+      "sha256": "164641961cafd8fdd0e8f9b5ab61ff0cbdbbe80da0020e8f7af72350ea7be682"
+    },
+    {
+      "name": "tnt1",
+      "size": 493,
+      "slimeVersion": 13,
+      "sha256": "3dcb8be3a5900f0c040cbe002bc6ccac6793dd86579e7a23350cdb3fd50f6e51"
+    },
+    {
+      "name": "tnt2",
+      "size": 111211,
+      "slimeVersion": 13,
+      "sha256": "7f2bdfc7dd5a6b1e1318c1fd66e5a247952afb20b6fe4e43147942ac78ddbd45"
+    },
+    {
+      "name": "tnt3",
+      "size": 435124,
+      "slimeVersion": 13,
+      "sha256": "2e0555c50c03bfc92497f702842b78695a8ee88f0cda2fe387b2d30a119f6f05"
+    },
+    {
+      "name": "tnt4",
+      "size": 433352,
+      "slimeVersion": 13,
+      "sha256": "c6665911e3da863168b93128367f412e566e3b6ae0c7c7acbff9d4728c06b679"
+    },
+    {
+      "name": "tnt5",
+      "size": 23023,
+      "slimeVersion": 13,
+      "sha256": "470d951bce0385a9ec6fc3c012f73b88069b4a7aa5f14cbedf93e7d8eac7433c"
+    },
+    {
+      "name": "tntlobby",
+      "size": 271971,
+      "slimeVersion": 13,
+      "sha256": "14571bb2bf3bfb83bd7a89c0a84d6de32ddc2f178ec38dded77682039c80aa8d"
+    },
+    {
+      "name": "tntlobby1",
+      "size": 20894,
+      "slimeVersion": 13,
+      "sha256": "39828ec187e351af48d356bffe7a634c2f34dada46e13d36135fa11eb5f10ca5"
+    },
+    {
+      "name": "tntrun1",
+      "size": 111213,
+      "slimeVersion": 13,
+      "sha256": "ee9b8c76af9da48726d99a9700c345747b9f734f4c0b9a0e39d5044e8648f92e"
+    },
+    {
+      "name": "toro1v1",
+      "size": 132004,
+      "slimeVersion": 13,
+      "sha256": "2c24db1a9d3f2528b29193b5ccd6c4f8259660a0e777a1f76af9813a63d7be46"
+    },
+    {
+      "name": "toro2v2",
+      "size": 132004,
+      "slimeVersion": 13,
+      "sha256": "2c24db1a9d3f2528b29193b5ccd6c4f8259660a0e777a1f76af9813a63d7be46"
+    },
+    {
+      "name": "torocancau",
+      "size": 131387,
+      "slimeVersion": 13,
+      "sha256": "7bf6d6f92a298c8500e37d0f20c969425854f65940b0f8908aab5a453ea07c07"
+    },
+    {
+      "name": "toroluckyblock",
+      "size": 132004,
+      "slimeVersion": 13,
+      "sha256": "2c24db1a9d3f2528b29193b5ccd6c4f8259660a0e777a1f76af9813a63d7be46"
+    },
+    {
+      "name": "treenan3v3v3v3",
+      "size": 51563,
+      "slimeVersion": 13,
+      "sha256": "15bd66f1ca9e335e67959387e4d370cfc9c74dba774126b06c5cc7a9a3f1adc8"
+    },
+    {
+      "name": "treenan4v4v4v4",
+      "size": 51563,
+      "slimeVersion": 13,
+      "sha256": "15bd66f1ca9e335e67959387e4d370cfc9c74dba774126b06c5cc7a9a3f1adc8"
+    },
+    {
+      "name": "unchained3v3v3v3",
+      "size": 94265,
+      "slimeVersion": 13,
+      "sha256": "8f6fb4f0a9e51299d350b992eee50088eed6325b09778a75cdae07fa174eb1d8"
+    },
+    {
+      "name": "unchained4v4v4v4",
+      "size": 94265,
+      "slimeVersion": 13,
+      "sha256": "8f6fb4f0a9e51299d350b992eee50088eed6325b09778a75cdae07fa174eb1d8"
+    },
+    {
+      "name": "varyth",
+      "size": 203889,
+      "slimeVersion": 13,
+      "sha256": "2965479b4b1d8f466291be420302bdc1c3546e4e44ff25283969bd4686354672"
+    },
+    {
+      "name": "waterfall1v1",
+      "size": 146440,
+      "slimeVersion": 13,
+      "sha256": "45e211bc1f84a5bb2a8cde9041b5a70a6cbc02d3b818828b5701996ea32b3dd5"
+    },
+    {
+      "name": "waterfall2v2",
+      "size": 146440,
+      "slimeVersion": 13,
+      "sha256": "45e211bc1f84a5bb2a8cde9041b5a70a6cbc02d3b818828b5701996ea32b3dd5"
+    },
+    {
+      "name": "whitecrystal",
+      "size": 90291,
+      "slimeVersion": 13,
+      "sha256": "e9c361a0a3749479aff2fabcf422418753347363a91435484cbd03141aec2b3c"
+    },
+    {
+      "name": "winter",
+      "size": 81678,
+      "slimeVersion": 13,
+      "sha256": "5778f7d5dea1e4e0ca069a504dcd3b2d9cda5555d71d66ae3ca50c392e920bd0"
+    },
+    {
+      "name": "winter2",
+      "size": 81862,
+      "slimeVersion": 13,
+      "sha256": "b0bdaa99f2e044c14a11771ed8f4f91e114a4e7a9f85ea26aa4e4d902dac2cfa"
+    },
+    {
+      "name": "wizard",
+      "size": 338965,
+      "slimeVersion": 13,
+      "sha256": "292e1d153bd40ec5b2997aa3a7ce8c790973dac4efb257043676e1d96de4beac"
+    },
+    {
+      "name": "world",
+      "size": 226043,
+      "slimeVersion": 13,
+      "sha256": "15d314117f2294f4a78136292a661aebd759d42897bd9f2d90ed4b3dd812396e"
+    },
+    {
+      "name": "yue1v1",
+      "size": 97790,
+      "slimeVersion": 13,
+      "sha256": "b0522bb011f66a681fc456811f648f5a620e13afed935c3bf64e333fe4553a54"
+    },
+    {
+      "name": "yue2v2",
+      "size": 98064,
+      "slimeVersion": 13,
+      "sha256": "91588ed1455909ae0b49addb58da4ddd8d9886deddaeea73874c685f4bee9173"
+    },
+    {
+      "name": "Yue_1",
+      "size": 19431,
+      "slimeVersion": 13,
+      "sha256": "495cc81617c5ddbc8d412df6061d9c96883dc5f03af5f4764870c4681569a860"
+    },
+    {
+      "name": "zarzul1v1",
+      "size": 140835,
+      "slimeVersion": 13,
+      "sha256": "ecc5c033ded9b2a01df396c8939d87f3647515bf1ee53960301455f92aee971b"
+    },
+    {
+      "name": "zarzul2v2",
+      "size": 140835,
+      "slimeVersion": 13,
+      "sha256": "ecc5c033ded9b2a01df396c8939d87f3647515bf1ee53960301455f92aee971b"
+    }
+  ],
+  "excluded": [
+    {
+      "name": "Aquarius",
+      "size": 73986,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Clearing",
+      "size": 81826,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Crumble",
+      "size": 53985,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "DessertedIslands",
+      "size": 48605,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Entangled",
+      "size": 136415,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Fossil",
+      "size": 101524,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Jinzhu",
+      "size": 43951,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "kitpvp",
+      "size": 403516,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "kitpvplobby",
+      "size": 61099,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "neonn",
+      "size": 352470,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Onionring",
+      "size": 52658,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Palette",
+      "size": 64568,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Plateau",
+      "size": 102477,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "RailRoad",
+      "size": 35943,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Sanctuary",
+      "size": 145445,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Senti",
+      "size": 50782,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Sentiel",
+      "size": 45558,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Skychurch",
+      "size": 79601,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Submerged",
+      "size": 59641,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Towers",
+      "size": 59784,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Tundra",
+      "size": 86250,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Villa",
+      "size": 73533,
+      "reason": "all zero bytes"
+    },
+    {
+      "name": "Winterhelm",
+      "size": 83496,
+      "reason": "all zero bytes"
+    }
+  ]
+}

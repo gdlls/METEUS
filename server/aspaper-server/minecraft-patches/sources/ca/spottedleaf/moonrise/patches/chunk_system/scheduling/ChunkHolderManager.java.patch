@@ -1,0 +1,117 @@
+--- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
++++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
+@@ -191,7 +_,9 @@
+         };
+     }
+ 
+-    public void close(final boolean save, final boolean halt) {
++    public void close(boolean save, boolean halt) { // ASP
++        if (this.world instanceof com.infernalsuite.asp.level.SlimeLevelInstance) save = false; // ASP
++
+         TickThread.ensureTickThread("Closing world off-main");
+         if (halt) {
+             LOGGER.info("Waiting 60s for chunk system to halt for world '" + WorldUtil.getWorldName(this.world) + "'");
+@@ -237,9 +_,20 @@
+     }
+ 
+     public void autoSave() {
++        // METEUS AGC start - a non-positive interval means autosave is off
++        // (bukkit.yml ticks-per.autosave: -1, which every METEUS role uses; the
++        // server loop already skips level autosave for it). Clamped to 1 here, it
++        // instead made every loaded chunk due every tick, re-serialising up to
++        // 24 chunks and their entities per world per tick (a third of a busy
++        // Arcade tick). Unload and shutdown saves are unchanged.
++        final long autoSaveInterval = PlatformHooks.get().configAutoSaveInterval(this.world);
++        if (autoSaveInterval <= 0L) {
++            return;
++        }
++        // METEUS AGC end
+         final List<NewChunkHolder> reschedule = new ArrayList<>();
+         final long currentTick = this.currentTick;
+-        final long maxSaveTime = currentTick - Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world));
++        final long maxSaveTime = currentTick - autoSaveInterval; // METEUS AGC - positive here
+         final int maxToSave = PlatformHooks.get().configMaxAutoSavePerTick(this.world);
+         for (int autoSaved = 0; autoSaved < maxToSave && !this.autoSaveQueue.isEmpty();) {
+             final NewChunkHolder holder = this.autoSaveQueue.first();
+@@ -808,6 +_,8 @@
+         return removeDelay <= 0L;
+     }
+ 
++    private Ticket[] agcRemovedTickets = new Ticket[4]; // METEUS AGC - tick() only, on the ticking thread
++
+     public void tick() {
+         ++this.currentTick;
+ 
+@@ -816,7 +_,9 @@
+         final List<ChunkProgressionTask> scheduledTasks = new ArrayList<>();
+         final List<NewChunkHolder> changedFullStatus = new ArrayList<>();
+ 
+-        Ticket[] removedList = new Ticket[4];
++        // METEUS AGC - reuse one grow-only buffer instead of a fresh array every tick that is
++        // re-grown for every chunk with more tickets (82% of the Lobby's server-thread allocation)
++        Ticket[] removedList = this.agcRemovedTickets;
+ 
+         for (final PrimitiveIterator.OfLong iterator = this.sectionToChunkToExpireCount.keyIterator(); iterator.hasNext();) {
+             final long sectionKey = iterator.nextLong();
+@@ -855,7 +_,7 @@
+                     final int levelBefore = getTicketLevelAt(tickets);
+ 
+                     if (tickets.size() > removedList.length) {
+-                        removedList = new Ticket[tickets.size()];
++                        removedList = this.agcRemovedTickets = new Ticket[Math.max(tickets.size(), removedList.length + (removedList.length >> 1))]; // METEUS AGC
+                     }
+                     final int removed = tickets.expireAndRemoveInto(removedList);
+                     final int levelAfter = getTicketLevelAt(tickets);
+@@ -881,6 +_,7 @@
+ 
+                     for (int i = 0; i < removed; ++i) {
+                         this.removeTicketCounter(removedList[i].getType(), chunkKey);
++                        removedList[i] = null; // METEUS AGC - the reused buffer must not keep expired tickets
+                     }
+                 }
+ 
+@@ -1152,7 +_,7 @@
+     public void processUnloads() {
+         TickThread.ensureTickThread("Cannot unload chunks off-main");
+ 
+-        if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
++        if (this.tickThreadBlocksTicketUpdates == Boolean.TRUE) { // AGC - the tick thread's flag is a field
+             throw new IllegalStateException("Cannot unload chunks recursively");
+         }
+         final int sectionShift = this.unloadQueue.coordinateShift; // sectionShift <= lock shift
+@@ -1405,18 +_,34 @@
+         return Boolean.FALSE;
+     });
+ 
++    // AGC start - the tick thread keeps its flag in a field. Each world has its
++    // own ThreadLocal above; as arena worlds reload, their stale entries pile up
++    // in the tick thread's ThreadLocalMap and every lookup (twice per world per
++    // tick, and on every entity section change) walked them: ~5% of an Arcade tick.
++    private Boolean tickThreadBlocksTicketUpdates = Boolean.FALSE;
++    // AGC end
++
+     public Boolean blockTicketUpdates() {
++        if (TickThread.isTickThread()) { // AGC start
++            final Boolean ret = this.tickThreadBlocksTicketUpdates;
++            this.tickThreadBlocksTicketUpdates = Boolean.TRUE;
++            return ret;
++        } // AGC end
+         final Boolean ret = BLOCK_TICKET_UPDATES.get();
+         BLOCK_TICKET_UPDATES.set(Boolean.TRUE);
+         return ret;
+     }
+ 
+     public void unblockTicketUpdates(final Boolean before) {
++        if (TickThread.isTickThread()) { // AGC start
++            this.tickThreadBlocksTicketUpdates = before;
++            return;
++        } // AGC end
+         BLOCK_TICKET_UPDATES.set(before);
+     }
+ 
+     public boolean processTicketUpdates() {
+-        if (BLOCK_TICKET_UPDATES.get() == Boolean.TRUE) {
++        if ((TickThread.isTickThread() ? this.tickThreadBlocksTicketUpdates : BLOCK_TICKET_UPDATES.get()) == Boolean.TRUE) { // AGC - field on the tick thread
+             throw new IllegalStateException("Cannot update ticket level while unloading chunks or updating entity manager");
+         }
+         final boolean isTickThread = TickThread.isTickThread();

@@ -1,0 +1,181 @@
+--- a/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
++++ b/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
+@@ -39,6 +_,7 @@
+     private final long concentricRingsSeed;
+     private final Map<Structure, List<StructurePlacement>> placementsForStructure = new Object2ObjectOpenHashMap<>();
+     private final Map<ConcentricRingsStructurePlacement, CompletableFuture<List<ChunkPos>>> ringPositions = new Object2ObjectArrayMap<>();
++    private final Map<ConcentricRingsStructurePlacement, List<RingSearch>> ringSearches = new Object2ObjectArrayMap<>(); // METEUS AGC
+     private boolean hasGeneratedPositions;
+     private final List<Holder<StructureSet>> possibleStructureSets;
+     public final org.spigotmc.SpigotWorldConfig conf; // Paper - Add missing structure set seed configs
+@@ -195,6 +_,64 @@
+             );
+     }
+ 
++    // METEUS AGC start - concentric-ring (stronghold) position searches get their
++    // own daemon pool, sized like the background pool so they finish as fast as
++    // before, but never ahead of other worlds' chunk generation work.
++    //
++    // Every world with a multi-noise overworld runs this search at load, and a
++    // minigame role loads dozens of them. The pool works through them in load
++    // order, so a world that needed its rings (a new chunk's structure starts)
++    // waited behind every other world's search, holding a chunk worker, and a
++    // synchronous chunk load behind that froze the server for over a minute.
++    // A thread that needs a world's rings now runs that world's not-yet-started
++    // searches itself; each search is the same task either way (its own forked
++    // random), so the positions are identical.
++    private static final class RingSearch implements Runnable {
++        private final java.util.function.Supplier<ChunkPos> search;
++        private final java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
++        final CompletableFuture<ChunkPos> result = new CompletableFuture<>();
++
++        RingSearch(java.util.function.Supplier<ChunkPos> search) {
++            this.search = search;
++        }
++
++        @Override
++        public void run() {
++            if (this.claimed.compareAndSet(false, true)) {
++                try {
++                    this.result.complete(this.search.get());
++                } catch (Throwable throwable) {
++                    this.result.completeExceptionally(throwable);
++                }
++            }
++        }
++    }
++
++    // Started at load, a multi-noise overworld's stronghold search (128 biome searches over the
++    // climate noise) took minutes of a core on every worker start - measured still using 0.9 of a
++    // core six minutes after an Arcade worker booted - for positions nothing on the network uses:
++    // the hubs and arenas never generate chunks that far out (ConcentricRingsStructurePlacement
++    // answers nearer chunks without the positions), and nobody locates strongholds. They are now
++    // computed when first needed, by the thread that needs them; same positions.
++    // -Dagc.structure-rings.prefetch=true starts them at load again.
++    private static final boolean AGC_PREFETCH_RINGS = Boolean.getBoolean("agc.structure-rings.prefetch");
++
++    private static final class StructureRingExecutor {
++        static final java.util.concurrent.ExecutorService INSTANCE;
++
++        static {
++            final java.util.concurrent.atomic.AtomicInteger ids = new java.util.concurrent.atomic.AtomicInteger(1);
++            INSTANCE = java.util.concurrent.Executors.newFixedThreadPool(Math.max(1, Util.maxAllowedExecutorThreads()), runnable -> {
++                Thread thread = new Thread(runnable, "Worker-StructureRings-" + ids.getAndIncrement());
++                thread.setDaemon(true);
++                thread.setPriority(Thread.NORM_PRIORITY - 1);
++                thread.setUncaughtExceptionHandler(Util::onThreadException);
++                return thread;
++            });
++        }
++    }
++    // METEUS AGC end
++
+     private CompletableFuture<List<ChunkPos>> generateRingPositions(Holder<StructureSet> structureSet, ConcentricRingsStructurePlacement placement) {
+         if (placement.count() == 0) {
+             return CompletableFuture.completedFuture(List.of());
+@@ -216,35 +_,51 @@
+             double d = randomSource.nextDouble() * Math.PI * 2.0;
+             int i = 0;
+             int i1 = 0;
++            // METEUS AGC start - with a single possible biome (every ASP slime
++            // world) each position is a short constant-cost scan. Queued on the
++            // shared background pool, these sat behind another world's overworld
++            // noise search (about a minute at startup), and a synchronous chunk
++            // load waiting on them froze the server. Compute them in place;
++            // each task already owns its forked random, so results are identical.
++            // Other worlds' searches run on a dedicated pool: on the shared
++            // background pool they also delayed every world's chunk generation
++            // steps (biome fill etc.) queued behind them.
++            final boolean searchInPlace = this.biomeSource.possibleBiomes().size() == 1;
++            final List<RingSearch> searches = new ArrayList<>(searchInPlace ? 0 : count);
++            // METEUS AGC end
+ 
+             for (int i2 = 0; i2 < count; i2++) {
+                 double d1 = 4 * distance + distance * i1 * 6 + (randomSource.nextDouble() - 0.5) * (distance * 2.5);
+                 int i3 = (int)Math.round(Math.cos(d) * d1);
+                 int i4 = (int)Math.round(Math.sin(d) * d1);
+                 RandomSource randomSource1 = randomSource.fork();
+-                list.add(
+-                    CompletableFuture.supplyAsync(
+-                        () -> {
+-                            Pair<BlockPos, Holder<Biome>> pair = this.biomeSource
+-                                .findBiomeHorizontal(
+-                                    SectionPos.sectionToBlockCoord(i3, 8),
+-                                    0,
+-                                    SectionPos.sectionToBlockCoord(i4, 8),
+-                                    112,
+-                                    holderSet::contains,
+-                                    randomSource1,
+-                                    this.randomState.sampler()
+-                                );
+-                            if (pair != null) {
+-                                BlockPos blockPos = pair.getFirst();
+-                                return new ChunkPos(SectionPos.blockToSectionCoord(blockPos.getX()), SectionPos.blockToSectionCoord(blockPos.getZ()));
+-                            } else {
+-                                return new ChunkPos(i3, i4);
+-                            }
+-                        },
+-                        Util.backgroundExecutor().forName("structureRings")
+-                    )
+-                );
++                // METEUS AGC start
++                java.util.function.Supplier<ChunkPos> search = () -> {
++                    Pair<BlockPos, Holder<Biome>> pair = this.biomeSource
++                        .findBiomeHorizontal(
++                            SectionPos.sectionToBlockCoord(i3, 8),
++                            0,
++                            SectionPos.sectionToBlockCoord(i4, 8),
++                            112,
++                            holderSet::contains,
++                            randomSource1,
++                            this.randomState.sampler()
++                        );
++                    if (pair != null) {
++                        BlockPos blockPos = pair.getFirst();
++                        return new ChunkPos(SectionPos.blockToSectionCoord(blockPos.getX()), SectionPos.blockToSectionCoord(blockPos.getZ()));
++                    } else {
++                        return new ChunkPos(i3, i4);
++                    }
++                };
++                if (searchInPlace) {
++                    list.add(CompletableFuture.supplyAsync(search, Runnable::run));
++                } else {
++                    RingSearch ringSearch = new RingSearch(search);
++                    searches.add(ringSearch);
++                    list.add(ringSearch.result);
++                }
++                // METEUS AGC end
+                 d += (Math.PI * 2) / spread;
+                 if (++i == spread) {
+                     i1++;
+@@ -255,6 +_,15 @@
+                 }
+             }
+ 
++            // METEUS AGC start - queue after the list is complete, so a helper never
++            // sees a partial list.
++            // The searches are not started at world load (see AGC_PREFETCH_RINGS): a thread that needs
++            // the positions runs them.
++            if (!searches.isEmpty()) {
++                this.ringSearches.put(placement, searches);
++                if (AGC_PREFETCH_RINGS) searches.forEach(StructureRingExecutor.INSTANCE::execute);
++            }
++            // METEUS AGC end
+             return Util.sequence(list).thenApply(completed -> {
+                 double d2 = stopwatch.stop().elapsed(TimeUnit.MILLISECONDS) / 1000.0;
+                 LOGGER.debug("Calculation for {} took {}s", structureSet, d2);
+@@ -273,6 +_,14 @@
+     public @Nullable List<ChunkPos> getRingPositionsFor(ConcentricRingsStructurePlacement placement) {
+         this.ensureStructuresGenerated();
+         CompletableFuture<List<ChunkPos>> completableFuture = this.ringPositions.get(placement);
++        // METEUS AGC start - run this world's searches that have not started yet
++        if (completableFuture != null && !completableFuture.isDone()) {
++            List<RingSearch> searches = this.ringSearches.get(placement);
++            if (searches != null) {
++                searches.forEach(RingSearch::run);
++            }
++        }
++        // METEUS AGC end
+         return completableFuture != null ? completableFuture.join() : null;
+     }
+ 

@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/block/entity/BannerBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BannerBlockEntity.java
+@@ -69,7 +_,10 @@
+     }
+ 
+     // Paper start - always send patterns to client
+-    ThreadLocal<Boolean> serialisingForNetwork = ThreadLocal.withInitial(() -> Boolean.FALSE);
++    // AGC - one flag per thread, not a ThreadLocal per banner: each banner's own
++    // ThreadLocal left an entry in the sending thread's map that went stale when
++    // the banner unloaded (arena worlds reload constantly), slowing every lookup.
++    static final ThreadLocal<Boolean> serialisingForNetwork = ThreadLocal.withInitial(() -> Boolean.FALSE);
+     @Override
+     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+         final Boolean wasSerialisingForNetwork = serialisingForNetwork.get();

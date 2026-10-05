@@ -1,0 +1,76 @@
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -745,6 +_,64 @@
+     // Paper end - optimise chunk tick iteration
+ 
+     void collectSpawningChunks(List<LevelChunk> output) {
++        // METEUS AGC: isChunkNearPlayer skips every player without a live (non-cancelled)
++        // PlayerNaturallySpawnCreaturesEvent. When no player of this level has one (mob
++        // spawning off, e.g. arena worlds), no chunk can qualify: skip the per-chunk scan,
++        // which otherwise walks every nearby player of every ticking chunk.
++        boolean anyEligiblePlayer = false;
++        for (final ServerPlayer player : this.level.players()) {
++            final com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = player.playerNaturallySpawnedEvent;
++            if (event != null && !event.isCancelled()) {
++                anyEligiblePlayer = true;
++                break;
++            }
++        }
++        if (!anyEligiblePlayer) return;
++        // METEUS AGC start - with few players in the level (arena worlds), test each ticking chunk
++        // against their positions in flat arrays instead of following chunk -> holder ->
++        // nearby-player list -> player -> event for every chunk. Same condition as
++        // isChunkNearPlayer: a player listed for the chunk (its SPAWN_RANGE square) with a live
++        // event, not a spectator, and closer than the event's spawn radius.
++        final List<ServerPlayer> agcLevelPlayers = this.level.players();
++        if (agcLevelPlayers.size() <= 32) {
++            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers agcNearby =
++                ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getNearbyPlayers();
++            final int size = agcLevelPlayers.size();
++            final int[] squareX = new int[size], squareZ = new int[size], squareRadius = new int[size];
++            final double[] posX = new double[size], posZ = new double[size], range = new double[size];
++            final int[] square = new int[3];
++            int count = 0;
++            for (final ServerPlayer player : agcLevelPlayers) {
++                final com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = player.playerNaturallySpawnedEvent;
++                if (event == null || event.isCancelled() || player.isSpectator() || !agcNearby.agcSpawnSquare(player, square)) continue;
++                squareX[count] = square[0];
++                squareZ[count] = square[1];
++                squareRadius[count] = square[2];
++                posX[count] = player.position().x;
++                posZ[count] = player.position().z;
++                range[count] = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
++                count++;
++            }
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> agcTicking = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
++            final LevelChunk[] agcRaw = agcTicking.getRawDataUnchecked();
++            final int agcSize = agcTicking.size();
++            Objects.checkFromToIndex(0, agcSize, agcRaw.length);
++            for (int c = 0; c < agcSize; ++c) {
++                final LevelChunk levelChunk = agcRaw[c];
++                final ChunkPos pos = levelChunk.getPos();
++                for (int i = 0; i < count; ++i) {
++                    if (Math.abs(pos.x - squareX[i]) > squareRadius[i] || Math.abs(pos.z - squareZ[i]) > squareRadius[i]) continue;
++                    final double dx = (double) SectionPos.sectionToBlockCoord(pos.x, 8) - posX[i];
++                    final double dz = (double) SectionPos.sectionToBlockCoord(pos.z, 8) - posZ[i];
++                    if (dx * dx + dz * dz < range[i]) {
++                        output.add(levelChunk);
++                        break;
++                    }
++                }
++            }
++            return;
++        }
++        // METEUS AGC end
+         // Paper start - optimise chunk tick iteration
+         final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
+ 
+@@ -1378,7 +_,7 @@
+                 flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
+                 // Paper end - Configurable entity tracking range by Y
+                 // CraftBukkit start - respect vanish API
+-                if (flag && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
++                if (flag && !player.getBukkitEntity().agcCanSee(this.entity)) { // Paper - only consider hits // METEUS AGC - same answer, no tracked-entity wrapper
+                     flag = false;
+                 }
+                 // CraftBukkit end
