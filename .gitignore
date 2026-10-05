@@ -32,3 +32,6 @@ __pycache__/
 .idea/
 *.iml
 .vscode/
+
+# Gradle wrapper jars are binaries but must stay tracked
+!**/gradle/wrapper/gradle-wrapper.jar

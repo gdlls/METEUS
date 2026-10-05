@@ -1,0 +1,6 @@
+name: MeteusCore
+version: '${version}'
+main: kr.meteus.core.MeteusCore
+api-version: '1.21.11'
+description: METEUS 공통 시스템(프로필·랭크·UI·표시·치장·네트워크)
+authors: [METEUS]

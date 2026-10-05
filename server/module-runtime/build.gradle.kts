@@ -1,4 +1,7 @@
-plugins { `java-library` }
+plugins {
+    `java-library`
+    `maven-publish`
+}
 
 dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
@@ -18,4 +21,16 @@ tasks.register<JavaExec>("contractTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("org.junit.platform.console.ConsoleLauncher")
     args("execute", "--select-class", "kr.meteus.server.modules.ModuleRuntimeTest", "--disable-banner")
+}
+
+// The server dev bundle lists this as a dependency, so the platform build resolves it from mavenLocal.
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            groupId = "${project.group}"
+            artifactId = project.name
+            version = "${project.version}"
+            from(components["java"])
+        }
+    }
 }
