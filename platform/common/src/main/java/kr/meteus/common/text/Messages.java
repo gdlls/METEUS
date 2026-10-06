@@ -98,6 +98,25 @@ public final class Messages {
         return Placeholder.component(name, value);
     }
 
+    /**
+     * A tag that makes its content run {@code command} when clicked: {@code <accept>[수락]</accept>}.
+     * (MiniMessage does not fill placeholders inside click arguments, so commands with names go here.)
+     */
+    public static TagResolver click(String name, String command) {
+        return Placeholder.styling(name, net.kyori.adventure.text.event.ClickEvent.runCommand(command));
+    }
+
+    /**
+     * A tag that colours its content with a colour written as a MiniMessage tag ({@code <green>},
+     * {@code <#FFB908>}), e.g. the rank name colour: {@code <namecolor><name></namecolor>}.
+     */
+    public static TagResolver color(String name, String colorTag) {
+        String value = colorTag.replace("<", "").replace(">", "").strip();
+        TextColor color = value.startsWith("#") ? TextColor.fromHexString(value) : NamedTextColor.NAMES.value(value);
+        if (color == null) throw new IllegalArgumentException("not a colour tag: " + colorTag);
+        return Placeholder.styling(name, color);
+    }
+
     /** A placeholder whose value is MiniMessage written by us (rank prefixes, tier labels). */
     public static TagResolver styled(String name, String miniMessage) {
         return Placeholder.parsed(name, miniMessage);

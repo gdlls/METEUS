@@ -1,0 +1,115 @@
+package kr.meteus.proxy.net;
+
+import com.google.gson.JsonObject;
+import com.velocitypowered.api.proxy.Player;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import kr.meteus.common.link.LinkConnection;
+import kr.meteus.common.link.LinkServer;
+import kr.meteus.proxy.MeteusProxy;
+
+/** What backends ask the proxy over the control link. */
+public final class LinkHandlers implements LinkServer.Listener {
+    /** Role of a console connection from tools/run.py (authenticated with the same secret). */
+    static final String OPERATOR = "operator";
+
+    private final MeteusProxy plugin;
+
+    public LinkHandlers(MeteusProxy plugin) {
+        this.plugin = plugin;
+    }
+
+    public Map<String, LinkConnection.Handler> handlers() {
+        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console);
+    }
+
+    @Override
+    public void connected(LinkServer.Peer peer, LinkConnection connection) {
+        if (peer.role().equals(OPERATOR)) return; // tools/run.py cmd: not a backend
+        if (plugin.backends().linked(peer.instance(), peer.role())) {
+            plugin.logger().info("Backend {} ({}) linked", peer.instance(), peer.role());
+            connection.send("network", plugin.backends().snapshot());
+        } else {
+            plugin.logger().warn("Backend {} linked but velocity.toml has no server of that name", peer.instance());
+            connection.close();
+        }
+    }
+
+    @Override
+    public void disconnected(LinkServer.Peer peer, LinkConnection connection) {
+        if (peer.role().equals(OPERATOR)) return;
+        // A replaced connection (backend restart) must not unregister the new one.
+        if (plugin.link().connection(peer.instance()) == null) {
+            plugin.backends().unlinked(peer.instance());
+            plugin.logger().info("Backend {} unlinked", peer.instance());
+        }
+    }
+
+    /**
+     * {@code {uuid, target}} where target is {@code lobby}, {@code role:<role>} or
+     * {@code instance:<id>}; answers {@code {ok, server}} or {@code {ok:false, error}}.
+     */
+    private CompletableFuture<JsonObject> transfer(LinkConnection connection, kr.meteus.common.link.LinkMessage message) {
+        UUID uuid = UUID.fromString(message.body().get("uuid").getAsString());
+        String target = message.body().get("target").getAsString();
+        Optional<Player> player = plugin.proxy().getPlayer(uuid);
+        if (player.isEmpty()) return CompletableFuture.completedFuture(error("offline"));
+        String current = player.get().getCurrentServer().map(s -> s.getServerInfo().getName()).orElse("");
+        Optional<Backends.Backend> backend;
+        if (target.equals("lobby")) backend = plugin.backends().pick("lobby", current);
+        else if (target.startsWith("role:")) backend = plugin.backends().pick(target.substring(5), current);
+        else if (target.startsWith("instance:")) backend = plugin.backends().byInstance(target.substring(9));
+        else return CompletableFuture.completedFuture(error("bad target"));
+        if (backend.isEmpty()) return CompletableFuture.completedFuture(error("no backend"));
+        return player.get().createConnectionRequest(backend.get().server()).connect().thenApply(result -> {
+            JsonObject reply = new JsonObject();
+            reply.addProperty("ok", result.isSuccessful());
+            reply.addProperty("server", backend.get().instance());
+            return reply;
+        });
+    }
+
+    /**
+     * {@code {command}} from an operator connection: runs a proxy console command and answers with
+     * the lines it printed (commands that reply after a database call get 1.5 s to do so).
+     */
+    private CompletableFuture<JsonObject> console(LinkConnection connection, kr.meteus.common.link.LinkMessage message) {
+        LinkServer.Peer peer = plugin.link().peer(connection);
+        if (peer == null || !peer.role().equals(OPERATOR)) return CompletableFuture.completedFuture(error("not an operator"));
+        String command = message.body().get("command").getAsString();
+        OperatorSource source = new OperatorSource();
+        plugin.logger().info("Operator console: {}", command);
+        return plugin.proxy().getCommandManager().executeAsync(source, command)
+            .thenCompose(found -> CompletableFuture.supplyAsync(() -> found,
+                CompletableFuture.delayedExecutor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)))
+            .thenApply(found -> {
+                JsonObject reply = new JsonObject();
+                reply.addProperty("ok", found);
+                com.google.gson.JsonArray lines = new com.google.gson.JsonArray();
+                source.lines().forEach(lines::add);
+                reply.add("lines", lines);
+                return reply;
+            });
+    }
+
+    /** A backend changed a player's data: refresh the proxy's copy, then tell every backend. */
+    private CompletableFuture<JsonObject> invalidate(LinkConnection connection, kr.meteus.common.link.LinkMessage message) {
+        UUID uuid = UUID.fromString(message.body().get("uuid").getAsString());
+        String kind = message.body().get("kind").getAsString();
+        CompletableFuture<?> reload = plugin.proxy().getPlayer(uuid).isPresent()
+            ? plugin.profiles().load(uuid) : CompletableFuture.completedFuture(null);
+        return reload.handle((r, error) -> {
+            plugin.invalidate(kind, uuid);
+            return null;
+        });
+    }
+
+    private static JsonObject error(String error) {
+        JsonObject reply = new JsonObject();
+        reply.addProperty("ok", false);
+        reply.addProperty("error", error);
+        return reply;
+    }
+}

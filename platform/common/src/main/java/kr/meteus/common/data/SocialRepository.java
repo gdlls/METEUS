@@ -111,6 +111,20 @@ public final class SocialRepository {
         return db.query(c -> exists(c, "SELECT 1 FROM block WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?)", a, b, b, a));
     }
 
+    /** Everyone {@code me} has blocked (servers hide their chat from {@code me}). */
+    public CompletableFuture<java.util.Set<UUID>> blockedIds(UUID me) {
+        return db.query(c -> {
+            java.util.Set<UUID> ids = new java.util.HashSet<>();
+            try (PreparedStatement ps = c.prepareStatement("SELECT blocked FROM block WHERE blocker = ?")) {
+                ps.setObject(1, me);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) ids.add(rs.getObject(1, UUID.class));
+                }
+            }
+            return java.util.Set.copyOf(ids);
+        });
+    }
+
     public CompletableFuture<List<Friend>> blocked(UUID me) {
         return db.query(c -> names(c, "SELECT p.uuid, p.name FROM block b JOIN player p ON p.uuid = b.blocked WHERE b.blocker = ? ORDER BY p.name_lower", me));
     }

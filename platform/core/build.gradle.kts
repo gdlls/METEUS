@@ -21,4 +21,8 @@ tasks.processResources {
 
 tasks.shadowJar {
     archiveClassifier.set("")
+    // Paper provides SLF4J (HikariCP logs through it).
+    dependencies {
+        exclude(dependency("org.slf4j:.*"))
+    }
 }

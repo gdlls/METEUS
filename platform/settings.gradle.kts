@@ -17,3 +17,5 @@ include("common")
 include("core")
 // P1 experiments, dev role only.
 include("probe")
+// The Velocity plugin.
+include("proxy")

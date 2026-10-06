@@ -2,6 +2,7 @@
 
   python tools/run.py start [--profile prod|test] [--only lobby-1,pvp-1] [--bundled]
   python tools/run.py stop [--only ...]
+  python tools/run.py cmd <proxy|instance> "<console command>"
   python tools/run.py status
 
 Each start rewrites every managed config of an instance from deploy/templates (common, then the
@@ -125,6 +126,22 @@ def rcon(port: int, password: str, command: str, timeout=10.0) -> str:
 
 # ---------------------------------------------------------------- instances
 
+def write_meteus_properties(cfg, folder: Path, secret: str, pool: int, extra: dict | None = None):
+    """meteus.properties: database and control link settings the modules and the proxy read."""
+    db = cfg["database"]
+    password = ""
+    if db.get("passwordFile"):
+        pw_file = REPO / db["passwordFile"]
+        if pw_file.exists():
+            password = pw_file.read_text(encoding="utf-8").strip()
+    (folder / "forwarding.secret").write_text(secret, encoding="utf-8")
+    props = {"db.url": db["url"], "db.user": db["user"], "db.password": password, "db.schema": db["schema"],
+             "db.pool": pool, "link.port": cfg["control"]["port"], "link.secretFile": "forwarding.secret", **(extra or {})}
+    lines = ["# written by tools/run.py on every start; do not edit"]
+    lines += [f"{k}={str(v).replace(chr(92), chr(92) * 2)}" for k, v in props.items()]
+    (folder / "meteus.properties").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def prepare_instance(cfg, inst, secret, rcon_password):
     folder = cfg["runtimeRoot"] / inst["id"]
     folder.mkdir(parents=True, exist_ok=True)
@@ -162,6 +179,7 @@ def prepare_instance(cfg, inst, secret, rcon_password):
         "pause-when-empty-seconds": "-1",
     }
     (folder / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in props.items()), encoding="utf-8")
+    write_meteus_properties(cfg, folder, secret, cfg["database"].get("serverPool", 4))
     return folder
 
 
@@ -243,7 +261,7 @@ try = [{", ".join(f'"{l}"' for l in entry)}]
 [advanced]
 compression-threshold = 256
 compression-level = 4
-login-ratelimit = 3000
+login-ratelimit = {profile.get("loginRatelimit", 3000)}
 connection-timeout = 5000
 read-timeout = 30000
 haproxy-protocol = false
@@ -268,7 +286,17 @@ def start_proxy(cfg, args, instances, secret, state):
     profile = cfg["proxy"]["profiles"][args.profile]
     folder = cfg["runtimeRoot"] / "proxy"
     write_velocity(cfg, profile, instances, secret, folder)
-    (folder / "plugins").mkdir(exist_ok=True)
+    plugins = folder / "plugins"
+    plugins.mkdir(exist_ok=True)
+    for old in plugins.glob("proxy-*.jar"):
+        old.unlink()
+    built = sorted((REPO / "platform" / "proxy" / "build" / "libs").glob("proxy-*.jar"))
+    if not built:
+        raise SystemExit("proxy plugin not built: run gradlew :proxy:shadowJar in platform/")
+    shutil.copy2(built[-1], plugins / built[-1].name)
+    routes = {f"route.host.{host}": role for host, role in cfg["proxy"]["forcedHosts"].items()}
+    routes["route.lobby.softCap"] = cfg["proxy"].get("lobbySoftCap", 120)
+    write_meteus_properties(cfg, folder, secret, cfg["database"].get("proxyPool", 8), routes)
     stdout = open(folder / "console.log", "w", encoding="utf-8")
     heap = cfg["proxy"]["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8",
@@ -278,6 +306,19 @@ def start_proxy(cfg, args, instances, secret, state):
     state["processes"]["proxy"] = {"pid": proc.pid, "port": int(profile["bind"].rsplit(":", 1)[1]), "folder": str(folder),
                                    "role": "proxy", "profile": args.profile}
     print(f"started proxy (pid {proc.pid}, {profile['bind']}, online-mode={profile['onlineMode']})")
+    log = folder / "console.log"
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        if "Done (" in text:
+            linked = "Control link listening" in text
+            print("proxy ready" + ("" if linked else " (WARNING: MeteusProxy did not start its control link, see console.log)"))
+            return
+        if proc.poll() is not None:
+            print(f"proxy exited (see {log})")
+            return
+        time.sleep(0.5)
+    print(f"proxy TIMEOUT (see {log})")
 
 
 # ---------------------------------------------------------------- commands
@@ -294,6 +335,12 @@ def cmd_start(args):
     state = load_state(cfg)
     secret = forwarding_secret()
     instances = selected(cfg, args.only)
+    # The proxy goes first so every backend links to it as soon as its modules are enabled.
+    if not args.no_proxy:
+        info = state["processes"].get("proxy")
+        if not (info and pid_alive(info["pid"])):
+            start_proxy(cfg, args, cfg["instances"] if not args.only else instances, secret, state)
+            save_state(cfg, state)
     for inst in instances:
         info = state["processes"].get(inst["id"])
         if info and pid_alive(info["pid"]):
@@ -304,11 +351,6 @@ def cmd_start(args):
         start_instance(cfg, inst, args, secret, state)
     save_state(cfg, state)
     ok = wait_ready(cfg, [i["id"] for i in instances], timeout=args.timeout)
-    if not args.no_proxy:
-        info = state["processes"].get("proxy")
-        if not (info and pid_alive(info["pid"])):
-            start_proxy(cfg, args, cfg["instances"] if not args.only else instances, secret, state)
-            save_state(cfg, state)
     sys.exit(0 if ok else 1)
 
 
@@ -360,6 +402,65 @@ def cmd_status(_args):
         print(f"{name:12s} pid {info['pid']:6d}  {'up' if alive else 'DEAD':4s}  port {info['port']} {'listening' if listening else 'closed'}")
 
 
+def link_console(port: int, secret: str, command: str) -> dict:
+    """Runs a proxy console command over the control link (operator role, same HMAC handshake)."""
+    import base64
+    import hashlib
+    import hmac
+
+    def send(sock, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        sock.sendall(struct.pack(">i", len(data)) + data)
+
+    def recv(sock):
+        head = b""
+        while len(head) < 4:
+            chunk = sock.recv(4 - len(head))
+            if not chunk:
+                raise ConnectionError("proxy closed the control link")
+            head += chunk
+        (length,) = struct.unpack(">i", head)
+        body = b""
+        while len(body) < length:
+            chunk = sock.recv(length - len(body))
+            if not chunk:
+                raise ConnectionError("proxy closed the control link")
+            body += chunk
+        return json.loads(body.decode("utf-8"))
+
+    instance = "operator-" + secrets.token_hex(4)
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as sock:
+        nonce = base64.b64decode(recv(sock)["b"]["nonce"])
+        mac = hmac.new(secret.encode("utf-8"), nonce + b"|" + instance.encode("utf-8"), hashlib.sha256).digest()
+        send(sock, {"t": "hello", "b": {"instance": instance, "role": "operator", "port": 0,
+                                        "mac": base64.b64encode(mac).decode()}})
+        if recv(sock).get("t") != "welcome":
+            raise ConnectionError("proxy refused the operator connection")
+        send(sock, {"t": "console", "id": 1, "b": {"command": command}})
+        while True:
+            message = recv(sock)
+            if message.get("re") == 1:
+                return message.get("b", {})
+
+
+def cmd_cmd(args):
+    """tools/run.py cmd <proxy|instance> "<command>": a console command on a running server."""
+    cfg = load_config()
+    state = load_state(cfg)
+    if args.target == "proxy":
+        reply = link_console(cfg["control"]["port"], forwarding_secret(), args.text)
+        for line in reply.get("lines", []):
+            print(line)
+        if not reply.get("ok", False):
+            print(reply.get("error", "unknown command"))
+            sys.exit(1)
+        return
+    info = state["processes"].get(args.target)
+    if not info or not pid_alive(info["pid"]):
+        raise SystemExit(f"{args.target} is not running")
+    print(rcon(info["rconPort"], info["rconPassword"], args.text))
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
@@ -373,8 +474,11 @@ def main():
     stop = sub.add_parser("stop")
     stop.add_argument("--only")
     sub.add_parser("status")
+    cmd = sub.add_parser("cmd", help="run a console command on the proxy or an instance")
+    cmd.add_argument("target")
+    cmd.add_argument("text")
     args = parser.parse_args()
-    {"start": cmd_start, "stop": cmd_stop, "status": cmd_status}[args.command](args)
+    {"start": cmd_start, "stop": cmd_stop, "status": cmd_status, "cmd": cmd_cmd}[args.command](args)
 
 
 if __name__ == "__main__":
