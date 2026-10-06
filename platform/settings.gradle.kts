@@ -15,3 +15,5 @@ rootProject.name = "meteus-platform"
 include("common")
 // Paper modules (one plugin each, loaded by the server's role catalog).
 include("core")
+// P1 experiments, dev role only.
+include("probe")

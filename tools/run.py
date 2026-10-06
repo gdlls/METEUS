@@ -174,7 +174,7 @@ def start_instance(cfg, inst, args, secret, state):
     heap = inst["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", *cfg["jvmFlags"],
            f"-Dmeteus.role={inst['role']}", f"-Dmeteus.instance={inst['id']}",
-           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}"]
+           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}"]
     if not args.bundled:
         cmd.append(f"-Dmeteus.modules.dir={(REPO / cfg['devModulesDir']).resolve()}")
     cmd += ["-jar", str((REPO / cfg["serverJar"]).resolve()), "--nogui"]
@@ -208,12 +208,16 @@ def wait_ready(cfg, ids, timeout=300):
 
 def write_velocity(cfg, profile, instances, secret, folder: Path):
     lobbies = [i["id"] for i in instances if i["role"] == "lobby"]
+    entry = lobbies or [i["id"] for i in instances]  # a lobby-less test run enters its first instance
     servers = "\n".join(f'"{i["id"]}" = "127.0.0.1:{i["port"]}"' for i in instances)
     first_by_role = {}
     for inst in instances:
         first_by_role.setdefault(inst["role"], inst["id"])
-    forced = "\n".join(f'"{host}" = ["{first_by_role.get(role, lobbies[0] if lobbies else "")}"]'
-                       for host, role in cfg["proxy"]["forcedHosts"].items())
+    # A forced host falls back to the lobbies and is left out when this run has neither (Velocity
+    # refuses to start with a forced host that names no server).
+    forced_targets = {host: first_by_role.get(role) or (lobbies[0] if lobbies else None)
+                      for host, role in cfg["proxy"]["forcedHosts"].items()}
+    forced = "\n".join(f'"{host}" = ["{target}"]' for host, target in forced_targets.items() if target)
     toml = f'''config-version = "2.8"
 bind = "{profile['bind']}"
 motd = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>네트워크</gray>"
@@ -231,7 +235,7 @@ enable-player-address-logging = true
 
 [servers]
 {servers}
-try = [{", ".join(f'"{l}"' for l in lobbies)}]
+try = [{", ".join(f'"{l}"' for l in entry)}]
 
 [forced-hosts]
 {forced}
@@ -280,7 +284,7 @@ def start_proxy(cfg, args, instances, secret, state):
 
 def selected(cfg, only):
     if not only:
-        return cfg["instances"]
+        return [i for i in cfg["instances"] if not i.get("devOnly")]  # dev instances start only by name
     wanted = set(only.split(","))
     return [i for i in cfg["instances"] if i["id"] in wanted]
 

@@ -32,6 +32,7 @@
     { "id": "bedwars-1", "role": "bedwars", "port": 25631, "heapMb": 3072, "maxPlayers": 250 },
     { "id": "bedwars-2", "role": "bedwars", "port": 25632, "heapMb": 3072, "maxPlayers": 250 },
     { "id": "skywars-1", "role": "skywars", "port": 25641, "heapMb": 2560, "maxPlayers": 200 },
-    { "id": "arcade-1",  "role": "arcade",  "port": 25651, "heapMb": 2560, "maxPlayers": 200 }
+    { "id": "arcade-1",  "role": "arcade",  "port": 25651, "heapMb": 2560, "maxPlayers": 200 },
+    { "id": "dev-1",     "role": "dev",     "port": 25691, "heapMb": 2048, "maxPlayers": 20, "devOnly": true }
   ]
 }

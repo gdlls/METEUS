@@ -37,7 +37,7 @@ subprojects {
 }
 
 /** Server module ids: subprojects that build a Paper plugin, in load-catalog order. */
-val moduleProjects = listOf("core")
+val moduleProjects = listOf("core", "probe")
 
 val modulesDir = layout.buildDirectory.dir("modules")
 
@@ -54,6 +54,8 @@ val assembleModules by tasks.registering {
     group = "build"
     description = "Collects module jars, vendor jars and the role catalog into build/modules."
     moduleProjects.forEach { dependsOn(":$it:shadowJar") }
+    // The module jars themselves are inputs; without this a changed module leaves the task UP-TO-DATE.
+    inputs.files(moduleProjects.map { id -> project(":$id").tasks.named("shadowJar") })
     inputs.file("roles.properties")
     inputs.dir(rootProject.file("../vendor")).optional()
     outputs.dir(modulesDir)

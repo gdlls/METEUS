@@ -22,4 +22,9 @@
 - 모듈 로더: `MeteusModuleSource` + 역할 카탈로그(`META-INF/meteus/modules.properties`). dev 역할로 폴더·번들 JAR 양쪽에서 MeteusCore 활성화 확인, `plugins/`에 JAR 있으면 부팅 거부 확인(실험 ①).
 - vendor: ViaVersion·ViaBackwards 5.11.0, Grim v2.3.73을 소스에서 빌드(`tools/vendor.py`). ViaVersion `shutdownLoaderExecutor` 경합 1건 소스 수정.
 - 실행: `tools/run.py start|stop|status`(`deploy/network.json`, 템플릿 `deploy/templates/common`). lobby-1 + pvp-1 + 테스트 프록시 기동, 로그 ERROR 0. 1.21.11·1.21.4 봇이 프록시 경유 접속(Grim + 백엔드 Via 공존, 실험 ⑥).
-- 남은 것: 실험 ②③④⑤, 스키마 v1, 프록시 스켈레톤, 맵 오프라인 업그레이드.
+- 실험(`platform/probe` 모듈, dev 역할 전용 / `tests/bots/probe.js`), 2026-10-06:
+  - ② Dialog: 1.21.11 봇이 `show_dialog` 수신 → 콜백 버튼(`DialogAction.customClick(callback)`)과 키 버튼(`PlayerCustomClickEvent`) 모두 텍스트 입력값과 함께 서버 도달. Paper는 콜백을 다음 틱에 등록하므로 같은 틱 안의 클릭은 무시됨(사람 입력엔 영향 없음).
+  - ③ 1.21.4 봇: ViaBackwards가 상자 화면(책 = 텍스트 입력, 버튼 2개)으로 대체, 두 버튼 모두 같은 콜백 도달. 텍스트 편집은 모루 화면(ViaBackwards 설계).
+  - ④ slime: `Aegis` 템플릿 클론 30회 로드 → 플레이어 입장·퇴장 → 언로드, 월드 수 2→2, ASP 로드 0→0, 언로드한 월드 30개 전부 GC 회수.
+  - ⑤ Mannequin: 저장된 서명 textures로 생성(Mojang 조회 없음), 클라이언트 메타데이터에 서명 포함 프로필 전달 확인. 실제 화면 표시는 화면 체크리스트에서.
+- 남은 것: 스키마 v1, 프록시 스켈레톤, 맵 오프라인 업그레이드.

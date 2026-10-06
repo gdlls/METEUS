@@ -76,13 +76,11 @@ public final class MeteusModuleSource {
         List<Prepared> prepared = new ArrayList<>();
         try {
             for (ModuleCatalog.Module module : selected) {
-                Path source;
-                if (fromDirectory) {
-                    source = moduleDirectory.resolve(module.fileName());
-                    ModuleCache.verify(module, source);
-                } else {
-                    source = ModuleCache.materialize(module, cacheRoot, loader::getResourceAsStream);
-                }
+                // Both sources go through the cache, so a running server never holds the build output open
+                // (Windows would refuse to rebuild the modules directory while any instance is up).
+                Path source = fromDirectory
+                    ? ModuleCache.materialize(module, cacheRoot, resource -> Files.newInputStream(moduleDirectory.resolve(module.fileName())))
+                    : ModuleCache.materialize(module, cacheRoot, loader::getResourceAsStream);
                 Path loadPath = manager.pluginRemapper != null ? manager.pluginRemapper.rewritePlugin(source) : source;
                 JarFile jar = new JarFile(loadPath.toFile(), true, JarFile.OPEN_READ, JarFile.runtimeVersion());
                 boolean retained = false;
@@ -117,11 +115,9 @@ public final class MeteusModuleSource {
             }
         }
 
-        if (!fromDirectory) {
-            Set<String> keep = new HashSet<>();
-            for (ModuleCatalog.Module module : catalog.modules().values()) keep.add(module.sha256());
-            ModuleCache.prune(cacheRoot, keep);
-        }
+        Set<String> keep = new HashSet<>();
+        for (ModuleCatalog.Module module : catalog.modules().values()) keep.add(module.sha256());
+        ModuleCache.prune(cacheRoot, keep);
         LOGGER.info("[Meteus] {} modules for {}: {}", prepared.size(), hasExplicit ? "explicit list" : "role " + role,
             prepared.stream().map(plugin -> plugin.id).toList());
     }
