@@ -1,0 +1,116 @@
+package kr.meteus.common.data;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import kr.meteus.common.db.Database;
+import kr.meteus.common.db.DatabaseConfig;
+import kr.meteus.common.db.Migrator;
+import kr.meteus.common.rank.Rank;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/** Repository SQL against a real PostgreSQL (-Dmeteus.test.db.url), in a throwaway schema. */
+class RepositoryTest {
+    private static final String URL = System.getProperty("meteus.test.db.url", "");
+    private static Database db;
+    private static String schema;
+
+    @BeforeAll
+    static void open() throws Exception {
+        if (URL.isBlank()) return;
+        schema = "test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        db = Database.open(new DatabaseConfig(URL, System.getProperty("meteus.test.db.user", "meteus"), "", schema, 2), "test");
+        var migrations = Migrator.bundled();
+        db.blocking(c -> Migrator.migrate(c, schema, migrations));
+    }
+
+    @AfterAll
+    static void close() throws Exception {
+        if (db == null) return;
+        db.blocking(c -> {
+            try (Statement st = c.createStatement()) {
+                st.execute("DROP SCHEMA " + schema + " CASCADE");
+            }
+            return null;
+        });
+        db.close();
+    }
+
+    private static UUID player(String name) throws Exception {
+        UUID uuid = UUID.randomUUID();
+        new PlayerRepository(db).recordLogin(uuid, name, "skin", "sig", "127.0.0.1").get();
+        return uuid;
+    }
+
+    @Test
+    void loginRanksAndSettings() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        PlayerRepository players = new PlayerRepository(db);
+        UUID uuid = player("Alpha");
+        players.recordLogin(uuid, "AlphaRenamed", null, null, "127.0.0.2").get(); // keeps the skin
+        PlayerRecord record = players.load(uuid).get().orElseThrow();
+        assertEquals("AlphaRenamed", record.name());
+        assertEquals("skin", record.skinValue());
+        assertEquals(0, record.coins());
+        assertEquals(Rank.DEFAULT, record.rank(Instant.now()));
+
+        players.grantRank(uuid, Rank.VIP, "console", null, null).get();
+        players.grantRank(uuid, Rank.ADMIN, "console", null, Instant.now().plus(Duration.ofHours(1))).get();
+        assertEquals(Rank.ADMIN, players.load(uuid).get().orElseThrow().rank(Instant.now()));
+        assertEquals(Rank.VIP, players.load(uuid).get().orElseThrow().rank(Instant.now().plus(Duration.ofHours(2))));
+        assertTrue(players.revokeRank(uuid, Rank.ADMIN, null).get());
+
+        players.saveSettings(uuid, record.settings().with(PlayerSettings.Key.SHOW_TIER, false)
+            .with(PlayerSettings.Key.PRIVATE_MESSAGES, PlayerSettings.Audience.FRIENDS)).get();
+        PlayerSettings settings = players.load(uuid).get().orElseThrow().settings();
+        assertFalse(settings.flag(PlayerSettings.Key.SHOW_TIER));
+        assertEquals(PlayerSettings.Audience.FRIENDS, settings.audience(PlayerSettings.Key.PRIVATE_MESSAGES));
+        assertTrue(settings.flag(PlayerSettings.Key.SOUND_EFFECTS));
+        assertEquals(uuid, players.findByName("alpharenamed").get().orElseThrow().uuid());
+    }
+
+    @Test
+    void bansByUuidOrAddress() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        PunishmentRepository punishments = new PunishmentRepository(db);
+        UUID uuid = player("Bad");
+        assertTrue(punishments.activeBan(uuid, "10.0.0.1").get().isEmpty());
+        punishments.issue(uuid, null, PunishmentRepository.Kind.BAN, "핵", null, Instant.now().plus(Duration.ofDays(1))).get();
+        assertEquals("핵", punishments.activeBan(uuid, "10.0.0.1").get().orElseThrow().reason());
+        punishments.issue(null, "10.0.0.9", PunishmentRepository.Kind.BAN, "부계정", null, null).get();
+        assertTrue(punishments.activeBan(UUID.randomUUID(), "10.0.0.9").get().orElseThrow().permanent());
+        assertEquals(1, punishments.revoke(uuid, PunishmentRepository.Kind.BAN, null, "해제").get());
+        assertTrue(punishments.activeBan(uuid, "10.0.0.1").get().isEmpty());
+        punishments.issue(uuid, null, PunishmentRepository.Kind.MUTE, "욕설", null, Instant.now().minusSeconds(1)).get();
+        assertTrue(punishments.activeMute(uuid).get().isEmpty()); // already expired
+    }
+
+    @Test
+    void friendsRequestsAndBlocks() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        SocialRepository social = new SocialRepository(db);
+        UUID a = player("Ann"), b = player("Bob"), c = player("Cid");
+        assertEquals(SocialRepository.RequestResult.SENT, social.request(a, b).get());
+        assertEquals(SocialRepository.RequestResult.ALREADY_SENT, social.request(a, b).get());
+        assertEquals(List.of("Ann"), social.incomingRequests(b).get().stream().map(SocialRepository.Friend::name).toList());
+        assertTrue(social.accept(b, a).get());
+        assertTrue(social.areFriends(a, b).get());
+        assertEquals(SocialRepository.RequestResult.ALREADY_FRIENDS, social.request(b, a).get());
+        assertEquals(SocialRepository.RequestResult.SENT, social.request(c, a).get());
+        assertEquals(SocialRepository.RequestResult.ACCEPTED_THEIRS, social.request(a, c).get());
+        assertEquals(List.of("Bob", "Cid"), social.friends(a).get().stream().map(SocialRepository.Friend::name).toList());
+        assertTrue(social.block(b, a).get());
+        assertFalse(social.areFriends(a, b).get());
+        assertEquals(SocialRepository.RequestResult.BLOCKED, social.request(a, b).get());
+        assertTrue(social.blockedEitherWay(a, b).get());
+    }
+}

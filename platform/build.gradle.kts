@@ -31,9 +31,28 @@ subprojects {
         options.compilerArgs.add("-parameters")
     }
 
-    tasks.withType<Test>().configureEach {
-        useJUnitPlatform()
+    // Gradle's test worker cannot load test classes from this checkout's non-ASCII path (코딩), so
+    // tests run through the JUnit console launcher with an explicit classpath (same as ../server).
+    tasks.withType<Test>().configureEach { enabled = false }
+    dependencies {
+        "testImplementation"("org.junit.jupiter:junit-jupiter:5.12.2")
+        "testRuntimeOnly"("org.junit.platform:junit-platform-console:1.12.2")
     }
+    val sourceSets = extensions.getByType<SourceSetContainer>()
+    val unitTest = tasks.register<JavaExec>("unitTest") {
+        group = "verification"
+        description = "Runs the JUnit tests of this module."
+        dependsOn(tasks.named("testClasses"))
+        classpath = sourceSets.getByName("test").runtimeClasspath
+        mainClass.set("org.junit.platform.console.ConsoleLauncher")
+        // Database tests run only with a test database: -Dmeteus.test.db.url=jdbc:postgresql://...
+        systemProperty("meteus.test.db.url", System.getProperty("meteus.test.db.url", ""))
+        systemProperty("meteus.test.db.user", System.getProperty("meteus.test.db.user", "meteus"))
+        args("execute", "--scan-classpath", sourceSets.getByName("test").output.classesDirs.asPath,
+            "--disable-banner", "--details=summary", "--fail-if-no-tests")
+        onlyIf { sourceSets.getByName("test").allJava.files.isNotEmpty() }
+    }
+    tasks.named("check") { dependsOn(unitTest) }
 }
 
 /** Server module ids: subprojects that build a Paper plugin, in load-catalog order. */
