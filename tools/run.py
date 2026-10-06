@@ -299,7 +299,7 @@ def start_proxy(cfg, args, instances, secret, state):
     write_meteus_properties(cfg, folder, secret, cfg["database"].get("proxyPool", 8), routes)
     stdout = open(folder / "console.log", "w", encoding="utf-8")
     heap = cfg["proxy"]["heapMb"]
-    cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8",
+    cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", *cfg["proxy"].get("jvmArgs", []),
            "-jar", str((REPO / cfg["proxy"]["jar"]).resolve())]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=CREATE_FLAGS)

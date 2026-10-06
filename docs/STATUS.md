@@ -31,3 +31,11 @@
 - ④ 재확인: 처음 "회수 안 됨"으로 보인 것은 `-XX:+DisableExplicitGC`로 `System.gc()`가 무시된 탓(live 힙 덤프 시점에 클론 월드 0개). probe는 GC.run 진단 명령을 쓰도록 수정, 변환 맵 3종 각 5회 + Aegis 30회 임대·반납 후 전부 회수. 힙 경로 분석기 `tools/heap/HeapPath.java` 추가.
 - 완료 확인(2026-10-06): lobby·pvp·bedwars·skywars·arcade 역할을 하나씩 부팅 → 각각 core + ViaVersion + ViaBackwards + Grim, ERROR 0. Grim은 알림·로그·셋백만(자동 킥/밴 없음, 웹훅 꺼짐).
 - P2로 넘김: 스키마 v1·제어 링크·프록시(계획상 P2), `kr.meteus.engine.*` 훅 API(처음 필요한 모듈과 함께), build 역할의 WorldEdit(아레나 설정 작업 때).
+
+## P2 기록
+
+- common: 랭크·티어(PvP 수치), ELO(1:1 + 순위 기반 다인), 스키마 v1(`net` 스키마, 25개 테이블)과 advisory lock 마이그레이터, 제어 링크(길이 접두 JSON + HMAC, 비동기 응답, 재연결), 플레이어·제재·친구 저장소, 한국어 MiniMessage 번들. 단위 테스트 23개(실 PostgreSQL 임시 스키마 포함) 통과.
+- proxy(MeteusProxy): 로그인 시 밴 확인·신원/스킨 기록·프로필, 랭크 기반 권한(일반 유저 `/server` 차단), 강제 호스트·로비 라우팅(소프트 상한 120), `/lobby` `/msg` `/r` `/friend` `/block` `/ban` `/mute` `/kick`, 콘솔 전용 `/rank`, 운영자 콘솔(`tools/run.py cmd proxy "..."`).
+- core: 접속 전 프로필 로드, 랭크→권한/OP, PvP식 채팅(쿨다운·필터·차단·멘션), 패킷 사이드바, 이름표 팀, 탭 헤더/푸터, 토스트, Dialog 빌더 + 기본 거부 상자 메뉴, `/settings` Dialog, 백엔드 링크, 프록시 소유 명령 제거.
+- 시나리오(봇): S01 사이드바·탭·이름표·랭크 접두사 채팅 확인, S02 `pvp.meteus.xgs.kr` → pvp-1, S03 일반 `/server` 거부·`/lobby`(pvp → lobby), S05 친구 4단계, S06 귓말·뮤트·차단 8단계, S07 밴 3단계 — 2회 연속 15/15 통과. S17 명령 중복 0(lobby·pvp 각 106개 vs 프록시 33개). S20 프록시만 재시작 → lobby-1 자동 재연결 후 라우팅 정상.
+- 남은 P2 범위는 P3로: 파티(S04, 대기열과 함께), 콘텐츠 검사기(S16, 메뉴·NPC 변환과 함께), PvP 22개 중복 클래스 병합(PvP 이식과 함께).

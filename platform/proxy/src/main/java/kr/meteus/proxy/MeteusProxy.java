@@ -103,6 +103,18 @@ public final class MeteusProxy {
         register(commands, moderation.unmute(), "unmute");
         register(commands, moderation.kick(), "kick");
         register(commands, new RankCommand(this), "rank");
+        // Console only: the proxy's command names (tests/check_commands.py).
+        register(commands, new SimpleCommand() {
+            @Override
+            public void execute(Invocation invocation) {
+                invocation.source().sendMessage(Component.text(String.join(" ", commands.getAliases().stream().sorted().toList())));
+            }
+
+            @Override
+            public boolean hasPermission(Invocation invocation) {
+                return invocation.source() instanceof com.velocitypowered.api.proxy.ConsoleCommandSource;
+            }
+        }, "meteus");
 
         proxy.getScheduler().buildTask(this, () -> link.broadcast("network", backends.snapshot()))
             .repeat(1, TimeUnit.SECONDS).schedule();

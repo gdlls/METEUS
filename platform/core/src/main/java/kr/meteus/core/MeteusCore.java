@@ -90,9 +90,14 @@ public final class MeteusCore extends JavaPlugin {
         pm.registerEvents(nameTags, this);
         pm.registerEvents(tabList, this);
         pm.registerEvents(menus, this);
+        var ownership = new kr.meteus.core.command.CommandOwnership(this);
+        pm.registerEvents(ownership, this);
 
         SettingsCommand settings = new SettingsCommand(this);
-        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> settings.register(event.registrar()));
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            settings.register(event.registrar());
+            ownership.register(event.registrar());
+        });
 
         instance = this;
         link = new BackendLink(this, config);

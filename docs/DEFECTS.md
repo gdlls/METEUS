@@ -15,9 +15,9 @@
 | D05 | P0 | SkyWars | NPC·메뉴의 `sw join solo/team`이 없는 명령 (`minigame/plugins/DeluxeMenus/gui_menus/swsolo.yml:22`, `LobbyCommandRoutes.java:72-78`) | RealSkywars에 join 없음 | 소멸: skywars 모듈 + Dialog | S11·S16 | 열림 |
 | D06 | P0 | 로비/게임 | 게임 워커 선택기 `[console] swm goto …`가 로비에서만 동작 (`serverselector.yml:89,127,146`) | 서버별 명령 의존 | 소멸: 프록시 경유 선택기 | S02·S16 | 열림 |
 | D07 | P1 | PvP↔네트워크 | 연동 브리지 미등록 → 로비 `/duel`이 `uuid\|KIT\|score` 원문 출력 (`pvp/folia-plugin/.../plugin.yml` `load: STARTUP`) | 로드 순서 | 소멸: 같은 프로세스 core | S08 | 열림 |
-| D08 | P1 | 프록시 | `pvp.meteus.xgs.kr` 강제 호스트 무시 (`velocity-plugin/.../MeteusProxyPlugin.java:122-125`) | 동적 로비가 덮어씀 | 수정: `chooseInitialServer` 단일화 | S02 | 열림 |
-| D09 | P0 | 프록시 | `/server` 누구나 사용 → 예약·드레인 우회 | 권한 플러그인 없음 | 수정: 운영진만 | S03 | 열림 |
-| D10 | P1 | 프록시 | 별칭이 백엔드 `/lobby` 가림(`74-80`), BungeeCord Connect 처리 사장(`221-229`·`285-304`), `isSameBackend` 불일치(`630-632`) | 설계 혼선 | 소멸: 명령 소유표·TransferRequest·인스턴스 ID | S03·S20 | 열림 |
+| D08 | P1 | 프록시 | `pvp.meteus.xgs.kr` 강제 호스트 무시 (`velocity-plugin/.../MeteusProxyPlugin.java:122-125`) | 동적 로비가 덮어씀 | 수정: 프록시 `PlayerChooseInitialServerEvent`에서 `route.host.*` → 역할 → 인스턴스 선택(S02 통과) | S02 | 닫힘 |
+| D09 | P0 | 프록시 | `/server` 누구나 사용 → 예약·드레인 우회 | 권한 플러그인 없음 | 수정: 프록시 권한 함수가 `velocity.*`를 운영진 외 FALSE(S03 통과) | S03 | 닫힘 |
+| D10 | P1 | 프록시 | 별칭이 백엔드 `/lobby` 가림(`74-80`), BungeeCord Connect 처리 사장(`221-229`·`285-304`), `isSameBackend` 불일치(`630-632`) | 설계 혼선 | 소멸: 명령 소유표(`ProxyCommands`) + 백엔드의 같은 이름 명령 제거 + 인스턴스 ID 비교(S17 통과) | S03·S20 | 닫힘 |
 | D11 | P1 | 로비 | GadgetsMenu 미작동·접속마다 스팸, 치장 NPC·홀로그램 죽음 | 1.21 미지원 | 소멸: core 치장 | S14 | 열림 |
 | D12 | P1 | 빌드배틀 | 바닥 변경 NPC 이름 불일치 → 무반응 | 로케일 이름 비교 | 소멸 | S13 | 열림 |
 | D13 | P1 | 브릿지 | `tbm3v3` 메뉴 미등록, "뒤로 가기"가 BedWars Squads 메뉴 엶 | 메뉴 설정 오류 | 소멸 | S16 | 열림 |
@@ -38,6 +38,7 @@
 | D28 | P2 | 콘텐츠 | 원본 팩 slime 맵 23개가 전부 0바이트 내용(Aquarius·Clearing·Crumble 등) | 원본 데이터 손상 | 콘텐츠: 가져오기 제외, 메뉴에서 도달 불가 처리 | S16 | 닫힘(제외) |
 | D29 | P1 | 클라이언트 | ViaVersion 5.11.0 `shutdownLoaderExecutor` 경합: 서버 로드 작업과 마지막 매핑 로더가 동시에 호출해 IllegalArgumentException | 상류 버그(읽기 락만 잡고 확인) | 수정: `tools/vendor.py` 소스 수정(synchronized + 이미 끝났으면 반환) | S17 | 닫힘 |
 | D30 | P1 | 엔진(ASP importer) | 바닐라 월드 slime 변환 시 블록 유실·실패: 1.8에서 온 청크(업그레이드 후 protochunk)를 버림, 저장 안 된 섹션이 null이라 직렬화 NPE, 바이옴 없는 섹션이 로드 때 "chunk data will be lost", 1.21.9+ `spawn.pos`를 못 읽어 스폰 (0,255,0) | 상류 `AnvilWorldReader` | 수정: `server/core` 리더(`-Dasp.import.acceptProtoChunks`, 빈 섹션 공기+인접 바이옴, spawn.pos) | 변환 맵 로드 probe | 닫힘 |
+| D31 | P1 | 채팅 | PvP 채팅 필터가 단어 1회 감지에 7일 자동 밴, "장애" 부분 일치로 "장애물" 같은 일상어도 밴 | 과한 규칙 + 부분 일치 | 수정: 메시지만 차단, 10분 내 3회면 30분 채팅 금지, "장애" 제거, 짧은 영단어는 단어 경계 | 채팅 단위 확인 | 닫힘 |
 
 ## 새 코드 점검 목록
 
