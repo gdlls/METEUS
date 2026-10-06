@@ -142,6 +142,13 @@ public class AnvilWorldReader implements com.infernalsuite.asp.serialization.Sli
             int spawnX = dataTag.getInt("SpawnX", 0);
             int spawnY = dataTag.getInt("SpawnY", 255);
             int spawnZ = dataTag.getInt("SpawnZ", 0);
+            // METEUS: 1.21.9+ keeps the world spawn as spawn.pos (int array) instead of SpawnX/Y/Z.
+            int[] pos = dataTag.getCompound("spawn").getIntArray("pos");
+            if (pos.length == 3) {
+                spawnX = pos[0];
+                spawnY = pos[1];
+                spawnZ = pos[2];
+            }
             return new LevelData(dataVersion, spawnX, spawnY, spawnZ);
         }
 
@@ -277,6 +284,26 @@ public class AnvilWorldReader implements com.infernalsuite.asp.serialization.Sli
         }
     }
 
+    private static final boolean ACCEPT_PROTO_CHUNKS = Boolean.getBoolean("asp.import.acceptProtoChunks");
+    private static final CompoundBinaryTag AIR_SECTION = CompoundBinaryTag.builder()
+            .put("palette", ListBinaryTag.from(List.of(CompoundBinaryTag.builder().putString("Name", "minecraft:air").build())))
+            .build();
+    private static final CompoundBinaryTag PLAINS_BIOMES = CompoundBinaryTag.builder()
+            .put("palette", ListBinaryTag.from(List.of(net.kyori.adventure.nbt.StringBinaryTag.stringBinaryTag("minecraft:plains"))))
+            .build();
+
+    private static CompoundBinaryTag nearestBiomes(SlimeChunkSection[] sections, int index) {
+        for (int distance = 1; distance < sections.length; distance++) {
+            for (int candidate : new int[] {index - distance, index + distance}) {
+                if (candidate >= 0 && candidate < sections.length && sections[candidate] != null
+                        && sections[candidate].getBiomeTag() != null && !sections[candidate].getBiomeTag().isEmpty()) {
+                    return sections[candidate].getBiomeTag();
+                }
+            }
+        }
+        return PLAINS_BIOMES;
+    }
+
     private static SlimeChunk readChunk(CompoundBinaryTag compound, int worldVersion, int minSectionY, int maxSectionY) {
         int chunkX = compound.getInt("xPos");
         int chunkZ = compound.getInt("zPos");
@@ -288,7 +315,9 @@ public class AnvilWorldReader implements com.infernalsuite.asp.serialization.Sli
         }
 
         String status = compound.getString("Status", "");
-        if (!status.isEmpty()) {
+        // METEUS: maps converted from 1.8 come out of the DataFixer as proto chunks (spawn/features/carvers)
+        // whose stored blocks are the whole map; finishing them would run world generation on top.
+        if (!status.isEmpty() && !ACCEPT_PROTO_CHUNKS) {
             // TODO - Check if this is correct, looks like the status string format may have changed...
             if (!status.equals("postprocessed") && !status.startsWith("full") && !status.startsWith("minecraft:full")) {
                 // It's a protochunk
@@ -330,6 +359,21 @@ public class AnvilWorldReader implements com.infernalsuite.asp.serialization.Sli
 
         //If all sections are null, chunk is empty so return null
         if(!hasSection) return null;
+
+        // METEUS: sections a chunk does not store (Minestom omits them, empty ones are skipped above) are air;
+        // the serializer expects every slot to be filled. They take the biome of the nearest stored section.
+        // A stored section may also lack one of the two containers (Minestom writes block states without biomes).
+        for (int i = 0; i < sectionArray.length; i++) {
+            SlimeChunkSection section = sectionArray[i];
+            if (section == null) {
+                sectionArray[i] = new SlimeChunkSectionSkeleton(AIR_SECTION, nearestBiomes(sectionArray, i), null, null);
+            } else if (section.getBlockStatesTag().isEmpty() || section.getBiomeTag().isEmpty()) {
+                sectionArray[i] = new SlimeChunkSectionSkeleton(
+                        section.getBlockStatesTag().isEmpty() ? AIR_SECTION : section.getBlockStatesTag(),
+                        section.getBiomeTag().isEmpty() ? nearestBiomes(sectionArray, i) : section.getBiomeTag(),
+                        section.getBlockLight(), section.getSkyLight());
+            }
+        }
 
         return new SlimeChunkSkeleton(chunkX, chunkZ, sectionArray, heightMaps, tileEntities, entities, extraTag, null, null, null, null); //TODO: Convert poi, block and fluid
     }

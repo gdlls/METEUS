@@ -58,7 +58,8 @@ public final class MeteusProbe extends JavaPlugin implements Listener {
                 .then(Commands.literal("arena")
                     .then(Commands.argument("map", StringArgumentType.word())
                         .then(Commands.argument("count", IntegerArgumentType.integer(1, 200))
-                            .executes(this::arena))))
+                            .executes(ctx -> arena(ctx, true))
+                            .then(Commands.literal("noscan").executes(ctx -> arena(ctx, false))))))
                 .build(),
             "METEUS P1 experiments"));
     }
@@ -141,7 +142,7 @@ public final class MeteusProbe extends JavaPlugin implements Listener {
     }
 
     // ④ clone -> load -> (visit) -> unload, then check that every unloaded world can be collected.
-    private int arena(CommandContext<CommandSourceStack> ctx) {
+    private int arena(CommandContext<CommandSourceStack> ctx, boolean scan) {
         String map = StringArgumentType.getString(ctx, "map");
         int count = IntegerArgumentType.getInteger(ctx, "count");
         CommandSourceStack source = ctx.getSource();
@@ -173,6 +174,9 @@ public final class MeteusProbe extends JavaPlugin implements Listener {
             String name = "probe_" + map.toLowerCase() + "_" + i;
             World world = asp.loadWorld(template.clone(name), false).getBukkitWorld();
             refs.add(new WeakReference<>(world));
+            if (i == 0 && scan) {
+                report(source, "arena first lease spawn=" + world.getSpawnLocation().toVector() + " blocksNearSpawn=" + countBlocks(world, 4));
+            }
             if (visitor != null) {
                 visitor.teleport(world.getSpawnLocation());
                 visitor.teleport(home);
@@ -184,20 +188,51 @@ public final class MeteusProbe extends JavaPlugin implements Listener {
         return 1;
     }
 
+    /**
+     * The servers run with -XX:+DisableExplicitGC, which turns System.gc() into a no-op; the GC.run
+     * diagnostic command is not affected by that flag, so a leak check can still ask for a full collection.
+     */
+    private static void fullGc() {
+        try {
+            java.lang.management.ManagementFactory.getPlatformMBeanServer().invoke(
+                new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"), "gcRun", null, null);
+        } catch (Exception e) {
+            throw new IllegalStateException("GC.run diagnostic command failed", e);
+        }
+    }
+
+    private static long countBlocks(World world, int radius) {
+        org.bukkit.Chunk center = world.getSpawnLocation().getChunk();
+        long count = 0;
+        for (int cx = center.getX() - radius; cx <= center.getX() + radius; cx++) {
+            for (int cz = center.getZ() - radius; cz <= center.getZ() + radius; cz++) {
+                org.bukkit.ChunkSnapshot snapshot = world.getChunkAt(cx, cz).getChunkSnapshot(false, false, false);
+                for (int y = world.getMinHeight(); y < world.getMaxHeight(); y++) {
+                    for (int x = 0; x < 16; x++) {
+                        for (int z = 0; z < 16; z++) {
+                            if (!snapshot.getBlockType(x, y, z).isAir()) count++;
+                        }
+                    }
+                }
+            }
+        }
+        return count;
+    }
+
     private void finishArena(CommandSourceStack source, String map, int count, int worldsBefore, int loadedBefore,
                              List<WeakReference<World>> refs) {
         int worldsAfter = Bukkit.getWorlds().size();
         int loadedAfter = AdvancedSlimePaperAPI.instance().getLoadedWorlds().size();
-        // Give pending chunk/entity work a few seconds to drain before asking the GC.
-        Bukkit.getScheduler().runTaskLater(this, () -> {
-            for (int i = 0; i < 3; i++) {
-                System.gc();
-            }
-            Bukkit.getScheduler().runTaskLater(this, () -> {
-                long alive = refs.stream().filter(r -> r.get() != null).count();
+        // Unloaded worlds must become collectable; poll once a second for up to meteus.probe.gcWaitSeconds (default 30).
+        int[] seconds = {0};
+        Bukkit.getScheduler().runTaskTimer(this, task -> {
+            fullGc();
+            long alive = refs.stream().filter(r -> r.get() != null).count();
+            if (alive == 0 || ++seconds[0] >= Integer.getInteger("meteus.probe.gcWaitSeconds", 30)) {
+                task.cancel();
                 report(source, "arena map=" + map + " leases=" + count + " worlds=" + worldsBefore + "->" + worldsAfter
-                    + " aspLoaded=" + loadedBefore + "->" + loadedAfter + " uncollected=" + alive);
-            }, 20L);
-        }, 100L);
+                    + " aspLoaded=" + loadedBefore + "->" + loadedAfter + " uncollected=" + alive + " afterSeconds=" + seconds[0]);
+            }
+        }, 20L, 20L);
     }
 }

@@ -27,4 +27,6 @@
   - ③ 1.21.4 봇: ViaBackwards가 상자 화면(책 = 텍스트 입력, 버튼 2개)으로 대체, 두 버튼 모두 같은 콜백 도달. 텍스트 편집은 모루 화면(ViaBackwards 설계).
   - ④ slime: `Aegis` 템플릿 클론 30회 로드 → 플레이어 입장·퇴장 → 언로드, 월드 수 2→2, ASP 로드 0→0, 언로드한 월드 30개 전부 GC 회수.
   - ⑤ Mannequin: 저장된 서명 textures로 생성(Mojang 조회 없음), 클라이언트 메타데이터에 서명 포함 프로필 전달 확인. 실제 화면 표시는 화면 체크리스트에서.
-- 남은 것: 스키마 v1, 프록시 스켈레톤, 맵 오프라인 업그레이드.
+- 맵 오프라인 업그레이드: slime 맵 236개는 이미 1.21.11(데이터 버전 4671). 바닐라 월드 3개를 원본에서 변환(`tools/content-import/convert_worlds.py`): `lobby2`(원본 1.8 팩, 1,303청크), `pvp_lobby`(421), `pvp_kit_arena`(547) → `content/maps/converted.json`. 서버에서 로드 시 오류 0, 스폰·블록 확인.
+- ④ 재확인: 처음 "회수 안 됨"으로 보인 것은 `-XX:+DisableExplicitGC`로 `System.gc()`가 무시된 탓(live 힙 덤프 시점에 클론 월드 0개). probe는 GC.run 진단 명령을 쓰도록 수정, 변환 맵 3종 각 5회 + Aegis 30회 임대·반납 후 전부 회수. 힙 경로 분석기 `tools/heap/HeapPath.java` 추가.
+- 남은 것: 스키마 v1, 프록시 스켈레톤.

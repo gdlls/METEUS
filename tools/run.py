@@ -174,7 +174,7 @@ def start_instance(cfg, inst, args, secret, state):
     heap = inst["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", *cfg["jvmFlags"],
            f"-Dmeteus.role={inst['role']}", f"-Dmeteus.instance={inst['id']}",
-           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}"]
+           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}", *inst.get("jvmArgs", [])]
     if not args.bundled:
         cmd.append(f"-Dmeteus.modules.dir={(REPO / cfg['devModulesDir']).resolve()}")
     cmd += ["-jar", str((REPO / cfg["serverJar"]).resolve()), "--nogui"]

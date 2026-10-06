@@ -120,9 +120,15 @@ async function mannequin () {
 }
 
 async function arena () {
-  const reply = waitChat('PROBE arena', 90000)
-  bot.chat('/probe arena Aegis 30')
-  results.push(`RESULT ${await reply}`)
+  // PROBE_MAPS=lobby2:1,Aegis:30 picks templates and lease counts.
+  for (const spec of (process.env.PROBE_MAPS || 'Aegis:30').split(',')) {
+    const [map, count] = spec.split(':')
+    const first = waitChat('PROBE arena first', 60000).catch(e => e.message)
+    const reply = waitChat('PROBE arena map=', 120000)
+    bot.chat(`/probe arena ${map} ${count}`)
+    results.push(`RESULT ${await first}`)
+    results.push(`RESULT ${await reply}`)
+  }
 }
 
 if (process.env.PROBE_TRACE) {
