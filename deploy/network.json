@@ -1,0 +1,37 @@
+{
+  "comment": "Instances of the network on one host. tools/run.py reads this file.",
+  "runtimeRoot": "%USERPROFILE%\\meteus-runtime\\network",
+  "serverJar": "server/aspaper-server/build/libs/aspaper-paperclip-1.21.11-R0.1-SNAPSHOT-mojmap.jar",
+  "devModulesDir": "platform/build/modules",
+  "java": "java",
+  "jvmFlags": [
+    "-XX:+UseG1GC",
+    "-XX:+AlwaysPreTouch",
+    "-XX:+UseCompactObjectHeaders",
+    "-XX:MaxGCPauseMillis=50",
+    "-XX:+ParallelRefProcEnabled",
+    "-XX:+DisableExplicitGC",
+    "-Dfile.encoding=UTF-8"
+  ],
+  "proxy": {
+    "jar": "vendor/proxy/velocity.jar",
+    "heapMb": 1024,
+    "profiles": {
+      "prod": { "bind": "0.0.0.0:25565", "onlineMode": true },
+      "test": { "bind": "127.0.0.1:25565", "onlineMode": false }
+    },
+    "forcedHosts": {
+      "pvp.meteus.xgs.kr": "pvp"
+    }
+  },
+  "control": { "port": 25600 },
+  "instances": [
+    { "id": "lobby-1",   "role": "lobby",   "port": 25611, "heapMb": 2048, "maxPlayers": 200 },
+    { "id": "lobby-2",   "role": "lobby",   "port": 25612, "heapMb": 2048, "maxPlayers": 200 },
+    { "id": "pvp-1",     "role": "pvp",     "port": 25621, "heapMb": 3072, "maxPlayers": 300 },
+    { "id": "bedwars-1", "role": "bedwars", "port": 25631, "heapMb": 3072, "maxPlayers": 250 },
+    { "id": "bedwars-2", "role": "bedwars", "port": 25632, "heapMb": 3072, "maxPlayers": 250 },
+    { "id": "skywars-1", "role": "skywars", "port": 25641, "heapMb": 2560, "maxPlayers": 200 },
+    { "id": "arcade-1",  "role": "arcade",  "port": 25651, "heapMb": 2560, "maxPlayers": 200 }
+  ]
+}

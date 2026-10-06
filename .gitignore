@@ -14,6 +14,7 @@ server/run/
 
 # Vendored third-party jars are verified by vendor/SHA256SUMS, not committed
 vendor/*.jar
+vendor/**/*.jar
 
 # Runtime state and secrets
 runtime/

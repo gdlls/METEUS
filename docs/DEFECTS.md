@@ -35,6 +35,8 @@
 | D25 | P2 | 구조 | 테이블 정의 이중(`player_stats`·`friends`), 죽은 코드(전송 토큰·플랫폼 API 580줄), 문서·설정 불일치 | 설계 | 소멸 | — | 열림 |
 | D26 | P2 | 클라이언트 | ViaRewind 잔존(1.20.4+ 결정 미집행) | 미집행 | 수정 | S18 | 열림 |
 | D27 | 확인 | 콘텐츠 | 원본 명령 중 주인 없는 것: `battle`·`duelbot`(McDuels), `swmap`·`swkit`, `hd` | 원본 플러그인 제거 | 매핑표 → 필요 기능만 | — | 열림 |
+| D28 | P2 | 콘텐츠 | 원본 팩 slime 맵 23개가 전부 0바이트 내용(Aquarius·Clearing·Crumble 등) | 원본 데이터 손상 | 콘텐츠: 가져오기 제외, 메뉴에서 도달 불가 처리 | S16 | 닫힘(제외) |
+| D29 | P1 | 클라이언트 | ViaVersion 5.11.0 `shutdownLoaderExecutor` 경합: 서버 로드 작업과 마지막 매핑 로더가 동시에 호출해 IllegalArgumentException | 상류 버그(읽기 락만 잡고 확인) | 수정: `tools/vendor.py` 소스 수정(synchronized + 이미 끝났으면 반환) | S17 | 닫힘 |
 
 ## 새 코드 점검 목록
 
