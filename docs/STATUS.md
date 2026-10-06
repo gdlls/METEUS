@@ -3,8 +3,8 @@
 | 단계 | 상태 |
 |---|---|
 | P0 재정비 | 완료 |
-| P1 서버 기반 | 진행 중 |
-| P2 기반 코드 | 대기 |
+| P1 서버 기반 | 완료 |
+| P2 기반 코드 | 진행 중 |
 | P3 로비 + PvP | 대기 |
 | P4 BedWars | 대기 |
 | P5 SkyWars + Arcade | 대기 |
@@ -29,4 +29,5 @@
   - ⑤ Mannequin: 저장된 서명 textures로 생성(Mojang 조회 없음), 클라이언트 메타데이터에 서명 포함 프로필 전달 확인. 실제 화면 표시는 화면 체크리스트에서.
 - 맵 오프라인 업그레이드: slime 맵 236개는 이미 1.21.11(데이터 버전 4671). 바닐라 월드 3개를 원본에서 변환(`tools/content-import/convert_worlds.py`): `lobby2`(원본 1.8 팩, 1,303청크), `pvp_lobby`(421), `pvp_kit_arena`(547) → `content/maps/converted.json`. 서버에서 로드 시 오류 0, 스폰·블록 확인.
 - ④ 재확인: 처음 "회수 안 됨"으로 보인 것은 `-XX:+DisableExplicitGC`로 `System.gc()`가 무시된 탓(live 힙 덤프 시점에 클론 월드 0개). probe는 GC.run 진단 명령을 쓰도록 수정, 변환 맵 3종 각 5회 + Aegis 30회 임대·반납 후 전부 회수. 힙 경로 분석기 `tools/heap/HeapPath.java` 추가.
-- 남은 것: 스키마 v1, 프록시 스켈레톤.
+- 완료 확인(2026-10-06): lobby·pvp·bedwars·skywars·arcade 역할을 하나씩 부팅 → 각각 core + ViaVersion + ViaBackwards + Grim, ERROR 0. Grim은 알림·로그·셋백만(자동 킥/밴 없음, 웹훅 꺼짐).
+- P2로 넘김: 스키마 v1·제어 링크·프록시(계획상 P2), `kr.meteus.engine.*` 훅 API(처음 필요한 모듈과 함께), build 역할의 WorldEdit(아레나 설정 작업 때).
