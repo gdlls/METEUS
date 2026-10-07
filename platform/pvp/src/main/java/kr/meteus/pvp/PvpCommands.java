@@ -104,6 +104,15 @@ final class PvpCommands {
                 return Command.SINGLE_SUCCESS;
             })).build(), "전적", List.of("전적"));
 
+        commands.register(Commands.literal("kit").requires(isPlayer)
+            .executes(ctx -> { pvp.kitEditor().choose(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                Kit kit = kit(ctx);
+                if (kit == null) self(ctx).sendMessage(pvp.msg("kit.unknown"));
+                else pvp.kitEditor().open(self(ctx), kit);
+                return Command.SINGLE_SUCCESS;
+            })).build(), "킷 배치 편집", List.of("kitedit", "킷"));
+
         commands.register(Commands.literal("ranking").requires(isPlayer)
             .executes(ctx -> { pvp.menus().ranking(self(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })
             .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {

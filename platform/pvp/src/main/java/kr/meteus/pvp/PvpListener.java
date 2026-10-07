@@ -278,6 +278,8 @@ final class PvpListener implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
+        // Menu screens (kit editor) decide for themselves which clicks are allowed.
+        if (event.getView().getTopInventory().getHolder(false) instanceof kr.meteus.core.ui.ChestMenu) return;
         if (event.getWhoClicked() instanceof Player player && !isLive(player) && player.getGameMode() != GameMode.CREATIVE
             && event.getClickedInventory() == player.getInventory()) {
             event.setCancelled(true);

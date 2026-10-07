@@ -25,6 +25,7 @@ public class ChestMenu implements InventoryHolder {
     private final Inventory inventory;
     private final Map<Integer, Button> buttons = new HashMap<>();
     private boolean editPlayerInventory;
+    private final java.util.Set<Integer> editable = new java.util.HashSet<>();
     private Runnable onClose = () -> { };
 
     public ChestMenu(int rows, Component title) {
@@ -59,6 +60,17 @@ public class ChestMenu implements InventoryHolder {
         buttons.remove(slot);
         inventory.setItem(slot, null);
         return this;
+    }
+
+    /** A slot of this screen the player may put an item into or take one from (plain clicks only). */
+    public ChestMenu editable(int slot) {
+        buttons.remove(slot);
+        editable.add(slot);
+        return this;
+    }
+
+    boolean isEditable(int slot) {
+        return editable.contains(slot);
     }
 
     public ChestMenu editPlayerInventory(boolean allow) {

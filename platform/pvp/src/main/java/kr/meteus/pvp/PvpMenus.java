@@ -86,6 +86,7 @@ final class PvpMenus {
         dialog("menu.main.title").columns(2)
             .button(pvp.msg("menu.main.ffa"), null, 150, (p, r) -> ffaKits(p))
             .button(pvp.msg("menu.main.queue"), null, 150, (p, r) -> queue(p))
+            .button(pvp.msg("menu.main.layout"), null, 150, (p, r) -> pvp.kitEditor().choose(p))
             .button(pvp.msg("menu.main.stats"), null, 150, (p, r) -> stats(p, p.getName(), pvp.players().get(p)))
             .button(pvp.msg("menu.main.ranking"), null, 150, (p, r) -> ranking(p, Kit.SWORD))
             .button(pvp.msg("menu.main.settings"), null, 150, (p, r) -> p.performCommand("settings"))

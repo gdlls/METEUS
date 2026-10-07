@@ -139,6 +139,10 @@ public final class Menus implements Listener {
         if (event.getClickedInventory() == top) {
             ChestMenu.Button button = menu.button(event.getSlot());
             boolean plain = click == ClickType.LEFT || click == ClickType.RIGHT;
+            if (plain && menu.isEditable(event.getSlot())) {
+                event.setCancelled(false);
+                return;
+            }
             boolean shift = click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
             if (button != null && (plain || (shift && button.shift()))) button.action().accept(player, click);
             return;
@@ -155,7 +159,7 @@ public final class Menus implements Listener {
         Inventory top = event.getView().getTopInventory();
         if (!(top.getHolder(false) instanceof ChestMenu menu)) return;
         int topSize = top.getSize();
-        boolean touchesTop = event.getRawSlots().stream().anyMatch(slot -> slot < topSize);
+        boolean touchesTop = event.getRawSlots().stream().anyMatch(slot -> slot < topSize && !menu.isEditable(slot));
         if (touchesTop || !menu.editsPlayerInventory()) event.setCancelled(true);
     }
 

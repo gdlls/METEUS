@@ -11,7 +11,7 @@
 | D01 | P0 | 프록시 | 비정품 모드인데 로그인 없음 → 누구나 운영자 닉으로 접속 (`velocity/velocity.toml` online-mode=false) | 인증 부재 | 수정: online-mode, 백엔드 127.0.0.1 바인드 | S01·S07 | 열림 |
 | D02 | P0 | 전 서버 | 실행 서버에 안티치트 없음(RNCP는 실행 안 되는 26.2 포크에만) | 미배치 | 수정: Grim 내장 | S18 + 수동 | 열림 |
 | D03 | P0 | 실행 | `start-all.bat`이 끝까지 못 뜸 — 낡은 MeteusNetwork를 해시로 강제(`ops/plugin-inventory.json`), 프록시에 Redis 설정 미전달(`velocity-plugin/.../DynamicWorkerManager.java:42-47`) | 해시 고정 staging | 소멸: 새 빌드·런처 | S17 | 열림 |
-| D04 | P0 | PvP | 킷 편집기 아이템 유출(시프트·숫자키·Q·더블클릭), 왼손 편집 불가 (`pvp/shared-game/.../listener/GuiListener.java:19-31`) | 클릭 허용 범위 과다 | 수정: 상자 GUI 기본 거부 규칙 | S09 | 열림 |
+| D04 | P0 | PvP | 킷 편집기 아이템 유출(시프트·숫자키·Q·더블클릭), 왼손 편집 불가 (`pvp/shared-game/.../listener/GuiListener.java:19-31`) | 클릭 허용 범위 과다 | 수정: 내 인벤토리를 편집면으로 쓰는 새 편집기(기본 거부 메뉴, 닫으면 항상 허브 아이템 복구), 왼손 칸 추가 | S09 | 닫힘 |
 | D05 | P0 | SkyWars | NPC·메뉴의 `sw join solo/team`이 없는 명령 (`minigame/plugins/DeluxeMenus/gui_menus/swsolo.yml:22`, `LobbyCommandRoutes.java:72-78`) | RealSkywars에 join 없음 | 소멸: skywars 모듈 + Dialog | S11·S16 | 열림 |
 | D06 | P0 | 로비/게임 | 게임 워커 선택기 `[console] swm goto …`가 로비에서만 동작 (`serverselector.yml:89,127,146`) | 서버별 명령 의존 | 소멸: 프록시 경유 선택기 | S02·S16 | 열림 |
 | D07 | P1 | PvP↔네트워크 | 연동 브리지 미등록 → 로비 `/duel`이 `uuid\|KIT\|score` 원문 출력 (`pvp/folia-plugin/.../plugin.yml` `load: STARTUP`) | 로드 순서 | 소멸: 같은 프로세스 core | S08 | 열림 |

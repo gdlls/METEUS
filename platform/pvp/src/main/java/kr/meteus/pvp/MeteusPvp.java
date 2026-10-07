@@ -43,6 +43,7 @@ public final class MeteusPvp extends JavaPlugin {
     private Ffa ffa;
     private Duels duels;
     private PvpMenus menus;
+    private KitEditor kitEditor;
 
     static MeteusPvp get() {
         return instance;
@@ -78,6 +79,7 @@ public final class MeteusPvp extends JavaPlugin {
         ffa = new Ffa(this, config.ffaSpawn().at(ffaWorld), config.combatTagSeconds());
         duels = new Duels(this);
         menus = new PvpMenus(this);
+        kitEditor = new KitEditor(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
@@ -111,6 +113,8 @@ public final class MeteusPvp extends JavaPlugin {
     Duels duels() { return duels; }
 
     PvpMenus menus() { return menus; }
+
+    KitEditor kitEditor() { return kitEditor; }
 
     Component msg(String key, TagResolver... args) {
         return text.get(key, args);
