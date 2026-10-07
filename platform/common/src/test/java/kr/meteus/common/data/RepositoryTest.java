@@ -146,6 +146,24 @@ class RepositoryTest {
     }
 
     @Test
+    void parkourKeepsTheBestTime() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        ParkourRepository parkour = new ParkourRepository(db);
+        UUID fast = player("Fast"), slow = player("Slow");
+        var first = parkour.submit(slow, "hub", 30_000).get();
+        assertTrue(first.improved() && first.previous() == null);
+        assertFalse(parkour.submit(slow, "hub", 31_000).get().improved());
+        var better = parkour.submit(slow, "hub", 25_000).get();
+        assertTrue(better.improved());
+        assertEquals(30_000, better.previous());
+        parkour.submit(fast, "hub", 12_345).get();
+        var top = parkour.top("hub", 10).get();
+        assertEquals("Fast", top.getFirst().name());
+        assertEquals(25_000L, top.get(1).value());
+        assertEquals(2, parkour.standing(null, "slow", "hub").get().orElseThrow().place());
+    }
+
+    @Test
     void matchIsRecordedOnce() throws Exception {
         assumeFalse(URL.isBlank(), "no test database");
         StatsRepository stats = new StatsRepository(db);

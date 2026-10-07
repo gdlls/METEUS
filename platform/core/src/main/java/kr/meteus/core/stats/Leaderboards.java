@@ -26,7 +26,16 @@ public final class Leaderboards {
     /** {@code stat} null = the rating board of {@code mode} (shown with tiers). */
     public record Board(String id, String game, String title, String mode, String stat, String unit) {
         boolean rating() {
-            return stat == null;
+            return stat == null && !parkour();
+        }
+
+        /** Best course times (lower is better), mode "parkour:<course>". */
+        boolean parkour() {
+            return mode.startsWith("parkour:");
+        }
+
+        String course() {
+            return mode.substring("parkour:".length());
         }
     }
 
@@ -42,8 +51,11 @@ public final class Leaderboards {
     private record Json(List<Board> boards) {}
 
     /** Reads content/leaderboards.json (every server knows every game's boards; the lobby shows them all). */
-    public Leaderboards(MeteusCore core) throws java.io.IOException {
+    private final kr.meteus.common.data.ParkourRepository parkour;
+
+    public Leaderboards(MeteusCore core, kr.meteus.common.data.ParkourRepository parkour) throws java.io.IOException {
         this.core = core;
+        this.parkour = parkour;
         java.nio.file.Path file = java.nio.file.Path.of(System.getProperty("meteus.content", "content"), "leaderboards.json");
         try (var reader = java.nio.file.Files.newBufferedReader(file, java.nio.charset.StandardCharsets.UTF_8)) {
             for (Board b : new com.google.gson.Gson().fromJson(reader, Json.class).boards()) {
@@ -82,7 +94,8 @@ public final class Leaderboards {
         Cached cached = cache.get(board.id());
         if (cached != null && System.currentTimeMillis() - cached.at() < CACHE_MS) return CompletableFuture.completedFuture(cached.top());
         var stats = core.stats();
-        var query = board.rating() ? stats.topRatings(board.mode(), SIZE) : stats.topCounters(board.mode(), board.stat(), SIZE);
+        var query = board.parkour() ? parkour.top(board.course(), SIZE)
+            : board.rating() ? stats.topRatings(board.mode(), SIZE) : stats.topCounters(board.mode(), board.stat(), SIZE);
         return query.thenApply(top -> {
             cache.put(board.id(), new Cached(System.currentTimeMillis(), top));
             return top;
@@ -93,16 +106,19 @@ public final class Leaderboards {
     public void open(Player player, List<Board> list, int index, String search) {
         if (list.isEmpty()) return;
         Board board = list.get(Math.floorMod(index, list.size()));
-        var stats = core.stats();
-        CompletableFuture<Optional<StatsRepository.Standing>> mine = stats.standing(player.getUniqueId(), null, board.mode(), board.stat());
+        CompletableFuture<Optional<StatsRepository.Standing>> mine = standing(board, player.getUniqueId(), null);
         CompletableFuture<Optional<StatsRepository.Standing>> found = search == null || search.isBlank()
-            ? CompletableFuture.completedFuture(Optional.empty()) : stats.standing(null, search.strip(), board.mode(), board.stat());
+            ? CompletableFuture.completedFuture(Optional.empty()) : standing(board, null, search.strip());
         top(board).thenCompose(top -> mine.thenCompose(me -> found.thenAccept(other -> Bukkit.getScheduler().runTask(core, () -> {
             if (player.isOnline()) show(player, list, Math.floorMod(index, list.size()), board, top, me, search, other);
         })))).exceptionally(error -> {
             player.sendMessage(core.text().get("common.storage-unavailable"));
             return null;
         });
+    }
+
+    private CompletableFuture<Optional<StatsRepository.Standing>> standing(Board board, java.util.UUID uuid, String name) {
+        return board.parkour() ? parkour.standing(uuid, name, board.course()) : core.stats().standing(uuid, name, board.mode(), board.stat());
     }
 
     private void show(Player player, List<Board> list, int index, Board board, List<StatsRepository.Entry> top,
@@ -137,6 +153,7 @@ public final class Leaderboards {
         String color = place == 1 ? "<gold>" : place == 2 ? "<white>" : place == 3 ? "<#CD7F32>" : "<gray>";
         String tier = board.rating() ? Tier.of((int) value).label() + " " : "";
         return head.append(core.text().parse(" " + color + "<bold>" + place + ".</bold> <white><name></white> " + tier + "<yellow><value></yellow><gray><unit>",
-            Messages.arg("name", name), Messages.arg("value", String.format("%,d", value)), Messages.arg("unit", board.unit())));
+            Messages.arg("name", name), Messages.arg("value", board.parkour() ? String.format(java.util.Locale.ROOT, "%d.%03d", value / 1000, value % 1000)
+                : String.format("%,d", value)), Messages.arg("unit", board.parkour() ? "초" : board.unit())));
     }
 }

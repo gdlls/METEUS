@@ -57,6 +57,7 @@ public final class MeteusCore extends JavaPlugin {
     private kr.meteus.core.world.Holograms holograms;
     private kr.meteus.core.cosmetic.Cosmetics cosmetics;
     private kr.meteus.core.stats.Leaderboards leaderboards;
+    private kr.meteus.core.parkour.Parkours parkours;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -104,14 +105,17 @@ public final class MeteusCore extends JavaPlugin {
         holograms = new kr.meteus.core.world.Holograms(this);
         try {
             cosmetics = new kr.meteus.core.cosmetic.Cosmetics(this, new kr.meteus.common.data.CosmeticRepository(database));
-            leaderboards = new kr.meteus.core.stats.Leaderboards(this);
+            var parkourRepository = new kr.meteus.common.data.ParkourRepository(database);
+            leaderboards = new kr.meteus.core.stats.Leaderboards(this, parkourRepository);
+            parkours = new kr.meteus.core.parkour.Parkours(this, parkourRepository);
         } catch (Exception e) {
-            getLogger().severe("MeteusCore cannot read its content (cosmetics, leaderboards): " + e);
+            getLogger().severe("MeteusCore cannot read its content (cosmetics, leaderboards, parkour): " + e);
             Bukkit.shutdown();
             return;
         }
         var pm = getServer().getPluginManager();
         pm.registerEvents(cosmetics, this);
+        pm.registerEvents(parkours, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(new RankPermissions(this), this);
         pm.registerEvents(new ChatService(this), this);
@@ -127,6 +131,7 @@ public final class MeteusCore extends JavaPlugin {
         SettingsCommand settings = new SettingsCommand(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             settings.register(event.registrar());
+            parkours.register(event.registrar());
             ownership.register(event.registrar());
         });
 
@@ -201,6 +206,8 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.cosmetic.Cosmetics cosmetics() { return cosmetics; }
 
     public kr.meteus.core.stats.Leaderboards leaderboards() { return leaderboards; }
+
+    public kr.meteus.core.parkour.Parkours parkours() { return parkours; }
 
     /**
      * Messages for a module: the shared bundle (from the core jar) plus the module's own

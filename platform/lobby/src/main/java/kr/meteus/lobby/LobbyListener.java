@@ -119,7 +119,7 @@ final class LobbyListener implements Listener {
         });
     }
 
-    private void giveHotbar(Player player) {
+    void giveHotbar(Player player) {
         var inv = player.getInventory();
         inv.setItem(SLOT_MENU, item(Material.BOOK, "menu", "item.menu", "item.menu.lore"));
         inv.setItem(SLOT_GAMES, item(Material.NETHER_STAR, "games", "item.games", "item.games.lore"));
@@ -143,7 +143,7 @@ final class LobbyListener implements Listener {
         return stack.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
     }
 
-    private void applyFlight(Player player, Profile profile) {
+    void applyFlight(Player player, Profile profile) {
         boolean fly = profile.rank().canFly() && profile.settings().flag(PlayerSettings.Key.LOBBY_FLY);
         // Everyone may double-jump: flight is allowed, and the toggle turns into a jump unless they may fly.
         player.setAllowFlight(true);
@@ -254,6 +254,7 @@ final class LobbyListener implements Listener {
     public void onToggleFlight(PlayerToggleFlightEvent event) {
         Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (lobby.core().parkours().active(player)) return; // the parkour handles (and fails) flying
         Profile profile = lobby.core().profiles().find(player.getUniqueId()).orElse(null);
         if (profile == null) return;
         if (profile.rank().canFly() && profile.settings().flag(PlayerSettings.Key.LOBBY_FLY)) return; // real flight
@@ -270,7 +271,7 @@ final class LobbyListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (event.getTo().getY() < lobby.config().voidY()) event.getPlayer().teleport(lobby.spawn());
+        if (event.getTo().getY() < lobby.config().voidY() && !lobby.core().parkours().active(event.getPlayer())) event.getPlayer().teleport(lobby.spawn());
     }
 
     // ---- protection (DeluxeHub world_settings) -----------------------------------------------------

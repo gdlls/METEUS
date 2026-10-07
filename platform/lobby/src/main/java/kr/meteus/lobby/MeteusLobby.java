@@ -47,7 +47,14 @@ public final class MeteusLobby extends JavaPlugin {
         world.setSpawnLocation(spawn);
 
         menus = new LobbyMenus(this);
-        getServer().getPluginManager().registerEvents(new LobbyListener(this), this);
+        LobbyListener listener = new LobbyListener(this);
+        getServer().getPluginManager().registerEvents(listener, this);
+        // Leaving the lobby parkour gives the hotbar and double jump back.
+        core.parkours().afterLeave(p -> {
+            listener.giveHotbar(p);
+            core.profiles().find(p.getUniqueId()).ifPresent(profile -> listener.applyFlight(p, profile));
+        });
+        core.parkours().decorate(world);
         spawnNpcs();
         spawnHolograms();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshNpcTitles, 40L, 40L);
