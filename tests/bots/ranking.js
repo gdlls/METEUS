@@ -9,6 +9,12 @@ const bot = mineflayer.createBot({ host, port: Number(port), username: name, ver
 const results = []
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+// Board order as the server builds it: content/leaderboards.json, then one board per parkour course.
+const content = path.resolve(__dirname, '..', '..', 'content')
+const boards = require(path.join(content, 'leaderboards.json')).boards.map(b => b.title)
+  .concat(require(path.join(content, 'parkour.json')).courses.map(c => c.name + ' 기록'))
+const N = boards.length
+const WINS = boards.indexOf('PvP 듀얼 승리') + 1
 
 function findActions (node, out = []) {
   if (Array.isArray(node)) node.forEach(n => findActions(n, out))
@@ -44,22 +50,28 @@ bot.once('spawn', async () => {
     let d = nextDialog()
     bot.chat('/ranking')
     d = await d
-    check(d.text.includes('PvP SWORD') && d.text.includes('(1/14)'), 'opens at the first PvP board')
+    check(d.text.includes('PvP SWORD') && d.text.includes(`(1/${N})`), 'opens at the first PvP board')
     check(d.text.includes('내 순위'), 'shows the viewer\'s place line')
     if (process.env.DEBUG) console.log(JSON.stringify(d.actions), d.text.slice(0, 1500))
     check(d.actions.length >= 3, `prev / search / next buttons (${d.actions.length})`)
     let n = nextDialog()
     click(d.actions[2], { search: '' })
     n = await n
-    check(n.text.includes('PvP AXE') && n.text.includes('(2/14)'), '▶ moves to the next board')
+    check(n.text.includes('PvP AXE') && n.text.includes(`(2/${N})`), '▶ moves to the next board')
     let p = nextDialog()
     click(n.actions[0], { search: '' })
     p = await p
     check(p.text.includes('PvP SWORD'), '◀ goes back')
-    const last = nextDialog()
+    let last = nextDialog()
     click(p.actions[0], { search: '' })
-    const wins = await last
-    check(wins.text.includes('PvP 듀얼 승리') && wins.text.includes('(14/14)'), '◀ wraps to the last board')
+    let wins = await last
+    check(wins.text.includes(boards[N - 1]) && wins.text.includes(`(${N}/${N})`), '◀ wraps to the last board')
+    for (let i = N; i > WINS; i--) { // back to the duel wins board (it has entries)
+      last = nextDialog()
+      click(wins.actions[0], { search: '' })
+      wins = await last
+    }
+    check(wins.text.includes('PvP 듀얼 승리'), `reached the duel wins board (${WINS}/${N})`)
     if (process.env.DEBUG) console.log(wins.text.slice(wins.text.indexOf('body'), wins.text.indexOf('body') + 600))
     check(/"(object|player)":/.test(wins.text) && wins.text.includes('DuelA'), 'entries carry player heads')
     const found = nextDialog()

@@ -157,6 +157,8 @@ public final class LinkConnection implements AutoCloseable {
                     }
                 });
             }
+        } catch (EOFException e) {
+            // the peer closed the link (a server stopping, the operator console finishing): not an error
         } catch (IOException e) {
             if (!closed.get()) onError.accept(e);
         } finally {
