@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import kr.meteus.common.db.Database;
@@ -165,6 +166,42 @@ public final class StatsRepository {
         return db.query(c -> entries(c, """
                 SELECT s.uuid, p.name, s.value FROM stat_counter s JOIN player p ON p.uuid = s.uuid
                 WHERE s.mode = ? AND s.stat = ? ORDER BY s.value DESC, p.name_lower LIMIT ?""", mode, stat, limit));
+    }
+
+    /** A player's line on a board: value and 1-based place. */
+    public record Standing(UUID uuid, String name, long value, int place) {}
+
+    /**
+     * Where a player stands on a board ({@code stat} null = the rating board of {@code mode}), found by
+     * id or, when {@code uuid} is null, by name (any case). Empty when the player is not on the board.
+     */
+    public CompletableFuture<Optional<Standing>> standing(UUID uuid, String name, String mode, String stat) {
+        String who = uuid != null ? "me.uuid = ?" : "p.name_lower = ?";
+        Object key = uuid != null ? uuid : name.toLowerCase(java.util.Locale.ROOT);
+        String sql = stat == null ? """
+                SELECT me.uuid, p.name, me.elo, 1 + (SELECT count(*) FROM rating o WHERE o.mode = me.mode AND o.games >= ? AND o.elo > me.elo)
+                FROM rating me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.games >= ?""" + " AND " + who
+            : """
+                SELECT me.uuid, p.name, me.value, 1 + (SELECT count(*) FROM stat_counter o WHERE o.mode = me.mode AND o.stat = me.stat AND o.value > me.value)
+                FROM stat_counter me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.stat = ?""" + " AND " + who;
+        return db.query(c -> {
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
+                int i = 1;
+                if (stat == null) {
+                    ps.setInt(i++, Elo.PLACEMENT_GAMES);
+                    ps.setString(i++, mode);
+                    ps.setInt(i++, Elo.PLACEMENT_GAMES);
+                } else {
+                    ps.setString(i++, mode);
+                    ps.setString(i++, stat);
+                }
+                ps.setObject(i, key);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return Optional.empty();
+                    return Optional.of(new Standing(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3), rs.getInt(4)));
+                }
+            }
+        });
     }
 
     /** 1-based place of a player on a rating board, or 0 when not ranked. */

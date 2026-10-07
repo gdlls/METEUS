@@ -167,5 +167,9 @@ class RepositoryTest {
         stats.apply(a, List.of(new StatsRepository.Counter("pvp", "best_streak", StatsRepository.Op.MAX, 2))).get();
         assertEquals(3L, stats.counters(a, "pvp").get().get("best_streak"));
         assertEquals("Win", stats.topCounters("pvp", "kills", 5).get().getFirst().name());
+        var standing = stats.standing(null, "WIN", "pvp", "kills").get().orElseThrow();
+        assertEquals(a, standing.uuid());
+        assertEquals(1, standing.place());
+        assertTrue(stats.standing(b, null, "pvp", "kills").get().isEmpty());
     }
 }

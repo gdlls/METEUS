@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.entity.Player;
 
-/** /ffa, /queue, /duel, /spectate, /leave, /stats, /ranking. */
+/** /ffa, /queue, /duel, /spectate, /leave, /stats, /partyfight (/ranking is core's). */
 final class PvpCommands {
     private final MeteusPvp pvp;
 
@@ -154,13 +154,6 @@ final class PvpCommands {
                 return Command.SINGLE_SUCCESS;
             })).build(), "S21 arena lease check");
 
-        commands.register(Commands.literal("ranking").requires(isPlayer)
-            .executes(ctx -> { pvp.menus().ranking(self(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })
-            .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
-                Kit kit = kit(ctx);
-                pvp.menus().ranking(self(ctx), kit == null ? Kit.SWORD : kit);
-                return Command.SINGLE_SUCCESS;
-            })).build(), "킷별 랭킹", List.of("랭킹", "leaderboard"));
     }
 
     private int invite(CommandContext<CommandSourceStack> ctx, int rounds) throws com.mojang.brigadier.exceptions.CommandSyntaxException {

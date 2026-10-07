@@ -92,6 +92,7 @@ public final class MeteusPvp extends JavaPlugin {
         PvpCommands commands = new PvpCommands(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> commands.register(event.registrar()));
         core.screen("pvp:party", menus::party);
+        core.leaderboards().home("pvp");
         core.cosmetics().trailFilter(p -> !kr.meteus.core.display.Countdown.active(p) && !PvpListener.fighting(this, p));
     }
 

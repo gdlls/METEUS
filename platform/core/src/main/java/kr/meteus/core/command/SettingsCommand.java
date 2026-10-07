@@ -41,6 +41,12 @@ public final class SettingsCommand {
                 core.cosmetics().open((Player) ctx.getSource().getExecutor());
                 return Command.SINGLE_SUCCESS;
             }).build(), "치장품 메뉴", List.of("치장", "cosmetic"));
+        commands.register(Commands.literal("ranking")
+            .requires(source -> source.getExecutor() instanceof Player)
+            .executes(ctx -> {
+                core.leaderboards().open((Player) ctx.getSource().getExecutor(), core.leaderboards().ordered(), 0, null);
+                return Command.SINGLE_SUCCESS;
+            }).build(), "랭킹 (리더보드)", List.of("랭킹", "leaderboard", "순위"));
     }
 
     public void open(Player player) {

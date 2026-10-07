@@ -1,0 +1,94 @@
+{
+  "boards": [
+    {
+      "id": "pvp:sword",
+      "game": "pvp",
+      "title": "PvP SWORD",
+      "mode": "pvp:sword"
+    },
+    {
+      "id": "pvp:axe",
+      "game": "pvp",
+      "title": "PvP AXE",
+      "mode": "pvp:axe"
+    },
+    {
+      "id": "pvp:dpot",
+      "game": "pvp",
+      "title": "PvP Pot",
+      "mode": "pvp:dpot"
+    },
+    {
+      "id": "pvp:npot",
+      "game": "pvp",
+      "title": "PvP NPot",
+      "mode": "pvp:npot"
+    },
+    {
+      "id": "pvp:uhc",
+      "game": "pvp",
+      "title": "PvP UHC",
+      "mode": "pvp:uhc"
+    },
+    {
+      "id": "pvp:smp",
+      "game": "pvp",
+      "title": "PvP SMP",
+      "mode": "pvp:smp"
+    },
+    {
+      "id": "pvp:mace",
+      "game": "pvp",
+      "title": "PvP MACE",
+      "mode": "pvp:mace"
+    },
+    {
+      "id": "pvp:crystal",
+      "game": "pvp",
+      "title": "PvP CRYSTAL",
+      "mode": "pvp:crystal"
+    },
+    {
+      "id": "pvp:vanilla",
+      "game": "pvp",
+      "title": "PvP Vanilla",
+      "mode": "pvp:vanilla"
+    },
+    {
+      "id": "pvp:onehit",
+      "game": "pvp",
+      "title": "PvP OneHit",
+      "mode": "pvp:onehit"
+    },
+    {
+      "id": "pvp:sumo",
+      "game": "pvp",
+      "title": "PvP Sumo",
+      "mode": "pvp:sumo"
+    },
+    {
+      "id": "pvp:kills",
+      "game": "pvp",
+      "title": "PvP 처치",
+      "mode": "pvp",
+      "stat": "kills",
+      "unit": "킬"
+    },
+    {
+      "id": "pvp:best_streak",
+      "game": "pvp",
+      "title": "PvP 최고 연속 처치",
+      "mode": "pvp",
+      "stat": "best_streak",
+      "unit": "연속"
+    },
+    {
+      "id": "pvp:duel_wins",
+      "game": "pvp",
+      "title": "PvP 듀얼 승리",
+      "mode": "pvp",
+      "stat": "duel_wins",
+      "unit": "승"
+    }
+  ]
+}

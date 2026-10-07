@@ -139,33 +139,12 @@ final class PvpMenus {
         d.exit(pvp.msg("menu.close")).open(viewer);
     }
 
-    /** Top 10 of a kit plus the viewer's place; ◀ ▶ switch the kit (screenshots 3, 4, 7). */
+    /** The PvP boards (core leaderboards), opened at a kit's rating board. */
     void ranking(Player player, Kit kit) {
-        var stats = pvp.core().stats();
-        stats.topRatings(kit.mode(), 10).thenCombine(stats.ratingPlace(player.getUniqueId(), kit.mode()), (top, place) -> {
-            Bukkit.getScheduler().runTask(pvp, () -> {
-                if (!player.isOnline()) return;
-                var d = dialog("menu.ranking.title").text(pvp.msg("menu.ranking.kit", Messages.arg("kit", kit.display())));
-                if (top.isEmpty()) d.text(pvp.msg("menu.ranking.empty"));
-                for (int i = 0; i < top.size(); i++) {
-                    var e = top.get(i);
-                    d.text(pvp.msg("menu.ranking.entry", Messages.arg("place", i + 1), Messages.arg("name", e.name()),
-                        Messages.styled("tier", Tier.of((int) e.value()).label()), Messages.arg("elo", e.value())));
-                }
-                d.text(place > 0 ? pvp.msg("menu.ranking.mine", Messages.arg("place", place)) : pvp.msg("menu.ranking.unranked"));
-                Kit prev = Kit.values()[(kit.ordinal() + Kit.values().length - 1) % Kit.values().length];
-                Kit next = Kit.values()[(kit.ordinal() + 1) % Kit.values().length];
-                d.columns(2)
-                    .button(pvp.msg("menu.ranking.prev", Messages.arg("kit", prev.display())), null, 150, (p, r) -> ranking(p, prev))
-                    .button(pvp.msg("menu.ranking.next", Messages.arg("kit", next.display())), null, 150, (p, r) -> ranking(p, next))
-                    .exit(pvp.msg("menu.close"))
-                    .open(player);
-            });
-            return null;
-        }).exceptionally(error -> {
-            player.sendMessage(pvp.core().text().get("common.storage-unavailable"));
-            return null;
-        });
+        var boards = pvp.core().leaderboards().boards("pvp");
+        int index = 0;
+        for (int i = 0; i < boards.size(); i++) if (boards.get(i).id().equals("pvp:" + kit.id())) index = i;
+        pvp.core().leaderboards().open(player, boards, index, null);
     }
 
     /**

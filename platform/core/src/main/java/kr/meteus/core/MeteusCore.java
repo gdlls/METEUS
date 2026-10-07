@@ -56,6 +56,7 @@ public final class MeteusCore extends JavaPlugin {
     private kr.meteus.core.world.Npcs npcs;
     private kr.meteus.core.world.Holograms holograms;
     private kr.meteus.core.cosmetic.Cosmetics cosmetics;
+    private kr.meteus.core.stats.Leaderboards leaderboards;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -103,8 +104,9 @@ public final class MeteusCore extends JavaPlugin {
         holograms = new kr.meteus.core.world.Holograms(this);
         try {
             cosmetics = new kr.meteus.core.cosmetic.Cosmetics(this, new kr.meteus.common.data.CosmeticRepository(database));
+            leaderboards = new kr.meteus.core.stats.Leaderboards(this);
         } catch (Exception e) {
-            getLogger().severe("MeteusCore cannot read content/cosmetics.json: " + e);
+            getLogger().severe("MeteusCore cannot read its content (cosmetics, leaderboards): " + e);
             Bukkit.shutdown();
             return;
         }
@@ -197,6 +199,8 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.world.Holograms holograms() { return holograms; }
 
     public kr.meteus.core.cosmetic.Cosmetics cosmetics() { return cosmetics; }
+
+    public kr.meteus.core.stats.Leaderboards leaderboards() { return leaderboards; }
 
     /**
      * Messages for a module: the shared bundle (from the core jar) plus the module's own

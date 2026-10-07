@@ -28,6 +28,8 @@ final class LobbyMenus {
             .button(text.get("menu.party"), text.get("menu.party.tip"), 150, (p, r) -> lobby.core().partyMenu().open(p))
             .button(text.get("menu.settings"), text.get("menu.settings.tip"), 150, (p, r) -> p.performCommand("settings"))
             .button(text.get("menu.cosmetics"), text.get("menu.cosmetics.tip"), 150, (p, r) -> cosmetics(p))
+            .button(text.get("menu.ranking"), text.get("menu.ranking.tip"), 150,
+                (p, r) -> lobby.core().leaderboards().open(p, lobby.core().leaderboards().ordered(), 0, null))
             .button(text.get("menu.help"), text.get("menu.help.tip"), 150, (p, r) -> help(p))
             .exit(text.get("menu.close"))
             .open(player);
