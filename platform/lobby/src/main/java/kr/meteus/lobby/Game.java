@@ -1,0 +1,45 @@
+package kr.meteus.lobby;
+
+import java.util.Locale;
+import java.util.Optional;
+import org.bukkit.Material;
+
+/**
+ * Games reachable from the lobby: the role whose servers host them and the hint that tells such a
+ * server which hub to put the player in (an arcade server hosts several games).
+ */
+enum Game {
+    BEDWARS("bedwars", "<gradient:#FF5555:#FFAA00><bold>배드워즈</bold></gradient>", Material.RED_BED),
+    SKYWARS("skywars", "<gradient:#55FFFF:#5555FF><bold>스카이워즈</bold></gradient>", Material.ENDER_EYE),
+    PVP("pvp", "<gradient:#FFEB84:#FFB908><bold>PvP · 듀얼</bold></gradient>", Material.DIAMOND_SWORD),
+    BRIDGE("arcade", "<gradient:#5555FF:#FF5555><bold>더 브릿지</bold></gradient>", Material.BLUE_TERRACOTTA),
+    BUILDBATTLE("arcade", "<gradient:#FFFF55:#55FF55><bold>빌드 배틀</bold></gradient>", Material.BRICKS),
+    TNTRUN("arcade", "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>", Material.TNT);
+
+    final String role;
+    final String title;
+    final Material icon;
+
+    Game(String role, String title, Material icon) {
+        this.role = role;
+        this.title = title;
+        this.icon = icon;
+    }
+
+    String id() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    /** True when the role hosts only this game, so the role's player count is this game's. */
+    boolean ownsRole() {
+        return !role.equals("arcade");
+    }
+
+    static Optional<Game> byId(String id) {
+        try {
+            return Optional.of(valueOf(id.toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return Optional.empty();
+        }
+    }
+}

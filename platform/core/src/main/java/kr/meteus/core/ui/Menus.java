@@ -99,8 +99,12 @@ public final class Menus implements Listener {
 
         public Dialog build() {
             DialogBase base = DialogBase.builder(title).body(body).inputs(inputs).build();
-            List<ActionButton> list = buttons.isEmpty() && exit == null ? List.of(ActionButton.create(Component.text("확인"), null, 150, null)) : buttons;
-            var type = DialogType.multiAction(list).columns(columns);
+            if (buttons.isEmpty()) {
+                // Nothing to choose: a notice with one button (the exit label, or "확인").
+                ActionButton ok = exit != null ? exit : ActionButton.create(Component.text("확인"), null, 150, null);
+                return Dialog.create(b -> b.empty().base(base).type(DialogType.notice(ok)));
+            }
+            var type = DialogType.multiAction(buttons).columns(columns);
             if (exit != null) type.exitAction(exit);
             return Dialog.create(b -> b.empty().base(base).type(type.build()));
         }

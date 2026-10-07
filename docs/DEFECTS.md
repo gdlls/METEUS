@@ -39,6 +39,8 @@
 | D29 | P1 | 클라이언트 | ViaVersion 5.11.0 `shutdownLoaderExecutor` 경합: 서버 로드 작업과 마지막 매핑 로더가 동시에 호출해 IllegalArgumentException | 상류 버그(읽기 락만 잡고 확인) | 수정: `tools/vendor.py` 소스 수정(synchronized + 이미 끝났으면 반환) | S17 | 닫힘 |
 | D30 | P1 | 엔진(ASP importer) | 바닐라 월드 slime 변환 시 블록 유실·실패: 1.8에서 온 청크(업그레이드 후 protochunk)를 버림, 저장 안 된 섹션이 null이라 직렬화 NPE, 바이옴 없는 섹션이 로드 때 "chunk data will be lost", 1.21.9+ `spawn.pos`를 못 읽어 스폰 (0,255,0) | 상류 `AnvilWorldReader` | 수정: `server/core` 리더(`-Dasp.import.acceptProtoChunks`, 빈 섹션 공기+인접 바이옴, spawn.pos) | 변환 맵 로드 probe | 닫힘 |
 | D31 | P1 | 채팅 | PvP 채팅 필터가 단어 1회 감지에 7일 자동 밴, "장애" 부분 일치로 "장애물" 같은 일상어도 밴 | 과한 규칙 + 부분 일치 | 수정: 메시지만 차단, 10분 내 3회면 30분 채팅 금지, "장애" 제거, 짧은 영단어는 단어 경계 | 채팅 단위 확인 | 닫힘 |
+| D32 | P1 | 로비 | lobby2의 TNT런 NPC(180)가 옛 트리에서 명령을 잃어 클릭해도 아무 일 없음, NPC 181 이름이 "sdsddsfsdfsfdsdddddd" | 이관 중 누락·원본 오타 | 수정: 원본 동작(tntlobby1) 복원, 이름은 게임 제목+입장 안내로 통일 | S14 | 닫힘 |
+| D33 | P1 | 로비 | 1.21에서 비영속 NPC·홀로그램이 빈 청크와 함께 사라짐(새 코드에서 발견) | 청크 언로드 | 수정: NPC·홀로그램 청크에 플러그인 티켓 | S14 | 닫힘 |
 
 ## 새 코드 점검 목록
 

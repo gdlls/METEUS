@@ -46,6 +46,9 @@ public final class MeteusCore extends JavaPlugin {
     private TabList tabList;
     private Toasts toasts;
     private Menus menus;
+    private kr.meteus.core.world.Worlds worlds;
+    private kr.meteus.core.world.Npcs npcs;
+    private kr.meteus.core.world.Holograms holograms;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -82,6 +85,9 @@ public final class MeteusCore extends JavaPlugin {
         nameTags = new NameTags(this);
         tabList = new TabList(this);
         menus = new Menus(this);
+        worlds = new kr.meteus.core.world.Worlds(this);
+        npcs = new kr.meteus.core.world.Npcs(this);
+        holograms = new kr.meteus.core.world.Holograms(this);
         var pm = getServer().getPluginManager();
         pm.registerEvents(profiles, this);
         pm.registerEvents(new RankPermissions(this), this);
@@ -90,6 +96,8 @@ public final class MeteusCore extends JavaPlugin {
         pm.registerEvents(nameTags, this);
         pm.registerEvents(tabList, this);
         pm.registerEvents(menus, this);
+        pm.registerEvents(npcs, this);
+        pm.registerEvents(holograms, this);
         var ownership = new kr.meteus.core.command.CommandOwnership(this);
         pm.registerEvents(ownership, this);
 
@@ -107,6 +115,8 @@ public final class MeteusCore extends JavaPlugin {
     @Override
     public void onDisable() {
         instance = null;
+        if (npcs != null) npcs.removeAll();
+        if (holograms != null) holograms.removeAll();
         if (link != null) link.close();
         if (database != null) database.close();
     }
@@ -138,6 +148,21 @@ public final class MeteusCore extends JavaPlugin {
     public Toasts toasts() { return toasts; }
 
     public Menus menus() { return menus; }
+
+    public kr.meteus.core.world.Worlds worlds() { return worlds; }
+
+    public kr.meteus.core.world.Npcs npcs() { return npcs; }
+
+    public kr.meteus.core.world.Holograms holograms() { return holograms; }
+
+    /**
+     * Messages for a module: the shared bundle (from the core jar) plus the module's own
+     * {@code meteus/lang/<bundle>.properties} (from the module's jar).
+     */
+    public Messages moduleText(JavaPlugin module, String bundle) throws java.io.IOException {
+        return Messages.load(module.getLogger()::warning, new Messages.Bundle(getClassLoader(), "meteus/lang/ko.properties"),
+            new Messages.Bundle(module.getClass().getClassLoader(), "meteus/lang/" + bundle + ".properties"));
+    }
 
     /** Runs {@code work} on the main thread (now if already there) and completes with its result. */
     public <T> CompletableFuture<T> onMain(Supplier<T> work) {

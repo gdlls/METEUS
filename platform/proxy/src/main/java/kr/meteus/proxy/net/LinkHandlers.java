@@ -63,6 +63,16 @@ public final class LinkHandlers implements LinkServer.Listener {
         else if (target.startsWith("instance:")) backend = plugin.backends().byInstance(target.substring(9));
         else return CompletableFuture.completedFuture(error("bad target"));
         if (backend.isEmpty()) return CompletableFuture.completedFuture(error("no backend"));
+        if (message.body().has("hint")) {
+            // Tell the destination where the player is headed (e.g. which game hub) before they arrive.
+            LinkConnection destination = plugin.link().connection(backend.get().instance());
+            if (destination != null) {
+                JsonObject arrival = new JsonObject();
+                arrival.addProperty("uuid", uuid.toString());
+                arrival.addProperty("hint", message.body().get("hint").getAsString());
+                destination.send("arrival", arrival);
+            }
+        }
         return player.get().createConnectionRequest(backend.get().server()).connect().thenApply(result -> {
             JsonObject reply = new JsonObject();
             reply.addProperty("ok", result.isSuccessful());

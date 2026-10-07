@@ -8,6 +8,10 @@ dependencies {
     paperweight.devBundle("com.infernalsuite.asp", providers.gradleProperty("meteusDevBundle").get())
     compileOnly("com.infernalsuite.asp:api:${providers.gradleProperty("aspApi").get()}")
     implementation(project(":common"))
+    // Reads the slime map templates from content/maps (the api itself is part of the server).
+    implementation("com.infernalsuite.asp:file-loader:${providers.gradleProperty("aspApi").get()}") {
+        exclude(group = "com.infernalsuite.asp", module = "api")
+    }
 }
 
 // Modules run on a Mojang-mapped server: ship them unobfuscated.

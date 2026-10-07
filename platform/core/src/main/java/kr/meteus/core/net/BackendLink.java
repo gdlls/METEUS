@@ -18,8 +18,11 @@ import org.bukkit.entity.Player;
  * itself; the proxy treats a linked backend as ready to receive players.
  */
 public final class BackendLink implements AutoCloseable {
+    private record Arrival(String hint, long at) {}
+
     private final MeteusCore core;
     private final LinkClient client;
+    private final Map<UUID, Arrival> arrivals = new java.util.concurrent.ConcurrentHashMap<>();
 
     public BackendLink(MeteusCore core, CoreConfig config) {
         this.core = core;
@@ -30,6 +33,11 @@ public final class BackendLink implements AutoCloseable {
             }),
             "network", LinkConnection.sync((connection, message) -> {
                 core.network().update(message.body());
+                return null;
+            }),
+            "arrival", LinkConnection.sync((connection, message) -> {
+                arrivals.put(UUID.fromString(message.body().get("uuid").getAsString()),
+                    new Arrival(message.body().get("hint").getAsString(), System.currentTimeMillis()));
                 return null;
             }));
         this.client = new LinkClient(config.linkPort(), config.linkSecret(),
@@ -57,9 +65,18 @@ public final class BackendLink implements AutoCloseable {
      * Completes with the instance the player was sent to, or fails.
      */
     public CompletableFuture<String> transfer(Player player, String target) {
+        return transfer(player, target, null);
+    }
+
+    /**
+     * Like {@link #transfer(Player, String)}, with a hint for the destination server (which game hub
+     * or mode the player chose); the destination reads it with {@link #takeArrivalHint(Player)}.
+     */
+    public CompletableFuture<String> transfer(Player player, String target, String hint) {
         JsonObject body = new JsonObject();
         body.addProperty("uuid", player.getUniqueId().toString());
         body.addProperty("target", target);
+        if (hint != null) body.addProperty("hint", hint);
         return client.request("transfer", body).thenApply(reply -> {
             JsonObject b = reply.body();
             if (!b.has("ok") || !b.get("ok").getAsBoolean()) {
@@ -80,6 +97,13 @@ public final class BackendLink implements AutoCloseable {
         if (!client.send("invalidate", body)) {
             core.profiles().reload(uuid); // at least this server sees the change while the link is down
         }
+    }
+
+    /** The hint sent with this player's transfer here (once; hints older than 30 s are dropped). */
+    public java.util.Optional<String> takeArrivalHint(Player player) {
+        Arrival arrival = arrivals.remove(player.getUniqueId());
+        if (arrival == null || System.currentTimeMillis() - arrival.at() > 30_000) return java.util.Optional.empty();
+        return java.util.Optional.of(arrival.hint());
     }
 
     @Override

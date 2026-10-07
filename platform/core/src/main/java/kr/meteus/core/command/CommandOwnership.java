@@ -31,6 +31,30 @@ public final class CommandOwnership implements Listener {
         if (!removed.isEmpty()) core.getLogger().info("Commands owned by the proxy, removed here: " + removed);
     }
 
+    /** Server internals players never see (DeluxeHub command_block of the original pack). */
+    private static final java.util.Set<String> HIDDEN = java.util.Set.of("pl", "plugins", "?", "ver", "version", "about",
+        "icanhasbukkit", "help-bukkit", "paper", "spark", "timings", "viaversion", "viaver", "vvbukkit", "viabackwards", "grim", "grimac");
+
+    private static boolean hidden(String label, org.bukkit.entity.Player player) {
+        if (player.isOp()) return false;
+        String name = label.toLowerCase(java.util.Locale.ROOT);
+        return HIDDEN.contains(name.substring(name.indexOf(':') + 1));
+    }
+
+    @EventHandler
+    public void onCommand(org.bukkit.event.player.PlayerCommandPreprocessEvent event) {
+        String label = event.getMessage().substring(1).split(" ", 2)[0];
+        if (!hidden(label, event.getPlayer())) return;
+        event.setCancelled(true);
+        event.getPlayer().sendMessage(net.kyori.adventure.text.Component.translatable("command.unknown.command",
+            net.kyori.adventure.text.format.NamedTextColor.RED));
+    }
+
+    @EventHandler
+    public void onSendCommands(org.bukkit.event.player.PlayerCommandSendEvent event) {
+        event.getCommands().removeIf(name -> hidden(name, event.getPlayer()));
+    }
+
     /** Console only: {@code meteuscore commands} prints this server's root commands. */
     public void register(io.papermc.paper.command.brigadier.Commands commands) {
         commands.register(io.papermc.paper.command.brigadier.Commands.literal("meteuscore")

@@ -49,11 +49,21 @@ public final class Messages {
         this.shared = TagResolver.resolver(colours, Placeholder.component("prefix", prefix));
     }
 
-    /** Loads the bundles in order; a later bundle may not redefine an earlier key. */
+    /** A bundle file and the class loader that can see it (modules see their own jar only). */
+    public record Bundle(ClassLoader loader, String resource) {}
+
+    /** Loads the bundles in order from one class loader; a later bundle may not redefine an earlier key. */
     public static Messages load(ClassLoader loader, Consumer<String> warn, String... resources) throws IOException {
+        Bundle[] bundles = new Bundle[resources.length];
+        for (int i = 0; i < resources.length; i++) bundles[i] = new Bundle(loader, resources[i]);
+        return load(warn, bundles);
+    }
+
+    public static Messages load(Consumer<String> warn, Bundle... bundles) throws IOException {
         Map<String, String> templates = new HashMap<>();
-        for (String resource : resources) {
-            try (InputStream in = loader.getResourceAsStream(resource)) {
+        for (Bundle bundle : bundles) {
+            String resource = bundle.resource();
+            try (InputStream in = bundle.loader().getResourceAsStream(resource)) {
                 if (in == null) throw new IOException("missing message bundle " + resource);
                 Properties properties = new Properties();
                 try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {

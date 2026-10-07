@@ -17,5 +17,7 @@ include("common")
 include("core")
 // P1 experiments, dev role only.
 include("probe")
+// Game and hub modules.
+include("lobby")
 // The Velocity plugin.
 include("proxy")
