@@ -62,6 +62,7 @@ final class PvpListener implements Listener {
         Player player = event.getPlayer();
         pvp.ffa().left(player);
         pvp.duels().left(player);
+        pvp.vanillaEditor().quit(player);
         lastAttacker.remove(player.getUniqueId());
     }
 
@@ -271,6 +272,7 @@ final class PvpListener implements Listener {
             case "kits" -> pvp.menus().ffaKits(player);
             case "duel" -> pvp.menus().queue(player);
             case "menu" -> pvp.menus().main(player);
+            case "vanilla" -> pvp.vanillaEditor().list(player);
             case "cosmetics" -> player.sendMessage(pvp.msg("cosmetics.soon"));
             default -> { }
         }

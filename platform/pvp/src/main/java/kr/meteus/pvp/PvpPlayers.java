@@ -35,6 +35,8 @@ final class PvpPlayers implements Listener {
         final Map<String, Rating> ratings;
         final Map<String, Long> counters;
         final Map<String, Map<Integer, Integer>> layouts;
+        /** Vanilla kits the player built (slot -> kit). */
+        final Map<Integer, kr.meteus.common.data.KitRepository.CustomKit> customKits = new ConcurrentHashMap<>();
         volatile State state = State.HUB;
         volatile Kit ffaKit;
         volatile long streak; // current kill streak (this session; best is stored)
@@ -95,8 +97,10 @@ final class PvpPlayers implements Listener {
             var ratings = core.stats().ratings(uuid, MODE + ":");
             var counters = core.stats().counters(uuid, MODE);
             var layouts = pvp.kits().layouts(uuid);
-            pending.put(uuid, new Data(uuid, ratings.get(5, TimeUnit.SECONDS), counters.get(5, TimeUnit.SECONDS),
-                layouts.get(5, TimeUnit.SECONDS)));
+            var custom = pvp.kits().customKits(uuid);
+            Data data = new Data(uuid, ratings.get(5, TimeUnit.SECONDS), counters.get(5, TimeUnit.SECONDS), layouts.get(5, TimeUnit.SECONDS));
+            data.customKits.putAll(custom.get(5, TimeUnit.SECONDS));
+            pending.put(uuid, data);
         } catch (Exception e) {
             pvp.getLogger().warning("Could not load PvP data of " + event.getName() + ": " + e);
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, core.text().get("common.storage-unavailable"));

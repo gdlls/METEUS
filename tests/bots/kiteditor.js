@@ -27,7 +27,7 @@ async function openEditor () {
 }
 bot.once('spawn', async () => {
   await sleep(2000)
-  check(names().length === 4, `hub hotbar before (${names()})`)
+  check(names().length === 5, `hub hotbar before (${names()})`)
   await openEditor()
   const w = bot.currentWindow
   check(w && w.slots.length >= 90, 'editor opened as a 6-row screen')
@@ -49,12 +49,12 @@ bot.once('spawn', async () => {
   const stored = psql(`select encode(layout,'hex') from net.kit_layout k join net.player p using (uuid) where p.name='${name}' and kit='sword'`)
   check(stored === '0002', `layout stored as sword slot 0 -> 2 (${stored})`)
   await sleep(500)
-  check(names().length === 4 && !names().includes('diamond_helmet'), `after closing only hub items remain (${names()})`)
+  check(names().length === 5 && !names().includes('diamond_helmet'), `after closing only hub items remain (${names()})`)
   // close with the sword on the cursor
   await openEditor()
   click(83, 0, 0); await sleep(300)
   bot.closeWindow(bot.currentWindow); await sleep(1000)
-  check(names().length === 4 && names().filter(n => n === 'diamond_sword').length === 1, `closing with an item held keeps nothing extra (${names()})`)
+  check(names().length === 5 && names().filter(n => n === 'diamond_sword').length === 1, `closing with an item held keeps nothing extra (${names()})`)
   bot.chat('/kit sword'); await sleep(800)
   click(48, 0, 0); await sleep(800) // reset
   bot.closeWindow(bot.currentWindow); await sleep(800)

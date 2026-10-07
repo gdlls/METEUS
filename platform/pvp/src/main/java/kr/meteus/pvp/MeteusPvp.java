@@ -44,6 +44,7 @@ public final class MeteusPvp extends JavaPlugin {
     private Duels duels;
     private PvpMenus menus;
     private KitEditor kitEditor;
+    private VanillaEditor vanillaEditor;
 
     static MeteusPvp get() {
         return instance;
@@ -80,6 +81,7 @@ public final class MeteusPvp extends JavaPlugin {
         duels = new Duels(this);
         menus = new PvpMenus(this);
         kitEditor = new KitEditor(this);
+        vanillaEditor = new VanillaEditor(this);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
@@ -115,6 +117,8 @@ public final class MeteusPvp extends JavaPlugin {
     PvpMenus menus() { return menus; }
 
     KitEditor kitEditor() { return kitEditor; }
+
+    VanillaEditor vanillaEditor() { return vanillaEditor; }
 
     Component msg(String key, TagResolver... args) {
         return text.get(key, args);

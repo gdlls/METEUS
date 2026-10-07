@@ -28,7 +28,8 @@ import org.bukkit.entity.Player;
 final class Duels {
     static final long INVITE_MS = 60_000;
 
-    record Invite(UUID from, Kit kit, int rounds, long at) {}
+    /** {@code custom} = the inviter's vanilla kit both will use (null for a regular kit). */
+    record Invite(UUID from, Kit kit, int rounds, long at, org.bukkit.inventory.ItemStack[] custom, String customName) {}
 
     static final class Duel {
         final UUID matchId = UUID.randomUUID();
@@ -40,6 +41,10 @@ final class Duels {
         final Arenas.Arena arena;
         final Instant started = Instant.now();
         final Set<UUID> spectators = ConcurrentHashMap.newKeySet();
+        /** Vanilla kits of each side (null = the regular kit). */
+        org.bukkit.inventory.ItemStack[] loadoutA;
+        org.bukkit.inventory.ItemStack[] loadoutB;
+        String loadoutName;
         int scoreA;
         int scoreB;
         volatile boolean live;
@@ -133,6 +138,7 @@ final class Duels {
         synchronized (this) {
             left = false;
             for (Deque<UUID> q : queues.values()) left |= q.remove(player.getUniqueId());
+            left |= customQueue.removeIf(e -> e.uuid().equals(player.getUniqueId()));
         }
         if (left) {
             pvp.players().find(player.getUniqueId()).ifPresent(d -> { if (d.state == PvpPlayers.State.QUEUE) d.state = PvpPlayers.State.HUB; });
@@ -143,9 +149,51 @@ final class Duels {
         }
     }
 
+    // ---- vanilla kit queue (unrated; each fighter brings their own kit) --------------------------------------
+
+    private record CustomEntry(UUID uuid, org.bukkit.inventory.ItemStack[] loadout, String name) {}
+
+    private final Deque<CustomEntry> customQueue = new ArrayDeque<>();
+
+    synchronized int customQueued() {
+        return customQueue.size();
+    }
+
+    void toggleCustomQueue(Player player, org.bukkit.inventory.ItemStack[] loadout, String name) {
+        if (duels.containsKey(player.getUniqueId()) || pvp.ffa().fight(player) != null) {
+            player.sendMessage(pvp.msg("queue.busy"));
+            return;
+        }
+        CustomEntry opponent = null;
+        synchronized (this) {
+            if (customQueue.removeIf(e -> e.uuid().equals(player.getUniqueId()))) {
+                player.sendMessage(pvp.msg("queue.left", Messages.arg("kit", "바닐라 킷")));
+                Sounds.queueLeave(player);
+                return;
+            }
+            queues.values().forEach(q -> q.remove(player.getUniqueId()));
+            while (!customQueue.isEmpty() && opponent == null) {
+                CustomEntry e = customQueue.poll();
+                Player waiting = Bukkit.getPlayer(e.uuid());
+                if (waiting != null && waiting.isOnline() && !duels.containsKey(e.uuid())) opponent = e;
+            }
+            if (opponent == null) {
+                customQueue.add(new CustomEntry(player.getUniqueId(), loadout, name));
+                player.sendMessage(pvp.msg("queue.joined", Messages.arg("kit", "바닐라 킷 (" + name + ")"), Messages.arg("count", customQueue.size())));
+                Sounds.queueJoin(player);
+                return;
+            }
+        }
+        start(Bukkit.getPlayer(opponent.uuid()), player, Kit.VANILLA, 1, false, opponent.loadout(), loadout, "바닐라 킷");
+    }
+
     // ---- invites (friendly) ---------------------------------------------------------------------------
 
     void invite(Player from, Player to, Kit kit, int rounds) {
+        invite(from, to, kit, rounds, null, null);
+    }
+
+    void invite(Player from, Player to, Kit kit, int rounds, org.bukkit.inventory.ItemStack[] custom, String customName) {
         if (from.equals(to)) {
             from.sendMessage(pvp.msg("invite.self"));
             return;
@@ -155,9 +203,10 @@ final class Duels {
             return;
         }
         invites.computeIfAbsent(to.getUniqueId(), k -> new ConcurrentHashMap<>())
-            .put(from.getUniqueId(), new Invite(from.getUniqueId(), kit, rounds, System.currentTimeMillis()));
-        from.sendMessage(pvp.msg("invite.sent", Messages.arg("name", to.getName()), Messages.arg("kit", kit.display()), Messages.arg("rounds", rounds)));
-        to.sendMessage(pvp.msg("invite.received", Messages.arg("name", from.getName()), Messages.arg("kit", kit.display()),
+            .put(from.getUniqueId(), new Invite(from.getUniqueId(), kit, rounds, System.currentTimeMillis(), custom, customName));
+        String kitName = custom != null ? customName : kit.display();
+        from.sendMessage(pvp.msg("invite.sent", Messages.arg("name", to.getName()), Messages.arg("kit", kitName), Messages.arg("rounds", rounds)));
+        to.sendMessage(pvp.msg("invite.received", Messages.arg("name", from.getName()), Messages.arg("kit", kitName),
             Messages.arg("rounds", rounds), Messages.click("accept", "/duel accept " + from.getName()),
             Messages.click("deny", "/duel deny " + from.getName())));
         Sounds.inviteSent(from);
@@ -174,7 +223,7 @@ final class Duels {
             player.sendMessage(pvp.msg("invite.busy", Messages.arg("name", from.getName())));
             return;
         }
-        start(from, player, invite.kit(), invite.rounds(), false);
+        start(from, player, invite.kit(), invite.rounds(), false, invite.custom(), invite.custom(), invite.customName());
     }
 
     void deny(Player player, Player from) {
@@ -195,16 +244,25 @@ final class Duels {
     // ---- the duel ---------------------------------------------------------------------------------------
 
     private void start(Player a, Player b, Kit kit, int rounds, boolean ranked) {
+        start(a, b, kit, rounds, ranked, null, null, null);
+    }
+
+    private void start(Player a, Player b, Kit kit, int rounds, boolean ranked, org.bukkit.inventory.ItemStack[] loadoutA,
+                       org.bukkit.inventory.ItemStack[] loadoutB, String loadoutName) {
         leaveQueue(a, true);
         leaveQueue(b, true);
         pvp.ffa().left(a);
         pvp.ffa().left(b);
         Duel duel = new Duel(a, b, kit, rounds, ranked, pvp.arenas().lease(kit));
+        duel.loadoutA = loadoutA;
+        duel.loadoutB = loadoutB;
+        duel.loadoutName = loadoutName;
         duels.put(a.getUniqueId(), duel);
         duels.put(b.getUniqueId(), duel);
         for (Player p : List.of(a, b)) {
             pvp.players().get(p).state = PvpPlayers.State.DUEL;
-            p.sendMessage(pvp.msg("duel.card", Messages.arg("opponent", duel.opponent(p).getName()), Messages.arg("kit", kit.display()),
+            p.sendMessage(pvp.msg("duel.card", Messages.arg("opponent", duel.opponent(p).getName()),
+                Messages.arg("kit", loadoutName != null ? loadoutName : kit.display()),
                 Messages.arg("rounds", rounds), Messages.arg("type", ranked ? "랭크" : "친선")));
             Sounds.matchFound(p);
         }
@@ -217,7 +275,9 @@ final class Duels {
             p.teleport(p.equals(duel.a) ? duel.arena.spawn1() : duel.arena.spawn2());
             Hub.reset(p);
             p.setGameMode(GameMode.ADVENTURE);
-            duel.kit.apply(p, pvp.players().get(p).layout(duel.kit));
+            var loadout = p.equals(duel.a) ? duel.loadoutA : duel.loadoutB;
+            if (loadout != null) CustomKits.apply(p, loadout);
+            else duel.kit.apply(p, pvp.players().get(p).layout(duel.kit));
         }
         Countdown.start(List.of(duel.a, duel.b), 3, () -> {
             if (duel.over) return;
@@ -278,7 +338,8 @@ final class Duels {
             var wc = PvpPlayers.join(players.kill(w), players.duelResult(w, true));
             var lc = l == null ? List.<StatsRepository.Counter>of() : PvpPlayers.join(players.death(l), players.duelResult(l, false));
             long coins = duel.ranked ? 1 : 0;
-            pvp.core().matches().record(new StatsRepository.Match(duel.matchId, duel.ranked ? "pvp:ranked" : "pvp:duel", duel.kit.mode(),
+            String mode = duel.ranked ? "pvp:ranked" : duel.loadoutA != null ? "pvp:custom" : "pvp:duel";
+            pvp.core().matches().record(new StatsRepository.Match(duel.matchId, mode, duel.loadoutA != null ? "pvp:custom" : duel.kit.mode(),
                 Meteus.instance(), duel.started, Instant.now(),
                 "{\"kit\":\"" + duel.kit.id() + "\",\"rounds\":" + duel.rounds + ",\"score\":[" + duel.score(winner) + "," + duel.score(loser) + "]}",
                 List.of(PvpPlayers.participant(winner.getUniqueId(), 1, duel.ranked ? duel.kit : null, elo, true, true, wc, coins),

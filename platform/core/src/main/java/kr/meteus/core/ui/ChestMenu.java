@@ -27,6 +27,7 @@ public class ChestMenu implements InventoryHolder {
     private boolean editPlayerInventory;
     private final java.util.Set<Integer> editable = new java.util.HashSet<>();
     private Runnable onClose = () -> { };
+    private BiConsumer<Player, Integer> onInventoryShift;
 
     public ChestMenu(int rows, Component title) {
         if (rows < 1 || rows > 6) throw new IllegalArgumentException("rows must be 1..6");
@@ -76,6 +77,16 @@ public class ChestMenu implements InventoryHolder {
     public ChestMenu editPlayerInventory(boolean allow) {
         this.editPlayerInventory = allow;
         return this;
+    }
+
+    /** Shift-click on a slot of the player's own inventory (e.g. "edit this item"); the click itself does nothing. */
+    public ChestMenu onInventoryShift(BiConsumer<Player, Integer> action) {
+        this.onInventoryShift = action;
+        return this;
+    }
+
+    BiConsumer<Player, Integer> inventoryShift() {
+        return onInventoryShift;
     }
 
     public ChestMenu onClose(Runnable onClose) {

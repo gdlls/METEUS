@@ -55,6 +55,7 @@ final class Hub {
         var inv = player.getInventory();
         inv.setItem(0, item(Material.IRON_SWORD, "kits", "hub.item.kits", "hub.item.kits.lore"));
         inv.setItem(1, item(Material.DIAMOND_SWORD, "duel", "hub.item.duel", "hub.item.duel.lore"));
+        inv.setItem(2, item(Material.CRAFTING_TABLE, "vanilla", "hub.item.vanilla", "hub.item.vanilla.lore"));
         inv.setItem(4, item(Material.NETHER_STAR, "menu", "hub.item.menu", "hub.item.menu.lore"));
         inv.setItem(8, item(Material.CHEST, "cosmetics", "hub.item.cosmetics", "hub.item.cosmetics.lore"));
     }

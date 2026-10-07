@@ -53,6 +53,24 @@ final class PvpMenus {
                     Messages.arg("elo", rating.elo()), Messages.styled("tier", tier(rating))),
                 100, (p, r) -> pvp.duels().toggleQueue(p, kit));
         }
+        d.button(pvp.msg("menu.queue.custom"), pvp.msg("menu.queue.custom.tip", Messages.arg("waiting", pvp.duels().customQueued())), 100,
+            (p, r) -> customQueue(p));
+        d.exit(pvp.msg("menu.close")).open(player);
+    }
+
+    /** Vanilla kit queue: pick one of your kits (or build one first). */
+    void customQueue(Player player) {
+        var kits = pvp.players().get(player).customKits;
+        if (kits.isEmpty()) {
+            player.sendMessage(pvp.msg("menu.queue.custom.none"));
+            pvp.vanillaEditor().list(player);
+            return;
+        }
+        var d = dialog("menu.queue.custom").text(pvp.msg("menu.queue.custom.body")).columns(2);
+        for (var kit : kits.values()) {
+            d.button(pvp.msg("vanilla.list.entry", Messages.arg("name", kit.name())), null, 150,
+                (p, r) -> pvp.duels().toggleCustomQueue(p, CustomKits.decode(kit.contents()), kit.name()));
+        }
         d.exit(pvp.msg("menu.close")).open(player);
     }
 
@@ -61,6 +79,10 @@ final class PvpMenus {
         List<SingleOptionDialogInput.OptionEntry> kits = new ArrayList<>();
         for (Kit kit : Kit.values()) {
             kits.add(SingleOptionDialogInput.OptionEntry.create(kit.id(), Component.text(kit.display()), kit == Kit.SWORD));
+        }
+        for (var custom : pvp.players().get(player).customKits.values()) {
+            kits.add(SingleOptionDialogInput.OptionEntry.create("custom:" + custom.slot(),
+                pvp.msg("menu.invite.custom", Messages.arg("name", custom.name())), false));
         }
         List<SingleOptionDialogInput.OptionEntry> rounds = List.of(
             SingleOptionDialogInput.OptionEntry.create("1", pvp.msg("menu.invite.rounds", Messages.arg("n", 1)), true),
@@ -71,11 +93,17 @@ final class PvpMenus {
             .input(DialogInput.singleOption("kit", pvp.msg("menu.invite.kit"), kits).width(200).build())
             .input(DialogInput.singleOption("rounds", pvp.msg("menu.invite.score"), rounds).width(200).build())
             .button(pvp.msg("menu.invite.send"), null, 150, (p, r) -> {
-                Kit kit = Kit.byId(r.getText("kit")).orElse(Kit.SWORD);
+                String choice = r.getText("kit") == null ? "sword" : r.getText("kit");
                 int n = Integer.parseInt(r.getText("rounds") == null ? "1" : r.getText("rounds"));
                 Player t = Bukkit.getPlayer(target.getUniqueId());
-                if (t == null) p.sendMessage(pvp.core().text().get("common.player-offline"));
-                else pvp.duels().invite(p, t, kit, n);
+                if (t == null) {
+                    p.sendMessage(pvp.core().text().get("common.player-offline"));
+                } else if (choice.startsWith("custom:")) {
+                    var custom = pvp.players().get(p).customKits.get(Integer.parseInt(choice.substring(7)));
+                    if (custom != null) pvp.duels().invite(p, t, Kit.VANILLA, n, CustomKits.decode(custom.contents()), custom.name());
+                } else {
+                    pvp.duels().invite(p, t, Kit.byId(choice).orElse(Kit.SWORD), n);
+                }
             })
             .exit(pvp.msg("menu.close"))
             .open(player);

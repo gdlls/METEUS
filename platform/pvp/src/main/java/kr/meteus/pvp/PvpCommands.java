@@ -111,7 +111,11 @@ final class PvpCommands {
                 if (kit == null) self(ctx).sendMessage(pvp.msg("kit.unknown"));
                 else pvp.kitEditor().open(self(ctx), kit);
                 return Command.SINGLE_SUCCESS;
-            })).build(), "킷 배치 편집", List.of("kitedit", "킷"));
+            })).build(), "킷 배치 편집", List.of("킷"));
+
+        commands.register(Commands.literal("kitedit").requires(isPlayer)
+            .executes(ctx -> { pvp.vanillaEditor().list(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .build(), "바닐라 킷 편집기", List.of("바닐라킷"));
 
         commands.register(Commands.literal("ranking").requires(isPlayer)
             .executes(ctx -> { pvp.menus().ranking(self(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })

@@ -97,6 +97,12 @@ public final class Menus implements Listener {
             return this;
         }
 
+        /** An exit button with an action; it also runs when the dialog is closed with Escape. */
+        public DialogBuilder exit(Component label, BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView> action) {
+            this.exit = ActionButton.create(label, null, 150, callback(action));
+            return this;
+        }
+
         public Dialog build() {
             DialogBase base = DialogBase.builder(title).body(body).inputs(inputs).build();
             if (buttons.isEmpty()) {
@@ -148,6 +154,11 @@ public final class Menus implements Listener {
             return;
         }
         // The player's own inventory: only plain clicks, and only on screens that edit it.
+        boolean shiftClick = click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
+        if (shiftClick && menu.inventoryShift() != null && event.getClickedInventory() != null) {
+            menu.inventoryShift().accept(player, event.getSlot());
+            return;
+        }
         boolean plainPickOrPlace = click == ClickType.LEFT || click == ClickType.RIGHT;
         if (menu.editsPlayerInventory() && plainPickOrPlace && event.getClickedInventory() != null) {
             event.setCancelled(false);
