@@ -19,11 +19,15 @@ import org.bukkit.permissions.PermissionAttachment;
 public final class RankPermissions implements Listener {
     private static final String[] STAFF_NODES = {"meteus.staff", "grim.alerts", "grim.alerts.enable-on-join", "grim.brand"};
 
+    /** Set by tools/run.py for the offline loopback test profile only. */
+    static final boolean TEST_NETWORK = Boolean.getBoolean("meteus.testNetwork");
+
     private final MeteusCore core;
     private final Map<UUID, PermissionAttachment> attachments = new ConcurrentHashMap<>();
 
     public RankPermissions(MeteusCore core) {
         this.core = core;
+        if (TEST_NETWORK) core.getLogger().warning("Test network: every player is exempt from the anticheat (never use this profile publicly)");
     }
 
     @EventHandler
@@ -47,6 +51,7 @@ public final class RankPermissions implements Listener {
         if (rank.isStaff()) {
             for (String node : STAFF_NODES) attachment.setPermission(node, true);
         }
+        if (TEST_NETWORK) attachment.setPermission("grim.exempt", true); // bots on the loopback test network
         attachments.put(player.getUniqueId(), attachment);
         boolean op = rank.isAtLeast(Rank.ADMIN);
         if (player.isOp() != op) player.setOp(op);

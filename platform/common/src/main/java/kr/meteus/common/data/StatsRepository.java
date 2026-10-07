@@ -1,0 +1,208 @@
+package kr.meteus.common.data;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import kr.meteus.common.db.Database;
+import kr.meteus.common.rating.Elo;
+
+/**
+ * Ratings, statistics, matches and leaderboards. A finished match is written in one transaction
+ * keyed by its match id: writing the same result twice (a retry from the spool) changes nothing.
+ */
+public final class StatsRepository {
+    public record Rating(String mode, int elo, int peak, int games, int wins) {
+        public static Rating fresh(String mode) {
+            return new Rating(mode, Elo.START, Elo.START, 0, 0);
+        }
+    }
+
+    /** add: value += n; max: value = greatest(value, n); set: value = n. */
+    public enum Op { ADD, MAX, SET }
+
+    public record Counter(String mode, String stat, Op op, long value) {}
+
+    /**
+     * One player's part of a match. {@code ratingMode} null = no rating change; {@code coins} 0 =
+     * no reward.
+     */
+    public record Participant(UUID uuid, String team, int placement, String ratingMode, Integer eloBefore,
+                              Integer eloAfter, boolean won, List<Counter> counters, long coins) {}
+
+    public record Match(UUID matchId, String mode, String map, String server, Instant startedAt, Instant endedAt,
+                        String dataJson, List<Participant> participants) {}
+
+    public record Entry(UUID uuid, String name, long value) {}
+
+    private final Database db;
+
+    public StatsRepository(Database db) {
+        this.db = db;
+    }
+
+    /** Every rating of a player whose mode starts with {@code prefix} (e.g. "pvp:"). */
+    public CompletableFuture<Map<String, Rating>> ratings(UUID uuid, String prefix) {
+        return db.query(c -> {
+            Map<String, Rating> map = new HashMap<>();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT mode, elo, peak, games, wins FROM rating WHERE uuid = ? AND mode LIKE ?")) {
+                ps.setObject(1, uuid);
+                ps.setString(2, prefix.replace("%", "") + "%");
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        map.put(rs.getString(1), new Rating(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)));
+                    }
+                }
+            }
+            return map;
+        });
+    }
+
+    /** A player's counters of one mode (stat -> value). */
+    public CompletableFuture<Map<String, Long>> counters(UUID uuid, String mode) {
+        return db.query(c -> {
+            Map<String, Long> map = new HashMap<>();
+            try (PreparedStatement ps = c.prepareStatement("SELECT stat, value FROM stat_counter WHERE uuid = ? AND mode = ?")) {
+                ps.setObject(1, uuid);
+                ps.setString(2, mode);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) map.put(rs.getString(1), rs.getLong(2));
+                }
+            }
+            return map;
+        });
+    }
+
+    /** Applies counters outside a match (killstreak milestones, playtime ...). */
+    public CompletableFuture<Void> apply(UUID uuid, List<Counter> counters) {
+        return db.transaction(c -> {
+            for (Counter counter : counters) applyCounter(c, uuid, counter);
+            return null;
+        });
+    }
+
+    /** Records a finished match once; false when this match id was already recorded. */
+    public CompletableFuture<Boolean> record(Match match) {
+        return db.transaction(c -> {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    INSERT INTO match (match_id, mode, map, server, started_at, ended_at, data)
+                    VALUES (?, ?, ?, ?, ?, ?, ?::jsonb) ON CONFLICT (match_id) DO NOTHING""")) {
+                ps.setObject(1, match.matchId());
+                ps.setString(2, match.mode());
+                ps.setString(3, match.map());
+                ps.setString(4, match.server());
+                ps.setTimestamp(5, Timestamp.from(match.startedAt()));
+                ps.setTimestamp(6, Timestamp.from(match.endedAt()));
+                ps.setString(7, match.dataJson() == null ? "{}" : match.dataJson());
+                if (ps.executeUpdate() == 0) return false;
+            }
+            for (Participant p : match.participants()) {
+                try (PreparedStatement ps = c.prepareStatement("""
+                        INSERT INTO match_player (match_id, uuid, team, placement, elo_before, elo_after)
+                        VALUES (?, ?, ?, ?, ?, ?)""")) {
+                    ps.setObject(1, match.matchId());
+                    ps.setObject(2, p.uuid());
+                    ps.setString(3, p.team());
+                    ps.setInt(4, p.placement());
+                    ps.setObject(5, p.eloBefore());
+                    ps.setObject(6, p.eloAfter());
+                    ps.executeUpdate();
+                }
+                if (p.ratingMode() != null && p.eloAfter() != null) {
+                    try (PreparedStatement ps = c.prepareStatement("""
+                            INSERT INTO rating (uuid, mode, elo, peak, games, wins) VALUES (?, ?, ?, ?, 1, ?)
+                            ON CONFLICT (uuid, mode) DO UPDATE SET elo = excluded.elo,
+                                peak = GREATEST(rating.peak, excluded.elo), games = rating.games + 1,
+                                wins = rating.wins + excluded.wins""")) {
+                        ps.setObject(1, p.uuid());
+                        ps.setString(2, p.ratingMode());
+                        ps.setInt(3, p.eloAfter());
+                        ps.setInt(4, p.eloAfter());
+                        ps.setInt(5, p.won() ? 1 : 0);
+                        ps.executeUpdate();
+                    }
+                }
+                for (Counter counter : p.counters()) applyCounter(c, p.uuid(), counter);
+                if (p.coins() != 0) Wallets.change(c, p.uuid(), p.coins(), "match:" + match.mode(), match.matchId().toString());
+            }
+            return true;
+        });
+    }
+
+    private static void applyCounter(Connection c, UUID uuid, Counter counter) throws SQLException {
+        String update = switch (counter.op()) {
+            case ADD -> "stat_counter.value + excluded.value";
+            case MAX -> "GREATEST(stat_counter.value, excluded.value)";
+            case SET -> "excluded.value";
+        };
+        try (PreparedStatement ps = c.prepareStatement("INSERT INTO stat_counter (uuid, mode, stat, value) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT (uuid, mode, stat) DO UPDATE SET value = " + update)) {
+            ps.setObject(1, uuid);
+            ps.setString(2, counter.mode());
+            ps.setString(3, counter.stat());
+            ps.setLong(4, counter.value());
+            ps.executeUpdate();
+        }
+    }
+
+    /** Highest ratings of a mode (players who finished their placement games only). */
+    public CompletableFuture<List<Entry>> topRatings(String mode, int limit) {
+        return db.query(c -> entries(c, """
+                SELECT r.uuid, p.name, r.elo FROM rating r JOIN player p ON p.uuid = r.uuid
+                WHERE r.mode = ? AND r.games >= ? ORDER BY r.elo DESC, p.name_lower LIMIT ?""", mode, Elo.PLACEMENT_GAMES, limit));
+    }
+
+    public CompletableFuture<List<Entry>> topCounters(String mode, String stat, int limit) {
+        return db.query(c -> entries(c, """
+                SELECT s.uuid, p.name, s.value FROM stat_counter s JOIN player p ON p.uuid = s.uuid
+                WHERE s.mode = ? AND s.stat = ? ORDER BY s.value DESC, p.name_lower LIMIT ?""", mode, stat, limit));
+    }
+
+    /** 1-based place of a player on a rating board, or 0 when not ranked. */
+    public CompletableFuture<Integer> ratingPlace(UUID uuid, String mode) {
+        return db.query(c -> {
+            try (PreparedStatement ps = c.prepareStatement("""
+                    SELECT 1 + count(*) FROM rating o, rating me WHERE me.uuid = ? AND me.mode = ? AND me.games >= ?
+                      AND o.mode = me.mode AND o.games >= ? AND o.elo > me.elo""")) {
+                ps.setObject(1, uuid);
+                ps.setString(2, mode);
+                ps.setInt(3, Elo.PLACEMENT_GAMES);
+                ps.setInt(4, Elo.PLACEMENT_GAMES);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() && hasRating(c, uuid, mode) ? rs.getInt(1) : 0;
+                }
+            }
+        });
+    }
+
+    private static boolean hasRating(Connection c, UUID uuid, String mode) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM rating WHERE uuid = ? AND mode = ? AND games >= ?")) {
+            ps.setObject(1, uuid);
+            ps.setString(2, mode);
+            ps.setInt(3, Elo.PLACEMENT_GAMES);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static List<Entry> entries(Connection c, String sql, Object... args) throws SQLException {
+        List<Entry> list = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(new Entry(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)));
+            }
+        }
+        return list;
+    }
+}

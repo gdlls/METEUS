@@ -38,6 +38,9 @@ public final class MeteusCore extends JavaPlugin {
     private PlayerRepository players;
     private PunishmentRepository punishments;
     private SocialRepository social;
+    private kr.meteus.common.data.StatsRepository stats;
+    private kr.meteus.common.data.Wallets wallets;
+    private kr.meteus.core.stats.MatchRecorder matches;
     private Profiles profiles;
     private Network network;
     private BackendLink link;
@@ -77,6 +80,9 @@ public final class MeteusCore extends JavaPlugin {
         players = new PlayerRepository(database);
         punishments = new PunishmentRepository(database);
         social = new SocialRepository(database);
+        stats = new kr.meteus.common.data.StatsRepository(database);
+        wallets = new kr.meteus.common.data.Wallets(database);
+        matches = new kr.meteus.core.stats.MatchRecorder(this, stats);
 
         profiles = new Profiles(this, players, punishments, social);
         network = new Network();
@@ -132,6 +138,12 @@ public final class MeteusCore extends JavaPlugin {
     public PunishmentRepository punishments() { return punishments; }
 
     public SocialRepository social() { return social; }
+
+    public kr.meteus.common.data.StatsRepository stats() { return stats; }
+
+    public kr.meteus.common.data.Wallets wallets() { return wallets; }
+
+    public kr.meteus.core.stats.MatchRecorder matches() { return matches; }
 
     public Profiles profiles() { return profiles; }
 

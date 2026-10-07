@@ -1,0 +1,9 @@
+{
+  "comment": "PvP server (MeteusFolia): spawns from its WorldManager, combat tag from its config.",
+  "hubWorld": "pvp_lobby",
+  "hubSpawn": { "x": 584.5, "y": 89.0, "z": -39.5, "yaw": -90.0, "pitch": 0.0 },
+  "ffaWorld": "pvp_kit_arena",
+  "ffaSpawn": { "x": 311.5, "y": 65.0, "z": 497.5, "yaw": 0.0, "pitch": 0.0 },
+  "voidY": -10.0,
+  "combatTagSeconds": 5
+}

@@ -113,4 +113,40 @@ class RepositoryTest {
         assertEquals(SocialRepository.RequestResult.BLOCKED, social.request(a, b).get());
         assertTrue(social.blockedEitherWay(a, b).get());
     }
+
+    @Test
+    void walletChangesOnceAndNeverGoesNegative() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        Wallets wallets = new Wallets(db);
+        UUID uuid = player("Rich");
+        assertEquals(100L, wallets.change(uuid, 100, "test", "r1").get().getAsLong());
+        assertTrue(wallets.change(uuid, 100, "test", "r1").get().isEmpty()); // same ref
+        assertTrue(wallets.change(uuid, -500, "shop", "r2").get().isEmpty()); // cannot afford
+        assertEquals(60L, wallets.change(uuid, -40, "shop", "r3").get().getAsLong());
+        assertEquals(60L, wallets.balance(uuid).get());
+    }
+
+    @Test
+    void matchIsRecordedOnce() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        StatsRepository stats = new StatsRepository(db);
+        UUID a = player("Win"), b = player("Lose");
+        UUID matchId = UUID.randomUUID();
+        Instant now = Instant.now();
+        var match = new StatsRepository.Match(matchId, "pvp:sword", "duel", "pvp-1", now.minusSeconds(60), now, "{}", List.of(
+            new StatsRepository.Participant(a, null, 1, "pvp:sword", 1000, 1016, true,
+                List.of(new StatsRepository.Counter("pvp", "kills", StatsRepository.Op.ADD, 1),
+                    new StatsRepository.Counter("pvp", "best_streak", StatsRepository.Op.MAX, 3)), 1),
+            new StatsRepository.Participant(b, null, 2, "pvp:sword", 1000, 984, false,
+                List.of(new StatsRepository.Counter("pvp", "deaths", StatsRepository.Op.ADD, 1)), 0)));
+        assertTrue(stats.record(match).get());
+        assertFalse(stats.record(match).get()); // a spool retry changes nothing
+        assertEquals(1016, stats.ratings(a, "pvp:").get().get("pvp:sword").elo());
+        assertEquals(1, stats.ratings(a, "pvp:").get().get("pvp:sword").wins());
+        assertEquals(1L, stats.counters(a, "pvp").get().get("kills"));
+        assertEquals(1L, new Wallets(db).balance(a).get());
+        stats.apply(a, List.of(new StatsRepository.Counter("pvp", "best_streak", StatsRepository.Op.MAX, 2))).get();
+        assertEquals(3L, stats.counters(a, "pvp").get().get("best_streak"));
+        assertEquals("Win", stats.topCounters("pvp", "kills", 5).get().getFirst().name());
+    }
 }

@@ -19,5 +19,6 @@ include("core")
 include("probe")
 // Game and hub modules.
 include("lobby")
+include("pvp")
 // The Velocity plugin.
 include("proxy")

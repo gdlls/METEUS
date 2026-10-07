@@ -195,6 +195,9 @@ def start_instance(cfg, inst, args, secret, state):
            f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}", *inst.get("jvmArgs", [])]
     if not args.bundled:
         cmd.append(f"-Dmeteus.modules.dir={(REPO / cfg['devModulesDir']).resolve()}")
+    if args.profile == "test":
+        # Loopback-only offline test network: bots are exempt from the anticheat there (never in prod).
+        cmd.append("-Dmeteus.testNetwork=true")
     cmd += ["-jar", str((REPO / cfg["serverJar"]).resolve()), "--nogui"]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=CREATE_FLAGS)

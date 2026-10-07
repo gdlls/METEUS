@@ -1,0 +1,125 @@
+package kr.meteus.pvp;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
+import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.entity.Player;
+
+/** /ffa, /queue, /duel, /spectate, /leave, /stats, /ranking. */
+final class PvpCommands {
+    private final MeteusPvp pvp;
+
+    PvpCommands(MeteusPvp pvp) {
+        this.pvp = pvp;
+    }
+
+    private static Player self(CommandContext<CommandSourceStack> ctx) {
+        return (Player) ctx.getSource().getExecutor();
+    }
+
+    private static Player target(CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        return ctx.getArgument("player", PlayerSelectorArgumentResolver.class).resolve(ctx.getSource()).getFirst();
+    }
+
+    private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> kits(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder b) {
+        for (Kit kit : Kit.values()) if (kit.id().startsWith(b.getRemainingLowerCase())) b.suggest(kit.id());
+        return b.buildFuture();
+    }
+
+    private Kit kit(CommandContext<CommandSourceStack> ctx) {
+        return Kit.byId(StringArgumentType.getString(ctx, "kit")).orElse(null);
+    }
+
+    void register(Commands commands) {
+        var isPlayer = (java.util.function.Predicate<CommandSourceStack>) s -> s.getExecutor() instanceof Player;
+
+        commands.register(Commands.literal("ffa").requires(isPlayer)
+            .executes(ctx -> { pvp.menus().ffaKits(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                Kit kit = kit(ctx);
+                if (kit == null) self(ctx).sendMessage(pvp.msg("kit.unknown"));
+                else pvp.ffa().select(self(ctx), kit);
+                return Command.SINGLE_SUCCESS;
+            })).build(), "FFA 킷 선택");
+
+        commands.register(Commands.literal("queue").requires(isPlayer)
+            .executes(ctx -> { pvp.menus().queue(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.literal("leave").executes(ctx -> { pvp.duels().leaveQueue(self(ctx), false); return Command.SINGLE_SUCCESS; }))
+            .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                Kit kit = kit(ctx);
+                if (kit == null) self(ctx).sendMessage(pvp.msg("kit.unknown"));
+                else pvp.duels().toggleQueue(self(ctx), kit);
+                return Command.SINGLE_SUCCESS;
+            })).build(), "랭크 듀얼 대기열", List.of("대기열"));
+
+        commands.register(Commands.literal("duel").requires(isPlayer)
+            .then(Commands.literal("accept").then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                pvp.duels().accept(self(ctx), target(ctx));
+                return Command.SINGLE_SUCCESS;
+            })))
+            .then(Commands.literal("deny").then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                pvp.duels().deny(self(ctx), target(ctx));
+                return Command.SINGLE_SUCCESS;
+            })))
+            .then(Commands.argument("player", ArgumentTypes.player())
+                .executes(ctx -> { pvp.menus().invite(self(ctx), target(ctx)); return Command.SINGLE_SUCCESS; })
+                .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits)
+                    .executes(ctx -> invite(ctx, 1))
+                    .then(Commands.argument("rounds", IntegerArgumentType.integer(1, 10))
+                        .executes(ctx -> invite(ctx, IntegerArgumentType.getInteger(ctx, "rounds"))))))
+            .build(), "친선 듀얼 신청", List.of("듀얼"));
+
+        commands.register(Commands.literal("spectate").requires(isPlayer)
+            .then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                pvp.duels().spectate(self(ctx), target(ctx));
+                return Command.SINGLE_SUCCESS;
+            })).build(), "듀얼 관전", List.of("관전"));
+
+        commands.register(Commands.literal("leave").requires(isPlayer).executes(ctx -> {
+            Player p = self(ctx);
+            if (pvp.duels().watched(p) != null) {
+                pvp.duels().stopSpectating(p);
+            } else {
+                pvp.ffa().left(p);
+                pvp.duels().left(p);
+                pvp.hub().send(p);
+            }
+            p.sendMessage(pvp.msg("leave.done"));
+            return Command.SINGLE_SUCCESS;
+        }).build(), "게임에서 나가 허브로", List.of("나가기"));
+
+        commands.register(Commands.literal("stats").requires(isPlayer)
+            .executes(ctx -> { Player p = self(ctx); pvp.menus().stats(p, p.getName(), pvp.players().get(p)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                Player t = target(ctx);
+                pvp.menus().stats(self(ctx), t.getName(), pvp.players().get(t));
+                return Command.SINGLE_SUCCESS;
+            })).build(), "전적", List.of("전적"));
+
+        commands.register(Commands.literal("ranking").requires(isPlayer)
+            .executes(ctx -> { pvp.menus().ranking(self(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })
+            .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                Kit kit = kit(ctx);
+                pvp.menus().ranking(self(ctx), kit == null ? Kit.SWORD : kit);
+                return Command.SINGLE_SUCCESS;
+            })).build(), "킷별 랭킹", List.of("랭킹", "leaderboard"));
+    }
+
+    private int invite(CommandContext<CommandSourceStack> ctx, int rounds) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        Kit kit = kit(ctx);
+        if (kit == null) {
+            self(ctx).sendMessage(pvp.msg("kit.unknown"));
+            return 0;
+        }
+        pvp.duels().invite(self(ctx), target(ctx), kit, rounds);
+        return Command.SINGLE_SUCCESS;
+    }
+}

@@ -50,6 +50,32 @@ public final class Worlds {
         });
     }
 
+    /**
+     * Builds a template in code (procedural arenas): an empty world is loaded, {@code builder} places
+     * the blocks, and the result is kept in memory under {@code name} for {@link #lease(String)}.
+     */
+    public SlimeWorld buildTemplate(String name, java.util.function.Consumer<World> builder) {
+        var asp = AdvancedSlimePaperAPI.instance();
+        SlimePropertyMap props = new SlimePropertyMap();
+        props.setValue(SlimeProperties.DIFFICULTY, "easy");
+        props.setValue(SlimeProperties.ALLOW_MONSTERS, false);
+        props.setValue(SlimeProperties.ALLOW_ANIMALS, false);
+        props.setValue(SlimeProperties.SPAWN_X, 0);
+        props.setValue(SlimeProperties.SPAWN_Y, 64);
+        props.setValue(SlimeProperties.SPAWN_Z, 0);
+        String working = "build_" + name;
+        var instance = asp.loadWorld(asp.createEmptyWorld(working, false, props, null), false);
+        World world = instance.getBukkitWorld();
+        try {
+            builder.accept(world);
+            SlimeWorld copy = instance.getSerializableCopy();
+            templates.put(name, copy);
+            return copy;
+        } finally {
+            Bukkit.unloadWorld(world, false);
+        }
+    }
+
     /** Loads a template as a live read-only world named after the map (lobbies, game hubs). */
     public World loadStatic(String map, Use use) {
         World existing = Bukkit.getWorld(map);

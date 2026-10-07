@@ -1,0 +1,12 @@
+name: MeteusPvp
+version: '${version}'
+main: kr.meteus.pvp.MeteusPvp
+api-version: '1.21.11'
+description: METEUS PvP (FFA · 랭크 듀얼 · 친선 듀얼)
+authors: [METEUS]
+dependencies:
+  server:
+    MeteusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
