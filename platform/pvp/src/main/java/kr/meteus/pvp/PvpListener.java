@@ -157,8 +157,13 @@ final class PvpListener implements Listener {
             event.setRespawnLocation(player.equals(duel.a) ? duel.arena.spawn1() : duel.arena.spawn2());
             return;
         }
-        event.setRespawnLocation(pvp.players().find(player.getUniqueId()).map(d -> d.state == PvpPlayers.State.FFA).orElse(false)
-            ? pvp.ffa().spawn() : pvp.hub().spawn());
+        boolean ffa = pvp.players().find(player.getUniqueId()).map(d -> d.state == PvpPlayers.State.FFA).orElse(false);
+        event.setRespawnLocation(ffa ? pvp.ffa().spawn() : pvp.hub().spawn());
+        org.bukkit.Bukkit.getScheduler().runTask(pvp, () -> {
+            if (!player.isOnline()) return;
+            Hub.reset(player);
+            pvp.hub().giveItems(player);
+        });
     }
 
     @EventHandler(ignoreCancelled = true)

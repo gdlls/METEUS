@@ -173,7 +173,10 @@ final class Ffa {
             Messages.arg("before", elo[2]), Messages.arg("after", elo[3])));
         Effects.victory(winner, null);
         toWaiting(winner);
-        Bukkit.getScheduler().runTask(pvp, () -> { if (loser.isOnline()) pvp.hub().send(loser); });
+        // The loser respawns in the hub (the respawn handler reads this state).
+        l.state = PvpPlayers.State.HUB;
+        l.ffaKit = null;
+        if (!loser.isDead()) pvp.hub().send(loser);
     }
 
     /** A fighter left (quit, /leave, server move): the other is reset without a result. */

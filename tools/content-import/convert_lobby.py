@@ -32,7 +32,7 @@ ACTIONS = {
     "181": ({"type": "game", "game": "pvp"}, "<gradient:#FFEB84:#FFB908><bold>PvP · 듀얼</bold></gradient>"),
     "205": ({"type": "game", "game": "pvp", "mode": "ffa"}, "<red><bold>FFA</bold></red>"),
     "257": ({"type": "game", "game": "pvp", "mode": "ranked"}, "<gold><bold>랭크 듀얼</bold></gold>"),
-    "256": ({"type": "game", "game": "pvp", "mode": "unranked"}, "<yellow><bold>일반 듀얼</bold></yellow>"),
+    "256": ({"type": "game", "game": "pvp", "mode": "unranked"}, "<yellow><bold>친선 듀얼</bold></yellow>"),
     "169": ({"type": "game", "game": "pvp", "mode": "party"}, "<aqua><bold>파티 대결</bold></aqua>"),
     "184": ({"type": "menu", "menu": "cosmetics"}, "<light_purple><bold>치장</bold></light_purple>"),
     "186": ({"type": "menu", "menu": "help"}, "<green><bold>명령어 안내</bold></green>"),

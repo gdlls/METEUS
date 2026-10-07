@@ -211,7 +211,7 @@
       "z": -35.5,
       "yaw": -6.7806,
       "pitch": 0.0,
-      "title": "<yellow><bold>일반 듀얼</bold></yellow>",
+      "title": "<yellow><bold>친선 듀얼</bold></yellow>",
       "subtitle": "<gold><< 클릭하여 입장 >></gold>",
       "action": {
         "type": "game",
