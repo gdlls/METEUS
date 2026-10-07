@@ -63,6 +63,12 @@ public final class CommandOwnership implements Listener {
             .then(io.papermc.paper.command.brigadier.Commands.literal("commands").executes(ctx -> {
                 ctx.getSource().getSender().sendMessage(String.join(" ", roots()));
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+            }))
+            .then(io.papermc.paper.command.brigadier.Commands.literal("worlds").executes(ctx -> {
+                var report = core.worlds().leakReport();
+                ctx.getSource().getSender().sendMessage("loaded=" + org.bukkit.Bukkit.getWorlds().size() + " leased=" + report.leased()
+                    + " released=" + report.released() + " uncollected=" + report.uncollected());
+                return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             })).build(), "METEUS core diagnostics");
     }
 

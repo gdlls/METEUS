@@ -117,6 +117,28 @@ final class PvpCommands {
             .executes(ctx -> { pvp.vanillaEditor().list(self(ctx)); return Command.SINGLE_SUCCESS; })
             .build(), "바닐라 킷 편집기", List.of("바닐라킷"));
 
+        // Console only (S21): lease and release n arenas, one per tick, alternating duel and sumo.
+        commands.register(Commands.literal("pvparenas")
+            .requires(s -> s.getSender() instanceof org.bukkit.command.ConsoleCommandSender
+                || s.getSender() instanceof org.bukkit.command.RemoteConsoleCommandSender)
+            .then(Commands.argument("count", IntegerArgumentType.integer(1, 500)).executes(ctx -> {
+                int count = IntegerArgumentType.getInteger(ctx, "count");
+                int[] done = {0};
+                org.bukkit.Bukkit.getScheduler().runTaskTimer(pvp, task -> {
+                    if (done[0] >= count) {
+                        task.cancel();
+                        pvp.getLogger().info("pvparenas: " + count + " leases released");
+                        return;
+                    }
+                    Arenas.Arena arena = pvp.arenas().lease(done[0] % 2 == 0 ? Kit.SWORD : Kit.SUMO);
+                    arena.world().getChunkAt(0, 0).load();
+                    pvp.arenas().release(arena);
+                    done[0]++;
+                }, 1L, 1L);
+                ctx.getSource().getSender().sendMessage("leasing " + count + " arenas");
+                return Command.SINGLE_SUCCESS;
+            })).build(), "S21 arena lease check");
+
         commands.register(Commands.literal("ranking").requires(isPlayer)
             .executes(ctx -> { pvp.menus().ranking(self(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })
             .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {

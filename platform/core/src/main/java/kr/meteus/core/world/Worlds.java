@@ -28,6 +28,8 @@ public final class Worlds {
     private final FileLoader loader;
     private final Map<String, SlimeWorld> templates = new ConcurrentHashMap<>();
     private final AtomicLong leases = new AtomicLong();
+    /** Released clones, watched until the garbage collector takes them (S21: nothing may keep them). */
+    private final java.util.List<java.lang.ref.WeakReference<World>> released = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public Worlds(MeteusCore core) {
         this.core = core;
@@ -96,7 +98,31 @@ public final class Worlds {
     /** Unloads a leased world without saving; every player must have left it. */
     public void release(World world) {
         if (!world.getPlayers().isEmpty()) throw new IllegalStateException("players are still in " + world.getName());
-        if (!Bukkit.unloadWorld(world, false)) core.getLogger().warning("could not unload " + world.getName());
+        if (!Bukkit.unloadWorld(world, false)) {
+            core.getLogger().warning("could not unload " + world.getName());
+            return;
+        }
+        released.add(new java.lang.ref.WeakReference<>(world));
+    }
+
+    /** Leases made since start, and released clones that are still in memory (after a full GC). */
+    public record LeakReport(long leased, int released, long uncollected) {}
+
+    /**
+     * Runs a full collection (through the GC.run diagnostic command, which -XX:+DisableExplicitGC
+     * does not block) and counts released worlds still reachable.
+     */
+    public LeakReport leakReport() {
+        try {
+            java.lang.management.ManagementFactory.getPlatformMBeanServer().invoke(
+                new javax.management.ObjectName("com.sun.management:type=DiagnosticCommand"), "gcRun", null, null);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        long alive = released.stream().filter(ref -> ref.get() != null).count();
+        int total = released.size();
+        released.removeIf(ref -> ref.get() == null);
+        return new LeakReport(leases.get(), total, alive);
     }
 
     /** Shared rules: no day/night or weather, no natural spawning or random ticks, no locator bar. */
