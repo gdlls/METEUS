@@ -18,7 +18,7 @@
 | D08 | P1 | 프록시 | `pvp.meteus.xgs.kr` 강제 호스트 무시 (`velocity-plugin/.../MeteusProxyPlugin.java:122-125`) | 동적 로비가 덮어씀 | 수정: 프록시 `PlayerChooseInitialServerEvent`에서 `route.host.*` → 역할 → 인스턴스 선택(S02 통과) | S02 | 닫힘 |
 | D09 | P0 | 프록시 | `/server` 누구나 사용 → 예약·드레인 우회 | 권한 플러그인 없음 | 수정: 프록시 권한 함수가 `velocity.*`를 운영진 외 FALSE(S03 통과) | S03 | 닫힘 |
 | D10 | P1 | 프록시 | 별칭이 백엔드 `/lobby` 가림(`74-80`), BungeeCord Connect 처리 사장(`221-229`·`285-304`), `isSameBackend` 불일치(`630-632`) | 설계 혼선 | 소멸: 명령 소유표(`ProxyCommands`) + 백엔드의 같은 이름 명령 제거 + 인스턴스 ID 비교(S17 통과) | S03·S20 | 닫힘 |
-| D11 | P1 | 로비 | GadgetsMenu 미작동·접속마다 스팸, 치장 NPC·홀로그램 죽음 | 1.21 미지원 | 소멸: core 치장 | S14 | 열림 |
+| D11 | P1 | 로비 | GadgetsMenu 미작동·접속마다 스팸, 치장 NPC·홀로그램 죽음 | 1.21 미지원 | 소멸: core 치장 | S14 | 닫힘 |
 | D12 | P1 | 빌드배틀 | 바닥 변경 NPC 이름 불일치 → 무반응 | 로케일 이름 비교 | 소멸 | S13 | 열림 |
 | D13 | P1 | 브릿지 | `tbm3v3` 메뉴 미등록, "뒤로 가기"가 BedWars Squads 메뉴 엶 | 메뉴 설정 오류 | 소멸 | S16 | 열림 |
 | D14 | P1 | 콘텐츠 | NPC #80 `warp othergames` 없는 워프 | 설정 오류 | 콘텐츠 | S16 | 열림 |
@@ -28,7 +28,7 @@
 | D18 | P1 | BedWars | DB 순간 장애로 BedWars+애드온 8개 비활성화 | 플러그인 enable 실패 | 수정: 스풀·재시도 | S19 | 열림 |
 | D19 | P1 | 리조인 | 리조인 성공 후에도 "명령어를 찾을 수 없음" | 미확인 | 수정: 새 리조인에서 재현 확인 | S10 | 열림 |
 | D20 | P2 | 실행 | 파킹 홀로그램 계속 로드(부팅마다 오류 13건), 플러그인 설정 1회 복사 후 미갱신(`minigame/roles/launch-worker.ps1:1046`) | staging 설계 | 소멸 | S17 | 열림 |
-| D21 | P2 | PvP/공통 | `settings` 명령 plugin.yml 누락, 레거시 Material 모드 유발(api-version 없음) | 디스크립터 | 소멸 | S17 | 열림 |
+| D21 | P2 | PvP/공통 | `settings` 명령 plugin.yml 누락, 레거시 Material 모드 유발(api-version 없음) | 디스크립터 | 소멸 | S17 | 닫힘 |
 | D22 | P2 | 콘텐츠 | 맵 이름 대소문자(`yue_1`/`Yue_1`), 4v4v4v4 맵의 레거시 블록 엔티티 | 데이터 | 콘텐츠 | S16 | 열림 |
 | D23 | P2 | 문구 | 영어 문구(BuildBattle·Bridge·Essentials·"DEFAULT" 랭크), `examplemc`, `/bw join Quads` 도움말, `/menu1` 죽은 항목, BedWars 언어팩 모지바케 | 데이터 | 콘텐츠: 한국어 번들 | 화면 체크 | 열림 |
 | D24 | P2 | 로그 | SLF4J STDERR·Quests DEBUG·외부 접속 시도, 2023년 TAB errors.log | 플러그인 | 소멸 | S17 | 열림 |
