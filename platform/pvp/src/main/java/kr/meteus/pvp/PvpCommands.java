@@ -99,6 +99,22 @@ final class PvpCommands {
 
         commands.register(Commands.literal("partyfight").requires(isPlayer)
             .executes(ctx -> { pvp.menus().party(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.literal("challenge").then(Commands.argument("player", ArgumentTypes.player())
+                .executes(ctx -> { pvp.partyFights().challenge(self(ctx), target(ctx), Kit.SWORD); return Command.SINGLE_SUCCESS; })
+                .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                    Kit kit = kit(ctx);
+                    if (kit == null || kit == Kit.VANILLA) self(ctx).sendMessage(pvp.msg("kit.unknown"));
+                    else pvp.partyFights().challenge(self(ctx), target(ctx), kit);
+                    return Command.SINGLE_SUCCESS;
+                }))))
+            .then(Commands.literal("accept").then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                pvp.partyFights().accept(self(ctx), target(ctx));
+                return Command.SINGLE_SUCCESS;
+            })))
+            .then(Commands.literal("deny").then(Commands.argument("player", ArgumentTypes.player()).executes(ctx -> {
+                pvp.partyFights().deny(self(ctx), target(ctx));
+                return Command.SINGLE_SUCCESS;
+            })))
             .then(Commands.argument("mode", StringArgumentType.word())
                 .suggests((ctx, b) -> { for (var m : PartyFights.Mode.values()) b.suggest(m.name().toLowerCase()); return b.buildFuture(); })
                 .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {

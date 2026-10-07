@@ -47,7 +47,7 @@ final class PvpBoard implements Function<Player, Sidebars.Board> {
             lines.add(pvp.msg("board.party.mode", Messages.arg("mode", party.mode.display)));
             lines.add(pvp.msg("board.kit", Messages.arg("kit", party.kit.display())));
             lines.add(Component.empty());
-            if (party.mode == PartyFights.Mode.SPLIT) {
+            if (party.mode == PartyFights.Mode.SPLIT || party.mode == PartyFights.Mode.VERSUS) {
                 for (int i = 0; i < party.teams.size(); i++) {
                     long alive = party.teams.get(i).stream().filter(p -> party.alive.contains(p.getUniqueId())).count();
                     lines.add(pvp.msg("board.party.team", Messages.arg("team", pvp.msg("party.team." + i)), Messages.arg("alive", alive),

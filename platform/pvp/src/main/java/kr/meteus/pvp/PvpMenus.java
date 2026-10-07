@@ -167,6 +167,7 @@ final class PvpMenus {
         }
         List<SingleOptionDialogInput.OptionEntry> modes = new ArrayList<>();
         for (PartyFights.Mode mode : PartyFights.Mode.values()) {
+            if (mode == PartyFights.Mode.VERSUS) continue; // needs an opponent: the challenge button below
             modes.add(SingleOptionDialogInput.OptionEntry.create(mode.name(), Component.text(mode.display), mode == PartyFights.Mode.SPLIT));
         }
         List<SingleOptionDialogInput.OptionEntry> kits = new ArrayList<>();
@@ -181,6 +182,16 @@ final class PvpMenus {
             .button(pvp.msg("menu.party.start"), null, 150, (p, r) -> {
                 PartyFights.Mode mode = PartyFights.Mode.valueOf(r.getText("mode") == null ? "SPLIT" : r.getText("mode"));
                 pvp.partyFights().start(p, mode, Kit.byId(r.getText("kit") == null ? "sword" : r.getText("kit")).orElse(Kit.SWORD));
+            })
+            .input(DialogInput.text("opponent", pvp.msg("menu.party.opponent")).maxLength(16).build())
+            .button(pvp.msg("menu.party.challenge"), pvp.msg("menu.party.challenge.tip"), 150, (p, r) -> {
+                String name = r.getText("opponent") == null ? "" : r.getText("opponent").strip();
+                Player target = name.isEmpty() ? null : Bukkit.getPlayerExact(name);
+                if (target == null) {
+                    p.sendMessage(pvp.core().text().get("common.player-offline"));
+                    return;
+                }
+                pvp.partyFights().challenge(p, target, Kit.byId(r.getText("kit") == null ? "sword" : r.getText("kit")).orElse(Kit.SWORD));
             })
             .button(pvp.msg("menu.party.manage"), null, 150, (p, r) -> pvp.core().partyMenu().open(p))
             .exit(pvp.msg("menu.close"))

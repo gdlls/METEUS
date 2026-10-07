@@ -49,6 +49,7 @@ final class Hub {
         player.setExp(0);
         player.setInvulnerable(false);
         Food.lock(player);
+        Combo.reset(player);
     }
 
     void giveItems(Player player) {

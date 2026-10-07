@@ -33,7 +33,12 @@
     "schema": "net",
     "passwordFile": "deploy/secrets/db.secret",
     "serverPool": 4,
-    "proxyPool": 8
+    "proxyPool": 8,
+    "local": {
+      "pgCtl": "%USERPROFILE%/meteus-runtime/postgresql-18.4/pgsql/bin/pg_ctl.exe",
+      "data": "%USERPROFILE%/meteus-runtime/pgdata",
+      "log": "%USERPROFILE%/meteus-runtime/logs/postgresql.log"
+    }
   },
   "instances": [
     { "id": "lobby-1",   "role": "lobby",   "port": 25611, "heapMb": 2048, "maxPlayers": 200 },

@@ -58,6 +58,7 @@ public final class MeteusCore extends JavaPlugin {
     private kr.meteus.core.cosmetic.Cosmetics cosmetics;
     private kr.meteus.core.stats.Leaderboards leaderboards;
     private kr.meteus.core.parkour.Parkours parkours;
+    private kr.meteus.core.anticheat.Anticheat anticheat;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -113,7 +114,9 @@ public final class MeteusCore extends JavaPlugin {
             Bukkit.shutdown();
             return;
         }
+        anticheat = new kr.meteus.core.anticheat.Anticheat(this);
         var pm = getServer().getPluginManager();
+        pm.registerEvents(anticheat, this);
         pm.registerEvents(cosmetics, this);
         pm.registerEvents(parkours, this);
         pm.registerEvents(profiles, this);
@@ -208,6 +211,8 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.stats.Leaderboards leaderboards() { return leaderboards; }
 
     public kr.meteus.core.parkour.Parkours parkours() { return parkours; }
+
+    public kr.meteus.core.anticheat.Anticheat anticheat() { return anticheat; }
 
     /**
      * Messages for a module: the shared bundle (from the core jar) plus the module's own

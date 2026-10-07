@@ -69,7 +69,21 @@ public final class CommandOwnership implements Listener {
                 ctx.getSource().getSender().sendMessage("loaded=" + org.bukkit.Bukkit.getWorlds().size() + " leased=" + report.leased()
                     + " released=" + report.released() + " uncollected=" + report.uncollected());
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
-            })).build(), "METEUS core diagnostics");
+            }))
+            // Who is exempt from which anticheat checks right now, and the combat attributes games change.
+            .then(io.papermc.paper.command.brigadier.Commands.literal("anticheat")
+                .then(io.papermc.paper.command.brigadier.Commands.argument("player", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {
+                    var p = org.bukkit.Bukkit.getPlayerExact(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "player"));
+                    if (p == null) {
+                        ctx.getSource().getSender().sendMessage("offline");
+                        return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+                    }
+                    var speed = p.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
+                    ctx.getSource().getSender().sendMessage("exempt=" + core.anticheat().exempted(p)
+                        + " simulation=" + p.hasPermission("grim.exempt.simulation") + " reach=" + p.hasPermission("grim.exempt.reach")
+                        + " attackSpeed=" + (speed == null ? "-" : speed.getBaseValue()) + " noDamageTicks=" + p.getMaximumNoDamageTicks());
+                    return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+                }))).build(), "METEUS core diagnostics");
     }
 
     /** Root command names without a namespace (for tests/check_commands.py). */

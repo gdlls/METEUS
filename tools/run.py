@@ -7,7 +7,9 @@
 
 Each start rewrites every managed config of an instance from deploy/templates (common, then the
 role folder) plus a generated server.properties, so a template change always reaches the servers.
-Worlds and other runtime data in the instance folder are kept. Backends listen on 127.0.0.1 only;
+Start order: PostgreSQL (when deploy/network.json names a local one and it is not running; it is
+left running on stop), the proxy, then the instances. Worlds and other runtime data in the instance
+folder are kept. Backends listen on 127.0.0.1 only;
 the proxy uses modern forwarding. Servers are stopped through RCON ("stop"), never killed first.
 """
 from __future__ import annotations
@@ -333,11 +335,36 @@ def selected(cfg, only):
     return [i for i in cfg["instances"] if i["id"] in wanted]
 
 
+def ensure_database(cfg):
+    """Starts the local PostgreSQL named in network.json when nothing listens on its port."""
+    url = cfg["database"]["url"]  # jdbc:postgresql://host:port/db
+    host_port = url.split("//", 1)[1].split("/", 1)[0]
+    host, _, port = host_port.partition(":")
+    port = int(port or 5432)
+    if port_open(port, host):
+        return
+    local = cfg["database"].get("local")
+    if not local:
+        raise SystemExit(f"PostgreSQL is not reachable at {host_port} and no local server is configured")
+    pg_ctl, data, log = (os.path.expandvars(local[k]) for k in ("pgCtl", "data", "log"))
+    Path(log).parent.mkdir(parents=True, exist_ok=True)
+    print(f"starting PostgreSQL ({data})")
+    subprocess.run([pg_ctl, "start", "-D", data, "-l", log, "-w", "-t", "60"], check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_FLAGS)
+    for _ in range(60):
+        if port_open(port, host):
+            print("PostgreSQL ready")
+            return
+        time.sleep(1)
+    raise SystemExit("PostgreSQL did not start (see " + log + ")")
+
+
 def cmd_start(args):
     cfg = load_config()
     state = load_state(cfg)
     secret = forwarding_secret()
     instances = selected(cfg, args.only)
+    ensure_database(cfg)
     # The proxy goes first so every backend links to it as soon as its modules are enabled.
     if not args.no_proxy:
         info = state["processes"].get("proxy")

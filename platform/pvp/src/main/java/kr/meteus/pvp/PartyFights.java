@@ -28,7 +28,7 @@ import org.bukkit.entity.Player;
  */
 final class PartyFights {
     enum Mode {
-        SPLIT("랜덤 팀전"), FFA("파티 개인전"), TOURNAMENT("토너먼트");
+        SPLIT("랜덤 팀전"), FFA("파티 개인전"), TOURNAMENT("토너먼트"), VERSUS("파티 대 파티");
 
         final String display;
 
@@ -107,6 +107,11 @@ final class PartyFights {
     private final MeteusPvp pvp;
     private final Map<UUID, Fight> fights = new ConcurrentHashMap<>();
     private final Map<UUID, Tournament> tournaments = new ConcurrentHashMap<>();
+    /** Party against party: challenged leader -> (challenging leader -> challenge). */
+    private record Challenge(UUID from, Kit kit, long at) {}
+
+    static final long CHALLENGE_MS = 60_000;
+    private final Map<UUID, Map<UUID, Challenge>> challenges = new ConcurrentHashMap<>();
 
     PartyFights(MeteusPvp pvp) {
         this.pvp = pvp;
@@ -149,6 +154,7 @@ final class PartyFights {
                     party.friendlyFire());
             }
             case FFA -> begin(Mode.FFA, kit, members.stream().map(p -> (List<Player>) new ArrayList<>(List.of(p))).toList(), true);
+            case VERSUS -> leader.sendMessage(pvp.msg("party.versus.how"));
             case TOURNAMENT -> {
                 Tournament t = new Tournament(leader.getUniqueId(), kit, members);
                 tournaments.put(leader.getUniqueId(), t);
@@ -175,7 +181,7 @@ final class PartyFights {
             Hub.reset(p);
             p.setGameMode(GameMode.ADVENTURE);
             fight.kit.apply(p, pvp.players().get(p).layout(fight.kit));
-            var team = mode == Mode.SPLIT ? pvp.msg("party.team." + fight.team(p)) : net.kyori.adventure.text.Component.empty();
+            var team = mode == Mode.SPLIT || mode == Mode.VERSUS ? pvp.msg("party.team." + fight.team(p)) : net.kyori.adventure.text.Component.empty();
             p.sendMessage(pvp.msg("party.card", Messages.arg("mode", mode.display), Messages.arg("kit", kit.display()),
                 Messages.arg("count", all.size()), Messages.arg("team", team)));
             Sounds.matchFound(p);
@@ -335,8 +341,87 @@ final class PartyFights {
         for (Player p : t.everyone) if (p.isOnline()) p.sendMessage(message);
     }
 
+    // ---- party against party ------------------------------------------------------------------------
+
+    /** Members of a party on this server who are free to fight. */
+    private List<Player> free(PartyView.Party party) {
+        List<Player> list = new ArrayList<>();
+        for (UUID uuid : party.members()) {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p != null && !busy(p) && pvp.duels().duel(p) == null) list.add(p);
+        }
+        return list;
+    }
+
+    /** A leader challenges another party (through its leader); the other leader accepts or declines. */
+    void challenge(Player leader, Player target, Kit kit) {
+        PartyView.Party mine = pvp.core().parties().of(leader.getUniqueId()).orElse(null);
+        if (mine == null) {
+            leader.sendMessage(pvp.msg("party.none"));
+            return;
+        }
+        if (!mine.isLeader(leader.getUniqueId())) {
+            leader.sendMessage(pvp.msg("party.not-leader"));
+            return;
+        }
+        PartyView.Party theirs = pvp.core().parties().of(target.getUniqueId()).orElse(null);
+        if (theirs == null || !theirs.isLeader(target.getUniqueId())) {
+            leader.sendMessage(pvp.msg("party.versus.not-leader", Messages.arg("name", target.getName())));
+            return;
+        }
+        if (theirs.id().equals(mine.id())) {
+            leader.sendMessage(pvp.msg("party.versus.same"));
+            return;
+        }
+        challenges.computeIfAbsent(target.getUniqueId(), k -> new ConcurrentHashMap<>())
+            .put(leader.getUniqueId(), new Challenge(leader.getUniqueId(), kit, System.currentTimeMillis()));
+        leader.sendMessage(pvp.msg("party.versus.sent", Messages.arg("name", target.getName()), Messages.arg("kit", kit.display())));
+        target.sendMessage(pvp.msg("party.versus.received", Messages.arg("name", leader.getName()), Messages.arg("kit", kit.display()),
+            Messages.arg("count", free(mine).size()), Messages.click("accept", "/partyfight accept " + leader.getName()),
+            Messages.click("deny", "/partyfight deny " + leader.getName())));
+        Sounds.inviteSent(leader);
+        Sounds.inviteReceived(target);
+    }
+
+    private Challenge take(Player target, Player from) {
+        Map<UUID, Challenge> mine = challenges.get(target.getUniqueId());
+        Challenge c = mine == null ? null : mine.remove(from.getUniqueId());
+        return c == null || System.currentTimeMillis() - c.at() > CHALLENGE_MS ? null : c;
+    }
+
+    void accept(Player target, Player from) {
+        Challenge c = take(target, from);
+        if (c == null) {
+            target.sendMessage(pvp.msg("party.versus.none", Messages.arg("name", from.getName())));
+            return;
+        }
+        PartyView.Party theirs = pvp.core().parties().of(from.getUniqueId()).orElse(null);
+        PartyView.Party mine = pvp.core().parties().of(target.getUniqueId()).orElse(null);
+        if (theirs == null || mine == null || !theirs.isLeader(from.getUniqueId()) || !mine.isLeader(target.getUniqueId())) {
+            target.sendMessage(pvp.msg("party.versus.gone"));
+            return;
+        }
+        List<Player> a = free(theirs), b = free(mine);
+        if (a.isEmpty() || b.isEmpty()) {
+            for (Player p : List.of(target, from)) p.sendMessage(pvp.msg("party.versus.nobody"));
+            return;
+        }
+        begin(Mode.VERSUS, c.kit(), List.of(a, b), false);
+    }
+
+    void deny(Player target, Player from) {
+        if (take(target, from) == null) {
+            target.sendMessage(pvp.msg("party.versus.none", Messages.arg("name", from.getName())));
+            return;
+        }
+        target.sendMessage(pvp.msg("party.versus.denied", Messages.arg("name", from.getName())));
+        from.sendMessage(pvp.msg("party.versus.was-denied", Messages.arg("name", target.getName())));
+    }
+
     /** Leaving the server (or /leave): out of the fight, out of the tournament. */
     void left(Player player) {
+        challenges.remove(player.getUniqueId());
+        challenges.values().forEach(m -> m.remove(player.getUniqueId()));
         out(player, false);
         for (Tournament t : tournaments.values()) {
             if (!t.everyone.remove(player)) continue;

@@ -67,6 +67,12 @@
       "mode": "pvp:sumo"
     },
     {
+      "id": "pvp:combo",
+      "game": "pvp",
+      "title": "PvP Combo",
+      "mode": "pvp:combo"
+    },
+    {
       "id": "pvp:kills",
       "game": "pvp",
       "title": "PvP 처치",

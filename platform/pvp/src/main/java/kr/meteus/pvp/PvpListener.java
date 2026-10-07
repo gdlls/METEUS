@@ -117,6 +117,13 @@ final class PvpListener implements Listener {
         if (event.getDamager() instanceof Projectile) Sounds.bowHit(attacker);
     }
 
+    /** Combo fighters fly: most of the push and a fixed lift on every hit. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onKnockback(com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim) || currentKit(victim) != Kit.COMBO || !isLive(victim)) return;
+        event.setKnockback(Combo.knockback(event.getKnockback(), victim.getVelocity()));
+    }
+
     /** Hub, queue and FFA waiting: no damage at all (falls, lava, the void is handled by moving). */
     @EventHandler(priority = EventPriority.HIGH)
     public void onDamage(EntityDamageEvent event) {

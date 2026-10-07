@@ -31,7 +31,8 @@ public enum Kit {
     CRYSTAL("CRYSTAL", Material.END_CRYSTAL),
     VANILLA("Vanilla", Material.NETHERITE_SWORD),
     ONEHIT("OneHit", Material.GOLDEN_SWORD),
-    SUMO("Sumo", Material.SLIME_BLOCK);
+    SUMO("Sumo", Material.SLIME_BLOCK),
+    COMBO("Combo", Material.ENCHANTED_GOLDEN_APPLE);
 
     public static final int OFF_HAND = 36;
 
@@ -59,14 +60,14 @@ public enum Kit {
     public boolean mapDamaging() { return this == UHC || this == CRYSTAL || this == VANILLA; }
 
     /** Kits that fight in their own arena instead of where FFA players stand. */
-    public boolean ownArena() { return this == UHC || this == CRYSTAL || this == VANILLA || this == MACE || this == SUMO; }
+    public boolean ownArena() { return this == UHC || this == CRYSTAL || this == VANILLA || this == MACE || this == SUMO || this == COMBO; }
 
     public boolean hasFood() {
-        return this == DPOT || this == NPOT || this == UHC || this == SMP || this == MACE || this == CRYSTAL || this == VANILLA;
+        return this == DPOT || this == NPOT || this == UHC || this == SMP || this == MACE || this == CRYSTAL || this == VANILLA || this == COMBO;
     }
 
     public boolean naturalRegeneration() {
-        return this == DPOT || this == NPOT || this == SMP || this == MACE || this == CRYSTAL || this == VANILLA;
+        return this == DPOT || this == NPOT || this == SMP || this == MACE || this == CRYSTAL || this == VANILLA || this == COMBO;
     }
 
     public static Optional<Kit> byId(String id) {
@@ -99,6 +100,8 @@ public enum Kit {
         player.setFireTicks(0);
         player.clearActivePotionEffects();
         Food.apply(player, this);
+        if (this == COMBO) Combo.apply(player);
+        else Combo.reset(player);
     }
 
     private static ItemStack copy(ItemStack item) {
@@ -175,6 +178,12 @@ public enum Kit {
                 a[1] = new ItemStack(Material.DIAMOND_CHESTPLATE);
                 a[2] = new ItemStack(Material.DIAMOND_LEGGINGS);
                 a[3] = new ItemStack(Material.DIAMOND_BOOTS);
+            }
+            case COMBO -> {
+                // McDuels Combo: Protection IV diamond, Feather Falling IV boots.
+                Material[] m = {Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS};
+                for (int i = 0; i < 4; i++) a[i] = item(m[i], Enchantment.PROTECTION, 4, Enchantment.UNBREAKING, 3);
+                a[3].addUnsafeEnchantment(Enchantment.FEATHER_FALLING, 4);
             }
             case DPOT -> {
                 Material[] m = {Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS};
@@ -352,6 +361,15 @@ public enum Kit {
                 i[35] = item(Material.SHIELD, Enchantment.UNBREAKING, 3, Enchantment.MENDING, 1);
             }
             case ONEHIT -> i[0] = new ItemStack(Material.DIAMOND_SWORD);
+            case COMBO -> {
+                i[0] = item(Material.DIAMOND_SWORD, Enchantment.SHARPNESS, 5, Enchantment.UNBREAKING, 3);
+                i[1] = new ItemStack(Material.ENCHANTED_GOLDEN_APPLE, 64);
+                i[2] = new ItemStack(Material.COOKED_BEEF, 64);
+                i[3] = drink(PotionType.STRONG_SWIFTNESS);
+                i[4] = drink(PotionType.STRONG_SWIFTNESS);
+                i[5] = drink(PotionType.STRONG_STRENGTH);
+                i[6] = drink(PotionType.STRONG_STRENGTH);
+            }
             default -> { }
         }
         return i;
@@ -359,6 +377,12 @@ public enum Kit {
 
     static ItemStack splash(PotionType type) {
         ItemStack stack = new ItemStack(Material.SPLASH_POTION);
+        stack.editMeta(PotionMeta.class, m -> m.setBasePotionType(type));
+        return stack;
+    }
+
+    static ItemStack drink(PotionType type) {
+        ItemStack stack = new ItemStack(Material.POTION);
         stack.editMeta(PotionMeta.class, m -> m.setBasePotionType(type));
         return stack;
     }
