@@ -117,7 +117,28 @@ public final class ConnectionListener {
                 });
             notifyFriends(player, "friend.left");
         }
+        plugin.partyCommand().disconnected(player);
         plugin.profiles().forget(uuid);
+    }
+
+    /** Members waiting in a lobby follow their party leader onto a game server. */
+    @Subscribe
+    public void onServerConnected(com.velocitypowered.api.event.player.ServerConnectedEvent event) {
+        Player leader = event.getPlayer();
+        var party = plugin.parties().of(leader.getUniqueId()).orElse(null);
+        if (party == null || !party.leader().equals(leader.getUniqueId())) return;
+        var target = plugin.backends().byServer(event.getServer()).orElse(null);
+        if (target == null || target.role().equals("lobby")) return;
+        for (UUID member : party.members()) {
+            if (member.equals(leader.getUniqueId())) continue;
+            plugin.proxy().getPlayer(member).ifPresent(m -> {
+                boolean inLobby = m.getCurrentServer().flatMap(s -> plugin.backends().byServer(s.getServer()))
+                    .map(b -> b.role().equals("lobby")).orElse(false);
+                if (!inLobby) return;
+                plugin.send(m, "party.following", Messages.arg("name", leader.getUsername()));
+                m.createConnectionRequest(target.server()).fireAndForget();
+            });
+        }
     }
 
     @Subscribe

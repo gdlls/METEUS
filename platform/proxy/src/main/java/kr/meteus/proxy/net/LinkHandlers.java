@@ -22,7 +22,7 @@ public final class LinkHandlers implements LinkServer.Listener {
     }
 
     public Map<String, LinkConnection.Handler> handlers() {
-        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console);
+        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run);
     }
 
     @Override
@@ -31,6 +31,7 @@ public final class LinkHandlers implements LinkServer.Listener {
         if (plugin.backends().linked(peer.instance(), peer.role())) {
             plugin.logger().info("Backend {} ({}) linked", peer.instance(), peer.role());
             connection.send("network", plugin.backends().snapshot());
+            for (var party : plugin.parties().all()) connection.send("party", party.toJson());
         } else {
             plugin.logger().warn("Backend {} linked but velocity.toml has no server of that name", peer.instance());
             connection.close();
@@ -102,6 +103,17 @@ public final class LinkHandlers implements LinkServer.Listener {
                 reply.add("lines", lines);
                 return reply;
             });
+    }
+
+    /** {@code {uuid, command}}: runs a proxy command as that player (menus on servers use proxy commands). */
+    private CompletableFuture<JsonObject> run(LinkConnection connection, kr.meteus.common.link.LinkMessage message) {
+        Optional<Player> player = plugin.proxy().getPlayer(UUID.fromString(message.body().get("uuid").getAsString()));
+        if (player.isEmpty()) return CompletableFuture.completedFuture(error("offline"));
+        return plugin.proxy().getCommandManager().executeAsync(player.get(), message.body().get("command").getAsString()).thenApply(found -> {
+            JsonObject reply = new JsonObject();
+            reply.addProperty("ok", found);
+            return reply;
+        });
     }
 
     /** A backend changed a player's data: refresh the proxy's copy, then tell every backend. */

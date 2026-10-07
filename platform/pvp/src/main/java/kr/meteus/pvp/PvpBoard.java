@@ -42,6 +42,20 @@ final class PvpBoard implements Function<Player, Sidebars.Board> {
             }
             lines.add(Component.empty());
             lines.add(pvp.msg("board.opponent-health", Messages.arg("health", String.format(Locale.ROOT, "%.1f", opponent.getHealth()))));
+        } else if (pvp.partyFights().fight(player) != null) {
+            PartyFights.Fight party = pvp.partyFights().fight(player);
+            lines.add(pvp.msg("board.party.mode", Messages.arg("mode", party.mode.display)));
+            lines.add(pvp.msg("board.kit", Messages.arg("kit", party.kit.display())));
+            lines.add(Component.empty());
+            if (party.mode == PartyFights.Mode.SPLIT) {
+                for (int i = 0; i < party.teams.size(); i++) {
+                    long alive = party.teams.get(i).stream().filter(p -> party.alive.contains(p.getUniqueId())).count();
+                    lines.add(pvp.msg("board.party.team", Messages.arg("team", pvp.msg("party.team." + i)), Messages.arg("alive", alive),
+                        Messages.arg("size", party.teams.get(i).size())));
+                }
+            } else {
+                lines.add(pvp.msg("board.party.alive", Messages.arg("alive", party.alive.size()), Messages.arg("size", party.players().size())));
+            }
         } else if (fight != null) {
             Player opponent = fight.opponent(player);
             String distance = opponent.getWorld().equals(player.getWorld())

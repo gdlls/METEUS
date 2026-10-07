@@ -35,6 +35,23 @@ public final class BackendLink implements AutoCloseable {
                 core.network().update(message.body());
                 return null;
             }),
+            "party", LinkConnection.sync((connection, message) -> {
+                core.parties().update(message.body());
+                return null;
+            }),
+            "party.clear", LinkConnection.sync((connection, message) -> {
+                core.parties().clear(message.body());
+                return null;
+            }),
+            "open", LinkConnection.sync((connection, message) -> {
+                UUID uuid = UUID.fromString(message.body().get("uuid").getAsString());
+                String screen = message.body().get("screen").getAsString();
+                Bukkit.getScheduler().runTask(core, () -> {
+                    Player player = Bukkit.getPlayer(uuid);
+                    if (player != null) core.openScreen(player, screen);
+                });
+                return null;
+            }),
             "arrival", LinkConnection.sync((connection, message) -> {
                 arrivals.put(UUID.fromString(message.body().get("uuid").getAsString()),
                     new Arrival(message.body().get("hint").getAsString(), System.currentTimeMillis()));
@@ -97,6 +114,17 @@ public final class BackendLink implements AutoCloseable {
         if (!client.send("invalidate", body)) {
             core.profiles().reload(uuid); // at least this server sees the change while the link is down
         }
+    }
+
+    /** Runs a proxy command as the player (party, friend ... from menus on this server). */
+    public void runProxyCommand(Player player, String command) {
+        JsonObject body = new JsonObject();
+        body.addProperty("uuid", player.getUniqueId().toString());
+        body.addProperty("command", command);
+        client.request("run", body).exceptionally(error -> {
+            player.sendMessage(core.text().get("common.storage-unavailable"));
+            return null;
+        });
     }
 
     /** The hint sent with this player's transfer here (once; hints older than 30 s are dropped). */

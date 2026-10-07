@@ -62,6 +62,7 @@ final class PvpListener implements Listener {
         Player player = event.getPlayer();
         pvp.ffa().left(player);
         pvp.duels().left(player);
+        pvp.partyFights().left(player);
         pvp.vanillaEditor().quit(player);
         lastAttacker.remove(player.getUniqueId());
     }
@@ -98,6 +99,13 @@ final class PvpListener implements Listener {
                 return;
             }
             if (duel.kit == Kit.SUMO) event.setDamage(0);
+        } else if (as == PvpPlayers.State.PARTY && vs == PvpPlayers.State.PARTY) {
+            PartyFights.Fight fight = pvp.partyFights().fight(attacker);
+            if (fight == null || fight != pvp.partyFights().fight(victim) || !fight.mayHit(attacker, victim)) {
+                event.setCancelled(true);
+                return;
+            }
+            if (fight.kit == Kit.SUMO) event.setDamage(0);
         } else {
             event.setCancelled(true); // hub, queue, spectators: no fighting
             return;
@@ -119,7 +127,8 @@ final class PvpListener implements Listener {
         }
         PvpPlayers.State s = state(player);
         boolean fighting = (s == PvpPlayers.State.DUEL && pvp.duels().duel(player) != null && pvp.duels().duel(player).live)
-            || (s == PvpPlayers.State.FFA && pvp.ffa().fight(player) != null && pvp.ffa().fight(player).live);
+            || (s == PvpPlayers.State.FFA && pvp.ffa().fight(player) != null && pvp.ffa().fight(player).live)
+            || (s == PvpPlayers.State.PARTY && isLive(player));
         if (!fighting) event.setCancelled(true);
     }
 
@@ -148,6 +157,7 @@ final class PvpListener implements Listener {
     private void lose(Player player) {
         if (pvp.duels().duel(player) != null) pvp.duels().died(player);
         else if (pvp.ffa().fight(player) != null) pvp.ffa().died(player);
+        else if (pvp.partyFights().fight(player) != null) pvp.partyFights().out(player, true);
     }
 
     @EventHandler
@@ -156,6 +166,13 @@ final class PvpListener implements Listener {
         Duels.Duel duel = pvp.duels().duel(player);
         if (duel != null && !duel.over) {
             event.setRespawnLocation(player.equals(duel.a) ? duel.arena.spawn1() : duel.arena.spawn2());
+            return;
+        }
+        org.bukkit.Location party = pvp.partyFights().respawn(player);
+        if (party != null) {
+            // Out of the party battle: watch the rest from above.
+            event.setRespawnLocation(party);
+            org.bukkit.Bukkit.getScheduler().runTask(pvp, () -> { if (player.isOnline()) player.setGameMode(GameMode.SPECTATOR); });
             return;
         }
         boolean ffa = pvp.players().find(player.getUniqueId()).map(d -> d.state == PvpPlayers.State.FFA).orElse(false);
@@ -186,13 +203,16 @@ final class PvpListener implements Listener {
     private boolean isSumo(Player p) {
         Duels.Duel duel = pvp.duels().duel(p);
         Ffa.Fight fight = pvp.ffa().fight(p);
-        return (duel != null && duel.kit == Kit.SUMO) || (fight != null && fight.kit == Kit.SUMO);
+        PartyFights.Fight party = pvp.partyFights().fight(p);
+        return (duel != null && duel.kit == Kit.SUMO) || (fight != null && fight.kit == Kit.SUMO) || (party != null && party.kit == Kit.SUMO);
     }
 
     private boolean isLive(Player p) {
         Duels.Duel duel = pvp.duels().duel(p);
         Ffa.Fight fight = pvp.ffa().fight(p);
-        return (duel != null && duel.live) || (fight != null && fight.live);
+        PartyFights.Fight party = pvp.partyFights().fight(p);
+        return (duel != null && duel.live) || (fight != null && fight.live)
+            || (party != null && party.live && party.alive.contains(p.getUniqueId()));
     }
 
     /** Kits without natural regeneration (Sword, Axe, UHC, OneHit, Sumo) heal from items only. */
@@ -218,7 +238,9 @@ final class PvpListener implements Listener {
         Duels.Duel duel = pvp.duels().duel(p);
         if (duel != null) return duel.kit;
         Ffa.Fight fight = pvp.ffa().fight(p);
-        return fight != null ? fight.kit : null;
+        if (fight != null) return fight.kit;
+        PartyFights.Fight party = pvp.partyFights().fight(p);
+        return party != null ? party.kit : null;
     }
 
     /** Experience orbs are absorbed at once (mending in Crystal/SMP fights), as on the PvP server. */
@@ -236,7 +258,9 @@ final class PvpListener implements Listener {
         if (kit == null || !kit.mapDamaging() || !isLive(player)) return false;
         Duels.Duel duel = pvp.duels().duel(player);
         Ffa.Fight fight = pvp.ffa().fight(player);
-        World arena = duel != null ? duel.arena.world() : fight != null && fight.arena != null ? fight.arena.world() : null;
+        PartyFights.Fight party = pvp.partyFights().fight(player);
+        World arena = duel != null ? duel.arena.world() : fight != null && fight.arena != null ? fight.arena.world()
+            : party != null ? party.arena.world() : null;
         return world.equals(arena);
     }
 

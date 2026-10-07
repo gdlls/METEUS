@@ -117,8 +117,9 @@ final class PvpMenus {
             .button(pvp.msg("menu.main.layout"), null, 150, (p, r) -> pvp.kitEditor().choose(p))
             .button(pvp.msg("menu.main.stats"), null, 150, (p, r) -> stats(p, p.getName(), pvp.players().get(p)))
             .button(pvp.msg("menu.main.ranking"), null, 150, (p, r) -> ranking(p, Kit.SWORD))
+            .button(pvp.msg("menu.main.party"), null, 150, (p, r) -> party(p))
             .button(pvp.msg("menu.main.settings"), null, 150, (p, r) -> p.performCommand("settings"))
-            .button(pvp.msg("menu.main.lobby"), null, 150, (p, r) -> p.performCommand("lobby"))
+            .button(pvp.msg("menu.main.lobby"), null, 150, (p, r) -> pvp.core().link().runProxyCommand(p, "lobby"))
             .exit(pvp.msg("menu.close"))
             .open(player);
     }
@@ -167,6 +168,46 @@ final class PvpMenus {
         });
     }
 
+    /**
+     * Party battles: the leader picks the mode and the kit; members see who leads. Without a party,
+     * the party screen (create or join) opens instead.
+     */
+    void party(Player player) {
+        var party = pvp.core().parties().of(player.getUniqueId()).orElse(null);
+        if (party == null) {
+            player.sendMessage(pvp.msg("party.none"));
+            pvp.core().partyMenu().open(player);
+            return;
+        }
+        if (!party.isLeader(player.getUniqueId())) {
+            String leader = java.util.Optional.ofNullable(Bukkit.getOfflinePlayer(party.leader()).getName()).orElse("?");
+            dialog("menu.party.title").text(pvp.msg("menu.party.member", Messages.arg("leader", leader)))
+                .button(pvp.msg("menu.party.manage"), null, 150, (p, r) -> pvp.core().partyMenu().open(p))
+                .exit(pvp.msg("menu.close")).open(player);
+            return;
+        }
+        List<SingleOptionDialogInput.OptionEntry> modes = new ArrayList<>();
+        for (PartyFights.Mode mode : PartyFights.Mode.values()) {
+            modes.add(SingleOptionDialogInput.OptionEntry.create(mode.name(), Component.text(mode.display), mode == PartyFights.Mode.SPLIT));
+        }
+        List<SingleOptionDialogInput.OptionEntry> kits = new ArrayList<>();
+        for (Kit kit : Kit.values()) {
+            if (kit == Kit.VANILLA) continue;
+            kits.add(SingleOptionDialogInput.OptionEntry.create(kit.id(), Component.text(kit.display()), kit == Kit.SWORD));
+        }
+        dialog("menu.party.title")
+            .text(pvp.msg("menu.party.body", Messages.arg("count", party.members().size())))
+            .input(DialogInput.singleOption("mode", pvp.msg("menu.party.mode"), modes).width(200).build())
+            .input(DialogInput.singleOption("kit", pvp.msg("menu.invite.kit"), kits).width(200).build())
+            .button(pvp.msg("menu.party.start"), null, 150, (p, r) -> {
+                PartyFights.Mode mode = PartyFights.Mode.valueOf(r.getText("mode") == null ? "SPLIT" : r.getText("mode"));
+                pvp.partyFights().start(p, mode, Kit.byId(r.getText("kit") == null ? "sword" : r.getText("kit")).orElse(Kit.SWORD));
+            })
+            .button(pvp.msg("menu.party.manage"), null, 150, (p, r) -> pvp.core().partyMenu().open(p))
+            .exit(pvp.msg("menu.close"))
+            .open(player);
+    }
+
     /** Arrival from a lobby NPC or menu ("pvp", "pvp:ffa", "pvp:ranked", "pvp:unranked", "pvp:party"). */
     void arrive(Player player, String hint) {
         String mode = hint.contains(":") ? hint.substring(hint.indexOf(':') + 1) : "";
@@ -176,7 +217,7 @@ final class PvpMenus {
                 case "ffa" -> ffaKits(player);
                 case "ranked" -> queue(player);
                 case "unranked" -> player.sendMessage(pvp.msg("arrive.unranked"));
-                case "party" -> player.sendMessage(pvp.msg("arrive.party"));
+                case "party" -> party(player);
                 default -> { }
             }
         }, 10L);

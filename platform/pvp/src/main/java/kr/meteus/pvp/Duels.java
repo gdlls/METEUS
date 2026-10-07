@@ -104,7 +104,7 @@ final class Duels {
     /** Joins (or, if already in it, leaves) the ranked queue of a kit. */
     void toggleQueue(Player player, Kit kit) {
         PvpPlayers.Data data = pvp.players().get(player);
-        if (duels.containsKey(player.getUniqueId()) || pvp.ffa().fight(player) != null) {
+        if (duels.containsKey(player.getUniqueId()) || pvp.ffa().fight(player) != null || pvp.partyFights().busy(player)) {
             player.sendMessage(pvp.msg("queue.busy"));
             return;
         }
@@ -160,7 +160,7 @@ final class Duels {
     }
 
     void toggleCustomQueue(Player player, org.bukkit.inventory.ItemStack[] loadout, String name) {
-        if (duels.containsKey(player.getUniqueId()) || pvp.ffa().fight(player) != null) {
+        if (duels.containsKey(player.getUniqueId()) || pvp.ffa().fight(player) != null || pvp.partyFights().busy(player)) {
             player.sendMessage(pvp.msg("queue.busy"));
             return;
         }
@@ -198,7 +198,8 @@ final class Duels {
             from.sendMessage(pvp.msg("invite.self"));
             return;
         }
-        if (duels.containsKey(from.getUniqueId()) || duels.containsKey(to.getUniqueId())) {
+        if (duels.containsKey(from.getUniqueId()) || duels.containsKey(to.getUniqueId())
+            || pvp.partyFights().busy(from) || pvp.partyFights().busy(to)) {
             from.sendMessage(pvp.msg("invite.busy", Messages.arg("name", to.getName())));
             return;
         }
@@ -219,7 +220,8 @@ final class Duels {
             player.sendMessage(pvp.msg("invite.none", Messages.arg("name", from.getName())));
             return;
         }
-        if (duels.containsKey(from.getUniqueId()) || duels.containsKey(player.getUniqueId())) {
+        if (duels.containsKey(from.getUniqueId()) || duels.containsKey(player.getUniqueId())
+            || pvp.partyFights().busy(from) || pvp.partyFights().busy(player)) {
             player.sendMessage(pvp.msg("invite.busy", Messages.arg("name", from.getName())));
             return;
         }
@@ -382,7 +384,7 @@ final class Duels {
             spectator.sendMessage(pvp.msg("spectate.none"));
             return;
         }
-        if (duels.containsKey(spectator.getUniqueId())) {
+        if (duels.containsKey(spectator.getUniqueId()) || pvp.partyFights().busy(spectator)) {
             spectator.sendMessage(pvp.msg("queue.busy"));
             return;
         }

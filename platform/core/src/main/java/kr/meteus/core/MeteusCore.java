@@ -49,6 +49,9 @@ public final class MeteusCore extends JavaPlugin {
     private TabList tabList;
     private Toasts toasts;
     private Menus menus;
+    private kr.meteus.core.net.PartyView parties;
+    private kr.meteus.core.ui.PartyMenu partyMenu;
+    private final java.util.Map<String, java.util.function.Consumer<org.bukkit.entity.Player>> screens = new java.util.concurrent.ConcurrentHashMap<>();
     private kr.meteus.core.world.Worlds worlds;
     private kr.meteus.core.world.Npcs npcs;
     private kr.meteus.core.world.Holograms holograms;
@@ -91,6 +94,9 @@ public final class MeteusCore extends JavaPlugin {
         nameTags = new NameTags(this);
         tabList = new TabList(this);
         menus = new Menus(this);
+        parties = new kr.meteus.core.net.PartyView();
+        partyMenu = new kr.meteus.core.ui.PartyMenu(this);
+        screens.put("party", partyMenu::open);
         worlds = new kr.meteus.core.world.Worlds(this);
         npcs = new kr.meteus.core.world.Npcs(this);
         holograms = new kr.meteus.core.world.Holograms(this);
@@ -160,6 +166,20 @@ public final class MeteusCore extends JavaPlugin {
     public Toasts toasts() { return toasts; }
 
     public Menus menus() { return menus; }
+
+    public kr.meteus.core.net.PartyView parties() { return parties; }
+
+    public kr.meteus.core.ui.PartyMenu partyMenu() { return partyMenu; }
+
+    /** Registers a screen the proxy may ask this server to open (modules add their own). */
+    public void screen(String name, java.util.function.Consumer<org.bukkit.entity.Player> open) {
+        screens.put(name, open);
+    }
+
+    public void openScreen(org.bukkit.entity.Player player, String name) {
+        var open = screens.get(name);
+        if (open != null) open.accept(player);
+    }
 
     public kr.meteus.core.world.Worlds worlds() { return worlds; }
 

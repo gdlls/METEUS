@@ -28,7 +28,7 @@ final class PvpPlayers implements Listener {
     static final String MODE = "pvp";
 
     /** Where a player is in the PvP server's flow. */
-    enum State { HUB, FFA, QUEUE, DUEL, SPECTATE }
+    enum State { HUB, FFA, QUEUE, DUEL, PARTY, SPECTATE }
 
     static final class Data {
         final UUID uuid;

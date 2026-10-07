@@ -90,11 +90,26 @@ final class PvpCommands {
             } else {
                 pvp.ffa().left(p);
                 pvp.duels().left(p);
+                pvp.partyFights().left(p);
                 pvp.hub().send(p);
             }
             p.sendMessage(pvp.msg("leave.done"));
             return Command.SINGLE_SUCCESS;
         }).build(), "게임에서 나가 허브로", List.of("나가기"));
+
+        commands.register(Commands.literal("partyfight").requires(isPlayer)
+            .executes(ctx -> { pvp.menus().party(self(ctx)); return Command.SINGLE_SUCCESS; })
+            .then(Commands.argument("mode", StringArgumentType.word())
+                .suggests((ctx, b) -> { for (var m : PartyFights.Mode.values()) b.suggest(m.name().toLowerCase()); return b.buildFuture(); })
+                .then(Commands.argument("kit", StringArgumentType.word()).suggests(PvpCommands::kits).executes(ctx -> {
+                    Kit kit = kit(ctx);
+                    PartyFights.Mode mode = java.util.Arrays.stream(PartyFights.Mode.values())
+                        .filter(m -> m.name().equalsIgnoreCase(StringArgumentType.getString(ctx, "mode"))).findFirst().orElse(null);
+                    if (kit == null || kit == Kit.VANILLA || mode == null) self(ctx).sendMessage(pvp.msg("kit.unknown"));
+                    else pvp.partyFights().start(self(ctx), mode, kit);
+                    return Command.SINGLE_SUCCESS;
+                })))
+            .build(), "파티 대결 (팀전·개인전·토너먼트)", List.of("파티전"));
 
         commands.register(Commands.literal("stats").requires(isPlayer)
             .executes(ctx -> { Player p = self(ctx); pvp.menus().stats(p, p.getName(), pvp.players().get(p)); return Command.SINGLE_SUCCESS; })

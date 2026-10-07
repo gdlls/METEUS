@@ -58,6 +58,8 @@ public final class MeteusProxy {
     private Profiles profiles;
     private Backends backends;
     private LinkServer link;
+    private kr.meteus.proxy.party.Parties parties;
+    private kr.meteus.proxy.command.PartyCommand partyCommand;
 
     @Inject
     public MeteusProxy(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -80,6 +82,8 @@ public final class MeteusProxy {
         social = new SocialRepository(database);
         profiles = new Profiles(players, punishments);
         backends = new Backends(proxy, config.lobbySoftCap());
+        parties = new kr.meteus.proxy.party.Parties();
+        partyCommand = new kr.meteus.proxy.command.PartyCommand(this);
 
         LinkHandlers handlers = new LinkHandlers(this);
         link = new LinkServer(config.linkPort(), config.secret(), handlers.handlers(), handlers,
@@ -103,6 +107,8 @@ public final class MeteusProxy {
         register(commands, moderation.unmute(), "unmute");
         register(commands, moderation.kick(), "kick");
         register(commands, new RankCommand(this), "rank");
+        register(commands, partyCommand.party(), "party", "p", "파티");
+        register(commands, partyCommand.partyChat(), "pc", "파티채팅");
         // Console only: the proxy's command names (tests/check_commands.py).
         register(commands, new SimpleCommand() {
             @Override
@@ -149,6 +155,20 @@ public final class MeteusProxy {
     public Backends backends() { return backends; }
 
     public LinkServer link() { return link; }
+
+    public kr.meteus.proxy.party.Parties parties() { return parties; }
+
+    public kr.meteus.proxy.command.PartyCommand partyCommand() { return partyCommand; }
+
+    /** Asks the player's server to open one of its screens ("party", "friends", ...). */
+    public void openScreen(Player player, String screen) {
+        player.getCurrentServer().map(s -> link.connection(s.getServerInfo().getName())).ifPresent(connection -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("uuid", player.getUniqueId().toString());
+            body.addProperty("screen", screen);
+            connection.send("open", body);
+        });
+    }
 
     public Component msg(String key, TagResolver... args) {
         return messages.get(key, args);

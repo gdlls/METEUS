@@ -14,6 +14,7 @@ public final class ProxyCommands {
         "msg", "w", "tell", "whisper", "m", "귓", "r", "reply", "답장",
         "friend", "f", "친구", "block", "차단", "unblock", "차단해제",
         "ban", "unban", "pardon", "mute", "unmute", "kick", "rank", "meteus",
+        "party", "p", "파티", "pc", "파티채팅",
         // Velocity built-ins for players (shutdown/end/stop are console-only and never shadow anything)
         "server", "glist", "send", "velocity", "callback");
 

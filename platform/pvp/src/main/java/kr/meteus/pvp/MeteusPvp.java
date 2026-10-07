@@ -42,6 +42,7 @@ public final class MeteusPvp extends JavaPlugin {
     private Arenas arenas;
     private Ffa ffa;
     private Duels duels;
+    private PartyFights partyFights;
     private PvpMenus menus;
     private KitEditor kitEditor;
     private VanillaEditor vanillaEditor;
@@ -79,6 +80,7 @@ public final class MeteusPvp extends JavaPlugin {
         getLogger().info("Arena templates built in " + (System.nanoTime() - started) / 1_000_000 + " ms");
         ffa = new Ffa(this, config.ffaSpawn().at(ffaWorld), config.combatTagSeconds());
         duels = new Duels(this);
+        partyFights = new PartyFights(this);
         menus = new PvpMenus(this);
         kitEditor = new KitEditor(this);
         vanillaEditor = new VanillaEditor(this);
@@ -89,6 +91,7 @@ public final class MeteusPvp extends JavaPlugin {
         core.sidebars().provider(new PvpBoard(this));
         PvpCommands commands = new PvpCommands(this);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> commands.register(event.registrar()));
+        core.screen("pvp:party", menus::party);
     }
 
     @Override
@@ -113,6 +116,8 @@ public final class MeteusPvp extends JavaPlugin {
     Ffa ffa() { return ffa; }
 
     Duels duels() { return duels; }
+
+    PartyFights partyFights() { return partyFights; }
 
     PvpMenus menus() { return menus; }
 
