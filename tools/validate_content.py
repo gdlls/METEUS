@@ -1,0 +1,227 @@
+"""Content validator (S16): every button, NPC and board points at something that exists.
+
+Checks content/*.json against the maps, the network roles, the code that handles each action, the
+message bundles and the 1.21.11 registries (items and particles, from the bot runtime's
+minecraft-data when it is installed). Errors fail (exit 1); warnings are printed only.
+
+Usage: python tools/validate_content.py
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CONTENT = REPO / "content"
+PLATFORM = REPO / "platform"
+errors: list[str] = []
+warnings: list[str] = []
+
+
+def err(msg: str) -> None:
+    errors.append(msg)
+
+
+def warn(msg: str) -> None:
+    warnings.append(msg)
+
+
+def load(rel: str):
+    path = CONTENT / rel
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:  # noqa: BLE001
+        err(f"{rel}: cannot read ({e})")
+        return None
+
+
+def source(rel: str) -> str:
+    return (PLATFORM / rel).read_text(encoding="utf-8")
+
+
+def cases(java: str, method: str) -> set[str]:
+    """String labels of `case "x" ->` inside a method body."""
+    start = java.index(method)
+    depth, i, body = 0, java.index("{", start), ""
+    for i in range(java.index("{", start), len(java)):
+        c = java[i]
+        depth += c == "{"
+        depth -= c == "}"
+        if depth == 0:
+            body = java[start:i]
+            break
+    return set(re.findall(r'case "([^"]+)"', body))
+
+
+def registry(kind: str) -> set[str] | None:
+    root = Path(os.environ.get("METEUS_BOT_RUNTIME", Path.home() / "meteus-runtime" / "bot-runtime"))
+    path = root / "node_modules" / "minecraft-data" / "minecraft-data" / "data" / "pc" / "1.21.11" / f"{kind}.json"
+    if not path.exists():
+        return None
+    return {e["name"].upper() for e in json.loads(path.read_text(encoding="utf-8"))}
+
+
+MAPS = {p.stem for p in (CONTENT / "maps").glob("*.slime")}
+NETWORK = json.loads((REPO / "deploy" / "network.json").read_text(encoding="utf-8"))
+ROLES = {i["role"] for i in NETWORK.get("instances", [])}
+RANKS = set(re.findall(r"^\s{4}([A-Z_]+)\(", source("common/src/main/java/kr/meteus/common/rank/Rank.java"), re.M))
+KITS = {k.lower() for k in re.findall(r"^\s{4}([A-Z_]+)\(\"", source("pvp/src/main/java/kr/meteus/pvp/Kit.java"), re.M)}
+ITEMS = registry("items")
+PARTICLES = registry("particles")
+if ITEMS is None:
+    warn("minecraft-data not found: item and particle names not checked")
+referenced_maps: set[str] = set()
+
+
+def check_world(where: str, world: str) -> None:
+    referenced_maps.add(world)
+    if world not in MAPS:
+        err(f"{where}: world '{world}' is not in content/maps")
+
+
+# ---- lobby -------------------------------------------------------------------------------------------
+lobby = load("lobby/lobby.json")
+if lobby:
+    check_world("lobby", lobby["world"])
+    game_ids = {m.lower() for m in re.findall(r"^\s{4}([A-Z]+)\(\"", source("lobby/src/main/java/kr/meteus/lobby/Game.java"), re.M)}
+    menus = cases(source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java"), "case \"menu\"") if "case \"menu\"" in source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java") else set()
+    menus = menus or set(re.findall(r'case "([a-z]+)" -> menus\.', source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java")))
+    pvp_modes = cases(source("pvp/src/main/java/kr/meteus/pvp/PvpMenus.java"), "void arrive(")
+    seen_ids = set()
+    for npc in lobby["npcs"]:
+        where = f"lobby npc {npc['id']}"
+        if npc["id"] in seen_ids:
+            err(f"{where}: duplicate id")
+        seen_ids.add(npc["id"])
+        action = npc.get("action") or {}
+        if action.get("type") == "game":
+            game = action.get("game")
+            if game not in game_ids:
+                err(f"{where}: unknown game '{game}'")
+            role = {"bridge": "arcade", "buildbattle": "arcade", "tntrun": "arcade"}.get(game, game)
+            if role not in ROLES:
+                err(f"{where}: no '{role}' server in deploy/network.json")
+            mode = action.get("mode")
+            if game == "pvp" and mode and mode not in pvp_modes:
+                err(f"{where}: PvP does not handle arrival mode '{mode}' (PvpMenus.arrive handles {sorted(pvp_modes)})")
+        elif action.get("type") == "menu":
+            if action.get("menu") not in menus:
+                err(f"{where}: lobby has no menu '{action.get('menu')}' (has {sorted(menus)})")
+        else:
+            err(f"{where}: action without a known type: {action}")
+        skin = npc.get("skin")
+        if skin:
+            try:
+                textures = json.loads(base64.b64decode(skin["value"]))
+                if "SKIN" not in textures.get("textures", {}):
+                    err(f"{where}: skin has no SKIN texture")
+            except Exception as e:  # noqa: BLE001
+                err(f"{where}: skin value is not base64 JSON ({e})")
+    if ITEMS:
+        for key in ("top", "bottom"):
+            if lobby["launchpad"][key].upper() not in ITEMS:
+                err(f"lobby launchpad {key}: unknown block {lobby['launchpad'][key]}")
+
+# ---- pvp ---------------------------------------------------------------------------------------------
+pvp = load("pvp/pvp.json")
+if pvp:
+    check_world("pvp hub", pvp["hubWorld"])
+    check_world("pvp ffa", pvp["ffaWorld"])
+
+# ---- parkour -----------------------------------------------------------------------------------------
+parkour = load("parkour.json")
+course_ids = set()
+if parkour:
+    for c in parkour["courses"]:
+        where = f"parkour {c['id']}"
+        if c["id"] in course_ids:
+            err(f"{where}: duplicate id")
+        course_ids.add(c["id"])
+        check_world(where, c["world"])
+        if not c["checkpoints"]:
+            warn(f"{where}: no checkpoints")
+        points = [(c["start"]["x"], c["start"]["y"], c["start"]["z"]), (c["end"]["x"], c["end"]["y"], c["end"]["z"])]
+        points += [(p["x"], p["y"], p["z"]) for p in c["checkpoints"]]
+        if len(set(points)) != len(points):
+            err(f"{where}: two plates share a block")
+
+# ---- cosmetics ---------------------------------------------------------------------------------------
+cosmetics = load("cosmetics.json")
+if cosmetics:
+    types = {t.lower() for t in re.findall(r"^\s{8}([A-Z_]+)\(\"", source("core/src/main/java/kr/meteus/core/cosmetic/Cosmetics.java"), re.M)}
+    ids = set()
+    for c in cosmetics["cosmetics"]:
+        where = f"cosmetic {c['id']}"
+        if c["id"] in ids:
+            err(f"{where}: duplicate id")
+        ids.add(c["id"])
+        if c["type"] not in types:
+            err(f"{where}: unknown type '{c['type']}'")
+        if c["rank"] not in RANKS:
+            err(f"{where}: unknown rank '{c['rank']}'")
+        if ITEMS and c["icon"] not in ITEMS:
+            err(f"{where}: unknown item '{c['icon']}'")
+        if PARTICLES and c.get("particle") and c["particle"] not in PARTICLES:
+            err(f"{where}: unknown particle '{c['particle']}'")
+        if c["type"] == "kill_message" and not all(t in c.get("format", "") for t in ("<killer>", "<victim>")):
+            err(f"{where}: kill message format lacks <killer>/<victim>")
+        if c["type"] in ("trail", "kill_effect", "death_effect") and not c.get("particle"):
+            err(f"{where}: {c['type']} without a particle")
+    if "kill_message_default" not in ids:
+        err("cosmetics: kill_message_default is missing (the fallback style)")
+
+# ---- leaderboards ------------------------------------------------------------------------------------
+boards = load("leaderboards.json")
+if boards:
+    recorded = set(re.findall(r'"([a-z_]+)"', "".join(p.read_text(encoding="utf-8") for p in PLATFORM.glob("*/src/main/java/**/*.java"))))
+    ids = set()
+    for b in boards["boards"]:
+        where = f"leaderboard {b['id']}"
+        if b["id"] in ids:
+            err(f"{where}: duplicate id")
+        ids.add(b["id"])
+        if b["mode"].startswith("pvp:") and b["mode"][4:] not in KITS:
+            err(f"{where}: no PvP kit '{b['mode'][4:]}'")
+        if b.get("stat") and b["stat"] not in recorded:
+            err(f"{where}: no code records the stat '{b['stat']}'")
+    for kit in KITS:
+        if f"pvp:{kit}" not in ids:
+            warn(f"leaderboards: PvP kit '{kit}' has no board")
+
+# ---- message keys ------------------------------------------------------------------------------------
+KEY_CALL = re.compile(r'(?:msg|\.get|once|fail)\(\s*"([a-z][a-z0-9_.\-]*)"\s*[,)]')
+
+
+def bundle(path: Path) -> set[str]:
+    keys = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            keys.add(line.split("=", 1)[0].strip())
+    return keys
+
+
+shared = bundle(PLATFORM / "common/src/main/resources/meteus/lang/ko.properties")
+core_keys = bundle(PLATFORM / "core/src/main/resources/meteus/lang/core.properties")
+for module, own in (("core", core_keys), ("lobby", None), ("pvp", None), ("proxy", None)):
+    props = list((PLATFORM / module / "src/main/resources/meteus/lang").glob("*.properties"))
+    keys = set(shared) | core_keys | set().union(*(bundle(p) for p in props))
+    for java in (PLATFORM / module / "src/main/java").rglob("*.java"):
+        for key in KEY_CALL.findall(java.read_text(encoding="utf-8")):
+            if "." in key and key not in keys:
+                err(f"{module}: {java.name} uses message '{key}' that no bundle defines")
+
+# ---- maps --------------------------------------------------------------------------------------------
+unreferenced = sorted(MAPS - referenced_maps)
+if unreferenced:
+    warn(f"maps: {len(unreferenced)} of {len(MAPS)} are not used by any content yet (game modules P4/P5 will add their arenas)")
+
+for w in warnings:
+    print("WARN ", w)
+for e in errors:
+    print("ERROR", e)
+print(f"content check: {len(errors)} errors, {len(warnings)} warnings")
+sys.exit(1 if errors else 0)
