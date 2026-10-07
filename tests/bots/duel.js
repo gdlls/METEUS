@@ -61,6 +61,7 @@ async function fight (bot, enemyName, until) {
   const winner = a.lines.some(l => l.includes('듀얼에서 승리')) ? a : b
   const loser = winner === a ? b : a
   check(winner.lines.some(l => l.includes('ELO')) && loser.lines.some(l => l.includes('패배')), `result messages (${winner.username} won)`)
+  check(a.lines.concat(b.lines).some(l => l.includes('님에게 살해당했습니다') && l.includes('❤')), 'kill message in the killer style with health')
   check(winner.titles.some(t => t.includes('승') && t.includes('리')) && loser.titles.some(t => t.includes('패배')), 'victory and defeat titles')
   await sleep(4000)
   const rows = psql("select p.name || ':' || r.elo || ':' || r.games from net.rating r join net.player p using (uuid) where p.name in ('DuelA','DuelB') and mode='pvp:sword' order by p.name")

@@ -95,6 +95,6 @@ final class LobbyMenus {
 
     /** Cosmetics arrive with the PvP cosmetic system (P3); until then the menu says so. */
     void cosmetics(Player player) {
-        player.sendMessage(lobby.msg("cosmetics.soon"));
+        lobby.core().cosmetics().open(player);
     }
 }

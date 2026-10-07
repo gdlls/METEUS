@@ -357,7 +357,10 @@ final class Duels {
                 if (loser.isOnline()) loser.sendMessage(pvp.msg("duel.lost-friendly"));
             }
             Bukkit.getScheduler().runTaskLater(pvp, () -> {
-                if (winner.isOnline()) Effects.victory(winner, "점수: " + score);
+                if (winner.isOnline()) {
+                    Effects.victory(winner, "점수: " + score);
+                    pvp.core().cosmetics().celebrate(winner);
+                }
                 if (loser.isOnline()) Effects.defeat(loser, "점수: " + score);
             }, 5L);
         }

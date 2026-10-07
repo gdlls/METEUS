@@ -1,0 +1,627 @@
+{
+  "cosmetics": [
+    {
+      "id": "trail_hearts",
+      "type": "trail",
+      "name": "하트",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "RED_DYE",
+      "particle": "HEART"
+    },
+    {
+      "id": "trail_flames",
+      "type": "trail",
+      "name": "불꽃",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "FLAME"
+    },
+    {
+      "id": "trail_enchantment",
+      "type": "trail",
+      "name": "마법",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "ENCHANTED_BOOK",
+      "particle": "ENCHANTED_HIT"
+    },
+    {
+      "id": "trail_snowflake",
+      "type": "trail",
+      "name": "눈 결정",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "SNOWBALL",
+      "particle": "SNOWFLAKE"
+    },
+    {
+      "id": "trail_dragon",
+      "type": "trail",
+      "name": "드래곤 브레스",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "DRAGON_BREATH",
+      "particle": "DRAGON_BREATH"
+    },
+    {
+      "id": "trail_redstone",
+      "type": "trail",
+      "name": "레드스톤",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "REDSTONE",
+      "particle": "DUST",
+      "color": "#FF3333"
+    },
+    {
+      "id": "trail_note",
+      "type": "trail",
+      "name": "음표",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "NOTE_BLOCK",
+      "particle": "NOTE"
+    },
+    {
+      "id": "trail_rainbow",
+      "type": "trail",
+      "name": "무지개",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "NETHER_STAR",
+      "particle": "END_ROD"
+    },
+    {
+      "id": "trail_stars",
+      "type": "trail",
+      "name": "빛나는 별",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "GLOWSTONE_DUST",
+      "particle": "FIREWORK"
+    },
+    {
+      "id": "trail_water",
+      "type": "trail",
+      "name": "물방울",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "WATER_BUCKET",
+      "particle": "DRIPPING_WATER"
+    },
+    {
+      "id": "trail_slime",
+      "type": "trail",
+      "name": "독",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "SLIME_BALL",
+      "particle": "HAPPY_VILLAGER"
+    },
+    {
+      "id": "trail_cloud",
+      "type": "trail",
+      "name": "구름",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "WHITE_WOOL",
+      "particle": "CLOUD"
+    },
+    {
+      "id": "trail_cherry",
+      "type": "trail",
+      "name": "벚꽃",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "PINK_PETALS",
+      "particle": "CHERRY_LEAVES"
+    },
+    {
+      "id": "trail_electric",
+      "type": "trail",
+      "name": "전기",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "LIGHTNING_ROD",
+      "particle": "ELECTRIC_SPARK"
+    },
+    {
+      "id": "trail_soul",
+      "type": "trail",
+      "name": "영혼불",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "SOUL_TORCH",
+      "particle": "SOUL_FIRE_FLAME"
+    },
+    {
+      "id": "trail_honey",
+      "type": "trail",
+      "name": "꿀방울",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "HONEY_BOTTLE",
+      "particle": "DRIPPING_HONEY"
+    },
+    {
+      "id": "trail_totem",
+      "type": "trail",
+      "name": "토템",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "TOTEM_OF_UNDYING",
+      "particle": "TOTEM_OF_UNDYING"
+    },
+    {
+      "id": "trail_spore",
+      "type": "trail",
+      "name": "포자",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "SPORE_BLOSSOM",
+      "particle": "SPORE_BLOSSOM_AIR"
+    },
+    {
+      "id": "trail_glow",
+      "type": "trail",
+      "name": "발광",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "GLOW_INK_SAC",
+      "particle": "GLOW"
+    },
+    {
+      "id": "trail_void",
+      "type": "trail",
+      "name": "공허",
+      "price": 2500,
+      "rank": "ELITE",
+      "icon": "BLACK_TERRACOTTA",
+      "particle": "REVERSE_PORTAL"
+    },
+    {
+      "id": "trail_sonic",
+      "type": "trail",
+      "name": "소닉",
+      "price": 3500,
+      "rank": "MASTER",
+      "icon": "ECHO_SHARD",
+      "particle": "SONIC_BOOM"
+    },
+    {
+      "id": "kill_explosion",
+      "type": "kill_effect",
+      "name": "폭발",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "TNT",
+      "particle": "EXPLOSION"
+    },
+    {
+      "id": "kill_lightning",
+      "type": "kill_effect",
+      "name": "번개",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "LIGHTNING_ROD",
+      "particle": "ELECTRIC_SPARK"
+    },
+    {
+      "id": "kill_ender",
+      "type": "kill_effect",
+      "name": "엔더",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "ENDER_PEARL",
+      "particle": "PORTAL"
+    },
+    {
+      "id": "kill_firework",
+      "type": "kill_effect",
+      "name": "폭죽",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "FIREWORK_ROCKET",
+      "particle": "FIREWORK"
+    },
+    {
+      "id": "kill_blood",
+      "type": "kill_effect",
+      "name": "피",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "REDSTONE_BLOCK",
+      "particle": "DUST",
+      "color": "#AA0000"
+    },
+    {
+      "id": "kill_soul",
+      "type": "kill_effect",
+      "name": "영혼",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "SOUL_LANTERN",
+      "particle": "SOUL"
+    },
+    {
+      "id": "kill_ice",
+      "type": "kill_effect",
+      "name": "얼음 폭발",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "ICE",
+      "particle": "SNOWFLAKE"
+    },
+    {
+      "id": "kill_creeper",
+      "type": "kill_effect",
+      "name": "크리퍼 폭발",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "CREEPER_HEAD",
+      "particle": "EXPLOSION"
+    },
+    {
+      "id": "kill_lava",
+      "type": "kill_effect",
+      "name": "용암 분출",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "LAVA_BUCKET",
+      "particle": "LAVA"
+    },
+    {
+      "id": "kill_thunder",
+      "type": "kill_effect",
+      "name": "천둥",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "END_ROD",
+      "particle": "ELECTRIC_SPARK"
+    },
+    {
+      "id": "kill_galaxy",
+      "type": "kill_effect",
+      "name": "은하수",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "NETHER_STAR",
+      "particle": "PORTAL"
+    },
+    {
+      "id": "kill_gust",
+      "type": "kill_effect",
+      "name": "강풍",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "BREEZE_ROD",
+      "particle": "GUST"
+    },
+    {
+      "id": "kill_sculk",
+      "type": "kill_effect",
+      "name": "스컬크",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "SCULK_CATALYST",
+      "particle": "SCULK_SOUL"
+    },
+    {
+      "id": "kill_cherry",
+      "type": "kill_effect",
+      "name": "벚꽃 폭풍",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "CHERRY_SAPLING",
+      "particle": "CHERRY_LEAVES"
+    },
+    {
+      "id": "kill_slime",
+      "type": "kill_effect",
+      "name": "슬라임 스플래시",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "SLIME_BALL",
+      "particle": "ITEM_SLIME"
+    },
+    {
+      "id": "kill_magic",
+      "type": "kill_effect",
+      "name": "마법 폭발",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "ENCHANTED_BOOK",
+      "particle": "ENCHANTED_HIT"
+    },
+    {
+      "id": "kill_note",
+      "type": "kill_effect",
+      "name": "음표 팡팡",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "particle": "NOTE"
+    },
+    {
+      "id": "kill_void",
+      "type": "kill_effect",
+      "name": "공허의 파동",
+      "price": 2500,
+      "rank": "ELITE",
+      "icon": "OBSIDIAN",
+      "particle": "REVERSE_PORTAL"
+    },
+    {
+      "id": "kill_dragon",
+      "type": "kill_effect",
+      "name": "드래곤의 숨결",
+      "price": 3500,
+      "rank": "MASTER",
+      "icon": "DRAGON_HEAD",
+      "particle": "DRAGON_BREATH"
+    },
+    {
+      "id": "kill_heart",
+      "type": "kill_effect",
+      "name": "사랑의 폭발",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "RED_DYE",
+      "particle": "HEART"
+    },
+    {
+      "id": "kill_water",
+      "type": "kill_effect",
+      "name": "물보라",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "WATER_BUCKET",
+      "particle": "SPLASH"
+    },
+    {
+      "id": "death_tombstone",
+      "type": "death_effect",
+      "name": "묘비",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "SKELETON_SKULL",
+      "particle": "SMOKE"
+    },
+    {
+      "id": "death_angel",
+      "type": "death_effect",
+      "name": "천사 승천",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "FEATHER",
+      "particle": "END_ROD"
+    },
+    {
+      "id": "death_ghost",
+      "type": "death_effect",
+      "name": "유령",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "GHAST_TEAR",
+      "particle": "SOUL_FIRE_FLAME"
+    },
+    {
+      "id": "death_explosion",
+      "type": "death_effect",
+      "name": "폭발",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "TNT",
+      "particle": "EXPLOSION"
+    },
+    {
+      "id": "death_snowstorm",
+      "type": "death_effect",
+      "name": "눈 폭풍",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "POWDER_SNOW_BUCKET",
+      "particle": "SNOWFLAKE"
+    },
+    {
+      "id": "death_hellfire",
+      "type": "death_effect",
+      "name": "지옥불",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "SOUL_CAMPFIRE",
+      "particle": "SOUL_FIRE_FLAME"
+    },
+    {
+      "id": "death_teleport",
+      "type": "death_effect",
+      "name": "엔더맨 텔레포트",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "ENDER_EYE",
+      "particle": "PORTAL"
+    },
+    {
+      "id": "death_wither",
+      "type": "death_effect",
+      "name": "위더의 부름",
+      "price": 2500,
+      "rank": "ELITE",
+      "icon": "WITHER_SKELETON_SKULL",
+      "particle": "LARGE_SMOKE"
+    },
+    {
+      "id": "death_cherry",
+      "type": "death_effect",
+      "name": "벚꽃 흩날림",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "CHERRY_SAPLING",
+      "particle": "CHERRY_LEAVES"
+    },
+    {
+      "id": "death_bubble",
+      "type": "death_effect",
+      "name": "공기 방울",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "BUBBLE_CORAL",
+      "particle": "BUBBLE_POP"
+    },
+    {
+      "id": "death_lightning",
+      "type": "death_effect",
+      "name": "낙뢰",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "LIGHTNING_ROD",
+      "particle": "ELECTRIC_SPARK"
+    },
+    {
+      "id": "death_soul_escape",
+      "type": "death_effect",
+      "name": "영혼의 탈출",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "SOUL_SAND",
+      "particle": "SOUL_FIRE_FLAME"
+    },
+    {
+      "id": "death_magic_fade",
+      "type": "death_effect",
+      "name": "마녀의 저주",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "POTION",
+      "particle": "WITCH"
+    },
+    {
+      "id": "death_slime_melt",
+      "type": "death_effect",
+      "name": "슬라임 멜트",
+      "price": 100,
+      "rank": "DEFAULT",
+      "icon": "SLIME_BLOCK",
+      "particle": "ITEM_SLIME"
+    },
+    {
+      "id": "death_firework",
+      "type": "death_effect",
+      "name": "폭죽 산화",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "FIREWORK_ROCKET",
+      "particle": "FIREWORK"
+    },
+    {
+      "id": "death_sonic",
+      "type": "death_effect",
+      "name": "소닉 붐",
+      "price": 3500,
+      "rank": "MASTER",
+      "icon": "ECHO_SHARD",
+      "particle": "SONIC_BOOM"
+    },
+    {
+      "id": "death_void_suck",
+      "type": "death_effect",
+      "name": "공허 흡수",
+      "price": 2500,
+      "rank": "ELITE",
+      "icon": "END_PORTAL_FRAME",
+      "particle": "PORTAL"
+    },
+    {
+      "id": "death_blood_pool",
+      "type": "death_effect",
+      "name": "치명상",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "REDSTONE",
+      "particle": "DAMAGE_INDICATOR"
+    },
+    {
+      "id": "death_honey_trap",
+      "type": "death_effect",
+      "name": "꿀 함정",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "HONEYCOMB",
+      "particle": "DRIPPING_HONEY"
+    },
+    {
+      "id": "death_sculk_growth",
+      "type": "death_effect",
+      "name": "스컬크 잠식",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "SCULK",
+      "particle": "SCULK_SOUL"
+    },
+    {
+      "id": "death_totem_pop",
+      "type": "death_effect",
+      "name": "가짜 토템",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "TOTEM_OF_UNDYING",
+      "particle": "TOTEM_OF_UNDYING"
+    },
+    {
+      "id": "win_fireworks",
+      "type": "win_celebration",
+      "name": "승리 폭죽",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "FIREWORK_ROCKET",
+      "particle": "FIREWORK"
+    },
+    {
+      "id": "kill_message_default",
+      "type": "kill_message",
+      "name": "통합 킬로그",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NAME_TAG",
+      "format": "<red>☠ </red><red><victim></red><white>님이 </white><green><weapon> </green><green><killer></green><white>님에게 살해당했습니다</white>"
+    },
+    {
+      "id": "kill_message_classic",
+      "type": "kill_message",
+      "name": "클래식",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NAME_TAG",
+      "format": "<white><killer> </white><gray>님이 </gray><white><victim> </white><gray>님을 </gray><white><weapon> </white><gray>으로 처치했습니다</gray>"
+    },
+    {
+      "id": "kill_message_dramatic",
+      "type": "kill_message",
+      "name": "드라마틱",
+      "price": 0,
+      "rank": "ELITE",
+      "icon": "NAME_TAG",
+      "format": "<gold>⚔ </gold><yellow><killer> </yellow><gray>님이 </gray><red><victim> </red><gray>님을 </gray><gold><weapon> </gold><gray>으로 처치했습니다</gray>"
+    },
+    {
+      "id": "kill_message_epic",
+      "type": "kill_message",
+      "name": "에픽",
+      "price": 0,
+      "rank": "ELITE",
+      "icon": "NAME_TAG",
+      "format": "<light_purple>✦ </light_purple><dark_purple><killer> </dark_purple><gray>님이 </gray><light_purple><victim> </light_purple><gray>님을 </gray><dark_purple><weapon> </dark_purple><gray>으로 처치했습니다</gray>"
+    },
+    {
+      "id": "kill_message_legend",
+      "type": "kill_message",
+      "name": "레전드",
+      "price": 0,
+      "rank": "ELITE",
+      "icon": "NAME_TAG",
+      "format": "<aqua>⚡ </aqua><blue><killer> </blue><gray>님이 </gray><aqua><victim> </aqua><gray>님을 </gray><blue><weapon> </blue><gray>으로 처치했습니다</gray>"
+    }
+  ]
+}

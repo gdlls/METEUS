@@ -127,6 +127,25 @@ class RepositoryTest {
     }
 
     @Test
+    void cosmeticIsPaidOnceAndOnlyWhenAffordable() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        Wallets wallets = new Wallets(db);
+        CosmeticRepository cosmetics = new CosmeticRepository(db);
+        UUID uuid = player("Shopper");
+        wallets.change(uuid, 150, "test", "seed").get();
+        assertEquals(CosmeticRepository.Purchase.NOT_ENOUGH_COINS, cosmetics.buy(uuid, "trail", "trail_void", 2500).get());
+        assertFalse(cosmetics.load(uuid).get().owned().contains("trail_void")); // rolled back with the payment
+        assertEquals(CosmeticRepository.Purchase.OK, cosmetics.buy(uuid, "trail", "trail_hearts", 100).get());
+        assertEquals(CosmeticRepository.Purchase.ALREADY_OWNED, cosmetics.buy(uuid, "trail", "trail_hearts", 100).get());
+        assertEquals(50L, wallets.balance(uuid).get());
+        var loaded = cosmetics.load(uuid).get();
+        assertTrue(loaded.owned().contains("trail_hearts"));
+        assertEquals("trail_hearts", loaded.equipped().get("trail"));
+        cosmetics.equip(uuid, "trail", null).get();
+        assertFalse(cosmetics.load(uuid).get().equipped().containsKey("trail"));
+    }
+
+    @Test
     void matchIsRecordedOnce() throws Exception {
         assumeFalse(URL.isBlank(), "no test database");
         StatsRepository stats = new StatsRepository(db);

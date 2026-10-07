@@ -35,6 +35,12 @@ public final class SettingsCommand {
                 open((Player) ctx.getSource().getExecutor());
                 return Command.SINGLE_SUCCESS;
             }).build(), "설정 메뉴", List.of("설정", "options"));
+        commands.register(Commands.literal("cosmetics")
+            .requires(source -> source.getExecutor() instanceof Player)
+            .executes(ctx -> {
+                core.cosmetics().open((Player) ctx.getSource().getExecutor());
+                return Command.SINGLE_SUCCESS;
+            }).build(), "치장품 메뉴", List.of("치장", "cosmetic"));
     }
 
     public void open(Player player) {

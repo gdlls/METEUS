@@ -145,11 +145,8 @@ final class PvpListener implements Listener {
             if (credit != null && System.currentTimeMillis() - credit.at() < CREDIT_MS) killer = org.bukkit.Bukkit.getPlayer(credit.attacker());
         }
         lastAttacker.remove(player.getUniqueId());
-        if (killer != null) {
-            killer.getServer().sendMessage(pvp.msg("kill.message", Messages.arg("killer", killer.getName()), Messages.arg("victim", player.getName()),
-                Messages.arg("health", String.format(Locale.ROOT, "%.1f", killer.getHealth()))));
-            Sounds.kill(killer);
-        }
+        pvp.core().cosmetics().kill(killer, player, null);
+        if (killer != null) Sounds.kill(killer);
         lose(player);
     }
 
@@ -205,6 +202,11 @@ final class PvpListener implements Listener {
         Ffa.Fight fight = pvp.ffa().fight(p);
         PartyFights.Fight party = pvp.partyFights().fight(p);
         return (duel != null && duel.kit == Kit.SUMO) || (fight != null && fight.kit == Kit.SUMO) || (party != null && party.kit == Kit.SUMO);
+    }
+
+    /** In a fight right now (duel, FFA fight or party battle): no cosmetic trail. */
+    static boolean fighting(MeteusPvp pvp, Player p) {
+        return pvp.duels().duel(p) != null || pvp.ffa().fight(p) != null || pvp.partyFights().fight(p) != null;
     }
 
     private boolean isLive(Player p) {
@@ -297,7 +299,7 @@ final class PvpListener implements Listener {
             case "duel" -> pvp.menus().queue(player);
             case "menu" -> pvp.menus().main(player);
             case "vanilla" -> pvp.vanillaEditor().list(player);
-            case "cosmetics" -> player.sendMessage(pvp.msg("cosmetics.soon"));
+            case "cosmetics" -> pvp.core().cosmetics().open(player);
             default -> { }
         }
     }

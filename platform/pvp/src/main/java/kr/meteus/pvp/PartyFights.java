@@ -248,7 +248,10 @@ final class PartyFights {
             p.sendMessage(pvp.msg("party.result", Messages.arg("winners", names.isEmpty() ? "-" : names)));
             Bukkit.getScheduler().runTaskLater(pvp, () -> {
                 if (!p.isOnline()) return;
-                if (won) Effects.victory(p, fight.mode.display);
+                if (won) {
+                    Effects.victory(p, fight.mode.display);
+                    pvp.core().cosmetics().celebrate(p);
+                }
                 else Effects.defeat(p, fight.mode.display);
             }, 5L);
         }
