@@ -147,6 +147,14 @@ public class BedWars extends JavaPlugin {
         api.setRestoreAdapter(new MeteusRestoreAdapter(this));
 
         nms.registerCommand(mainCmd, new MainCommand(mainCmd));
+        // METEUS: BedWars Quests & Challenges screen (the Quests addon's /bw quests and lobby NPC).
+        getLifecycleManager().registerEventHandler(io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents.COMMANDS, event ->
+            event.registrar().register(io.papermc.paper.command.brigadier.Commands.literal("quests")
+                .requires(s -> s.getExecutor() instanceof Player)
+                .executes(ctx -> {
+                    kr.meteus.core.MeteusCore.get().quests().open((Player) ctx.getSource().getExecutor(), "bedwars");
+                    return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+                }).build(), "배드워즈 퀘스트 & 도전", java.util.List.of("퀘스트")));
         this.registerDelayedCommands();
 
         var out = plugin.getLogger();
@@ -177,7 +185,9 @@ public class BedWars extends JavaPlugin {
         registerEvents(new BlockStatusListener());
         registerEvents(getServerType() == ServerType.MULTIARENA ? new JoinListenerMultiArena() : new JoinListenerShared());
         registerEvents(new WorldLoadListener(), new JoinHandlerCommon(), new ChunkLoad(), new InvisibilityPotionListener());
-        registerEvents(new MoneyListeners(), new MeteusMatches(), new MeteusPermissions(this), new MeteusArrival());
+        registerEvents(new MoneyListeners(), new MeteusMatches(), new MeteusPermissions(this), new MeteusArrival(), new MeteusQuests(), new MeteusAddons(this));
+        MeteusRestoreAdapter.TEAMS = new MeteusTeamSelector(this);
+        registerEvents(MeteusRestoreAdapter.TEAMS, new MeteusCompass(this));
 
         loadArenasAndSigns();
         statsManager = new StatsManager();
@@ -219,6 +229,7 @@ public class BedWars extends JavaPlugin {
         com.andrei1058.bedwars.upgrades.UpgradesManager.init();
         SidebarService.init(this);
         kr.meteus.core.MeteusCore.get().leaderboards().home("bedwars");
+        new MeteusLobby(this).start();
         // METEUS: /rejoin belongs to the proxy; on this server it opens this (no permission needed: D19).
         kr.meteus.core.MeteusCore.get().screen("rejoin", RejoinCommand::rejoin);
         HalloweenSpecial.init();

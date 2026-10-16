@@ -145,6 +145,31 @@ if BW.is_dir():
     import yaml as _yaml
     cfg = _yaml.safe_load((BW / "config.yml").read_text(encoding="utf-8"))
     check_world("bedwars lobby", str(cfg.get("lobbyLoc", "")).split(",")[-1])
+    groups = set()
+    for arena in (BW / "Arenas").glob("*.yml"):
+        groups.add(str((_yaml.safe_load(arena.read_text(encoding="utf-8")) or {}).get("group", "")).lower())
+    bw_lobby = load("bedwars/lobby.json")
+    if bw_lobby:
+        check_world("bedwars lobby.json", bw_lobby["world"])
+        for npc in bw_lobby["npcs"]:
+            action = npc.get("action") or {}
+            if action.get("type") == "group" and action.get("group", "").lower() not in groups:
+                err(f"bedwars lobby NPC {npc['id']}: no arena in group {action.get('group')}")
+            elif action.get("type") not in ("group", "quests", "lobby"):
+                err(f"bedwars lobby NPC {npc['id']}: unknown action {action}")
+        board_ids = {b["id"] for b in (load("leaderboards.json") or {}).get("boards", [])}
+        for board in bw_lobby["boards"]:
+            if board["board"] not in board_ids:
+                err(f"bedwars lobby hologram {board['id']}: no leaderboard {board['board']}")
+    quests = load("quests.json")
+    if quests:
+        known_rewards = {"coins", "bedwars_exp"}
+        for q in quests["quests"]:
+            for r in (q.get("rewards") or {}):
+                if r not in known_rewards:
+                    err(f"quest {q['id']}: unknown reward {r}")
+            if q.get("period") not in ("daily", "weekly", "once", "game"):
+                err(f"quest {q['id']}: unknown period {q.get('period')}")
     lang = _yaml.safe_load((BW / "Languages" / "messages_en.yml").read_text(encoding="utf-8"))
     if not isinstance(lang, dict) or len(lang) < 10:
         err("bedwars: language file is empty")
@@ -223,10 +248,14 @@ def bundle(path: Path) -> set[str]:
 
 shared = bundle(PLATFORM / "common/src/main/resources/meteus/lang/ko.properties")
 core_keys = bundle(PLATFORM / "core/src/main/resources/meteus/lang/core.properties")
-for module, own in (("core", core_keys), ("lobby", None), ("pvp", None), ("proxy", None)):
+for module, own in (("core", core_keys), ("lobby", None), ("pvp", None), ("proxy", None), ("bedwars", None)):
     props = list((PLATFORM / module / "src/main/resources/meteus/lang").glob("*.properties"))
     keys = set(shared) | core_keys | set().union(*(bundle(p) for p in props))
-    for java in (PLATFORM / module / "src/main/java").rglob("*.java"):
+    sources = (PLATFORM / module / "src/main/java").rglob("*.java")
+    if module == "bedwars":  # upstream code reads YAML with .get("path"); only our packages use the bundle
+        root = PLATFORM / module / "src/main/java"
+        sources = [f for f in sources if any(part in ("meteus", "sidebar") for part in f.relative_to(root).parts)]
+    for java in sources:
         for key in KEY_CALL.findall(java.read_text(encoding="utf-8")):
             if "." in key and key not in keys:
                 err(f"{module}: {java.name} uses message '{key}' that no bundle defines")

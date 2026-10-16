@@ -1,0 +1,148 @@
+{
+  "world": "bwlobby",
+  "npcs": [
+    {
+      "id": "87",
+      "x": 193.5,
+      "y": 112.0,
+      "z": 261.5,
+      "yaw": -74.5671,
+      "title": "<gold><bold>퀘스트 & 도전</bold></gold>",
+      "subtitle": "<gold>\\<\\<</gold><yellow><bold>우클릭</bold></yellow><gold>>></gold>",
+      "action": {
+        "type": "quests"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg0MzU2NDk5NSwKICAicHJvZmlsZUlkIiA6ICJhZDEwMTc2NDgxNTE0NTMxYjU5YjBkOGY1NjQxMTUzNyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPU0FJRCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8xZGU4ODcxNTA2YzQ4NjA2M2YwNzQ0YjE5MGM1ZjE2MGY0YmRkN2Y2M2YwODRhZmRjZWJhMzE3MTIxNDlmMWE4IgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
+        "signature": "NYaJ/ZzCLMnfhvC47mqGPZZUZkZ2X4r0ytH3e+AoNup+dkJn4GPRik/PL6IQnfbl7LLjHJ/9iJXsU5XSSk6wE26KRfJnNrkIDSXO+StYYp9qF4bm8eQaAbelM+L1T2qiR+n7IlTTpeMyvzP375OCcCTD9qumSMSyf+3/vuQFZpFDhXUW9e6C2spS8BzlAzUxrvFg8kUzkjwnBQDS7PV/3dudw5GeJosfWpvDgKdSh08o1kaIqhUYXyMIZWBjMhoqK7c0HUG/O6wB5GgBFyUVBlFvpen1f0QHppkT3MYas3hJmL6cVA/C1FRgJav+hA6CGbON5Kch3j8MJ4U+2lU07aQ6lal2/Xsy+ygk02kVxOHoioShbVqVCOewuEvem5T5znQ7z5xVAj8RPqSRXfT7+yHXDgJYqCWqbX9Jbo7uem5bqObGAWyMJNhiIPGRbbRKcNwXbBJAKuS4BSvncDohLShEb0eVaAL0ki6GmrMJrj1St3kEPaKlA9vbcri/p7Nrx7AY3f5vkZJaOVwWAH3IoivO3gyVrs+rCMl8GuAGoSH6w2pW6OCn6UKClPQy40yTL0UvNdsM6I0UqWuFdXDVrLLvvEQs2Fhabf5NJDm+IyGOOjmBHWrd6msagrBVanW/3q9pw3ZVL6zMk1jFZTWW4Cz1iiPw5Ud9e+cYV1DFZkQ="
+      }
+    },
+    {
+      "id": "187",
+      "x": 190.5,
+      "y": 112.0,
+      "z": 256.5,
+      "yaw": -171.9642,
+      "title": "<yellow><bold>듀오</bold></yellow>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "group",
+        "group": "Doubles"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTA3NDQ1NDUzOSwKICAicHJvZmlsZUlkIiA6ICJmZTE1MjczYWM2NjA0YTZmOTVkYWVlM2Y5NDU4ZWViYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJNYW5oYWxfSVFfIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2ViNzBiMDQwODllOTQ4ZmM0YzNjM2JmMTc2MDM0ZTc5ZGY2MGJjNWM0ZDgyYmJjZDY0MjVlNWNlZWQxNjU1ZmMiLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
+        "signature": "fOsif8QO4Gtkrq8Ee37ZJXyHW9I5WqIkwVyBFJuhYDqcmzNSdoAuoca8Kmbri57+WagDgNVovr44Ro1FYzRBeagUbUBeyy+bwcfU9vlCWwBfDiMmQFBh8lo46cRkjOVR8cBGfNEayp3iBIVXuADPOuB+Y9CT4Zowd+/4teb+9V5VXBxnsybs59sXm7ULjKejUL4WbZWQfkEiVYMiVNoMCCWRMqCJq5JUY4FUEx9C48/H6xJMd+xovxweDHmpBmZ2IDbaBm2xSkJ9U8+iqIv9Pf4nIIg2kiqQLfcSnEE/24RViC95eXEmoGT+wnrmH+5Ua0/bFl6Fqhqpxl+XHM72QQEFTMfRju9oycsiM17tBqoK4eUS7fdGhuv2gQlfqlmn+V99+GxYvMTHWEPSdcTnS7pntABxfjQ6d8gWv3Ny7QxrIcTEKCTMV0hCZXTr8UAF8Z6ICGWniAe3LiD6dQk93q3eUZuXsqwzRnaF279xnegRYDugsEMTiIIksQAN6l/2p250HMzBd0R+NR0ID0Xk9ggD7wlp0IKMV1fb82elJ5wxSDcId26xy5JDYIEm6gYmD9Qx5AstYSesuNjOmwiIhAWtP+7q3+n5r+1PN3kl0KOa16TIJ+Qv7x2nCxMeQ51xMs/435XPSO20/lincy2IVmuYfaUqFk8qV3dwskazzOU="
+      }
+    },
+    {
+      "id": "188",
+      "x": 188.5,
+      "y": 112.0,
+      "z": 251.5,
+      "yaw": -163.8622,
+      "title": "<yellow><bold>1v1</bold></yellow>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "group",
+        "group": "1v1"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTA3NDUyNzQ2NywKICAicHJvZmlsZUlkIiA6ICIwZjEwMmZjOTIyNjU0ZGUyYjkzOTExNzJjZDk0MmUzOSIsCiAgInByb2ZpbGVOYW1lIiA6ICJXYWxsaWJlYXIiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWZmMDVmMDYzNTZlY2UzNjFlMjA3NmIxOWI0NGE4MGJmODU3NDE1MzRmNTNkMGI0YzM0NjdmNzI1M2IzODRmNyIKICAgIH0KICB9Cn0=",
+        "signature": "L3ELGCY/YVaOTUJcebjiqTkBRqlLAZB76PAvBYV1+jkvimT0K1UIR/E1VeqtjChlCJw+2nTx6v6HsNAIMSNMRFgamvgU21PN9OSu/HucjnG5aU8FMj7fR1Rx7JbFJV9OLzUC6yXj26sxE3JIwIcuBuxnnGqot0OaRTKkOL/UEpF8oDD5wsX/VIKwRfNzgZR97GOjyXWyRcL0u5Sbqz7ubVwwJ+8RfTtLSAdT0QBxsJupmMCBBAQ0Ti2dMsdte36OjsF08L7Re8Pr6/xVBDDqd9wLTemBZmgwCO5q0bY7KP4mgJGv9uQ53torU3EWL46F7doXHEAqoxrYXL7rRY2z9AtjbsqrXzryOsK0xvpHLB9xF/Bmd4CfPBvjvZEEEvzlyfga4dBOtB5Zrh9J88SHL9q4scplEOFTuJkiTYkVo3Teswz3Eek6W/WkhCW+lQKMgpbAGT9RBUVSM4fy1BGn86IhXzsvt6vsl518ib4pWwkP+fpQ8A+ZLUrbqwZCFZ9pDfHN0ENhUbbeiT/19Ig2zflMFDB/r7ai733B43w9VyD2saN5YHF3AEsxSXbDsTxrk2weHo/KPGVhwGwnpy0k4LLJqsTGlJZqg1Yvb4SsbV+13ok9QVKjKYtlJ2xGZwrPWiGBYwBjL720B9A6TrvTjQhwb8T8bmrHH3vavW5ZXUQ="
+      }
+    },
+    {
+      "id": "189",
+      "x": 188.5,
+      "y": 112.0,
+      "z": 245.5,
+      "yaw": -93.8761,
+      "title": "<yellow><bold>솔로</bold></yellow>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "group",
+        "group": "Solo"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTA3NDU5Mjg0OCwKICAicHJvZmlsZUlkIiA6ICJiZjQ2YmU3NWE3NmE0ZDFhOTE4MmJkODgzYmQ3MGNiYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJHdWlueV8iLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTMxMGY5NGE3MDZlYTUwNTNlZjBjMWJmNGFiYzdmNjY5MDE0ODNkZDM5MWEzMzY1YzkzZTFiNDlhZmVmY2M2YyIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9LAogICAgIkNBUEUiIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzIzNDBjMGUwM2RkMjRhMTFiMTVhOGIzM2MyYTdlOWUzMmFiYjIwNTFiMjQ4MWQwYmE3ZGVmZDYzNWNhN2E5MzMiCiAgICB9CiAgfQp9",
+        "signature": "gGUw5n8PR3hLvCIsH/EHU+02go8nXkTSc4sFTMAvlH2MEncsPZSy8GWUmqZpDkPytKIpkFOg28Nbak84MUjARAMS0AHPsFZ60MDmlFltA6i26TG/KtzmBaRHSDeJ/9lHoBHDgSY02pi16SA8UL6GezB4vqVjKN9+Hw4mdPZ1+QsqbzTJZKwP7RYJy7BDB3WrxX7qEI1IoVediXZI306u767xx1szwi6tGx2GNwLncTpejFKkFutNqi5c0TcDLf59Qo4voC5SlAymiFMoT9txK/Q+0U6284lHofCdNtP8mVm0RR3SbG8BckQKXJ6h+aAJeHqNgnMKAUpbUtD1xqK38Ek4hzN8OKsxlbN07pnfChgkq6x6HrsIKaoSqJlKfI2gvm8uMgXqXIOY31LT7sjpFoUxRo0lcsVIGqfiWvnD9nmprBWwiC+M8wlaGxSTjbBHXFwHoD/irZ9otvuya3TcfX8rgXE0JqfvU3ZnrDT6asBVwhYxmWejjp5yycBw2C++aFmp5lDnXFFyh+6Pvk0+WIDJr0NDQfPpydAjUbd6HNmdqi1pnGD/bwn3kCFOsdIJvcGUT8A3MCDodcfhFJTqnzRz72suh/HoYjkEVeY/fjjUAJL4mp8aOSNrYKkx9p6C16v8QbKZrxGlcxGqa5q6YgnCLz+5qLXl4AAXNeMFcrM="
+      }
+    },
+    {
+      "id": "190",
+      "x": 190.5,
+      "y": 112.0,
+      "z": 240.5,
+      "yaw": -140.6276,
+      "title": "<yellow><bold>4v4v4v4</bold></yellow>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "group",
+        "group": "4v4v4v4"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTA3NDY2NDc1OSwKICAicHJvZmlsZUlkIiA6ICIyNGMxODJjNjcxNmI0N2M2OGY2MGExYmU5MDQ1YzQ0OSIsCiAgInByb2ZpbGVOYW1lIiA6ICJnYW1lcmJveTgwIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzY4OGI3YmYzODg3MTAxODZiZDRkOTJmYWM5MmI1MmEwMGRhYmFkYmM3OGI3OTAzODk0MTJkZWJmYjg4ODBkMiIKICAgIH0KICB9Cn0=",
+        "signature": "A4zpasL4m0IdPvkZ4kKPmgc8FSBJ9KStmfnQLvzXLLo1ifttsVeMBUaXtkGrN5o7mkV0mCauJ0lbsAQ1K0zakW3EDRL4lb7dR0FkXlRp45/gV45izgAaMRnz9hiMx3A4bsQ2Ggdr6/46oWtoSZNfAl/QoWvPSibNI1Ut+u5aoKrwt3ro3guq7BE+K7JhGfgWefH+VuK0PB/1JFZgDYjI8HF8eGoTuHzSiao4746RcdrKjZ0C23yXMtc85fSvmrGJ3mQtCvUEJRtf1bskO+BBv6YrZwnvtuvk2XFkkRREA/SmmNnFrxRNmDPzfZrJ9i4Q2I7ivHL8kYg9DY+sOpBllcULYMhO9FRlDsfxpb+ZEYAjo7iqKtRJrvGySm1vEZQ6FxAgQQNXHyB7UNzH9oDAcDKp/c3AawrWmxbV4tt79azXFLxlcA4HOkEyW2qa2b0E3te2BDqTEDq+1OKLGqfdLrZLf41zmCKxgflvUOs0Sqz9Jb7+Sg6x05oF1CV5nUTtt+mpzXY8xYZPUgB8KRFjJzu88ez0D+IfmCkHntwZDbTZzITgwCIV3ukMHFvu4vBDr34EcokwwqFq0ZnI9u2vIW/Pc9dSfzsdkUejTgo9JNXoSzWkIB48/f3pg983+AwKBNhDZIWNeFP2WKhIigs6LppbbFUehDq1Heaf5xvMVrg="
+      }
+    },
+    {
+      "id": "191",
+      "x": 193.5,
+      "y": 112.0,
+      "z": 235.5,
+      "yaw": -18.5598,
+      "title": "<yellow><bold>3v3v3v3</bold></yellow>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "group",
+        "group": "3v3v3v3"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTA3NDcwNjM5MSwKICAicHJvZmlsZUlkIiA6ICIwNDA0MjM4NGNmNWU0ZjU4YTEyODZhODdlZGU0NjFiNCIsCiAgInByb2ZpbGVOYW1lIiA6ICJCZWRsZXNzTm9vYiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS80M2U0MmFhZDM3N2E5YmEzNmU0Njg1OTA5NmVlMTJiY2M2ZGQ3ZDA4MmUzZjIzNTM4N2I5NzI4OWQzN2NlNmQiCiAgICB9CiAgfQp9",
+        "signature": "wICs6MkEv4l5OFpzVCDswTPWwkc+6Xk8S3ySNPqsmHGUTMgn7Xu+HVuyCmpL5DACWcdafTRSnw7TlyIj4RQHYuR8T8dPLR0hJ/onqWN98DDgjqm0Dy39ZxEtUvWx4qP3fX3+5SURpHWDJkxRFFxgxgnDTX1peLbS91QwOTMcNDSHiG9Pe6chgf+I41jU7IrhxpQiZOjx8dVKyjFw5tVbF3B4jRdMtCJtKTYJNOtYfO50C+4WCILUWBQUnY+FI6CN0vWnklTlBQYzxabpqCVL+ZxRIib73KnaByZh9PvPpDDdi1wj/NTl/kVBQSSLesD7pfdesn7FximbG6I78sXgd2FHfm3uQnrL9DSXx53XTlNCx760M++kvZvc3vOOTgQrg4INj0nwbRmLhwr07Iohjqh7gSPcFSLf/CKm7+gdMCPr8KNspeZpsfZGZqa9tgt47jD9oAja3esfhTXeEzDWJwJTyjsYcUTXlQUXKfFBFl/RV/hNxLJaG1yr9vOVkgkrzu9gbtYjrGuSqGF/e3AypSXr4jfuMp9r+xUQCsLJNiJFc4F7oIRXs8LpkWPTb1a/Nt+Kx1GceBSpwZRMgyNl5VEUXkTX+63lvRJA2F9wTKSkqaA2kB8DJJOszdPdCJxvM+nTNegpFWFr/lmompOoQbFTDYgPgvL47uhPM9pMOfM="
+      }
+    },
+    {
+      "id": "231",
+      "x": 202.5,
+      "y": 111.0,
+      "z": 261.5,
+      "yaw": 137.9603,
+      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>뒤로 가기</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "lobby"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4Mzc0NTg1MywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
+        "signature": "bexeY/fYf3eRLro41iQNXpWoKiIDz/jaqFF2IWmOrcY59OHkwNCh7t9AhRzT/0C/6LzRnBVg7BFnWZszxZTlJOCsD/uQYXsy7Nz7RLEpXXl/5VVD6R5d2k6zDqYnaJo6dVEL8wL9Jl1yTIq7sT/kHDz1iuu0ZhYCHJHaJKKUm6THB56YiboT+d8QDgTrvpP4wI4S2oH38UEmHvnohKKoVMEqXjO3tOPLueR7a4ZKMz4jfSa4DBVW4fbMWdsXxWjQ8EtcvWFRJRDLsLGUcPmwUltuHARtpypqqFLxz73w7/wzz6mM7sW9prLGx+qFvzAaxMfRSYytHmUod/QdZZgMg70k+vhhsvz6vDQOLfU9c7HGG3WTrKor8jXMp2nCs/YiZCUVIP5xegEgybS3CPMmxPFQdLl6o/9rFLlR0CywazaQtMQKB/YNthJjk6aIhNJziXcMhfkUI15XPCtZw7Epx8aObMCW5D8GG5WuC+hyIpZYzExHgN9p8MUzKYd29HY0RW2u+izkErcrc3QnnIl4b5ZXbxYXzkf8QHbBlxHv72iv00IVY/pc+eCTrxMVRHZFpj8pgZcpwSW6Lri7XKfbpDHLx3HS+mRnTDkYP1r/LrDyf5r8CJkfXBTQRPXohXUsTF/Pa4jXPnB+eXOdhWCgNEukeKyUkoyGopfSiRrGVis="
+      }
+    }
+  ],
+  "boards": [
+    {
+      "id": "bww",
+      "board": "bedwars:wins",
+      "x": 176.3,
+      "y": 117.096,
+      "z": 248.3,
+      "title": "<aqua><bold>최다 승리</bold></aqua>"
+    },
+    {
+      "id": "bwf",
+      "board": "bedwars:final_kills",
+      "x": 177.3,
+      "y": 119.603,
+      "z": 251.993,
+      "title": "<aqua><bold>최다 최종 처치</bold></aqua>"
+    },
+    {
+      "id": "bwb",
+      "board": "bedwars:beds_destroyed",
+      "x": 177.3,
+      "y": 119.595,
+      "z": 244.967,
+      "title": "<aqua><bold>침대 파괴 순위</bold></aqua>"
+    }
+  ]
+}

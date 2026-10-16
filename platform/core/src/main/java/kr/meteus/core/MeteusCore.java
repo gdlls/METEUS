@@ -59,6 +59,7 @@ public final class MeteusCore extends JavaPlugin {
     private kr.meteus.core.stats.Leaderboards leaderboards;
     private kr.meteus.core.parkour.Parkours parkours;
     private kr.meteus.core.anticheat.Anticheat anticheat;
+    private kr.meteus.core.quest.Quests quests;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -109,8 +110,9 @@ public final class MeteusCore extends JavaPlugin {
             var parkourRepository = new kr.meteus.common.data.ParkourRepository(database);
             leaderboards = new kr.meteus.core.stats.Leaderboards(this, parkourRepository);
             parkours = new kr.meteus.core.parkour.Parkours(this, parkourRepository);
+            quests = new kr.meteus.core.quest.Quests(this, new kr.meteus.common.data.QuestRepository(database));
         } catch (Exception e) {
-            getLogger().severe("MeteusCore cannot read its content (cosmetics, leaderboards, parkour): " + e);
+            getLogger().severe("MeteusCore cannot read its content (cosmetics, leaderboards, parkour, quests): " + e);
             Bukkit.shutdown();
             return;
         }
@@ -119,6 +121,7 @@ public final class MeteusCore extends JavaPlugin {
         pm.registerEvents(anticheat, this);
         pm.registerEvents(cosmetics, this);
         pm.registerEvents(parkours, this);
+        pm.registerEvents(quests, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(new RankPermissions(this), this);
         pm.registerEvents(new ChatService(this), this);
@@ -213,6 +216,8 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.parkour.Parkours parkours() { return parkours; }
 
     public kr.meteus.core.anticheat.Anticheat anticheat() { return anticheat; }
+
+    public kr.meteus.core.quest.Quests quests() { return quests; }
 
     /**
      * Messages for a module: the shared bundle (from the core jar) plus the module's own

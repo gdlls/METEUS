@@ -19,6 +19,9 @@ import org.bukkit.plugin.Plugin;
  * here, so setup sessions are refused.
  */
 public final class MeteusRestoreAdapter extends RestoreAdapter {
+    /** The team selector whose assigner every arena uses (set by BedWars on enable). */
+    public static MeteusTeamSelector TEAMS;
+
     public MeteusRestoreAdapter(Plugin owner) {
         super(owner);
     }
@@ -40,6 +43,7 @@ public final class MeteusRestoreAdapter extends RestoreAdapter {
             // ASP does not fire WorldLoadEvent for slime worlds: start the arena here.
             World world = MeteusCore.get().worlds().lease(map, a.getWorldName());
             a.init(world);
+            if (TEAMS != null) a.setTeamAssigner(TEAMS.assigner());
         });
     }
 

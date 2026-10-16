@@ -147,6 +147,9 @@ async function toBedWars (bot, mode = 5) {
   const wins = psql("select coalesce(max(value),0) from net.stat_counter s join net.player p using (uuid) where p.name='BwA' and s.mode='bedwars' and s.stat='wins'")
   check(Number(wins) >= 1, `BedWars wins counter stored for A (${wins})`)
 
+  const quest = await until(() => psql("select count(*) from net.quest_progress q join net.player p using (uuid) where p.name='BwA' and q.quest='bw_first_win' and q.completed_at is not null") !== '0', 8000)
+  check(quest, 'winning completes the daily first-win quest')
+
   // After the restart countdown the clone is thrown away and a new one is leased.
   const releasedBefore = Number(cmd('bedwars-1', 'meteuscore worlds').match(/released=(\d+)/)[1])
   const reset = await until(() => Number(cmd('bedwars-1', 'meteuscore worlds').match(/released=(\d+)/)[1]) > releasedBefore, 40000)

@@ -164,6 +164,29 @@ class RepositoryTest {
     }
 
     @Test
+    void questCompletesAndPaysOncePerPeriod() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        QuestRepository quests = new QuestRepository(db);
+        Wallets wallets = new Wallets(db);
+        UUID uuid = player("Quester");
+        long coins = wallets.balance(uuid).get();
+        assertFalse(quests.add(uuid, "bw_beds", "W2026-10-16", 1, 2, 500).get().completed());
+        var done = quests.add(uuid, "bw_beds", "W2026-10-16", 5, 2, 500).get();
+        assertTrue(done.completed());
+        assertEquals(2, done.progress());
+        assertFalse(quests.add(uuid, "bw_beds", "W2026-10-16", 1, 2, 500).get().completed()); // already done
+        assertEquals(coins + 500, wallets.balance(uuid).get());
+        assertTrue(quests.add(uuid, "bw_beds", "W2026-10-23", 2, 2, 500).get().completed()); // next week again
+        assertTrue(quests.load(uuid, List.<String[]>of(new String[] {"bw_beds", "W2026-10-16"})).get().get("bw_beds").completed());
+        // Two challenges a day at most; the third is refused and pays nothing.
+        assertTrue(quests.challenge(uuid, "defensive", "2026-10-17", "m1", 2, 100).get());
+        assertTrue(quests.challenge(uuid, "offensive", "2026-10-17", "m1", 2, 100).get());
+        assertFalse(quests.challenge(uuid, "support", "2026-10-17", "m1", 2, 100).get());
+        assertEquals(2, quests.challengesDone(uuid, "2026-10-17").get());
+        assertEquals(coins + 500 + 500 + 200, wallets.balance(uuid).get());
+    }
+
+    @Test
     void matchIsRecordedOnce() throws Exception {
         assumeFalse(URL.isBlank(), "no test database");
         StatsRepository stats = new StatsRepository(db);

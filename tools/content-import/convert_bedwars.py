@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import io
 import sys
 import zipfile
@@ -190,6 +191,52 @@ def arena_ok(arena: dict) -> list[str]:
     return problems
 
 
+# bwlobby NPCs (Citizens ids in the old tree) -> what they do here. 187-191 opened a DeluxeMenus map
+# menu per arena group ("bwmenu <group>"), 87 the Quests addon, 231 went back to the main lobby.
+LOBBY_NPCS = {
+    "189": ({"type": "group", "group": "Solo"}, "<yellow><bold>솔로</bold></yellow>"),
+    "187": ({"type": "group", "group": "Doubles"}, "<yellow><bold>듀오</bold></yellow>"),
+    "191": ({"type": "group", "group": "3v3v3v3"}, "<yellow><bold>3v3v3v3</bold></yellow>"),
+    "190": ({"type": "group", "group": "4v4v4v4"}, "<yellow><bold>4v4v4v4</bold></yellow>"),
+    "188": ({"type": "group", "group": "1v1"}, "<yellow><bold>1v1</bold></yellow>"),
+    "87": ({"type": "quests"}, "<gold><bold>퀘스트 & 도전</bold></gold>"),
+    "231": ({"type": "lobby"}, "<aqua><bold>메인 로비</bold></aqua>"),
+}
+# bwlobby DecentHolograms showing ajLeaderboards tops -> the network's boards ("1" was a stray line).
+LOBBY_BOARDS = {"bww": "bedwars:wins", "bwf": "bedwars:final_kills", "bwb": "bedwars:beds_destroyed"}
+
+
+def write_lobby(plugins: Path) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from inventory import read_yaml
+    from legacy import to_minimessage
+    citizens = read_yaml(plugins / "Citizens" / "saves.yml").get("npc") or {}
+    npcs = []
+    for npc_id, npc in sorted(citizens.items(), key=lambda e: int(e[0])):
+        traits = npc.get("traits") or {}
+        loc = traits.get("location") or {}
+        if loc.get("world") != "bwlobby":
+            continue
+        if str(npc_id) not in LOBBY_NPCS:
+            raise SystemExit(f"bwlobby NPC {npc_id} has no mapping in LOBBY_NPCS")
+        action, title = LOBBY_NPCS[str(npc_id)]
+        skin = traits.get("skintrait") or {}
+        entry = {"id": str(npc_id), "x": float(loc["x"]), "y": float(loc["y"]), "z": float(loc["z"]), "yaw": float(loc.get("yaw", 0)),
+                 "title": title, "subtitle": to_minimessage(npc.get("name", "")), "action": action}
+        if skin.get("textureRaw") and skin.get("signature"):
+            entry["skin"] = {"value": skin["textureRaw"], "signature": skin["signature"]}
+        npcs.append(entry)
+    boards = []
+    for holo, board in LOBBY_BOARDS.items():
+        data = read_yaml(plugins / "DecentHolograms" / "holograms" / f"{holo}.yml")
+        world, x, y, z = data["location"].split(":")
+        first = [line.get("content", "") for page in data.get("pages") or [] for line in page.get("lines") or []][0]
+        boards.append({"id": holo, "board": board, "x": float(x), "y": float(y), "z": float(z), "title": to_minimessage(first)})
+    (OUT.parent / "lobby.json").write_text(json.dumps({"world": "bwlobby", "npcs": npcs, "boards": boards}, ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8", newline="\n")
+    print(f"wrote content/bedwars/lobby.json: {len(npcs)} NPCs, {len(boards)} leaderboard holograms")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--zip", default=str(REPO.parent / "Lobby And Minigames.zip"))
@@ -258,6 +305,8 @@ def main() -> None:
                 continue
             enabled += 1
             (OUT / "Arenas" / name).write_text(yaml.safe_dump(arena, allow_unicode=True, sort_keys=False, width=200), encoding="utf-8")
+
+    write_lobby(installed.parent)
 
     # Korean text: the install's translated BedWars language file (served as BedWars' "en" file).
     (OUT / "Languages" / "messages_en.yml").write_text((installed / "Languages" / "messages_en.yml").read_text(encoding="utf-8"), encoding="utf-8")

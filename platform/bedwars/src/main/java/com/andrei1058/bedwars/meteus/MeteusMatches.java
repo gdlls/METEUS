@@ -37,7 +37,13 @@ public final class MeteusMatches implements Listener {
         final List<String> eliminated = new ArrayList<>();
     }
 
-    private final Map<String, Match> running = new ConcurrentHashMap<>();
+    private static final Map<String, Match> running = new ConcurrentHashMap<>();
+
+    /** The id of the match running in an arena (quests count challenges per match). */
+    static String gameId(IArena arena) {
+        Match match = running.get(arena.getWorldName());
+        return match == null ? arena.getWorldName() : match.id.toString();
+    }
 
     static String ratingMode(IArena arena) {
         return switch (arena.getMaxInTeam()) {

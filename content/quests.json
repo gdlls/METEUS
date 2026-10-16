@@ -1,0 +1,24 @@
+{
+  "_source": "BedWars1058-Quests 1.3.0 (original pack plugins/BedWars1058/Addons/Quests): goals, schedules and rewards as configured. Descriptions follow the configured goal (the original lore said 25 beds / 10 wins while the goal was 2 / 1). Challenge coin rewards were written 'BEDWARS_COINS:100' (wrong separator, never paid) and are paid as the lore promised. The defensive challenge's command 'levels addexp' had no plugin behind it and is dropped.",
+  "zone": "Asia/Seoul",
+  "weeklyResetDay": "FRIDAY",
+  "dailyChallenges": 10,
+  "quests": [
+    {"id": "bw_first_win", "game": "bedwars", "kind": "quest", "period": "daily", "event": "bedwars:win", "goal": 1,
+     "title": "일일 퀘스트: 오늘의 첫 승리", "description": "배드워즈에서 1번 승리하기", "rewards": {"bedwars_exp": 250}},
+    {"id": "bw_one_more_game", "game": "bedwars", "kind": "quest", "period": "daily", "event": "bedwars:play", "goal": 2,
+     "title": "일일 퀘스트: 한 판 더!", "description": "배드워즈 2판 플레이하기", "rewards": {"coins": 250}},
+    {"id": "bw_explosive", "game": "bedwars", "kind": "quest", "period": "weekly", "event": "bedwars:buy:TNT", "goal": 10,
+     "title": "주간 퀘스트: 폭발물", "description": "팀 상점에서 TNT 10번 사기", "rewards": {"bedwars_exp": 2000}},
+    {"id": "bw_bed_removal", "game": "bedwars", "kind": "quest", "period": "weekly", "event": "bedwars:bed_break", "goal": 2,
+     "title": "주간 퀘스트: 침대 철거반", "description": "배드워즈에서 침대 2개 부수기", "rewards": {"bedwars_exp": 5000, "coins": 5000}},
+    {"id": "bw_sleep_tight", "game": "bedwars", "kind": "quest", "period": "weekly", "event": "bedwars:win", "goal": 1,
+     "title": "주간 퀘스트: 편히 주무세요", "description": "배드워즈에서 1번 승리하기", "rewards": {"bedwars_exp": 5000, "coins": 5000}},
+    {"id": "bw_defensive", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:defend", "goal": 5,
+     "title": "도전: 수비", "description": "한 게임에서 내 침대를 노린 적 5명 처치", "rewards": {"bedwars_exp": 250, "coins": 100}},
+    {"id": "bw_offensive", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:bed_break", "goal": 2,
+     "title": "도전: 공격", "description": "한 게임에서 침대 2개 부수기", "rewards": {"bedwars_exp": 250, "coins": 100}},
+    {"id": "bw_support", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:collect:DIAMOND", "goal": 10,
+     "title": "도전: 지원", "description": "한 게임에서 생성기 다이아몬드 10개 모으기", "rewards": {"bedwars_exp": 250, "coins": 100}}
+  ]
+}
