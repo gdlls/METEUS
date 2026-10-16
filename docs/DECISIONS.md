@@ -57,3 +57,9 @@
 - McDuels 모드 중 콤보와 파티 대 파티만 추가(사용자 결정 2026-10-08). 스플리프·수프·KOTH·빌드 듀얼·봇 듀얼은 넣지 않음.
 - 콤보의 안티치트 처리: Grim 전체 면제가 아니라 체크별 권한(`grim.exempt.<check>`)으로 움직임 예측 계열만 끄고, 콤보 킷이 적용될 때 켜고 허브로 돌아갈 때(모든 경로가 `Hub.reset`을 거침) 끔. Grim은 권한을 캐시하므로 Grim 서비스 API의 `updatePermissions()`로 갱신(core `Anticheat`, 리플렉션이라 모듈은 Grim에 의존하지 않음). P6의 런치패드·TNT 점프 면제도 같은 API를 씀.
 - 콤보 넉백: Paper의 넉백 이벤트 벡터는 현재 속도에 더해지므로, 세로 값은 "최종 상승 속도 0.45 − 현재 세로 속도"로 줌(떨어지는 중에도 같은 높이로 떠오름). 수치는 `Combo.java` 상수.
+- BedWars 버전 브리지는 하나(설치본 25.9에서 복구한 1.21.11용)만 남기고 `VersionSupport` 인터페이스는 유지: 본체 58개 파일의 nms 호출을 전부 다시 쓰는 대신 한 구현으로 고정(같은 결과, 위험 적음).
+- BedWars 언어: 언어 파일 체계(BedWars 고유 키 1,800여 개)는 그대로 두고 그 "en" 파일에 한국어를 담음. 사이드바·로비 연결 문구만 MiniMessage 번들(`meteus/lang/bedwars.properties`).
+- BedWars 서버형은 MULTIARENA: 서버 하나에 아레나 여러 개 + 원본 bwlobby 월드를 게임 로비로. 원본은 로비 서버에 BedWars를 같이 돌렸음(serverType shared).
+- 1v1에서 한쪽이 나가면 BedWars가 바로 경기를 끝냄(원본 동작) → 리조인은 3명 이상 경기에서만 의미가 있음.
+- D19의 원인: BedWars의 /rejoin이 `bw.rejoin` 권한을 요구했는데 일반 유저에게 없어 "명령어를 찾을 수 없음"을 보냈음 → 프록시 /rejoin + 권한 검사 없는 복귀.
+- BedWars 권한(LuckPerms 없음): 전원 외치기, VIP 이상 채팅 색·꽉 찬 방 입장(VIP 특전), 운영진 강제 시작.

@@ -132,6 +132,23 @@ if pvp:
     check_world("pvp hub", pvp["hubWorld"])
     check_world("pvp ffa", pvp["ffaWorld"])
 
+# ---- bedwars ---------------------------------------------------------------------------------------
+BW = CONTENT / "bedwars" / "data"
+if BW.is_dir():
+    lower = {m.lower(): m for m in MAPS}
+    for arena in sorted((BW / "Arenas").glob("*.yml")):
+        name = arena.stem
+        if name.lower() not in lower:
+            err(f"bedwars arena {name}: no map in content/maps")
+        else:
+            referenced_maps.add(lower[name.lower()])
+    import yaml as _yaml
+    cfg = _yaml.safe_load((BW / "config.yml").read_text(encoding="utf-8"))
+    check_world("bedwars lobby", str(cfg.get("lobbyLoc", "")).split(",")[-1])
+    lang = _yaml.safe_load((BW / "Languages" / "messages_en.yml").read_text(encoding="utf-8"))
+    if not isinstance(lang, dict) or len(lang) < 10:
+        err("bedwars: language file is empty")
+
 # ---- parkour -----------------------------------------------------------------------------------------
 parkour = load("parkour.json")
 course_ids = set()

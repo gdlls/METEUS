@@ -28,7 +28,7 @@ public final class StatsRepository {
     }
 
     /** add: value += n; max: value = greatest(value, n); set: value = n. */
-    public enum Op { ADD, MAX, SET }
+    public enum Op { ADD, MAX, MIN, SET }
 
     public record Counter(String mode, String stat, Op op, long value) {}
 
@@ -143,6 +143,7 @@ public final class StatsRepository {
         String update = switch (counter.op()) {
             case ADD -> "stat_counter.value + excluded.value";
             case MAX -> "GREATEST(stat_counter.value, excluded.value)";
+            case MIN -> "LEAST(stat_counter.value, excluded.value)";
             case SET -> "excluded.value";
         };
         try (PreparedStatement ps = c.prepareStatement("INSERT INTO stat_counter (uuid, mode, stat, value) VALUES (?, ?, ?, ?) "

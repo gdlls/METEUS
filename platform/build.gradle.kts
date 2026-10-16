@@ -56,7 +56,7 @@ subprojects {
 }
 
 /** Server module ids: subprojects that build a Paper plugin, in load-catalog order. */
-val moduleProjects = listOf("core", "lobby", "pvp", "probe")
+val moduleProjects = listOf("core", "lobby", "pvp", "bedwars", "probe")
 
 val modulesDir = layout.buildDirectory.dir("modules")
 

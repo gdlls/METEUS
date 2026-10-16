@@ -116,6 +116,18 @@ public final class BackendLink implements AutoCloseable {
         }
     }
 
+    /**
+     * A player left a match they may come back to for {@code seconds} (0 = no longer): the proxy then
+     * sends them back here on /rejoin, or when they log in again.
+     */
+    public void rejoin(UUID uuid, int seconds) {
+        JsonObject body = new JsonObject();
+        body.addProperty("uuid", uuid.toString());
+        body.addProperty("server", kr.meteus.common.Meteus.instance());
+        body.addProperty("seconds", seconds);
+        client.send("rejoin", body);
+    }
+
     /** Runs a proxy command as the player (party, friend ... from menus on this server). */
     public void runProxyCommand(Player player, String command) {
         JsonObject body = new JsonObject();

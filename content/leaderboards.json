@@ -95,6 +95,62 @@
       "mode": "pvp",
       "stat": "duel_wins",
       "unit": "승"
+    },
+    {
+      "id": "bedwars:solo",
+      "game": "bedwars",
+      "title": "배드워즈 솔로",
+      "mode": "bedwars:solo"
+    },
+    {
+      "id": "bedwars:duo",
+      "game": "bedwars",
+      "title": "배드워즈 듀오",
+      "mode": "bedwars:duo"
+    },
+    {
+      "id": "bedwars:trio",
+      "game": "bedwars",
+      "title": "배드워즈 3v3v3v3",
+      "mode": "bedwars:trio"
+    },
+    {
+      "id": "bedwars:squad",
+      "game": "bedwars",
+      "title": "배드워즈 4v4v4v4",
+      "mode": "bedwars:squad"
+    },
+    {
+      "id": "bedwars:wins",
+      "game": "bedwars",
+      "title": "배드워즈 승리",
+      "mode": "bedwars",
+      "stat": "wins",
+      "unit": "승"
+    },
+    {
+      "id": "bedwars:final_kills",
+      "game": "bedwars",
+      "title": "배드워즈 최종 처치",
+      "mode": "bedwars",
+      "stat": "final_kills",
+      "unit": "킬"
+    },
+    {
+      "id": "bedwars:beds_destroyed",
+      "game": "bedwars",
+      "title": "배드워즈 침대 파괴",
+      "mode": "bedwars",
+      "stat": "beds_destroyed",
+      "unit": "개"
+    },
+    {
+      "id": "bedwars:kills",
+      "game": "bedwars",
+      "title": "배드워즈 처치",
+      "mode": "bedwars",
+      "stat": "kills",
+      "unit": "킬"
     }
   ]
 }

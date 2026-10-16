@@ -1,0 +1,3034 @@
+format-tab:
+  lobby:
+    header:
+    - '                                                                                                        '
+    - '&a{serverIp}'
+    - ''
+    footer:
+    - ''
+    - '&f이 로비에는 {on}명의 플레이어가 있습니다'
+    - '{poweredBy} 제공,&a{serverIp}'
+    - ''
+    prefix:
+    - '{vPrefix}'
+    suffix:
+    - ' {level}'
+  waiting:
+    player:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - ''
+      footer:
+      - ''
+      - 플레이어를 더 기다리는 중,플레이어를 더 기다리는 중.,플레이어를 더 기다리는 중..,플레이어를 더 기다리는 중...
+      - '&f{on}&a/&f{max}'
+      - ''
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '{vPrefix}'
+      suffix:
+      - ' {level}'
+    spectator:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - ''
+      footer:
+      - ''
+      - '&7&o관전 중입니다'
+      - 플레이어를 더 기다리는 중,플레이어를 더 기다리는 중.,플레이어를 더 기다리는 중..,플레이어를 더 기다리는 중...
+      - '&f{on}&a/&f{max}'
+      - ''
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '{vPrefix}'
+      suffix:
+      - ' {level}'
+  starting:
+    player:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      footer:
+      - ''
+      - '&f&a{time}&f초 후 시작,&f&a{time}&f초 후 시작.,&f&a{time}&f초 후 시작..,&f&a{time}&f초
+        후 시작...'
+      - '&f{on}&a/&f{max}'
+      - ''
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '{vPrefix} '
+      suffix:
+      - ' {level}'
+    spectator:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      - '&7&o관전 중입니다'
+      footer:
+      - ''
+      - '&f&a{time}&f초 후 시작,&f&a{time}&f초 후 시작.,&f&a{time}&f초 후 시작..,&f&a{time}&f초
+        후 시작...'
+      - '&f{on}&a/&f{max}'
+      - ''
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+  playing:
+    alive:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      - '{nextEvent}까지 {time}'
+      - ''
+      footer:
+      - ''
+      - '&f현재 {teamColor}{teamName} 팀으로 플레이 중입니다'
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '{teamColor}{teamName} '
+      suffix:
+      - ' {vPrefix}'
+      - ' {level}'
+    eliminated:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      - '{nextEvent}까지 {time}'
+      - ''
+      - '&7&o탈락했습니다,&f&o탈락했습니다'
+      footer:
+      - ''
+      - '&f{teamColor}{teamName} 팀으로 플레이했습니다'
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '&f&o관전자 '
+      suffix:
+      - ' &c&o탈락 {teamColor}&o{teamName}'
+      - ' {teamColor}&o탈락 {vPrefix}'
+      - '{teamColor}&o탈락 {level}'
+    spectator:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      - '{nextEvent}까지 {time}'
+      - ''
+      - '&7&o관전 중입니다'
+      footer:
+      - ''
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '&f&o관전자 '
+      suffix:
+      - ' {vPrefix}'
+      - ' {level}'
+  restarting:
+    winner-alive:
+      header:
+      - '                                                                                                        '
+      - '&6⭐ {winnerTeamColor}&l당신의 팀이 게임에서 승리했습니다! &6⭐'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      footer:
+      - ''
+      - '&6&l{teamColor}&l{teamName} 팀으로 승리했습니다!&6&l,&6&l{teamColor}&l{teamName} 팀으로
+        승리했습니다!&6&l,&f&l{teamColor}&l{teamName} 팀으로 승리했습니다!'
+      - '&7이번 경기 통계'
+      - '&e처치: &f{kills} &8| &e최종 처치: &f{finalKills} &8| &e파괴한 침대: &f{beds} &8| &e사망:
+        &f{deaths},&e처치: &7{kills} &8| &e최종 처치: &7{finalKills} &8| &e파괴한 침대: &7{beds}
+        &8| &e사망: &7{deaths}'
+      - ''
+      - '&f플레이해 주셔서 감사합니다, {player}님!'
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '&6&l⭐ {teamColor}{teamName} '
+      suffix:
+      - ' {vPrefix}'
+      - ' {level}'
+    winner-dead:
+      header:
+      - '                                                                                                        '
+      - '&6⭐ {winnerTeamColor}&l{winnerTeamName} 팀이 게임에서 승리했습니다! &6⭐'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      footer:
+      - ''
+      - '&6&l{teamColor}&l{teamName} 팀으로 승리했습니다!&6&l,&6&l{teamColor}&l{teamName} 팀으로
+        승리했습니다!&6&l,&f&l{teamColor}&l{teamName} 팀으로 승리했습니다!'
+      - '&7이번 경기 통계'
+      - '&e처치: &f{kills} &8| &e최종 처치: &f{finalKills} &8| &e파괴한 침대: &f{beds} &8| &e사망:
+        &f{deaths},&e처치: &7{kills} &8| &e최종 처치: &7{finalKills} &8| &e파괴한 침대: &7{beds}
+        &8| &e사망: &7{deaths}'
+      - '&f플레이해 주셔서 감사합니다, {player}님!'
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '&6&l⭐ {teamColor}{teamName} '
+      suffix:
+      - ' {vPrefix}'
+      - ' &c&o탈락'
+      - ' {level}'
+      - ' &c&o탈락'
+    loser:
+      header:
+      - '                                                                                                        '
+      - '&6⭐ {winnerTeamColor}&l{winnerTeamName} 팀이 게임에서 승리했습니다! &6⭐'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      footer:
+      - ''
+      - '&f{teamColor}{teamName} 팀으로 패배했습니다'
+      - '&7이번 경기 통계'
+      - '&e처치: &f{kills} &8| &e최종 처치: &f{finalKills} &8| &e파괴한 침대: &f{beds} &8| &e사망:
+        &f{deaths},&e처치: &7{kills} &8| &e최종 처치: &7{finalKills} &8| &e파괴한 침대: &7{beds}
+        &8| &e사망: &7{deaths}'
+      - '&f플레이해 주셔서 감사합니다, {player}님!'
+      - '&a{serverIp}'
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '{teamColor}{teamName} '
+      suffix:
+      - ' {vPrefix}'
+      - ' &c&o탈락'
+      - ' {level}'
+      - ' &c&o탈락'
+    spectator:
+      header:
+      - '                                                                                                        '
+      - '&a{serverIp}'
+      - '&6⭐ {winnerTeamColor}&l{winnerTeamName} 팀이 게임에서 승리했습니다! &6⭐'
+      - '&7{date}'
+      - '&7맵: &f{map} &7모드: &f{group}'
+      - ''
+      - '&f플레이해 주셔서 감사합니다, {player}님!'
+      - ''
+      footer:
+      - ''
+      - '&f{poweredBy} 제공'
+      - ''
+      prefix:
+      - '&f&o관전자 '
+      suffix:
+      - ' {vPrefix}'
+      - ' {level}'
+format-spectator-target: '{targetTeamColor}{targetDisplayName}'
+prefix: '&8[&b&l베드워즈&8] '
+name: 한국어
+cmd-main-list:
+- ''
+- '&2▪ &7/bw stats &f- &e통계 보기'
+- '&2▪ &7/bw join &o<arena/group> &f- &e아레나 입장'
+- '&2▪ &7/bw leave &f- &e게임 나가기'
+- '&2▪ &7/bw lang &f- &e언어 변경'
+- '&2▪ &7/bw gui &f- &e메뉴 열기'
+- '&2▪ &7/bw start &3(vip) &f- &e게임 시작'
+cmd-lang-list-header: '{prefix} &2사용 가능한 언어:'
+cmd-lang-list-format: '&a▪  &7{iso} - &f{name}'
+cmd-lang-usage: '{prefix}&7사용법: /lang &f&o<iso>'
+cmd-lang-not-exist: '{prefix}&c존재하지 않는 언어입니다!'
+cmd-lang-set: '{prefix}&a언어를 변경했습니다!'
+cmd-lang-not-set: '{prefix}&c게임 중에는 언어를 변경할 수 없습니다.'
+cmd-join-usage: '§a▪ §7사용법: /bw join §o<arena/group>'
+cmd-join-not-found: '{prefix}&c{name}이라는 아레나 또는 아레나 그룹이 없습니다'
+cmd-join-arena-full: |-
+  {prefix}&c이 아레나는 가득 찼습니다!
+  &a더 많은 기능을 이용하려면 후원을 고려해 보세요. &7&o(클릭)
+cmd-join-arenas-full: '{prefix}&c지금 입장할 수 있는 아레나가 없습니다 ;('
+cmd-join-arena-full-vips: |-
+  {prefix}&c죄송하지만 이 아레나는 가득 찼습니다.
+  &c후원자라 하더라도 현재 이 아레나는 운영진 또는 다른 후원자로 가득 차 있습니다.
+cmd-join-party-big: '{prefix}&c파티 인원이 너무 많아 이 아레나에 한 팀으로 입장할 수 없습니다 :('
+cmd-join-not-leader: '{prefix}&c파티장만 아레나를 선택할 수 있습니다.'
+cmd-join-success: '{prefix}&7{player} &e님이 입장했습니다 (&b{on}&e/&b{max}&e)!'
+cmd-join-spectate: |-
+  {prefix}§6이제 §9{arena}§6을(를) 관전합니다.
+  {prefix}§e§c/leave§e를 입력하면 언제든 아레나에서 나갈 수 있습니다.
+cmd-join-spectate-denied: '&c이 아레나에서는 관전할 수 없습니다!'
+cmd-tp-player-not-found: '{prefix}&c플레이어를 찾을 수 없습니다!'
+cmd-tp-not-in-arena: '{prefix}&c이 플레이어는 베드워즈 아레나에 없습니다!'
+cmd-tp-not-started: '{prefix}&c이 플레이어가 있는 아레나는 아직 시작되지 않았습니다!'
+cmd-tp-usage: '{prefix}&c사용법: /bw tp <username>'
+cmd-rejoin-no-arena: '{prefix}&c다시 입장할 아레나가 없습니다!'
+cmd-rejoin-denied: '{prefix}&c더 이상 아레나에 재입장할 수 없습니다. 게임이 끝났거나 침대가 파괴되었습니다.'
+cmd-rejoin-allowed: '{prefix}&e{arena} 아레나에 입장합니다!'
+cmd-rejoin-player-reconnected: '{prefix}&7{player} &e님이 재접속했습니다!'
+cmd-not-in-arena: '{prefix}&c아레나에 있지 않습니다!'
+cmd-leave: '{prefix}&7{player} &e님이 나갔습니다!'
+cmd-blocked-in-game: '{prefix}&c게임 중에는 이 작업을 할 수 없습니다.'
+cmd-not-found: '{prefix}&c명령어를 찾을 수 없거나 사용할 권한이 없습니다!'
+cmd-party-help:
+- '&6▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
+- '&a파티 명령어:'
+- '&e/party help &7- &b이 도움말을 표시합니다'
+- '&e/party invite <player> &7- &b플레이어를 파티에 초대합니다'
+- '&e/party leave &7- &b현재 파티에서 나갑니다'
+- '&e/party remove <player> &7- &b플레이어를 파티에서 내보냅니다'
+- '&e/party accept <player> &7- &b파티 초대를 수락합니다'
+- '&e/party disband &7- &b파티를 해산합니다'
+cmd-party-invite-usage: '{prefix}&e사용법: &7/party invite <player>'
+cmd-party-offline: '{prefix}&7{player} &e님은 오프라인입니다!'
+cmd-party-invite: '{prefix}&7{player}&e님에게 초대장을 보냈습니다&6.'
+cmd-party-invite-received: '{prefix}&b{player} &e님이 파티에 초대했습니다! &o&7(클릭하여 수락)'
+cmd-party-invite-self: '{prefix}&c자기 자신을 초대할 수 없습니다!'
+cmd-party-no-invite: '{prefix}&c수락할 파티 초대가 없습니다'
+cmd-party-already-in: '{prefix}&e이미 파티에 속해 있습니다!'
+cmd-party-no-perm: '{prefix}&c파티장만 이 작업을 할 수 있습니다!'
+cmd-party-accept-usage: '{prefix}&e사용법: &7/party accept <player>'
+cmd-party-join: '{prefix}&7{player} &e님이 파티에 들어왔습니다!'
+cmd-party-not-in: '{prefix}&c파티에 속해 있지 않습니다!'
+cmd-party-cant-leave: |-
+  {prefix}&c자신의 파티에서는 나갈 수 없습니다!
+  &e다음 명령어를 사용하세요: &b/party disband
+cmd-party-leave: '{prefix}&7{player} &e님이 파티에서 나갔습니다!'
+cmd-party-disband: '{prefix}&e파티를 해산했습니다!'
+cmd-party-remove-usage: '{prefix}&7사용법: &e/party remove <player>'
+cmd-party-remove: '{prefix}&7{player} &e님을 파티에서 내보냈습니다,'
+cmd-party-remove-not-in: '{prefix}&7{player} &e님은 당신의 파티에 없습니다!'
+cmd-party-promote-owner: '{prefix}&e{player}님을 파티장으로 승급했습니다'
+cmd-party-owner: '{prefix}&e파티장으로 승급되었습니다'
+cmd-party-owner-changed: '{prefix}&7 &e{player}님이 파티장으로 승급되었습니다'
+cmd-party-info-owner: |2-
+
+  {prefix}&e파티장: &7{owner}
+cmd-party-info-players: '{prefix}&e파티원:'
+cmd-party-info-player: '&7{player}'
+cmd-start-no-game: §c▪ §7게임에 참여하고 있지 않습니다!
+cmd-start: §c▪ §7카운트다운을 단축했습니다!
+cmd-start-no-perm: |-
+  {prefix}&7아레나를 강제로 시작할 권한이 없습니다.
+  §7VIP 기능을 이용하려면 후원을 고려해 보세요.
+cmd-cooldown: '&c아직 이 작업을 할 수 없습니다! {seconds}초 더 기다려 주세요!'
+arena-kicked-by-vip: |-
+  {prefix}&c죄송하지만 후원자가 아레나에 입장하여 내보내졌습니다.
+  &a더 많은 기능을 이용하려면 후원을 고려해 보세요. &7&o(클릭)
+arena-countdown-stopped: '{prefix}§c플레이어가 부족하여 카운트다운이 중지되었습니다!'
+arena-restart-kick: '{prefix}&e참여 중이던 아레나가 재시작됩니다.'
+arena-status-playing: '&c게임 중'
+arena-status-restarting: '&4재시작 중'
+arena-status-waiting: '&2대기 중 §c{full}'
+arena-status-starting: '&6시작 중 §c{full}'
+arena-selector-gui-name: '&8클릭하여 입장'
+arena-selector-content-name: '&a&l{name}'
+arena-selector-content-lore:
+- ''
+- '&7상태: {status}'
+- '&7플레이어: &f{on}&7/&f{max}'
+- '&7모드: &a{group}'
+- ''
+- '&a좌클릭하여 입장'
+- '&e우클릭하여 관전'
+arena-selector-skipped-item-name: '&r%rp_ip%'
+arena-selector-skipped-item-lore: []
+arena-start-countdown: '{prefix}&e게임이 &6{time}&e초 후 시작됩니다!'
+arena-start-countdown-title: ' '
+arena-start-countdown-subtitle: '&a{second}'
+arena-start-countdown-subtitle-5: '&e❺'
+arena-start-countdown-subtitle-4: '&e❹'
+arena-start-countdown-subtitle-3: '&c❸'
+arena-start-countdown-subtitle-2: '&c❷'
+arena-start-countdown-subtitle-1: '&c❶'
+arena-countdown-stopped-subtitle: '&c플레이어를 더 기다리는 중..'
+arena-start-title: '&a시작'
+arena-start-tutorial:
+- '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
+- '&f                                   &l베드워즈'
+- ''
+- '&e&l    침대를 지키고 적 팀의 침대를 파괴하세요.'
+- '&e&l      생성기에서 철, 금, 에메랄드, 다이아몬드를 모아'
+- '&e&l   자신과 팀을 강화하고 강력한 업그레이드를 이용하세요.'
+- ''
+- '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
+arena-join-denied-selector: '{prefix}&c지금은 이 아레나에 입장할 수 없습니다. 우클릭하여 관전하세요!'
+arena-spectate-denied-selector: '{prefix}&c지금은 이 아레나를 관전할 수 없습니다. 좌클릭하여 입장하세요!'
+arena-join-denied-no-bwp: "&cBedWarsProxy를 통해서만 아레나에 입장할 수 있습니다. \n&e아레나를 직접 설정하려면\
+  \ bw.setup 권한을 부여한 뒤 서버에 직접 입장하세요!"
+spectator-tp-gui-name: '&8텔레포터'
+spectator-tp-gui-head-name: '{prefix}{player}'
+spectator-tp-gui-head-lore:
+- '&7체력: &f{health}%'
+- '&7허기: &f{food}'
+- ''
+- '&7좌클릭하여 관전'
+spectator-tp-name: '&c&l로비로 돌아가기'
+spectator-tp-lore:
+- '&7우클릭하여 로비로 나가기!'
+spectator-first-person-enter-title: '&a관전 중 &7{player}'
+spectator-first-person-enter-subtitle: '&c웅크리기 키로 나가기'
+spectator-first-person-quit-title: '&e관전 모드 종료'
+spectator-first-person-quit-subtitle: ''
+arena-leave-party-disbanded: '{prefix}§c파티장이 나가 파티가 해산되었습니다!'
+generator-tier: '&e등급 &c{tier}'
+generator-diamond: '&b&l다이아몬드'
+generator-emerald: '&a&l에메랄드'
+generator-timer: '&e생성까지 &c{seconds}&e초'
+generator-upgrade-announce: '{prefix}{generatorType} 생성기가 &c{tier}&e등급으로 업그레이드되었습니다'
+format-chat-lobby: '{vPrefix}{player}&f:{vSuffix} {message}'
+format-chat-waiting: '{level}{vPrefix}&7{player}{vSuffix}: {message}'
+format-chat-global: '{level}{vPrefix}&6[전체] {team} &7{player}&f: {message}'
+format-chat-team: '{level}{team}&7 {vPrefix}{player}&7:{vSuffix} {message}'
+format-chat-spectator: '{level}{vPrefix}&7[관전자] {player}{vSuffix}: {message}'
+format-sb-health:
+- '&c❤'
+- '&a체력'
+format-spectator-team: 관전자
+format-sb-tab-prefix:
+  spectator: '&7'
+  restarting:
+  - '{teamColor}&l{teamLetter} &r{teamColor}'
+  - '{team} '
+  - '{vPrefix} {teamColor}'
+  playing:
+  - '{teamColor}&l{teamLetter} &r{teamColor}'
+  - '{team} '
+  - '{vPrefix} {teamColor}'
+  starting:
+  - '{vPrefix} '
+  waiting:
+  - '{vPrefix} '
+  lobby:
+  - '{vPrefix} '
+format-sb-tab-suffix:
+  spectator: ''
+  restarting: []
+  playing: []
+  starting: []
+  waiting: []
+  lobby: []
+format-sb-tab-header:
+  lobby: |
+    &6
+  waiting: |
+    &a
+  starting: |
+    &6
+  playing: |
+    &d
+  restarting: |
+    &c
+  spectator: |
+    &9
+format-sb-tab-footer:
+  lobby: |2-
+
+    &6
+  waiting: |2-
+
+    &a
+  starting: |2-
+
+    &6
+  playing: |2-
+
+    &d
+  restarting: |2-
+
+    &c
+  spectator: |2-
+
+    &9
+format-sb-date: dd/MM/yy
+format-sb-team-generic: '{TeamColor}{TeamLetter}&f {TeamName}: {TeamStatus}'
+format-sb-team-eliminated: '&c&l✘'
+format-sb-bed-destroyed: '&a{remainingPlayers}'
+format-sb-team-alive: '&a&l✓'
+format-sb-generator-timer: mm:ss
+format-sb-you: '&7 나'
+format-action-tracking: '&f추적 중: {team} &f- 거리: {distance}m'
+format-winner-team: '      {TeamColor}{TeamName} &7- {members}'
+format-winner-solo: '                 {TeamColor}{TeamName} &7- {members}'
+format-tier1: I
+format-tier2: II
+format-tier3: III
+format-despawnable-health: '▮ '
+format-stats-time: yyyy/MM/dd HH:mm
+format-papi-player-team: '{TeamColor}[{TeamName}]'
+format-papi-player-shout: '&6[전체]'
+format-papi-player-spectator: '&7[관전자]'
+meaning-full: 가득 참
+meaning-shout: 전체
+meaning-nobody: 없음
+meaning-never: 없음
+meaning-iron-singular: 철
+meaning-iron-plural: 철
+meaning-gold-singular: 금
+meaning-gold-plural: 금
+meaning-emerald-singular: 에메랄드
+meaning-emerald-plural: 에메랄드
+meaning-diamond-singular: 다이아몬드
+meaning-diamond-plural: 다이아몬드
+meaning-vault-singular: $
+meaning-vault-plural: $
+interact-cant-place: '{prefix}&c여기에는 블록을 설치할 수 없습니다!'
+interact-cant-break: '{prefix}&c플레이어가 설치한 블록만 파괴할 수 있습니다!'
+interact-cant-destroy-bed: '&c자신의 침대는 파괴할 수 없습니다!'
+interact-bed-destroy-chat: |2
+
+  &f&l침대 파괴 > {TeamColor}{TeamName} 팀의 침대가 {PlayerColor}{PlayerName}&7님에 의해 파괴되었습니다!
+interact-bed-destroy-title: '&c침대 파괴!'
+interact-bed-destroy-subtitle: '&f이제 더 이상 부활할 수 없습니다!'
+interact-bed-destroy-team: '&f&l침대 파괴 > &7당신 팀의 침대가 {PlayerColor}{PlayerName}&7님에
+  의해 파괴되었습니다!'
+interact-cant-open-chest: '&c이 팀은 탈락했기 때문에 이 상자를 열 수 없습니다!'
+interact-invisibility-removed-damaged: '&c피해를 받아 더 이상 투명하지 않습니다!'
+player-die-void-regular: '{PlayerColor}{PlayerName} &7님이 공허로 떨어졌습니다.'
+player-die-void-final: '{PlayerColor}{PlayerName} &7님이 공허로 떨어졌습니다. &b&l최종 처치!'
+player-die-knocked-void-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에
+  의해 공허로 밀려났습니다.'
+player-die-knocked-void-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에
+  의해 공허로 밀려났습니다. &b&l최종 처치!'
+player-die-pvp-log-out-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님과
+  싸우던 중 접속을 종료했습니다.'
+player-die-pvp-log-out-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님과
+  싸우던 중 접속을 종료했습니다. &b&l최종 처치!'
+player-die-knocked-fall-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  밀려났습니다.'
+player-die-knocked-fall-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  밀려났습니다. &b&l최종 처치!'
+player-die-bomb-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님의
+  사랑의 폭탄에 맞아 날아갔습니다.'
+player-die-bomb-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님의
+  사랑의 폭탄에 맞아 날아갔습니다. &b&l최종 처치!'
+player-die-bomb2-regular: '{PlayerColor}{PlayerName} &7님이 폭탄에 맞아 날아갔습니다.'
+player-die-bomb2-final: '{PlayerColor}{PlayerName} &7님이 폭탄에 맞아 날아갔습니다. &b&l최종 처치!'
+player-die-attack-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  처치되었습니다.'
+player-die-attack-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  처치되었습니다. &b&l최종 처치!'
+player-die-unknown-regular: '{PlayerColor}{PlayerName} &7님이 사망했습니다.'
+player-die-unknown-final: '{PlayerColor}{PlayerName} &7님이 사망했습니다. &b&l최종 처치!'
+player-die-shoot-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  사격당했습니다!'
+player-die-shoot-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  사격당했습니다! &b&l최종 처치!'
+player-die-bedbug-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerTeamName}
+  팀의 &7베드버그에게 처치되었습니다!'
+player-die-bedbug-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerTeamName}
+  팀의 &7베드버그에게 처치되었습니다! &b&l최종 처치!'
+player-die-golem-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerTeamName}
+  팀의 &7철 골렘에게 처치되었습니다!'
+player-die-golem-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerTeamName}
+  팀의 &7철 골렘에게 처치되었습니다! &b&l최종 처치!'
+player-loot-diamond: '{prefix}&b+{amount} {meaning}'
+player-loot-emerald: '{prefix}&a+{amount} {meaning}'
+player-loot-iron: '{prefix}&f+{amount} {meaning}'
+player-loot-gold: '{prefix}&6+{amount} {meaning}'
+player-respawn-title: '&c사망!'
+player-respawn-subtitle: '&e&c{time}&e초 후 부활합니다!'
+player-respawn-timer-chat: '{prefix}&e&c{time}&e초 후 부활합니다!'
+player-respawned-title: '&a부활했습니다!'
+player-eliminated-chat: '{prefix}&c탈락했습니다!'
+player-hit-bow: '{prefix}{TeamColor}{PlayerName} &7님의 체력이 &c{amount} &7HP 남았습니다!'
+game-end-game-over-title: '&c&l게임 종료!'
+game-end-victory-title: '&6&l승리!'
+game-end-winner-team: '{prefix}{TeamColor}{TeamName} &a팀이 게임에서 승리했습니다!'
+game-end-top-chat:
+- '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
+- '&f                                   &l베드워즈'
+- ''
+- '{winnerFormat}'
+- ''
+- ''
+- '&e                          &l1위 처치자 &7- {topPlayerName} - {topValue}'
+- '&6                          &l2위 처치자 &7- {topPlayerName} - {topValue}'
+- '&c                          &l3위 처치자 &7- {topPlayerName} - {topValue}'
+- ''
+- '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
+bed-hologram-defend: '&c&l침대를 지키세요!'
+bed-hologram-destroyed: '&c&l침대가 파괴되었습니다!'
+npc-team-upgrades: '&b팀 업그레이드,&e&l우클릭'
+npc-solo-upgrades: '&b개인 업그레이드,&e&l우클릭'
+npc-team-shop: '&b팀 상점,&e&l우클릭'
+npc-solo-shop: '&b아이템 상점,&e&l우클릭'
+team-eliminated: |2
+
+  &f&l팀 탈락 > {TeamColor}{TeamName} 팀이 &c탈락했습니다!
+next-event-beds-destroy: '&c침대 파괴'
+next-event-diamondII: '&f다이아몬드 II'
+next-event-diamondIII: '&f다이아몬드 III'
+next-event-dragon-spawn: '&f최후의 결전'
+next-event-emeraldII: '&f에메랄드 II'
+next-event-emeraldIII: '&f에메랄드 III'
+next-event-game-end: '&4게임 종료'
+next-event-beds-destroy-title: '&c침대 파괴!'
+next-event-beds-destroy-sub-title: '&f모든 침대가 파괴되었습니다!'
+next-event-beds-destroy-chat: '&c&l모든 침대가 파괴되었습니다!'
+next-event-sudden-death-title: '&c최후의 결전'
+next-event-sudden-death-sub-title: ''
+next-event-sudden-death-chat: '&c최후의 결전: &6&b{TeamDragons} {TeamColor}{TeamName} &6드래곤!'
+xp-reward-per-minute: '{prefix}&6+{xp} 베드워즈 경험치 (플레이 시간)'
+xp-reward-game-win: '{prefix}&6+{xp} 베드워즈 경험치 (게임 승리)'
+xp-reward-per-teammate: '{prefix}&6+{xp} 베드워즈 경험치 (팀 지원)'
+xp-reward-bed-destroyed: '{prefix}&6+{xp} 베드워즈 경험치 (침대 파괴)'
+xp-reward-regular-kill: '{prefix}&6+{xp} 베드워즈 경험치 (일반 처치)'
+xp-reward-final-kill: '{prefix}&6+{xp} 베드워즈 경험치 (최종 처치)'
+money-reward-per-teammate: '{prefix}&6+{money} 코인 (플레이 시간)'
+money-reward-game-win: '{prefix}&6+{money} 코인 (게임 승리)'
+money-reward-per-minute: '{prefix}&6+{money} 코인 (팀 지원)'
+money-reward-bed-destroyed: '{prefix}&6+{money} 코인 (침대 파괴)'
+money-reward-final-kill: '{prefix}&6+{money} 코인 (최종 처치)'
+money-reward-regular-kill: '{prefix}&6+{money} 코인 (일반 처치)'
+lobby-items-stats-name: '&e통계'
+lobby-items-stats-lore:
+- '&f우클릭하여 통계를 확인하세요!'
+lobby-items-arena-selector-name: '&e아레나 선택기'
+lobby-items-arena-selector-lore:
+- '&f우클릭하여 아레나를 선택하세요!'
+lobby-items-leave-name: '&e허브로 돌아가기'
+lobby-items-leave-lore:
+- '&f우클릭하여 베드워즈에서 나가세요!'
+pre-game-items-stats-name: '&e통계'
+pre-game-items-stats-lore:
+- '&f우클릭하여 통계를 확인하세요!'
+pre-game-items-leave-name: '&e로비로 돌아가기'
+pre-game-items-leave-lore:
+- '&f우클릭하여 아레나에서 나가세요!'
+spectator-items-teleporter-name: '&e텔레포터'
+spectator-items-leave-name: '&e로비로 돌아가기'
+spectator-items-leave-lore:
+- '&f우클릭하여 아레나에서 나가세요!'
+stats-inv-name: '&8{player}님의 통계'
+stats-wins-name: '&6승리'
+stats-wins-lore:
+- '&f{wins}'
+stats-losses-name: '&6패배'
+stats-losses-lore:
+- '&f{losses}'
+stats-kills-name: '&6처치'
+stats-kills-lore:
+- '&f{kills}'
+stats-deaths-name: '&6사망'
+stats-deaths-lore:
+- '&f{deaths}'
+stats-final-kills-name: '&6최종 처치'
+stats-final-kills-lore:
+- '&f{finalKills}'
+stats-final-deaths-name: '&6최종 사망'
+stats-final-deaths-lore:
+- '&f{finalDeaths}'
+stats-beds-destroyed-name: '&6파괴한 침대'
+stats-beds-destroyed-lore:
+- '&f{bedsDestroyed}'
+stats-first-play-name: '&6첫 플레이'
+stats-first-play-lore:
+- '&f{firstPlay}'
+stats-last-play-name: '&6최근 플레이'
+stats-last-play-lore:
+- '&f{lastPlay}'
+stats-games-played-name: '&6플레이한 게임'
+stats-games-played-lore:
+- '&f{gamesPlayed}'
+shop-items-messages:
+  inventory-name: '&8빠른 구매'
+  quick-buy-add-inventory-name: '&8빠른 구매에 추가 중...'
+  separator-item-name: '&8⇧ 카테고리'
+  separator-item-lore:
+  - '&8⇩ 아이템'
+  quick-buy-item-name: '&b빠른 구매'
+  quick-buy-item-lore: []
+  quick-buy-empty-item-name: '&c빈 슬롯!'
+  quick-buy-empty-item-lore:
+  - '&7빠른 구매 슬롯입니다!'
+  - '&b웅크린 채 클릭하면 &7상점의 아이템을'
+  - '&7이곳에 추가할 수 있습니다.'
+  can-buy-color: '&a'
+  cant-buy-color: '&c'
+  blocks-category:
+    inventory-name: '&8블록'
+    category-item-name: '&a블록'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-wool-name: '{color}양털'
+    content-item-wool-lore:
+    - '&7가격: &f{cost} {currency}'
+    - ''
+    - '&7섬 사이를 잇는 다리를 만들 때 유용합니다.'
+    - '&7설치하면 팀 색상으로 바뀝니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-clay-name: '{color}경화된 점토'
+    content-item-clay-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7침대를 지키는 기본 블록입니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-glass-name: '{color}방폭 유리'
+    content-item-glass-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7폭발에 영향을 받지 않습니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-stone-name: '{color}엔드 돌'
+    content-item-stone-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7침대를 지키는 튼튼한 블록입니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-ladder-name: '{color}사다리'
+    content-item-ladder-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7나무에 올라간 적을 상대하거나'
+    - '&7높은 곳을 오를 때 유용합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-obsidian-name: '{color}흑요석'
+    content-item-obsidian-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7침대를 가장 강력하게 보호합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-wood-name: '{color}나무'
+    content-item-wood-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7침대를 지키는 튼튼한 블록입니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-slime_block-name: '&c이름 미설정'
+    content-item-slime_block-lore: '&c설명 미설정'
+  melee-category:
+    inventory-name: '&8근접 무기'
+    category-item-name: '&a근접 무기'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-stone-sword-name: '{color}돌 검'
+    content-item-stone-sword-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-iron-sword-name: '{color}철 검'
+    content-item-iron-sword-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-diamond-sword-name: '{color}다이아몬드 검'
+    content-item-diamond-sword-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-stick-name: '{color}막대기 (밀치기 I)'
+    content-item-stick-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+  armor-category:
+    inventory-name: '&8방어구'
+    category-item-name: '&a방어구'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-chainmail-name: '{color}영구 사슬 갑옷'
+    content-item-chainmail-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7사슬 각반과 부츠를 항상'
+    - '&7착용한 채로 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-iron-armor-name: '{color}영구 철 갑옷'
+    content-item-iron-armor-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7철 각반과 부츠를 항상 착용한'
+    - '&7채로 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-diamond-armor-name: '{color}영구 다이아몬드 갑옷'
+    content-item-diamond-armor-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7다이아몬드 각반과 부츠를 항상'
+    - '&7착용한 채로 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+  tools-category:
+    inventory-name: '&8도구'
+    category-item-name: '&a도구'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-shears-name: '{color}영구 가위'
+    content-item-shears-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7양털을 제거할 때 유용합니다.'
+    - '&7항상 이 가위를 가지고 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-pickaxe-name: '{color}곡괭이 {tier}'
+    content-item-pickaxe-lore:
+    - '&7가격: {cost} {currency}'
+    - '&7등급: &e{tier}'
+    - ''
+    - '&7업그레이드할 수 있는 아이템입니다.'
+    - '&7사망하면 등급이 1단계'
+    - '&7하락합니다!'
+    - ''
+    - '&7최소 현재 최저 등급의 곡괭이를'
+    - '&7항상 가지고 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-axe-name: '{color}도끼 {tier}'
+    content-item-axe-lore:
+    - '&7가격: {cost} {currency}'
+    - '&7등급: &e{tier}'
+    - ''
+    - '&7업그레이드할 수 있는 아이템입니다.'
+    - '&7사망하면 등급이 1단계'
+    - '&7하락합니다!'
+    - ''
+    - '&7최소 현재 최저 등급의 도끼를'
+    - '&7항상 가지고 부활합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+  ranged-category:
+    inventory-name: '&8원거리 무기'
+    category-item-name: '&a원거리 무기'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-arrow-name: '{color}화살'
+    content-item-arrow-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-bow1-name: '{color}활'
+    content-item-bow1-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-bow2-name: '{color}활 (힘 I)'
+    content-item-bow2-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-bow3-name: '{color}활 (힘 I, 밀어내기 I)'
+    content-item-bow3-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+  potions-category:
+    inventory-name: '&8물약'
+    category-item-name: '&a물약'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-speed-potion-name: '{color}신속 II 물약 (45초)'
+    content-item-speed-potion-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-jump-potion-name: '{color}도약 V 물약 (45초)'
+    content-item-jump-potion-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-invisibility-name: '{color}투명화 물약 (30초)'
+    content-item-invisibility-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+  utility-category:
+    inventory-name: '&8유틸리티'
+    category-item-name: '&a유틸리티'
+    category-item-lore:
+    - '&e클릭하여 보기!'
+    content-item-golden-apple-name: '{color}황금 사과'
+    content-item-golden-apple-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7체력을 회복합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-bedbug-name: '{color}베드버그'
+    content-item-bedbug-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7눈덩이가 떨어진 곳에 좀벌레를 소환해'
+    - '&7적을 방해합니다. 15초 동안 유지됩니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-dream-defender-name: '{color}꿈의 수호자'
+    content-item-dream-defender-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7기지를 지키는 철 골렘을 소환합니다.'
+    - '&74분 동안 유지됩니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-fireball-name: '{color}화염구'
+    content-item-fireball-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7우클릭하여 발사합니다!'
+    - '&7좁은 다리 위의 적을'
+    - '&7밀어내는 데 유용합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-tnt-name: '{color}TNT'
+    content-item-tnt-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7설치 즉시 점화되어'
+    - '&7구조물을 폭파할 수 있습니다!'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-ender-pearl-name: '{color}엔더 진주'
+    content-item-ender-pearl-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7적 기지에 침투하는'
+    - '&7가장 빠른 방법입니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-water-bucket-name: '{color}물 양동이'
+    content-item-water-bucket-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7다가오는 적을 늦추는 데 유용합니다.'
+    - '&7TNT를 막는 데도 사용할 수 있습니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-bridge-egg-name: '{color}다리 알'
+    content-item-bridge-egg-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7던지면 날아간 궤적을 따라'
+    - '&7다리를 생성합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-magic-milk-name: '{color}마법의 우유'
+    content-item-magic-milk-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7마시면 60초 동안'
+    - '&7함정을 발동시키지 않습니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-sponge-name: '{color}스펀지'
+    content-item-sponge-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7물을 흡수하는 데 유용합니다.'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-Compact Pop-up Tower-name: '{color}간이 팝업 타워'
+    content-item-Compact Pop-up Tower-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7간이 팝업 타워를 설치해'
+    - '&7기지를 방어합니다!'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-tower-name: '{color}간이 팝업 타워'
+    content-item-tower-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7간이 팝업 타워를 설치해'
+    - '&7기지를 방어합니다!'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+shop-insuff-money: '{prefix}&c{currency}가 부족합니다! {amount}만큼 더 필요합니다!'
+shop-new-purchase: '{prefix}&a&6{item}을(를) 구매했습니다'
+shop-already-bought: '{prefix}&c이미 구매한 아이템입니다!'
+shop-utility-silverfish: '{TeamColor}&l{TeamName} &r{TeamColor}좀벌레'
+shop-utility-iron-golem: '{TeamColor}{despawn}s &8[ {TeamColor}{health}&8]'
+shop-lore-status-can-buy: '&e클릭하여 구매하세요!'
+shop-lore-status-cant-afford: '&c{currency}가 부족합니다!'
+shop-lore-status-tier-maxed: '&a최대 등급!'
+shop-lore-status-armor: '&a장착 중!'
+shop-lore-quick-add: '&b웅크린 채 클릭하여 빠른 구매에 추가'
+shop-lore-quick-remove: '&b웅크린 채 클릭하여 빠른 구매에서 제거!'
+meaning-no-trap: 함정 없음!
+format-upgrade-trap-cost: '&7가격: {currencyColor}{cost} {currency}'
+format-upgrade-color-can-afford: '&e'
+format-upgrade-color-cant-afford: '&c'
+format-upgrade-color-unlocked: '&a'
+format-tier-color-locked: '&7'
+format-tier-color-unlocked: '&a'
+upgrades-lore-click-buy: '{color}클릭하여 구매하세요!'
+upgrades-lore-insuff-money: '{color}{currency}가 부족합니다'
+upgrades-lore-locked: '&c잠김'
+upgrades-lore-unlocked: '{color}잠금 해제'
+upgrades-new-purchase: '&a{player}님이 &6{upgradeName}을(를) 구매했습니다'
+upgrades-upgrade-name-forge-tier-1: '{color}철 제련소'
+upgrades-upgrade-lore-forge:
+- '&7섬의 자원 생성량을 업그레이드합니다.'
+- ''
+- '{tier_1_color}1단계: 자원 +50%, &b{tier_1_cost} {tier_1_currency}'
+- '{tier_2_color}2단계: 자원 +100%, &b{tier_2_cost} {tier_2_currency}'
+- '{tier_3_color}3단계: 에메랄드 생성, &b{tier_3_cost} {tier_3_currency}'
+- '{tier_4_color}4단계: 자원 +200%, &b{tier_4_cost} {tier_4_currency}'
+- ''
+upgrades-upgrade-name-forge-tier-2: '{color}황금 제련소'
+upgrades-upgrade-name-forge-tier-3: '{color}에메랄드 제련소'
+upgrades-upgrade-name-forge-tier-4: '{color}용암 제련소'
+upgrades-category-item-name-traps: '&e함정 구매'
+upgrades-category-item-lore-traps:
+- '&7구매한 함정은 오른쪽 대기열에'
+- '&7추가됩니다.'
+- ''
+- '&e클릭하여 둘러보기!'
+upgrades-upgrade-name-swords-tier-1: '{color}날카로운 검'
+upgrades-upgrade-lore-swords:
+- '&7팀의 모든 검과 도끼에'
+- '&7영구적으로 날카로움 I이 적용됩니다!'
+- ''
+- '{tier_1_color}가격: &b{tier_1_cost} {tier_1_currency}'
+- ''
+upgrades-upgrade-name-armor-tier-1: '{color}강화된 갑옷 I'
+upgrades-upgrade-lore-armor:
+- '&7팀의 모든 방어구에 보호 I이'
+- '&7영구적으로 적용됩니다!'
+- ''
+- '{tier_1_color}1단계: 보호 I, &b{tier_1_cost} {tier_1_currency}'
+- '{tier_2_color}2단계: 보호 II, &b{tier_2_cost} {tier_2_currency}'
+- '{tier_3_color}3단계: 보호 III, &b{tier_3_cost} {tier_3_currency}'
+- '{tier_4_color}4단계: 보호 IV, &b{tier_4_cost} {tier_4_currency}'
+- ''
+upgrades-upgrade-name-armor-tier-2: '{color}강화된 갑옷 II'
+upgrades-upgrade-name-armor-tier-3: '{color}강화된 갑옷 III'
+upgrades-upgrade-name-armor-tier-4: '{color}강화된 갑옷 IV'
+upgrades-upgrade-name-miner-tier-1: '{color}광부의 광기 I'
+upgrades-upgrade-lore-miner:
+- '&7팀의 모든 플레이어에게'
+- '&7성급함 효과가 영구적으로 적용됩니다.'
+- ''
+- '{tier_1_color}1단계: 성급함 I, &b{tier_1_cost} {tier_1_currency}'
+- '{tier_2_color}2단계: 성급함 II, &b{tier_2_cost} {tier_2_currency}'
+- ''
+upgrades-upgrade-name-miner-tier-2: '{color}광부의 광기 II'
+upgrades-upgrade-name-heal-pool-tier-1: '{color}치유의 샘'
+upgrades-upgrade-lore-heal-pool:
+- '&7기지 주변에 재생 영역을'
+- '&7생성합니다!'
+- ''
+- '{tier_1_color}가격: &b{tier_1_cost} {tier_1_currency}'
+- ''
+upgrades-upgrade-name-dragon-tier-1: '{color}드래곤 강화'
+upgrades-upgrade-lore-dragon:
+- '&7데스매치에서 팀에 드래곤이'
+- '&71마리 대신 2마리 등장합니다!'
+- ''
+- '{tier_1_color}가격: &b{tier_1_cost} {tier_1_currency}'
+- ''
+upgrades-separator-item-name-glass: '&8⬆&7구매 가능'
+upgrades-separator-item-lore-glass:
+- '&8⬇&7함정 대기열'
+upgrades-trap-slot-item-name-first: '{color}함정 #1: {name}'
+upgrades-trap-slot-item-lore1-first:
+- '&7처음으로 기지에 들어오는 적이'
+- '&7이 함정을 발동시킵니다!'
+upgrades-trap-slot-item-lore2-first:
+- ''
+- '&7함정을 구매하면 이곳에 대기합니다.'
+- '&7대기 중인 함정 수에 따라'
+- '&7가격이 증가합니다.'
+- ''
+- '&7다음 함정: &b{cost} {currency}'
+upgrades-trap-slot-item-name-second: '{color}함정 #2: {name}'
+upgrades-trap-slot-item-lore1-second:
+- '&7두 번째로 기지에 들어오는 적이'
+- '&7이 함정을 발동시킵니다!'
+upgrades-trap-slot-item-lore2-second:
+- ''
+- '&7함정을 구매하면 이곳에 대기합니다.'
+- '&7대기 중인 함정 수에 따라'
+- '&7가격이 증가합니다.'
+- ''
+- '&7다음 함정: &b{cost} {currency}'
+upgrades-trap-slot-item-name-third: '{color}함정 #3: {name}'
+upgrades-trap-slot-item-lore1-third:
+- '&7세 번째로 기지에 들어오는 적이'
+- '&7이 함정을 발동시킵니다!'
+upgrades-trap-slot-item-lore2-third:
+- ''
+- '&7함정을 구매하면 이곳에 대기합니다.'
+- '&7대기 중인 함정 수에 따라'
+- '&7가격이 증가합니다.'
+- ''
+- '&7다음 함정: &b{cost} {currency}'
+upgrades-base-trap-name-1: '{color}함정이다!'
+upgrades-base-trap-lore-1:
+- '&7실명과 구속을'
+- '&75초 동안 부여합니다.'
+- ''
+upgrades-base-trap-name-2: '{color}반격 함정'
+upgrades-base-trap-lore-2:
+- '&7기지 주변의 아군에게 신속 I을'
+- '&715초 동안 부여합니다.'
+- ''
+upgrades-base-trap-name-3: '{color}경보 함정'
+upgrades-base-trap-lore-3:
+- '&7투명화된 플레이어와'
+- '&7이름 및 팀을 표시합니다.'
+- ''
+upgrades-base-trap-name-4: '{color}채굴 피로 함정'
+upgrades-base-trap-lore-4:
+- '&7채굴 피로를 10초 동안'
+- '&7부여합니다.'
+- ''
+upgrades-separator-item-name-back: '&a뒤로'
+upgrades-separator-item-lore-back:
+- '&7업그레이드 및 함정으로'
+upgrades-category-gui-name-traps: '&8함정 대기열'
+upgrades-trap-queue-full: '&c함정 대기열이 가득 찼습니다!'
+upgrades-trap-default-msg: '&c&l{trap}이(가) 발동되었습니다!'
+upgrades-trap-default-title: '&c함정 발동!'
+upgrades-trap-default-subtitle: '&f당신의 {trap}이(가) 발동되었습니다!'
+upgrades-base-trap-msg-3: '&c&l{color}&l{team} &c&l팀의 &7&l{player} &c&l님이 경보 함정을 발동시켰습니다!'
+upgrades-base-trap-title-3: '&c&l경보!!!'
+upgrades-base-trap-subtitle-3: '&f{color}{team} &f팀의 경보 함정이 발동되었습니다!'
+addons:
+  quests:
+    menu:
+      placeholders:
+        quest-not-started: '&e클릭하여 퀘스트를 시작하세요.'
+        quest-already-started: '&a이미 이 퀘스트를 시작했습니다.'
+        quest-completed: '&c{REMAINING_TIME} 후에 이 퀘스트를 다시 수행할 수 있습니다'
+    messages:
+      quest-started: '&a&6{QUEST_NAME} &a퀘스트를 시작했습니다!'
+      quest-already-started:
+      - '&c이미 &6{QUEST_NAME} &c퀘스트를 시작했습니다!'
+      - '&e진행 상황:'
+      - '&b1. &7{QUEST_DESCRIPTION} &b(&6{PROGRESS}&b/&6{MAX_PROGRESS}&b)'
+      quest-completed: '&c지금은 이 퀘스트를 시작할 수 없습니다!'
+      experience-bonus: '&b+{EXP_BONUS} 베드워즈 경험치 (퀘스트 보너스)'
+      coins-bonus: '&6+{COINS_BONUS} 베드워즈 코인 (퀘스트 보너스)'
+      on-click-challenge: '&c도전 과제는 직접 시작할 필요가 없습니다! 게임에 참여해 완료하세요!'
+      need-rank: '&c이 기능을 사용하려면 &bMVP&c+ 등급 이상이어야 합니다!'
+      quest-auto-accepted: '&a자동 활성화됨: &6{QUEST_NAME}'
+  compass:
+    messages:
+      not-all-beds-destroyed: '&c아직 모든 적 팀의 침대가 파괴되지 않았습니다!'
+      purchase-message: '&c사망하면 이 팀 추적 능력을 잃습니다!'
+      not-enough-resource: '&c자원이 부족합니다!'
+      already-tracking: '&c이미 이 팀을 추적하고 있습니다!'
+    tracker-status:
+      not-enough: '&c자원이 부족합니다!'
+      locked: '&c모든 적 팀의 침대를 파괴하면 잠금 해제됩니다!'
+      unlocked: '&e클릭하여 구매하세요!'
+    action-bar:
+      tracking-format: '&f추적 중: {teamColor}&l{target} &f- 거리: &a&l{distance}m'
+    team-message-format: '&a&l팀 > &7{player}: {message}'
+    compass-item:
+      display-name: '&a나침반 &7(우클릭)'
+      lore: []
+    tracker-shop:
+      display-name: '&a추적기 상점'
+      lore:
+      - '&7나침반의 추적 기능을 업그레이드합니다.'
+      - '&7특정 팀의 플레이어를'
+      - '&7사망할 때까지 추적할 수 있습니다.'
+    menus:
+      main-menu:
+        title: '&8추적 및 의사소통'
+        tracker:
+          display-name: '&a추적기 상점'
+          lore:
+          - '&7나침반의 추적 기능을 업그레이드해'
+          - '&7특정 팀의 플레이어를'
+          - '&7사망할 때까지 추적합니다.'
+          - ''
+          - '&e클릭하여 열기!'
+        tracker-team:
+          display-name: '&a추적기 상점'
+          lore:
+          - '&7나침반의 추적 기능을 업그레이드해'
+          - '&7특정 팀의 플레이어를'
+          - '&7사망할 때까지 추적합니다.'
+          - ''
+          - '&e클릭하여 열기!'
+        communications:
+          display-name: '&a빠른 의사소통'
+          lore:
+          - '&7팀원에게 강조된 채팅 메시지를'
+          - '&7빠르게 보냅니다!'
+          - ''
+          - '&e클릭하여 열기!'
+      tracker-menu:
+        title: '&8적 추적기 구매'
+        team-item:
+          display-name: '&c{team} 팀 추적'
+          lore:
+          - '&7나침반의 추적 기능을 업그레이드해'
+          - '&7특정 팀의 플레이어를'
+          - '&7사망할 때까지 추적합니다.'
+          - ''
+          - '&7가격: &22 에메랄드'
+          - ''
+          - '{status}'
+        back-item:
+          display-name: '&a뒤로'
+          lore:
+          - '&7추적 및 의사소통으로'
+      communications:
+        title: '&8빠른 의사소통'
+        back-item:
+          display-name: '&a뒤로'
+          lore:
+          - '&7추적 및 의사소통으로'
+        items:
+          '1':
+            message: '&a안녕하세요 ( ﾟ◡ﾟ)/!'
+            display-name: '&a안녕하세요 ( ﾟ◡ﾟ)/!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '2':
+            message: '&a기지로 돌아가는 중!'
+            display-name: '&a기지로 돌아가는 중!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '3':
+            message: '&a방어 중!'
+            display-name: '&a방어 중!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '4':
+            message: '&a{team} 공격하러 갈게요'
+            display-name: '&a공격하러 가기!'
+            lore:
+            - '&7팀을 선택할 수 있습니다'
+            - ''
+            - '&e클릭하여 보내기!'
+          '5':
+            message: '&a{resource} 모으는 중'
+            display-name: '&a자원 모으기!'
+            lore:
+            - '&7자원을 선택할 수 있습니다'
+            - ''
+            - '&e클릭하여 보내기!'
+          '6':
+            message: '&a{resource} 가지고 있어요'
+            display-name: '&a자원 보유!'
+            lore:
+            - '&7자원을 선택할 수 있습니다'
+            - ''
+            - '&e클릭하여 보내기!'
+          '7':
+            message: '&a감사합니다'
+            display-name: '&a감사합니다!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '8':
+            message: '&a기지로 돌아가세요'
+            display-name: '&a기지로 돌아가기!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '9':
+            message: '&a방어해 주세요!'
+            display-name: '&a방어해 주세요!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+          '10':
+            message: '&a{team} 공격하자'
+            display-name: '&a공격하자!'
+            lore:
+            - '&7팀을 선택할 수 있습니다'
+            - ''
+            - '&e클릭하여 보내기!'
+          '11':
+            message: '&a{resource} 필요합니다'
+            display-name: '&a자원이 필요해요!'
+            lore:
+            - '&7자원을 선택할 수 있습니다'
+            - ''
+            - '&e클릭하여 보내기!'
+          '12':
+            message: '&a플레이어 접근 중!'
+            display-name: '&a플레이어 접근 중!!'
+            lore:
+            - ''
+            - '&e클릭하여 보내기!'
+    communication-menus:
+      lore:
+      - '&7클릭하여 메시지 보내기: ''{message}&7'''
+      - '&7팀원에게 보냅니다!'
+      - ''
+      - '&e클릭하여 보내기!'
+      teams:
+        title: '&8선택하세요:'
+        back-item:
+          display-name: '&a뒤로'
+          lore:
+          - '&7빠른 의사소통으로'
+      resources:
+        title: '&8선택하세요:'
+        back-item:
+          display-name: '&a뒤로'
+          lore:
+          - '&7빠른 의사소통으로'
+        iron:
+          resource-name: '&f&l철'
+        gold:
+          resource-name: '&6&l금'
+        diamond:
+          resource-name: '&b&l다이아몬드'
+        emerald:
+          resource-name: '&2&l에메랄드'
+  private-games:
+    cmd-admin-no-permission: '&c이 명령어를 사용하려면 관리자 이상이어야 합니다.'
+    cmd-private-no-permission: |-
+      &9&l&m----------------------------
+      &c이 명령어를 사용할 권한이 없습니다! &fYOUTUBE &c등급 또는 &6MVP&c++ 등급이 필요합니다.
+      &9&l&m----------------------------
+    not-in-party: |-
+      &9&l&m----------------------------
+      &c현재 파티에 속해 있지 않습니다.
+      &9&l&m----------------------------
+    party-private-enable: |-
+      &9&l&m----------------------------
+      &7{player} &a님이 비공개 게임을 활성화했습니다
+      &9&l&m----------------------------
+    party-private-disable: |-
+      &9&l&m----------------------------
+      &7{player} &c님이 비공개 게임을 비활성화했습니다
+      &9&l&m----------------------------
+    arena-start:
+      message:
+      - '{player} &a&l님이 비공개 게임 옵션을 활성화했습니다!'
+      - '{modifiers}'
+      - '&6-----------------------------------------------------'
+      normal-modifier-format: ' &6- {modifier}'
+      with-option-modifier-format: ' &6- {modifier}: &e{selected}'
+    in-game-private: |-
+      &9&l&m----------------------------
+      &c게임 중에는 비공개 게임을 켜거나 끌 수 없습니다!
+      &9&l&m----------------------------
+    in-game-settings: |-
+      &9&l&m----------------------------
+      &c게임 중에는 게임 설정을 변경할 수 없습니다!
+      &9&l&m----------------------------
+    message-currently-selected: '&a현재 선택됨!'
+    message-click-to-select: '&e클릭하여 선택!'
+    format-currently-selected: '&a현재 선택: &7{selected}'
+    scoreboard-placeholder: '&7[P]'
+    menus:
+      private-game-settings:
+        settings:
+          title: '&8비공개 게임 설정'
+        contents:
+          one-hit-one-kill:
+            display-name: '&a한 방에 한 명 처치'
+            lore:
+            - '&7어떤 아이템이 적을'
+            - '&7즉시 처치할지 선택합니다.'
+            - ''
+            - '{status}'
+          health-buff:
+            display-name: '&a체력 강화'
+            lore:
+            - '&7모든 플레이어의 체력을 강화합니다.'
+            - ''
+            - '{status}'
+          low-gravity:
+            display-name: '&a낮은 중력'
+            lore:
+            - '&7낮은 중력을 적용합니다.'
+            - '&7점프 강화와 비슷한 효과입니다.'
+            - ''
+            - '{status}'
+          speed:
+            display-name: '&a신속'
+            lore:
+            - '&7빠르게 달려보세요!'
+            - ''
+            - '{status}'
+          respawn-time:
+            display-name: '&a부활 시간'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7플레이어의 부활 시간을 변경합니다.'
+            - ''
+            - '{status}'
+          event-times:
+            display-name: '&a이벤트 시간'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7이벤트 시간을 변경합니다.'
+            - ''
+            - '{status}'
+          no-emeralds:
+            display-name: '&a에메랄드 없음'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7성가신 에메랄드를 제거합니다.'
+            - ''
+            - '{status}'
+          no-diamonds:
+            display-name: '&a다이아몬드 없음'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7반짝이는 다이아몬드를 제거합니다.'
+            - ''
+            - '{status}'
+          disable-block-protection:
+            display-name: '&a블록 보호 비활성화'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7생성기와 스폰 주변을 제외한'
+            - '&7모든 블록을 파괴할 수 있게 합니다.'
+            - ''
+            - '{status}'
+          bed-instabreak:
+            display-name: '&a침대 즉시 파괴'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7한 번만 때려도 침대가 파괴됩니다.'
+            - ''
+            - '{status}'
+          max-team-upgrades:
+            display-name: '&a팀 업그레이드 최대 적용'
+            lore:
+            - '&8게임별 설정'
+            - ''
+            - '&7모든 팀이 업그레이드를'
+            - '&7최대 단계로 시작합니다.'
+            - ''
+            - '{status}'
+          go-back:
+            display-name: '&a뒤로'
+            lore:
+            - '&7베드워즈 플레이로'
+      health-buff:
+        settings:
+          title: '&8체력 강화'
+        contents:
+          normal-health:
+            display-name: '&a일반 체력'
+            lore:
+            - '{status}'
+          double-health:
+            display-name: '&a두 배 체력'
+            lore:
+            - '{status}'
+          triple-health:
+            display-name: '&a세 배 체력'
+            lore:
+            - '{status}'
+          go-back:
+            display-name: '&a뒤로'
+      speed:
+        settings:
+          title: '&8신속'
+        contents:
+          no-speed:
+            display-name: '&a신속 없음'
+            lore:
+            - '{status}'
+          speed-I:
+            display-name: '&a신속 I'
+            lore:
+            - '{status}'
+          speed-II:
+            display-name: '&a신속 II'
+            lore:
+            - '{status}'
+          speed-III:
+            display-name: '&a신속 III'
+            lore:
+            - '{status}'
+          go-back:
+            display-name: '&a뒤로'
+      respawn-time:
+        settings:
+          title: '&8부활 시간'
+        contents:
+          one-second:
+            display-name: '&a1초'
+            lore:
+            - '{status}'
+          five-seconds:
+            display-name: '&a5초'
+            lore:
+            - '{status}'
+          ten-seconds:
+            display-name: '&a10초'
+            lore:
+            - '{status}'
+          go-back:
+            display-name: '&a뒤로'
+      event-times:
+        settings:
+          title: '&8이벤트 시간'
+        contents:
+          half-slower:
+            display-name: '&a0.5배 - 느리게'
+            lore:
+            - '{status}'
+          normal-time:
+            display-name: '&a1배 - 보통'
+            lore:
+            - '{status}'
+          double-faster:
+            display-name: '&a2배 - 빠르게'
+            lore:
+            - '{status}'
+          quadruple-faster:
+            display-name: '&a4배 - 매우 빠르게'
+            lore:
+            - '{status}'
+          go-back:
+            display-name: '&a뒤로'
+    game-settings-item:
+      display-name: '&a비공개 게임 설정 &7(우클릭)'
+      lore:
+      - '&7우클릭하여 비공개 게임 설정을'
+      - '&7관리합니다.'
+    meaning-one-hit-one-kill: 한 방에 한 명 처치
+    meaning-health-buff: 체력 강화
+    meaning-low-gravity: 낮은 중력
+    meaning-speed: 신속
+    meaning-respawn-time: 부활 시간
+    meaning-event-times: 이벤트 시간
+    meaning-no-emeralds: 에메랄드 없음
+    meaning-no-diamonds: 다이아몬드 없음
+    meaning-disable-block-protection: 블록 보호 비활성화
+    meaning-bed-instabreak: 침대 즉시 파괴
+    meaning-max-team-upgrades: 팀 업그레이드 최대 적용
+    meaning-normal-health: 일반 체력
+    meaning-double-health: 두 배 체력
+    meaning-triple-health: 세 배 체력
+    meaning-no-speed: 신속 없음
+    meaning-speed-I: 신속 I
+    meaning-speed-II: 신속 II
+    meaning-speed-III: 신속 III
+    meaning-one-second: 1초
+    meaning-five-seconds: 5초
+    meaning-ten-seconds: 10초
+    meaning-half-slower: 0.5배 - 느리게
+    meaning-normal-time: 1배 - 보통
+    meaning-double-faster: 2배 - 빠르게
+    meaning-quadruple-faster: 4배 - 매우 빠르게
+  team-selector:
+    inventory-name: '&8팀 선택'
+    selector-name: '&9팀 선택'
+    selector-lore:
+    - '&7우클릭하여 열기!'
+    choice:
+      lore:
+      - ''
+      - '&7&o{members}'
+      - ''
+      - '&e클릭하여 참가!'
+      name: '{color}{team} &f({selected}&7/&f{total})'
+    switch-disabled: '{prefix}&c팀을 변경할 수 없습니다!'
+    team-join: '{prefix}&e{color}{team} &e팀에 참가했습니다!'
+    team-full: '{prefix}{color}{team} &c팀이 가득 찼습니다!'
+    teams-not-balanced: '{prefix}&c팀 인원이 균형을 이루지 않습니다! 다른 팀에 참가해 보세요!'
+    party-deny: '{prefix}&c파티에 속해 있어 팀을 선택할 수 없습니다!'
+    cant-join-while-starting: '{prefix}&c지금은 이 팀에 참가할 수 없습니다. 게임이 시작됩니다!'
+    already-in-team: '{prefix}&c이미 이 팀에 속해 있습니다!'
+  map:
+    play-map: '{prefix}&a현재 &e{map}&a에서 플레이 중입니다'
+    play-not: '{prefix}&c아레나에 있지 않습니다!'
+  leave-delay-name: '&c&l로비로 돌아가기 &7(우클릭)'
+  leave-delay-lore:
+  - '&7우클릭하여 로비로 나가기!'
+  leave-delay:
+    start: '&a&l3초 후 로비로 이동합니다... 이동을 취소하려면 다시 우클릭하세요!'
+    cancel: '&c&l이동이 취소되었습니다!'
+format-spectator-color: '&7'
+upgrades-upgrade-lore-forge-tier-1:
+- '&7섬의 자원 생성량을 업그레이드합니다.'
+- ''
+- '{tierColor}1단계: 자원 +50%, &b{cost} {currency}'
+- '&72단계: 자원 +100%, &b다이아몬드 8개'
+- '&73단계: 에메랄드 생성, &b다이아몬드 12개'
+- '&74단계: 자원 +200%, &b다이아몬드 16개'
+- ''
+upgrades-upgrade-lore-forge-tier-2:
+- '&7섬의 자원 생성량을 업그레이드합니다.'
+- ''
+- '&a1단계: 자원 +50%, &b{cost} {currency}'
+- '{tierColor}2단계: 자원 +100%, &b다이아몬드 8개'
+- '&73단계: 에메랄드 생성, &b다이아몬드 12개'
+- '&74단계: 자원 +200%, &b다이아몬드 16개'
+- ''
+upgrades-upgrade-lore-forge-tier-3:
+- '&7섬의 자원 생성량을 업그레이드합니다.'
+- ''
+- '&a1단계: 자원 +50%, &b{cost} {currency}'
+- '&a2단계: 자원 +100%, &b다이아몬드 8개'
+- '{tierColor}3단계: 에메랄드 생성, &b다이아몬드 12개'
+- '&74단계: 자원 +200%, &b다이아몬드 16개'
+- ''
+upgrades-upgrade-lore-forge-tier-4:
+- '&7섬의 자원 생성량을 업그레이드합니다.'
+- ''
+- '&a1단계: 자원 +50%, &b{cost} {currency}'
+- '&a2단계: 자원 +100%, &b다이아몬드 8개'
+- '&a3단계: 에메랄드 생성, &b다이아몬드 12개'
+- '{tierColor}4단계: 자원 +200%, &b다이아몬드 16개'
+- ''
+upgrades-upgrade-lore-swords-tier-1:
+- '&7팀의 모든 검과 도끼에'
+- '&7날카로움 I이 영구적으로 적용됩니다!'
+- ''
+- '&7가격: &b{cost} {currency}'
+- ''
+upgrades-upgrade-lore-armor-tier-1:
+- '&7팀의 모든 방어구에 보호 I이'
+- '&7영구적으로 적용됩니다!'
+- ''
+- '{tierColor}1단계: 보호 I, &b{cost} {currency}'
+- '&72단계: 보호 II, &b다이아몬드 10개'
+- '&73단계: 보호 III, &b다이아몬드 20개'
+- '&74단계: 보호 IV, &b다이아몬드 30개'
+- ''
+upgrades-upgrade-lore-armor-tier-2:
+- '&7팀의 모든 방어구에 보호 I이'
+- '&7영구적으로 적용됩니다!'
+- ''
+- '&a1단계: 보호 I, &b다이아몬드 5개'
+- '{tierColor}2단계: 보호 II, &b{cost} {currency}'
+- '&73단계: 보호 III, &b다이아몬드 20개'
+- '&74단계: 보호 IV, &b다이아몬드 30개'
+- ''
+upgrades-upgrade-lore-armor-tier-3:
+- '&7팀의 모든 방어구에 보호 I이'
+- '&7영구적으로 적용됩니다!'
+- ''
+- '&a1단계: 보호 I, &b다이아몬드 5개'
+- '&a2단계: 보호 II, &b다이아몬드 10개'
+- '{tierColor}3단계: 보호 III, &b{cost} {currency}'
+- '&74단계: 보호 IV, &b다이아몬드 30개'
+- ''
+upgrades-upgrade-lore-armor-tier-4:
+- '&7팀의 모든 방어구에 보호 I이'
+- '&7영구적으로 적용됩니다!'
+- ''
+- '&a1단계: 보호 I, &b다이아몬드 5개'
+- '&a2단계: 보호 II, &b다이아몬드 10개'
+- '&a3단계: 보호 III, &b다이아몬드 20개'
+- '{tierColor}4단계: 보호 IV, &b{cost} {currency}'
+- ''
+upgrades-upgrade-lore-miner-tier-1:
+- '&7팀의 모든 플레이어에게'
+- '&7성급함 효과가 영구적으로 적용됩니다.'
+- ''
+- '{tierColor}1단계: 성급함 I, &b{cost} {currency}'
+- '&72단계: 성급함 II, &b다이아몬드 6개'
+- ''
+upgrades-upgrade-lore-miner-tier-2:
+- '&7팀의 모든 플레이어에게'
+- '&7성급함 효과가 영구적으로 적용됩니다.'
+- ''
+- '&a1단계: 성급함 I, &b다이아몬드 4개'
+- '{tierColor}2단계: 성급함 II, &b{cost} {currency}'
+- ''
+upgrades-upgrade-lore-heal-pool-tier-1:
+- '&7기지 주변에 재생 영역을'
+- '&7생성합니다!'
+- ''
+- '&7가격: &b{cost} {currency}'
+- ''
+upgrades-upgrade-lore-dragon-tier-1:
+- '&7데스매치에서 팀에 드래곤이'
+- '&71마리 대신 2마리 등장합니다!'
+- ''
+- '&7가격: &b{cost} {currency}'
+- ''
+player-die-knocked-regular: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  공허로 밀려났습니다.'
+player-die-knocked-final: '{PlayerColor}{PlayerName} &7님이 {KillerColor}{KillerName}&7님에게
+  공허로 밀려났습니다. &b&l최종 처치!'
+display-group-triples: 트리플
+display-group-squads: 스쿼드
+display-group-1v1: 1v1
+display-group-solo: 솔로
+display-group-doubles: 더블
+upgrades-menu-gui-name-default: '&8업그레이드 및 함정'
+team-name-aquarium3-Red: 빨강
+team-name-aquarium3-Blue: 파랑
+team-name-aquarium3-Green: 초록
+team-name-aquarium3-Yellow: 노랑
+team-name-aquarium4-Red: 빨강
+team-name-aquarium4-Blue: 파랑
+team-name-aquarium4-Green: 초록
+team-name-aquarium4-Yellow: 노랑
+team-name-carapace-red: 빨강
+team-name-carapace-Blue: 파랑
+team-name-carapace-Green: 초록
+team-name-carapace-Yellow: 노랑
+team-name-carapace3-red: 빨강
+team-name-carapace3-Blue: 파랑
+team-name-carapace3-Green: 초록
+team-name-carapace3-Yellow: 노랑
+team-name-cryptic-Red: 빨강
+team-name-cryptic-Blue: 파랑
+team-name-eastwood-Green: 초록
+team-name-eastwood-Yellow: 노랑
+team-name-eastwood-Blue: 파랑
+team-name-eastwood-Red: 빨강
+team-name-eastwood3-Green: 초록
+team-name-eastwood3-Yellow: 노랑
+team-name-eastwood3-Blue: 파랑
+team-name-eastwood3-Red: 빨강
+team-name-gardens-Blue: 파랑
+team-name-gardens-Red: 빨강
+team-name-glacier-Gray: 회색
+team-name-glacier-Pink: 분홍
+team-name-glacier-Red: 빨강
+team-name-glacier-White: 흰색
+team-name-glacier-Blue: 파랑
+team-name-glacier-Aqua: 청록
+team-name-glacier-Green: 초록
+team-name-glacier-Yellow: 노랑
+team-name-glacier2-Gray: 회색
+team-name-glacier2-Pink: 분홍
+team-name-glacier2-Red: 빨강
+team-name-glacier2-White: 흰색
+team-name-glacier2-Blue: 파랑
+team-name-glacier2-Aqua: 청록
+team-name-glacier2-Green: 초록
+team-name-glacier2-Yellow: 노랑
+team-name-lighthouse-Gray: 회색
+team-name-lighthouse-Pink: 분홍
+team-name-lighthouse-Red: 빨강
+team-name-lighthouse-White: 흰색
+team-name-lighthouse-Blue: 파랑
+team-name-lighthouse-Aqua: 청록
+team-name-lighthouse-Green: 초록
+team-name-lighthouse-Yellow: 노랑
+team-name-lighthouse2-Gray: 회색
+team-name-lighthouse2-Pink: 분홍
+team-name-lighthouse2-Red: 빨강
+team-name-lighthouse2-White: 흰색
+team-name-lighthouse2-Blue: 파랑
+team-name-lighthouse2-Aqua: 청록
+team-name-lighthouse2-Green: 초록
+team-name-lighthouse2-Yellow: 노랑
+team-name-lighthouse3-Red: 빨강
+team-name-lighthouse3-Green: 초록
+team-name-lighthouse3-Blue: 파랑
+team-name-lighthouse3-Yellow: 노랑
+team-name-lighthouse4-Red: 빨강
+team-name-lighthouse4-Green: 초록
+team-name-lighthouse4-Blue: 파랑
+team-name-lighthouse4-Yellow: 노랑
+team-name-pernicious-Red: 빨강
+team-name-pernicious-Blue: 파랑
+team-name-pernicious-Green: 초록
+team-name-pernicious-White: 흰색
+team-name-pernicious-Pink: 분홍
+team-name-pernicious-Aqua: 청록
+team-name-pernicious-Yellow: 노랑
+team-name-pernicious-Gray: 회색
+team-name-pernicious2-Red: 빨강
+team-name-pernicious2-Blue: 파랑
+team-name-pernicious2-Green: 초록
+team-name-pernicious2-White: 흰색
+team-name-pernicious2-Pink: 분홍
+team-name-pernicious2-Aqua: 청록
+team-name-pernicious2-Yellow: 노랑
+team-name-pernicious2-Gray: 회색
+team-name-picnic-Red: 빨강
+team-name-picnic-Blue: 파랑
+team-name-ruins-Red: 빨강
+team-name-ruins-Blue: 파랑
+team-name-speedway-Gray: 회색
+team-name-speedway-Pink: 분홍
+team-name-speedway-White: 흰색
+team-name-speedway-Red: 빨강
+team-name-speedway-Aqua: 청록
+team-name-speedway-Yellow: 노랑
+team-name-speedway-Blue: 파랑
+team-name-speedway-Green: 초록
+team-name-speedway2-Gray: 회색
+team-name-speedway2-Pink: 분홍
+team-name-speedway2-White: 흰색
+team-name-speedway2-Red: 빨강
+team-name-speedway2-Aqua: 청록
+team-name-speedway2-Yellow: 노랑
+team-name-speedway2-Blue: 파랑
+team-name-speedway2-Green: 초록
+display-group-4v4v4v4: 4v4v4v4
+team-name-atlantis-Blue: 파랑
+team-name-atlantis-Red: 빨강
+team-name-atlantis-Green: 초록
+team-name-atlantis-Yellow: 노랑
+team-name-christmas-Yellow: 노랑
+team-name-christmas-Blue: 파랑
+team-name-christmas-Red: 빨강
+team-name-christmas-Green: 초록
+team-name-brickland-Yellow: 노랑
+team-name-brickland-Green: 초록
+team-name-brickland-Blue: 파랑
+team-name-brickland-Red: 빨강
+team-name-brickland-White: 흰색
+team-name-brickland-Pink: 분홍
+team-name-brickland-Gray: 회색
+team-name-brickland-Aqua: 청록
+team-name-winter-Red: 빨강
+team-name-winter-Blue: 파랑
+team-name-winter-Green: 초록
+team-name-winter-Yellow: 노랑
+team-name-winter-Pink: 분홍
+team-name-winter-Gray: 회색
+team-name-winter-Aqua: 청록
+team-name-winter-White: 흰색
+display-group-default: 기본
+team-name-atlantis3-Blue: 파랑
+team-name-atlantis3-Red: 빨강
+team-name-atlantis3-Green: 초록
+team-name-atlantis3-Yellow: 노랑
+team-name-brickland2-Yellow: 노랑
+team-name-brickland2-Green: 초록
+team-name-brickland2-Blue: 파랑
+team-name-brickland2-Red: 빨강
+team-name-brickland2-White: 흰색
+team-name-brickland2-Pink: 분홍
+team-name-brickland2-Gray: 회색
+team-name-brickland2-Aqua: 청록
+team-name-winter2-Red: 빨강
+team-name-winter2-Blue: 파랑
+team-name-winter2-Green: 초록
+team-name-winter2-Yellow: 노랑
+team-name-winter2-Pink: 분홍
+team-name-winter2-Gray: 회색
+team-name-winter2-Aqua: 청록
+team-name-winter2-White: 흰색
+team-name-christmas3-Yellow: 노랑
+team-name-christmas3-Blue: 파랑
+team-name-christmas3-Red: 빨강
+team-name-christmas3-Green: 초록
+team-name-acropolis1v1-Green: 초록
+team-name-acropolis1v1-Blue: 파랑
+team-name-acropolis1v1-White: 흰색
+team-name-acropolis1v1-Yellow: 노랑
+team-name-acropolis1v1-Red: 빨강
+team-name-acropolis1v1-Aqua: 청록
+team-name-acropolis1v1-Gray: 회색
+team-name-acropolis1v1-Pink: 분홍
+team-name-acropolis2v2-Green: 초록
+team-name-acropolis2v2-Blue: 파랑
+team-name-acropolis2v2-White: 흰색
+team-name-acropolis2v2-Yellow: 노랑
+team-name-acropolis2v2-Red: 빨강
+team-name-acropolis2v2-Aqua: 청록
+team-name-acropolis2v2-Gray: 회색
+team-name-acropolis2v2-Pink: 분홍
+team-name-airshow1v1-Pink: 분홍
+team-name-airshow1v1-Gray: 회색
+team-name-airshow1v1-Yellow: 노랑
+team-name-airshow1v1-White: 흰색
+team-name-airshow1v1-Red: 빨강
+team-name-airshow1v1-Green: 초록
+team-name-airshow1v1-Aqua: 청록
+team-name-airshow1v1-Blue: 파랑
+team-name-airshow2v2-Pink: 분홍
+team-name-airshow2v2-Gray: 회색
+team-name-airshow2v2-Yellow: 노랑
+team-name-airshow2v2-White: 흰색
+team-name-airshow2v2-Red: 빨강
+team-name-airshow2v2-Green: 초록
+team-name-airshow2v2-Aqua: 청록
+team-name-airshow2v2-Blue: 파랑
+team-name-amazon1v1-Gray: 회색
+team-name-amazon1v1-Pink: 분홍
+team-name-amazon1v1-Red: 빨강
+team-name-amazon1v1-White: 흰색
+team-name-amazon1v1-Blue: 파랑
+team-name-amazon1v1-Aqua: 청록
+team-name-amazon1v1-Green: 초록
+team-name-amazon1v1-Yellow: 노랑
+team-name-amazon2v2-Gray: 회색
+team-name-amazon2v2-Pink: 분홍
+team-name-amazon2v2-Red: 빨강
+team-name-amazon2v2-White: 흰색
+team-name-amazon2v2-Blue: 파랑
+team-name-amazon2v2-Aqua: 청록
+team-name-amazon2v2-Green: 초록
+team-name-amazon2v2-Yellow: 노랑
+team-name-aquarium3v3v3v3-Green: 초록
+team-name-aquarium3v3v3v3-Blue: 파랑
+team-name-aquarium3v3v3v3-Yellow: 노랑
+team-name-aquarium3v3v3v3-Red: 빨강
+team-name-aquarium4v4v4v4-Green: 초록
+team-name-aquarium4v4v4v4-Blue: 파랑
+team-name-aquarium4v4v4v4-Yellow: 노랑
+team-name-aquarium4v4v4v4-Red: 빨강
+team-name-archway3v3v3v3-Yellow: 노랑
+team-name-archway3v3v3v3-Red: 빨강
+team-name-archway3v3v3v3-Green: 초록
+team-name-archway3v3v3v3-Blue: 파랑
+team-name-archway4v4v4v4-Yellow: 노랑
+team-name-archway4v4v4v4-Red: 빨강
+team-name-archway4v4v4v4-Green: 초록
+team-name-archway4v4v4v4-Blue: 파랑
+team-name-ashfire1v1-Gray: 회색
+team-name-ashfire1v1-Pink: 분홍
+team-name-ashfire1v1-White: 흰색
+team-name-ashfire1v1-Aqua: 청록
+team-name-ashfire1v1-Red: 빨강
+team-name-ashfire1v1-Yellow: 노랑
+team-name-ashfire1v1-Blue: 파랑
+team-name-ashfire1v1-Green: 초록
+team-name-ashfire2v2-Gray: 회색
+team-name-ashfire2v2-Pink: 분홍
+team-name-ashfire2v2-White: 흰색
+team-name-ashfire2v2-Aqua: 청록
+team-name-ashfire2v2-Red: 빨강
+team-name-ashfire2v2-Yellow: 노랑
+team-name-ashfire2v2-Blue: 파랑
+team-name-ashfire2v2-Green: 초록
+team-name-ashore3v3v3v3-Red: 빨강
+team-name-ashore3v3v3v3-Blue: 파랑
+team-name-ashore3v3v3v3-Yellow: 노랑
+team-name-ashore3v3v3v3-Green: 초록
+team-name-ashore4v4v4v4-Red: 빨강
+team-name-ashore4v4v4v4-Blue: 파랑
+team-name-ashore4v4v4v4-Yellow: 노랑
+team-name-ashore4v4v4v4-Green: 초록
+team-name-ashoreranked-Red: 빨강
+team-name-ashoreranked-Green: 초록
+team-name-blossom1v1-Pink: 분홍
+team-name-blossom1v1-Yellow: 노랑
+team-name-blossom1v1-Red: 빨강
+team-name-blossom1v1-White: 흰색
+team-name-blossom1v1-Blue: 파랑
+team-name-blossom1v1-Aqua: 청록
+team-name-blossom1v1-Green: 초록
+team-name-blossom1v1-Gray: 회색
+team-name-blossom2v2-Pink: 분홍
+team-name-blossom2v2-Yellow: 노랑
+team-name-blossom2v2-Red: 빨강
+team-name-blossom2v2-White: 흰색
+team-name-blossom2v2-Blue: 파랑
+team-name-blossom2v2-Aqua: 청록
+team-name-blossom2v2-Green: 초록
+team-name-blossom2v2-Gray: 회색
+team-name-boletum3v3v3v3-Red: 빨강
+team-name-boletum3v3v3v3-Blue: 파랑
+team-name-boletum3v3v3v3-Green: 초록
+team-name-boletum3v3v3v3-Yellow: 노랑
+team-name-boletum4v4v4v4-Red: 빨강
+team-name-boletum4v4v4v4-Blue: 파랑
+team-name-boletum4v4v4v4-Green: 초록
+team-name-boletum4v4v4v4-Yellow: 노랑
+team-name-carapace3v3v3v3-Yellow: 노랑
+team-name-carapace3v3v3v3-Green: 초록
+team-name-carapace3v3v3v3-Red: 빨강
+team-name-carapace3v3v3v3-Blue: 파랑
+team-name-carapace4v4v4v4-Yellow: 노랑
+team-name-carapace4v4v4v4-Green: 초록
+team-name-carapace4v4v4v4-Red: 빨강
+team-name-carapace4v4v4v4-Blue: 파랑
+team-name-catalyst3v3v3v3-Red: 빨강
+team-name-catalyst3v3v3v3-Blue: 파랑
+team-name-catalyst3v3v3v3-Yellow: 노랑
+team-name-catalyst3v3v3v3-Green: 초록
+team-name-catalyst4v4v4v4-Red: 빨강
+team-name-catalyst4v4v4v4-Blue: 파랑
+team-name-catalyst4v4v4v4-Yellow: 노랑
+team-name-catalyst4v4v4v4-Green: 초록
+team-name-cauldron3v3v3v3-Green: 초록
+team-name-cauldron3v3v3v3-Yellow: 노랑
+team-name-cauldron3v3v3v3-Blue: 파랑
+team-name-cauldron3v3v3v3-Red: 빨강
+team-name-cauldron4v4v4v4-Green: 초록
+team-name-cauldron4v4v4v4-Yellow: 노랑
+team-name-cauldron4v4v4v4-Blue: 파랑
+team-name-cauldron4v4v4v4-Red: 빨강
+team-name-chained3v3v3v3-Green: 초록
+team-name-chained3v3v3v3-Yellow: 노랑
+team-name-chained3v3v3v3-Blue: 파랑
+team-name-chained3v3v3v3-Red: 빨강
+team-name-chained4v4v4v4-Green: 초록
+team-name-chained4v4v4v4-Yellow: 노랑
+team-name-chained4v4v4v4-Blue: 파랑
+team-name-chained4v4v4v4-Red: 빨강
+team-name-congress3v3v3v3-Red: 빨강
+team-name-congress3v3v3v3-Blue: 파랑
+team-name-congress3v3v3v3-Green: 초록
+team-name-congress3v3v3v3-Yellow: 노랑
+team-name-congress4v4v4v4-Red: 빨강
+team-name-congress4v4v4v4-Blue: 파랑
+team-name-congress4v4v4v4-Green: 초록
+team-name-congress4v4v4v4-Yellow: 노랑
+team-name-crogorm1v1-Pink: 분홍
+team-name-crogorm1v1-White: 흰색
+team-name-crogorm1v1-Aqua: 청록
+team-name-crogorm1v1-Gray: 회색
+team-name-crogorm1v1-Red: 빨강
+team-name-crogorm1v1-Yellow: 노랑
+team-name-crogorm1v1-Green: 초록
+team-name-crogorm1v1-Blue: 파랑
+team-name-crogorm2v2-Pink: 분홍
+team-name-crogorm2v2-White: 흰색
+team-name-crogorm2v2-Aqua: 청록
+team-name-crogorm2v2-Gray: 회색
+team-name-crogorm2v2-Red: 빨강
+team-name-crogorm2v2-Yellow: 노랑
+team-name-crogorm2v2-Green: 초록
+team-name-crogorm2v2-Blue: 파랑
+team-name-cryptic4v4-Blue: 파랑
+team-name-cryptic4v4-Red: 빨강
+team-name-dreamgrove3v3v3v3-Yellow: 노랑
+team-name-dreamgrove3v3v3v3-Green: 초록
+team-name-dreamgrove3v3v3v3-Red: 빨강
+team-name-dreamgrove3v3v3v3-Blue: 파랑
+team-name-dreamgrove4v4v4v4-Yellow: 노랑
+team-name-dreamgrove4v4v4v4-Green: 초록
+team-name-dreamgrove4v4v4v4-Red: 빨강
+team-name-dreamgrove4v4v4v4-Blue: 파랑
+team-name-eggrun3v3v3v3-Yellow: 노랑
+team-name-eggrun3v3v3v3-Green: 초록
+team-name-eggrun3v3v3v3-Blue: 파랑
+team-name-eggrun3v3v3v3-Red: 빨강
+team-name-eggrun4v4v4v4-Yellow: 노랑
+team-name-eggrun4v4v4v4-Green: 초록
+team-name-eggrun4v4v4v4-Blue: 파랑
+team-name-eggrun4v4v4v4-Red: 빨강
+team-name-fortdoon3v3v3v3-Red: 빨강
+team-name-fortdoon3v3v3v3-Blue: 파랑
+team-name-fortdoon3v3v3v3-Green: 초록
+team-name-fortdoon3v3v3v3-Yellow: 노랑
+team-name-fortdoon4v4v4v4-Red: 빨강
+team-name-fortdoon4v4v4v4-Blue: 파랑
+team-name-fortdoon4v4v4v4-Green: 초록
+team-name-fortdoon4v4v4v4-Yellow: 노랑
+team-name-gardens4v4-Blue: 파랑
+team-name-gardens4v4-Red: 빨강
+team-name-gardenssolo-Blue: 파랑
+team-name-gardenssolo-Red: 빨강
+team-name-glacier1v1-Gray: 회색
+team-name-glacier1v1-Pink: 분홍
+team-name-glacier1v1-Red: 빨강
+team-name-glacier1v1-White: 흰색
+team-name-glacier1v1-Blue: 파랑
+team-name-glacier1v1-Aqua: 청록
+team-name-glacier1v1-Green: 초록
+team-name-glacier1v1-Yellow: 노랑
+team-name-glacier2v2-Gray: 회색
+team-name-glacier2v2-Pink: 분홍
+team-name-glacier2v2-Red: 빨강
+team-name-glacier2v2-White: 흰색
+team-name-glacier2v2-Blue: 파랑
+team-name-glacier2v2-Aqua: 청록
+team-name-glacier2v2-Green: 초록
+team-name-glacier2v2-Yellow: 노랑
+team-name-graveship3v3v3v3-Green: 초록
+team-name-graveship3v3v3v3-Yellow: 노랑
+team-name-graveship3v3v3v3-Blue: 파랑
+team-name-graveship3v3v3v3-Red: 빨강
+team-name-graveship4v4v4v4-Green: 초록
+team-name-graveship4v4v4v4-Yellow: 노랑
+team-name-graveship4v4v4v4-Blue: 파랑
+team-name-graveship4v4v4v4-Red: 빨강
+team-name-helltemple3v3v3v3-Red: 빨강
+team-name-helltemple3v3v3v3-Blue: 파랑
+team-name-helltemple3v3v3v3-Green: 초록
+team-name-helltemple3v3v3v3-Yellow: 노랑
+team-name-helltemple4v4v4v4-Red: 빨강
+team-name-helltemple4v4v4v4-Blue: 파랑
+team-name-helltemple4v4v4v4-Green: 초록
+team-name-helltemple4v4v4v4-Yellow: 노랑
+team-name-inca1v1-Gray: 회색
+team-name-inca1v1-Pink: 분홍
+team-name-inca1v1-Red: 빨강
+team-name-inca1v1-White: 흰색
+team-name-inca1v1-Blue: 파랑
+team-name-inca1v1-Aqua: 청록
+team-name-inca1v1-Green: 초록
+team-name-inca1v1-Yellow: 노랑
+team-name-inca2v2-Gray: 회색
+team-name-inca2v2-Pink: 분홍
+team-name-inca2v2-Red: 빨강
+team-name-inca2v2-White: 흰색
+team-name-inca2v2-Blue: 파랑
+team-name-inca2v2-Aqua: 청록
+team-name-inca2v2-Green: 초록
+team-name-inca2v2-Yellow: 노랑
+team-name-invasion3v3v3v3-Red: 빨강
+team-name-invasion3v3v3v3-Yellow: 노랑
+team-name-invasion3v3v3v3-Blue: 파랑
+team-name-invasion3v3v3v3-Green: 초록
+team-name-invasion4v4v4v4-Red: 빨강
+team-name-invasion4v4v4v4-Yellow: 노랑
+team-name-invasion4v4v4v4-Blue: 파랑
+team-name-invasion4v4v4v4-Green: 초록
+team-name-jurassic3v3v3v3-Yellow: 노랑
+team-name-jurassic3v3v3v3-Green: 초록
+team-name-jurassic3v3v3v3-Red: 빨강
+team-name-jurassic3v3v3v3-Blue: 파랑
+team-name-jurassic4v4v4v4-Yellow: 노랑
+team-name-jurassic4v4v4v4-Green: 초록
+team-name-jurassic4v4v4v4-Red: 빨강
+team-name-jurassic4v4v4v4-Blue: 파랑
+team-name-lectus3v3v3v3-Yellow: 노랑
+team-name-lectus3v3v3v3-Red: 빨강
+team-name-lectus3v3v3v3-Green: 초록
+team-name-lectus3v3v3v3-Blue: 파랑
+team-name-lectus4v4v4v4-Yellow: 노랑
+team-name-lectus4v4v4v4-Red: 빨강
+team-name-lectus4v4v4v4-Green: 초록
+team-name-lectus4v4v4v4-Blue: 파랑
+team-name-lighthouse1v1-Gray: 회색
+team-name-lighthouse1v1-Pink: 분홍
+team-name-lighthouse1v1-Red: 빨강
+team-name-lighthouse1v1-White: 흰색
+team-name-lighthouse1v1-Blue: 파랑
+team-name-lighthouse1v1-Aqua: 청록
+team-name-lighthouse1v1-Green: 초록
+team-name-lighthouse1v1-Yellow: 노랑
+team-name-lighthouse2v2-Gray: 회색
+team-name-lighthouse2v2-Pink: 분홍
+team-name-lighthouse2v2-Red: 빨강
+team-name-lighthouse2v2-White: 흰색
+team-name-lighthouse2v2-Blue: 파랑
+team-name-lighthouse2v2-Aqua: 청록
+team-name-lighthouse2v2-Green: 초록
+team-name-lighthouse2v2-Yellow: 노랑
+team-name-lightstone1v1-Gray: 회색
+team-name-lightstone1v1-Pink: 분홍
+team-name-lightstone1v1-Aqua: 청록
+team-name-lightstone1v1-Red: 빨강
+team-name-lightstone1v1-White: 흰색
+team-name-lightstone1v1-Blue: 파랑
+team-name-lightstone1v1-Green: 초록
+team-name-lightstone1v1-Yellow: 노랑
+team-name-lightstone2v2-Gray: 회색
+team-name-lightstone2v2-Pink: 분홍
+team-name-lightstone2v2-Aqua: 청록
+team-name-lightstone2v2-Red: 빨강
+team-name-lightstone2v2-White: 흰색
+team-name-lightstone2v2-Blue: 파랑
+team-name-lightstone2v2-Green: 초록
+team-name-lightstone2v2-Yellow: 노랑
+team-name-lionstemple4v4-Blue: 파랑
+team-name-lionstemple4v4-Red: 빨강
+team-name-mystic1v1-Red: 빨강
+team-name-mystic1v1-Blue: 파랑
+team-name-mystic1v1-Green: 초록
+team-name-mystic1v1-Yellow: 노랑
+team-name-mystic1v1-Aqua: 청록
+team-name-mystic1v1-White: 흰색
+team-name-mystic1v1-Pink: 분홍
+team-name-mystic1v1-Gray: 회색
+team-name-mystic2v2-Red: 빨강
+team-name-mystic2v2-Blue: 파랑
+team-name-mystic2v2-Green: 초록
+team-name-mystic2v2-Yellow: 노랑
+team-name-mystic2v2-Aqua: 청록
+team-name-mystic2v2-White: 흰색
+team-name-mystic2v2-Pink: 분홍
+team-name-mystic2v2-Gray: 회색
+team-name-nutcracker1v1-Gray: 회색
+team-name-nutcracker1v1-Pink: 분홍
+team-name-nutcracker1v1-Red: 빨강
+team-name-nutcracker1v1-Yellow: 노랑
+team-name-nutcracker1v1-White: 흰색
+team-name-nutcracker1v1-Blue: 파랑
+team-name-nutcracker1v1-Aqua: 청록
+team-name-nutcracker1v1-Green: 초록
+team-name-nutcracker2v2-Gray: 회색
+team-name-nutcracker2v2-Pink: 분홍
+team-name-nutcracker2v2-Red: 빨강
+team-name-nutcracker2v2-Yellow: 노랑
+team-name-nutcracker2v2-White: 흰색
+team-name-nutcracker2v2-Blue: 파랑
+team-name-nutcracker2v2-Aqua: 청록
+team-name-nutcracker2v2-Green: 초록
+team-name-orchestra1v1-Gray: 회색
+team-name-orchestra1v1-Pink: 분홍
+team-name-orchestra1v1-White: 흰색
+team-name-orchestra1v1-Red: 빨강
+team-name-orchestra1v1-Blue: 파랑
+team-name-orchestra1v1-Aqua: 청록
+team-name-orchestra1v1-Green: 초록
+team-name-orchestra1v1-Yellow: 노랑
+team-name-orchestra2v2-Gray: 회색
+team-name-orchestra2v2-Pink: 분홍
+team-name-orchestra2v2-White: 흰색
+team-name-orchestra2v2-Red: 빨강
+team-name-orchestra2v2-Blue: 파랑
+team-name-orchestra2v2-Aqua: 청록
+team-name-orchestra2v2-Green: 초록
+team-name-orchestra2v2-Yellow: 노랑
+team-name-pernicious1v1-Yellow: 노랑
+team-name-pernicious1v1-Green: 초록
+team-name-pernicious1v1-Aqua: 청록
+team-name-pernicious1v1-Blue: 파랑
+team-name-pernicious1v1-White: 흰색
+team-name-pernicious1v1-Red: 빨강
+team-name-pernicious1v1-Pink: 분홍
+team-name-pernicious1v1-Gray: 회색
+team-name-pernicious2v2-Yellow: 노랑
+team-name-pernicious2v2-Green: 초록
+team-name-pernicious2v2-Aqua: 청록
+team-name-pernicious2v2-Blue: 파랑
+team-name-pernicious2v2-White: 흰색
+team-name-pernicious2v2-Red: 빨강
+team-name-pernicious2v2-Pink: 분홍
+team-name-pernicious2v2-Gray: 회색
+team-name-pharoah3v3v3v3-Red: 빨강
+team-name-pharoah3v3v3v3-Blue: 파랑
+team-name-pharoah3v3v3v3-Yellow: 노랑
+team-name-pharoah3v3v3v3-Green: 초록
+team-name-pharoah4v4v4v4-Red: 빨강
+team-name-pharoah4v4v4v4-Blue: 파랑
+team-name-pharoah4v4v4v4-Yellow: 노랑
+team-name-pharoah4v4v4v4-Green: 초록
+team-name-picnic4v4-Blue: 파랑
+team-name-picnic4v4-Red: 빨강
+team-name-planet983v3v3v3-Yellow: 노랑
+team-name-planet983v3v3v3-Green: 초록
+team-name-planet983v3v3v3-Red: 빨강
+team-name-planet983v3v3v3-Blue: 파랑
+team-name-planet984v4v4v4-Yellow: 노랑
+team-name-planet984v4v4v4-Green: 초록
+team-name-planet984v4v4v4-Red: 빨강
+team-name-planet984v4v4v4-Blue: 파랑
+team-name-polemus-Pink: 분홍
+team-name-polemus-Yellow: 노랑
+team-name-polemus-White: 흰색
+team-name-polemus-Blue: 파랑
+team-name-polemus-Aqua: 청록
+team-name-polemus-Green: 초록
+team-name-polemus-Red: 빨강
+team-name-polemus-Gray: 회색
+team-name-rooftop1v1-White: 흰색
+team-name-rooftop1v1-Gray: 회색
+team-name-rooftop1v1-Pink: 분홍
+team-name-rooftop1v1-Red: 빨강
+team-name-rooftop1v1-Blue: 파랑
+team-name-rooftop1v1-Aqua: 청록
+team-name-rooftop1v1-Green: 초록
+team-name-rooftop1v1-Yellow: 노랑
+team-name-rooftop2v2-White: 흰색
+team-name-rooftop2v2-Gray: 회색
+team-name-rooftop2v2-Pink: 분홍
+team-name-rooftop2v2-Red: 빨강
+team-name-rooftop2v2-Blue: 파랑
+team-name-rooftop2v2-Aqua: 청록
+team-name-rooftop2v2-Green: 초록
+team-name-rooftop2v2-Yellow: 노랑
+team-name-rooted1v1-Gray: 회색
+team-name-rooted1v1-Pink: 분홍
+team-name-rooted1v1-Red: 빨강
+team-name-rooted1v1-White: 흰색
+team-name-rooted1v1-Blue: 파랑
+team-name-rooted1v1-Aqua: 청록
+team-name-rooted1v1-Green: 초록
+team-name-rooted1v1-Yellow: 노랑
+team-name-rooted2v2-Gray: 회색
+team-name-rooted2v2-Pink: 분홍
+team-name-rooted2v2-Red: 빨강
+team-name-rooted2v2-White: 흰색
+team-name-rooted2v2-Blue: 파랑
+team-name-rooted2v2-Aqua: 청록
+team-name-rooted2v2-Green: 초록
+team-name-rooted2v2-Yellow: 노랑
+team-name-rootedcancau-Gray: 회색
+team-name-rootedcancau-Pink: 분홍
+team-name-rootedcancau-Red: 빨강
+team-name-rootedcancau-White: 흰색
+team-name-rootedcancau-Blue: 파랑
+team-name-rootedcancau-Aqua: 청록
+team-name-rootedcancau-Green: 초록
+team-name-rootedcancau-Yellow: 노랑
+team-name-ruins4v4-Blue: 파랑
+team-name-ruins4v4-Red: 빨강
+team-name-sandcastle3v3v3v3-Yellow: 노랑
+team-name-sandcastle3v3v3v3-Green: 초록
+team-name-sandcastle3v3v3v3-Red: 빨강
+team-name-sandcastle3v3v3v3-Blue: 파랑
+team-name-sandcastle4v4v4v4-Yellow: 노랑
+team-name-sandcastle4v4v4v4-Green: 초록
+team-name-sandcastle4v4v4v4-Red: 빨강
+team-name-sandcastle4v4v4v4-Blue: 파랑
+team-name-skyrise1v1-Pink: 분홍
+team-name-skyrise1v1-White: 흰색
+team-name-skyrise1v1-Gray: 회색
+team-name-skyrise1v1-Red: 빨강
+team-name-skyrise1v1-Blue: 파랑
+team-name-skyrise1v1-Aqua: 청록
+team-name-skyrise1v1-Green: 초록
+team-name-skyrise1v1-Yellow: 노랑
+team-name-skyrise2v2-Pink: 분홍
+team-name-skyrise2v2-White: 흰색
+team-name-skyrise2v2-Gray: 회색
+team-name-skyrise2v2-Red: 빨강
+team-name-skyrise2v2-Blue: 파랑
+team-name-skyrise2v2-Aqua: 청록
+team-name-skyrise2v2-Green: 초록
+team-name-skyrise2v2-Yellow: 노랑
+team-name-solace1v1-Gray: 회색
+team-name-solace1v1-Pink: 분홍
+team-name-solace1v1-Red: 빨강
+team-name-solace1v1-White: 흰색
+team-name-solace1v1-Blue: 파랑
+team-name-solace1v1-Aqua: 청록
+team-name-solace1v1-Green: 초록
+team-name-solace1v1-Yellow: 노랑
+team-name-solace2v2-Gray: 회색
+team-name-solace2v2-Pink: 분홍
+team-name-solace2v2-Red: 빨강
+team-name-solace2v2-White: 흰색
+team-name-solace2v2-Blue: 파랑
+team-name-solace2v2-Aqua: 청록
+team-name-solace2v2-Green: 초록
+team-name-solace2v2-Yellow: 노랑
+team-name-solacepearl-Gray: 회색
+team-name-solacepearl-Pink: 분홍
+team-name-solacepearl-Red: 빨강
+team-name-solacepearl-White: 흰색
+team-name-solacepearl-Blue: 파랑
+team-name-solacepearl-Aqua: 청록
+team-name-solacepearl-Green: 초록
+team-name-solacepearl-Yellow: 노랑
+team-name-speedway1v1-Gray: 회색
+team-name-speedway1v1-Pink: 분홍
+team-name-speedway1v1-White: 흰색
+team-name-speedway1v1-Red: 빨강
+team-name-speedway1v1-Blue: 파랑
+team-name-speedway1v1-Aqua: 청록
+team-name-speedway1v1-Green: 초록
+team-name-speedway1v1-Yellow: 노랑
+team-name-speedway2v2-Gray: 회색
+team-name-speedway2v2-Pink: 분홍
+team-name-speedway2v2-White: 흰색
+team-name-speedway2v2-Red: 빨강
+team-name-speedway2v2-Blue: 파랑
+team-name-speedway2v2-Aqua: 청록
+team-name-speedway2v2-Green: 초록
+team-name-speedway2v2-Yellow: 노랑
+team-name-submerged1v1-Gray: 회색
+team-name-submerged1v1-Pink: 분홍
+team-name-submerged1v1-White: 흰색
+team-name-submerged1v1-Red: 빨강
+team-name-submerged1v1-Green: 초록
+team-name-submerged1v1-Blue: 파랑
+team-name-submerged1v1-Aqua: 청록
+team-name-submerged1v1-Yellow: 노랑
+team-name-submerged2v2-Gray: 회색
+team-name-submerged2v2-Pink: 분홍
+team-name-submerged2v2-White: 흰색
+team-name-submerged2v2-Red: 빨강
+team-name-submerged2v2-Green: 초록
+team-name-submerged2v2-Blue: 파랑
+team-name-submerged2v2-Aqua: 청록
+team-name-submerged2v2-Yellow: 노랑
+team-name-swashbuckle3v3v3v3-Yellow: 노랑
+team-name-swashbuckle3v3v3v3-Red: 빨강
+team-name-swashbuckle3v3v3v3-Green: 초록
+team-name-swashbuckle3v3v3v3-Blue: 파랑
+team-name-swashbuckle4v4v4v4-Yellow: 노랑
+team-name-swashbuckle4v4v4v4-Red: 빨강
+team-name-swashbuckle4v4v4v4-Green: 초록
+team-name-swashbuckle4v4v4v4-Blue: 파랑
+team-name-temple3v3v3v3-Yellow: 노랑
+team-name-temple3v3v3v3-Red: 빨강
+team-name-temple3v3v3v3-Green: 초록
+team-name-temple3v3v3v3-Blue: 파랑
+team-name-temple4v4v4v4-Yellow: 노랑
+team-name-temple4v4v4v4-Red: 빨강
+team-name-temple4v4v4v4-Green: 초록
+team-name-temple4v4v4v4-Blue: 파랑
+team-name-toro1v1-Gray: 회색
+team-name-toro1v1-Pink: 분홍
+team-name-toro1v1-Red: 빨강
+team-name-toro1v1-White: 흰색
+team-name-toro1v1-Blue: 파랑
+team-name-toro1v1-Aqua: 청록
+team-name-toro1v1-Green: 초록
+team-name-toro1v1-Yellow: 노랑
+team-name-toro2v2-Gray: 회색
+team-name-toro2v2-Pink: 분홍
+team-name-toro2v2-Red: 빨강
+team-name-toro2v2-White: 흰색
+team-name-toro2v2-Blue: 파랑
+team-name-toro2v2-Aqua: 청록
+team-name-toro2v2-Green: 초록
+team-name-toro2v2-Yellow: 노랑
+team-name-torocancau-Gray: 회색
+team-name-torocancau-Pink: 분홍
+team-name-torocancau-Red: 빨강
+team-name-torocancau-White: 흰색
+team-name-torocancau-Blue: 파랑
+team-name-torocancau-Aqua: 청록
+team-name-torocancau-Green: 초록
+team-name-torocancau-Yellow: 노랑
+team-name-toroluckyblock-Gray: 회색
+team-name-toroluckyblock-Pink: 분홍
+team-name-toroluckyblock-Red: 빨강
+team-name-toroluckyblock-White: 흰색
+team-name-toroluckyblock-Blue: 파랑
+team-name-toroluckyblock-Aqua: 청록
+team-name-toroluckyblock-Green: 초록
+team-name-toroluckyblock-Yellow: 노랑
+team-name-treenan3v3v3v3-Green: 초록
+team-name-treenan3v3v3v3-Blue: 파랑
+team-name-treenan3v3v3v3-Yellow: 노랑
+team-name-treenan3v3v3v3-Red: 빨강
+team-name-treenan4v4v4v4-Green: 초록
+team-name-treenan4v4v4v4-Blue: 파랑
+team-name-treenan4v4v4v4-Yellow: 노랑
+team-name-treenan4v4v4v4-Red: 빨강
+team-name-unchained3v3v3v3-Yellow: 노랑
+team-name-unchained3v3v3v3-Red: 빨강
+team-name-unchained3v3v3v3-Green: 초록
+team-name-unchained3v3v3v3-Blue: 파랑
+team-name-unchained4v4v4v4-Yellow: 노랑
+team-name-unchained4v4v4v4-Red: 빨강
+team-name-unchained4v4v4v4-Green: 초록
+team-name-unchained4v4v4v4-Blue: 파랑
+team-name-varyth-Pink: 분홍
+team-name-varyth-Yellow: 노랑
+team-name-varyth-Blue: 파랑
+team-name-varyth-Aqua: 청록
+team-name-varyth-Green: 초록
+team-name-varyth-White: 흰색
+team-name-varyth-Red: 빨강
+team-name-varyth-Gray: 회색
+team-name-waterfall1v1-Gray: 회색
+team-name-waterfall1v1-Pink: 분홍
+team-name-waterfall1v1-White: 흰색
+team-name-waterfall1v1-Red: 빨강
+team-name-waterfall1v1-Aqua: 청록
+team-name-waterfall1v1-Blue: 파랑
+team-name-waterfall1v1-Green: 초록
+team-name-waterfall1v1-Yellow: 노랑
+team-name-waterfall2v2-Gray: 회색
+team-name-waterfall2v2-Pink: 분홍
+team-name-waterfall2v2-White: 흰색
+team-name-waterfall2v2-Red: 빨강
+team-name-waterfall2v2-Aqua: 청록
+team-name-waterfall2v2-Blue: 파랑
+team-name-waterfall2v2-Green: 초록
+team-name-waterfall2v2-Yellow: 노랑
+team-name-yue1v1-Blue: 파랑
+team-name-yue1v1-Red: 빨강
+team-name-yue1v1-Green: 초록
+team-name-yue1v1-Yellow: 노랑
+team-name-yue1v1-Pink: 분홍
+team-name-yue1v1-Aqua: 청록
+team-name-yue1v1-White: 흰색
+team-name-yue1v1-Gray: 회색
+team-name-yue2v2-Blue: 파랑
+team-name-yue2v2-Red: 빨강
+team-name-yue2v2-Green: 초록
+team-name-yue2v2-Yellow: 노랑
+team-name-yue2v2-Pink: 분홍
+team-name-yue2v2-Aqua: 청록
+team-name-yue2v2-White: 흰색
+team-name-yue2v2-Gray: 회색
+team-name-zarzul1v1-Pink: 분홍
+team-name-zarzul1v1-White: 흰색
+team-name-zarzul1v1-Gray: 회색
+team-name-zarzul1v1-Aqua: 청록
+team-name-zarzul1v1-Red: 빨강
+team-name-zarzul1v1-Yellow: 노랑
+team-name-zarzul1v1-Blue: 파랑
+team-name-zarzul1v1-Green: 초록
+team-name-zarzul2v2-Pink: 분홍
+team-name-zarzul2v2-White: 흰색
+team-name-zarzul2v2-Gray: 회색
+team-name-zarzul2v2-Aqua: 청록
+team-name-zarzul2v2-Red: 빨강
+team-name-zarzul2v2-Yellow: 노랑
+team-name-zarzul2v2-Blue: 파랑
+team-name-zarzul2v2-Green: 초록
+team-name-lighthouse_1-Red: 빨강
+team-name-lighthouse_1-Blue: 파랑
+team-name-pernicious_1-Red: 빨강
+team-name-pernicious_1-Gray: 회색
+team-name-yue_1-Red: 빨강
+team-name-yue_1-Pink: 분홍
+team-name-speedway_1-Gray: 회색
+team-name-speedway_1-Pink: 분홍
+team-name-speedway_1-White: 흰색
+team-name-speedway_1-Red: 빨강
+team-name-speedway_1-Aqua: 청록
+team-name-speedway_1-Yellow: 노랑
+team-name-speedway_1-Blue: 파랑
+team-name-speedway_1-Green: 초록
+team-name-Yue_1-Red: 빨강
+team-name-Yue_1-Pink: 분홍
+team-name-pernicious_1-Blue: 파랑
+team-name-yue_1-Blue: 파랑
+team-name-Yue_1-Blue: 파랑
+display-group-3v3v3v3: 3v3v3v3
+team-name-bw3-Gray: 회색
+team-name-bw3-Pink: 분홍
+team-name-bw3-Red: 빨강
+team-name-bw3-White: 흰색
+team-name-bw3-Blue: 파랑
+team-name-bw3-Aqua: 청록
+team-name-bw3-Green: 초록
+team-name-bw3-Yellow: 노랑
+team-name-ship-Gray: 회색
+team-name-ship-Pink: 분홍
+team-name-ship-Red: 빨강
+team-name-ship-White: 흰색
+team-name-ship-Blue: 파랑
+team-name-ship-Aqua: 청록
+team-name-ship-Green: 초록
+team-name-ship-Yellow: 노랑
+team-name-ship2v2-Gray: 회색
+team-name-ship2v2-Pink: 분홍
+team-name-ship2v2-Red: 빨강
+team-name-ship2v2-White: 흰색
+team-name-ship2v2-Blue: 파랑
+team-name-ship2v2-Aqua: 청록
+team-name-ship2v2-Green: 초록
+team-name-ship2v2-Yellow: 노랑
+team-name-stoneage-Yellow: 노랑
+team-name-stoneage-Green: 초록
+team-name-stoneage-Blue: 파랑
+team-name-stoneage-White: 흰색
+team-name-stoneage-Red: 빨강
+team-name-stoneage-Pink: 분홍
+team-name-stoneage-Gray: 회색
+team-name-stoneage-Aqua: 청록
+team-name-colloseum-Yellow: 노랑
+team-name-colloseum-Green: 초록
+team-name-colloseum-Blue: 파랑
+team-name-colloseum-White: 흰색
+team-name-colloseum-Pink: 분홍
+team-name-colloseum-Gray: 회색
+team-name-colloseum-Red: 빨강
+team-name-colloseum-Aqua: 청록
+team-name-colloseum2v2-Yellow: 노랑
+team-name-colloseum2v2-Green: 초록
+team-name-colloseum2v2-Blue: 파랑
+team-name-colloseum2v2-White: 흰색
+team-name-colloseum2v2-Pink: 분홍
+team-name-colloseum2v2-Gray: 회색
+team-name-colloseum2v2-Red: 빨강
+team-name-colloseum2v2-Aqua: 청록
+team-name-stoneage2v2-Yellow: 노랑
+team-name-stoneage2v2-Green: 초록
+team-name-stoneage2v2-Blue: 파랑
+team-name-stoneage2v2-White: 흰색
+team-name-stoneage2v2-Red: 빨강
+team-name-stoneage2v2-Pink: 분홍
+team-name-stoneage2v2-Gray: 회색
+team-name-stoneage2v2-Aqua: 청록
+team-name-bw1-RED: 빨강
+team-name-bw1-Blue: 파랑
+team-name-bw1-Green: 초록
+team-name-bw1-Yellow: 노랑
+team-name-bw1-Red: 빨강
+team-name-breakdown-Red: 빨강
+team-name-breakdown-Yellow: 노랑
+team-name-breakdown-Blue: 파랑
+team-name-breakdown-Green: 초록
+team-name-bw5-Red: 빨강
+team-name-bw5-Blue: 파랑
+team-name-bw5-Green: 초록
+team-name-bw5-Yellow: 노랑
+team-name-breakdown3v3v3v3-Red: 빨강
+team-name-breakdown3v3v3v3-Yellow: 노랑
+team-name-breakdown3v3v3v3-Blue: 파랑
+team-name-breakdown3v3v3v3-Green: 초록
+team-name-breakdown4v4v4v4-Red: 빨강
+team-name-breakdown4v4v4v4-Yellow: 노랑
+team-name-breakdown4v4v4v4-Blue: 파랑
+team-name-breakdown4v4v4v4-Green: 초록
+team-name-closeup3v3v3v3-Blue: 파랑
+team-name-closeup3v3v3v3-Green: 초록
+team-name-closeup3v3v3v3-Yellow: 노랑
+team-name-closeup3v3v3v3-Red: 빨강
+team-name-closeup4v4v4v4-Blue: 파랑
+team-name-closeup4v4v4v4-Green: 초록
+team-name-closeup4v4v4v4-Yellow: 노랑
+team-name-closeup4v4v4v4-Red: 빨강
+team-name-grassland3v3v3v3-Red: 빨강
+team-name-grassland3v3v3v3-Blue: 파랑
+team-name-grassland3v3v3v3-Green: 초록
+team-name-grassland3v3v3v3-Yellow: 노랑
+team-name-grassland4v4v4v4-Red: 빨강
+team-name-grassland4v4v4v4-Blue: 파랑
+team-name-grassland4v4v4v4-Green: 초록
+team-name-grassland4v4v4v4-Yellow: 노랑
+sidebar:
+  Default:
+    restarting:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - ''
+      - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
+      - ''
+      - '&7&l처치 순위:'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - ''
+      - '&e{serverIp}'
+      winner-alive:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - ''
+      - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
+      - ''
+      - '&7&l처치 순위:'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - ''
+      - '&e{serverIp}'
+      winner-eliminated:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - ''
+      - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
+      - ''
+      - '&7&l처치 순위:'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - ''
+      - '&e{serverIp}'
+      loser:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - ''
+      - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
+      - ''
+      - '&7&l처치 순위:'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - '&f{topTeamColor}{topPlayerDisplayName}&7 - &l{topValue}'
+      - ''
+      - '&e{serverIp}'
+    waiting:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date} &8{server}'
+      - '&o&7관전 중'
+      - '&f맵: &a{map}'
+      - ''
+      - '&f플레이어: &a{on}/{max}'
+      - ''
+      - '&f대기 중,&f대기 중.,&f대기 중..,&f대기 중...'
+      - ''
+      - '&f모드: &a{group}'
+      - '&f버전: &7{version}'
+      - ''
+      - '&e{serverIp}'
+      player:
+      - '&a&l베드워즈'
+      - '&7{date} &8{server}'
+      - ''
+      - '&f맵: &a{map}'
+      - ''
+      - '&f플레이어: &a{on}/{max}'
+      - ''
+      - '&f대기 중...'
+      - ''
+      - '§f모드: &a{group}'
+      - '&f버전: &7{version}'
+      - ''
+      - '&e%rp_ip%'
+    starting:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date} &8{server}'
+      - '&o&7관전 중'
+      - '&f맵: &a{map}'
+      - ''
+      - '&f플레이어: &a{on}/{max}'
+      - ''
+      - '&f시작까지 &a{time}s'
+      - ''
+      - '§f모드: &a{group}'
+      - '&f버전: &7{version}'
+      - ''
+      - '&e{serverIp}'
+      player:
+      - '&a&l베드워즈'
+      - '&7{date} &8{server}'
+      - ''
+      - '&f맵: &a{map}'
+      - ''
+      - '&f플레이어: &a{on}/{max}'
+      - ''
+      - '&f시작까지 &a{time}s'
+      - ''
+      - '§f모드: &a{group}'
+      - '&f버전: &7{version}'
+      - ''
+      - '&e%rp_ip%'
+    playing:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&e{serverIp}'
+      eliminated:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&e{serverIp}'
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - '{TeamAquaColor}A &f{TeamAquaName}&f: {TeamAquaStatus}'
+      - '{TeamWhiteColor}W &f{TeamWhiteName}&f: {TeamWhiteStatus}'
+      - '{TeamPinkColor}P &f{TeamPinkName}&f: {TeamPinkStatus}'
+      - '{TeamGrayColor}S &f{TeamGrayName}&f: {TeamGrayStatus}'
+      - ''
+      - '&e%rp_ip%'
+  Doubles:
+    playing:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&e{serverIp}'
+      eliminated:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&e{serverIp}'
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - '{TeamAquaColor}A &f{TeamAquaName}&f: {TeamAquaStatus}'
+      - '{TeamWhiteColor}W &f{TeamWhiteName}&f: {TeamWhiteStatus}'
+      - '{TeamPinkColor}P &f{TeamPinkName}&f: {TeamPinkStatus}'
+      - '{TeamGrayColor}S &f{TeamGrayName}&f: {TeamGrayStatus}'
+      - ''
+      - '&e%rp_ip%'
+  3v3v3v3:
+    playing:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - ''
+      - '&e{serverIp}'
+      eliminated:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&f처치: &a{kills}'
+      - '&f최종 처치: &a{finalKills}'
+      - '&f파괴한 침대: &a{beds}'
+      - ''
+      - '&e{serverIp}'
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - ''
+      - '&f처치: &a{kills}'
+      - '&f최종 처치: &a{finalKills}'
+      - '&f파괴한 침대: &a{beds}'
+      - ''
+      - '&e%rp_ip%'
+  4v4v4v4:
+    playing:
+      spectator:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - ''
+      - '&e{serverIp}'
+      eliminated:
+      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
+        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&7{date}'
+      - '&o&7관전 중 {spectatorTarget}'
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - '{team}'
+      - ''
+      - '&f처치: &a{kills}'
+      - '&f최종 처치: &a{finalKills}'
+      - '&f파괴한 침대: &a{beds}'
+      - ''
+      - '&e{serverIp}'
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - ''
+      - '&f처치: &a{kills}'
+      - '&f최종 처치: &a{finalKills}'
+      - '&f파괴한 침대: &a{beds}'
+      - ''
+      - '&e%rp_ip%'
+  lobby:
+  - '&a&l베드워즈'
+  - ''
+  - 레벨:&a %bw1058_player_level%
+  - ''
+  - 플레이한 게임:&a %bw1058_stats_gamesplayed%
+  - 총 승리:&a %bw1058_stats_wins%
+  - '&f최종 처치:&a %bw1058_stats_finalkills%'
+  - 총 처치:&a %bw1058_stats_total_kills%
+  - 파괴한 침대:&a %bw1058_stats_bedsdestroyed%
+  - 총 패배:&a %bw1058_stats_losses%
+  - ''
+  - '&e%rp_ip%'
+  Triples:
+    playing:
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - ''
+      - '&e%rp_ip%'
+  Squads:
+    playing:
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - '{TeamGreenColor}G&f {TeamGreenName}&f: {TeamGreenStatus}'
+      - '{TeamYellowColor}Y &f{TeamYellowName}&f: {TeamYellowStatus}'
+      - ''
+      - '&e%rp_ip%'
+  1v1:
+    playing:
+      alive:
+      - '&a&l베드워즈'
+      - '&7{date}'
+      - ''
+      - '&f{nextEvent}까지 &a{time}'
+      - ''
+      - '{TeamRedColor}R&f {TeamRedName}&f&f: {TeamRedStatus}'
+      - '{TeamBlueColor}B&f {TeamBlueName}&f: {TeamBlueStatus}'
+      - ''
+      - '&e%rp_ip%'
+upgrades-base-trap-msg-2: '수정 필요: upgrades-base-trap-msg-2'
+upgrades-base-trap-title-2: '수정 필요: upgrades-base-trap-title-2'
+upgrades-base-trap-subtitle-2: '수정 필요: upgrades-base-trap-subtitle-2'

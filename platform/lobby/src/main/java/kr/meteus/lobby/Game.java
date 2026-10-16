@@ -30,6 +30,15 @@ enum Game {
         return name().toLowerCase(Locale.ROOT);
     }
 
+    /** Modes offered before going (id, label); empty = straight to the game's hub. */
+    java.util.List<String[]> modes() {
+        return switch (this) {
+            case BEDWARS -> java.util.List.of(new String[] {"solo", "솔로"}, new String[] {"doubles", "듀오"},
+                new String[] {"3v3v3v3", "3v3v3v3"}, new String[] {"4v4v4v4", "4v4v4v4"}, new String[] {"1v1", "1v1"});
+            default -> java.util.List.of();
+        };
+    }
+
     /** True when the role hosts only this game, so the role's player count is this game's. */
     boolean ownsRole() {
         return !role.equals("arcade");

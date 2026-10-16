@@ -44,8 +44,23 @@ final class LobbyMenus {
             int count = network.players(game.role);
             dialog.button(text.parse(game.title),
                 game.ownsRole() ? text.get("games.tip", Messages.arg("count", count)) : text.get("games.tip-arcade", Messages.arg("count", count)),
-                150, (p, r) -> join(p, game, null));
+                150, (p, r) -> {
+                    if (game.modes().isEmpty()) join(p, game, null);
+                    else modes(p, game);
+                });
         }
+        dialog.exit(text.get("menu.close")).open(player);
+    }
+
+    /** A game with modes: its hub, or straight into a match of one mode. */
+    void modes(Player player, Game game) {
+        var text = lobby.text();
+        var dialog = lobby.core().menus().dialog(text.parse(game.title)).text(text.get("modes.body")).columns(2);
+        dialog.button(text.get("modes.hub"), text.get("modes.hub.tip"), 150, (p, r) -> join(p, game, null));
+        for (String[] mode : game.modes()) {
+            dialog.button(text.get("modes.entry", Messages.arg("mode", mode[1])), text.get("modes.entry.tip"), 150, (p, r) -> join(p, game, mode[0]));
+        }
+        dialog.button(text.get("modes.back"), null, 150, (p, r) -> games(p));
         dialog.exit(text.get("menu.close")).open(player);
     }
 

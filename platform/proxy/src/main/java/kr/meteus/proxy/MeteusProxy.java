@@ -60,6 +60,7 @@ public final class MeteusProxy {
     private LinkServer link;
     private kr.meteus.proxy.party.Parties parties;
     private kr.meteus.proxy.command.PartyCommand partyCommand;
+    private kr.meteus.proxy.command.RejoinCommand rejoin;
 
     @Inject
     public MeteusProxy(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -84,6 +85,7 @@ public final class MeteusProxy {
         backends = new Backends(proxy, config.lobbySoftCap());
         parties = new kr.meteus.proxy.party.Parties();
         partyCommand = new kr.meteus.proxy.command.PartyCommand(this);
+        rejoin = new kr.meteus.proxy.command.RejoinCommand(this);
 
         LinkHandlers handlers = new LinkHandlers(this);
         link = new LinkServer(config.linkPort(), config.secret(), handlers.handlers(), handlers,
@@ -108,6 +110,7 @@ public final class MeteusProxy {
         register(commands, moderation.kick(), "kick");
         register(commands, new RankCommand(this), "rank");
         register(commands, partyCommand.party(), "party", "p", "파티");
+        register(commands, rejoin, "rejoin", "리조인");
         register(commands, partyCommand.partyChat(), "pc", "파티채팅");
         // Console only: the proxy's command names (tests/check_commands.py).
         register(commands, new SimpleCommand() {
@@ -159,6 +162,8 @@ public final class MeteusProxy {
     public kr.meteus.proxy.party.Parties parties() { return parties; }
 
     public kr.meteus.proxy.command.PartyCommand partyCommand() { return partyCommand; }
+
+    public kr.meteus.proxy.command.RejoinCommand rejoin() { return rejoin; }
 
     /** Asks the player's server to open one of its screens ("party", "friends", ...). */
     public void openScreen(Player player, String screen) {

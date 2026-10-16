@@ -96,6 +96,12 @@ public final class ConnectionListener {
     @Subscribe
     public void onChooseInitialServer(PlayerChooseInitialServerEvent event) {
         String host = event.getPlayer().getVirtualHost().map(a -> a.getHostString().toLowerCase(Locale.ROOT)).orElse("");
+        // A kept seat in a match comes first (the game server rejoins the player on arrival).
+        var seat = plugin.rejoin().seatOf(event.getPlayer().getUniqueId());
+        if (seat.isPresent()) {
+            event.setInitialServer(seat.get().server());
+            return;
+        }
         String role = hostRoles.getOrDefault(host, "lobby");
         Optional<Backends.Backend> backend = plugin.backends().pick(role, "");
         if (backend.isEmpty() && !role.equals("lobby")) backend = plugin.backends().pick("lobby", "");

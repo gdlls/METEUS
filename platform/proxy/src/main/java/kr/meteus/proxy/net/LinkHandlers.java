@@ -22,7 +22,7 @@ public final class LinkHandlers implements LinkServer.Listener {
     }
 
     public Map<String, LinkConnection.Handler> handlers() {
-        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run);
+        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run, "rejoin", this::rejoin);
     }
 
     @Override
@@ -103,6 +103,13 @@ public final class LinkHandlers implements LinkServer.Listener {
                 reply.add("lines", lines);
                 return reply;
             });
+    }
+
+    /** {@code {uuid, server, seconds}}: a game server keeps (or frees) a player's seat for /rejoin. */
+    private CompletableFuture<JsonObject> rejoin(LinkConnection connection, kr.meteus.common.link.LinkMessage message) {
+        var body = message.body();
+        plugin.rejoin().seat(UUID.fromString(body.get("uuid").getAsString()), body.get("server").getAsString(), body.get("seconds").getAsInt());
+        return CompletableFuture.completedFuture(null);
     }
 
     /** {@code {uuid, command}}: runs a proxy command as that player (menus on servers use proxy commands). */

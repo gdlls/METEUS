@@ -89,10 +89,30 @@ public final class Worlds {
 
     /** A private copy of a map for one match. Release it when the match is over. */
     public World lease(String map) {
-        String name = "a" + leases.incrementAndGet() + "_" + map.toLowerCase(java.util.Locale.ROOT);
-        World world = AdvancedSlimePaperAPI.instance().loadWorld(template(map).clone(name), false).getBukkitWorld();
+        return lease(map, "a" + (leases.get() + 1) + "_" + map.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** As {@link #lease(String)}, under a given world name (games that look worlds up by name). */
+    public World lease(String map, String worldName) {
+        leases.incrementAndGet();
+        World world = AdvancedSlimePaperAPI.instance().loadWorld(template(map).clone(worldName), false).getBukkitWorld();
         applyRules(world, Use.GAME);
         return world;
+    }
+
+    /** The map file name for a name in any case ("yue_1" finds "Yue_1"), or null. */
+    public String findMap(String name) {
+        String[] files = new File(System.getProperty("meteus.content", "content"), "maps").list((dir, f) -> f.endsWith(".slime"));
+        if (files == null) return null;
+        for (String f : files) {
+            String map = f.substring(0, f.length() - ".slime".length());
+            if (map.equals(name)) return map;
+        }
+        for (String f : files) {
+            String map = f.substring(0, f.length() - ".slime".length());
+            if (map.equalsIgnoreCase(name)) return map;
+        }
+        return null;
     }
 
     /** Unloads a leased world without saving; every player must have left it. */

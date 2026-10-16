@@ -32,6 +32,8 @@ TEMPLATES = REPO / "deploy" / "templates"
 SECRETS = REPO / "deploy" / "secrets"
 CREATE_FLAGS = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
                 | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+# role -> plugin data folder filled from content/<role>/data
+PLUGIN_DATA = {"bedwars": "MeteusBedWars"}
 VOID_WORLD = ('{"layers"\\:[{"block"\\:"minecraft\\:air","height"\\:1}],"biome"\\:"minecraft\\:the_void"}')
 
 
@@ -149,6 +151,14 @@ def prepare_instance(cfg, inst, secret, rcon_password):
     folder.mkdir(parents=True, exist_ok=True)
     copy_tree(TEMPLATES / "common", folder)
     copy_tree(TEMPLATES / inst["role"], folder)
+    # Upstream game plugins that keep their configuration in files (BedWars) get it from content on
+    # every start; files they write themselves (caches) stay. Arenas are replaced as a whole.
+    for role, plugin in PLUGIN_DATA.items():
+        source = REPO / "content" / role / "data"
+        if inst["role"] == role and source.is_dir():
+            target = folder / "plugins" / plugin
+            shutil.rmtree(target / "Arenas", ignore_errors=True)
+            copy_tree(source, target)
     for name in ("config/paper-global.yml",):
         if (folder / name).exists():
             render(folder / name, {"FORWARDING_SECRET": secret})

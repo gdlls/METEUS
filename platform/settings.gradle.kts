@@ -20,5 +20,6 @@ include("probe")
 // Game and hub modules.
 include("lobby")
 include("pvp")
+include("bedwars")
 // The Velocity plugin.
 include("proxy")
