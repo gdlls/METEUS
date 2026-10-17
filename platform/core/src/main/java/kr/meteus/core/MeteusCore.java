@@ -122,6 +122,7 @@ public final class MeteusCore extends JavaPlugin {
         pm.registerEvents(anticheat, this);
         pm.registerEvents(cosmetics, this);
         pm.registerEvents(parkours, this);
+        pm.registerEvents(parkours.endless(), this);
         pm.registerEvents(quests, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(new RankPermissions(this), this);
@@ -151,6 +152,7 @@ public final class MeteusCore extends JavaPlugin {
     @Override
     public void onDisable() {
         instance = null;
+        if (parkours != null) parkours.endless().endAll();
         if (npcs != null) npcs.removeAll();
         if (holograms != null) holograms.removeAll();
         if (link != null) link.close();

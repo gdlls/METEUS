@@ -1,0 +1,219 @@
+{
+  "_source": "ajParkour 2.12.10 positions.yml, jumps.yml, blocks.yml, rewards.yml, config.yml (original pack)",
+  "areas": [
+    {
+      "id": "lobby",
+      "name": "로비",
+      "world": "lobby2",
+      "difficulty": "BALANCED",
+      "max": 1000,
+      "from": [
+        -14,
+        92,
+        -20
+      ],
+      "to": [
+        13,
+        72,
+        14
+      ],
+      "fall": {
+        "x": 0,
+        "y": 64,
+        "z": 0,
+        "yaw": 183.2,
+        "pitch": 11.2
+      }
+    },
+    {
+      "id": "pvp",
+      "name": "PvP 로비",
+      "world": "pvplobby",
+      "difficulty": "BALANCED",
+      "max": 1000,
+      "from": [
+        24,
+        98,
+        -14
+      ],
+      "to": [
+        -13,
+        143,
+        31
+      ],
+      "fall": {
+        "x": -6,
+        "y": 88,
+        "z": -8,
+        "yaw": 1.6,
+        "pitch": 6.7
+      }
+    },
+    {
+      "id": "tnt",
+      "name": "TNT 런 로비",
+      "world": "tntlobby",
+      "difficulty": "BALANCED",
+      "max": 1000,
+      "from": [
+        28,
+        82,
+        -12
+      ],
+      "to": [
+        -51,
+        30,
+        -47
+      ],
+      "fall": {
+        "x": 4,
+        "y": 23,
+        "z": -76,
+        "yaw": -355.7,
+        "pitch": -2.3
+      }
+    },
+    {
+      "id": "tb",
+      "name": "더 브릿지 로비",
+      "world": "tblobby",
+      "difficulty": "BALANCED",
+      "max": 1000,
+      "from": [
+        18,
+        98,
+        -18
+      ],
+      "to": [
+        -23,
+        140,
+        50
+      ],
+      "fall": {
+        "x": 0,
+        "y": 81,
+        "z": -1,
+        "yaw": -3.9,
+        "pitch": 18.2
+      }
+    },
+    {
+      "id": "tnt1",
+      "name": "TNT 런 로비",
+      "world": "tntlobby1",
+      "difficulty": "BALANCED",
+      "max": 20,
+      "from": [
+        65,
+        76,
+        -37
+      ],
+      "to": [
+        -2,
+        115,
+        30
+      ],
+      "fall": {
+        "x": 31,
+        "y": 62,
+        "z": 11,
+        "yaw": 278.7,
+        "pitch": 10.7
+      }
+    }
+  ],
+  "balancedStart": {
+    "medium": 10,
+    "hard": 30,
+    "expert": 70
+  },
+  "jumps": {
+    "easy": [
+      2,
+      2
+    ],
+    "medium": [
+      2,
+      3
+    ],
+    "hard": [
+      3,
+      4
+    ],
+    "expert": [
+      4,
+      5
+    ]
+  },
+  "palette": [
+    {
+      "id": "mossy_cobblestone",
+      "blocks": [
+        "MOSSY_COBBLESTONE"
+      ]
+    },
+    {
+      "id": "nether_brick",
+      "blocks": [
+        "NETHER_BRICKS"
+      ]
+    },
+    {
+      "id": "quartz_block",
+      "blocks": [
+        "QUARTZ_BLOCK"
+      ]
+    },
+    {
+      "id": "wood",
+      "blocks": [
+        "OAK_PLANKS"
+      ]
+    },
+    {
+      "id": "wool",
+      "blocks": [
+        "WHITE_WOOL",
+        "ORANGE_WOOL",
+        "MAGENTA_WOOL",
+        "LIGHT_BLUE_WOOL",
+        "YELLOW_WOOL",
+        "LIME_WOOL",
+        "PINK_WOOL",
+        "GRAY_WOOL",
+        "LIGHT_GRAY_WOOL",
+        "CYAN_WOOL",
+        "PURPLE_WOOL",
+        "BLUE_WOOL",
+        "BROWN_WOOL",
+        "GREEN_WOOL",
+        "RED_WOOL",
+        "BLACK_WOOL"
+      ]
+    },
+    {
+      "id": "red_sandstone",
+      "blocks": [
+        "RED_SANDSTONE"
+      ]
+    },
+    {
+      "id": "smooth_brick",
+      "blocks": [
+        "STONE_BRICKS"
+      ]
+    },
+    {
+      "id": "brick",
+      "blocks": [
+        "BRICKS"
+      ]
+    }
+  ],
+  "rewardEvery": 10,
+  "kickTime": 60,
+  "jumpsAhead": 1,
+  "jumpSound": "entity.chicken.egg",
+  "particle": "CLOUD",
+  "particleCount": 10
+}

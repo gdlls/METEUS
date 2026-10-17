@@ -48,6 +48,9 @@ public final class Sidebars implements Listener {
     private final MeteusCore core;
     private final Map<UUID, Board> shown = new ConcurrentHashMap<>();
     private volatile Function<Player, Board> provider;
+    /** Providers of games sharing a server (arcade): the first whose owner test accepts the player. */
+    private final List<Map.Entry<java.util.function.Predicate<Player>, Function<Player, Board>>> owned =
+        new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public Sidebars(MeteusCore core) {
         this.core = core;
@@ -60,6 +63,16 @@ public final class Sidebars implements Listener {
         this.provider = Objects.requireNonNull(provider);
     }
 
+    /** A provider for the players {@code owner} accepts (several games on one server); others get the main one. */
+    public void provider(java.util.function.Predicate<Player> owner, Function<Player, Board> provider) {
+        owned.add(Map.entry(Objects.requireNonNull(owner), Objects.requireNonNull(provider)));
+    }
+
+    private Function<Player, Board> providerFor(Player player) {
+        for (var e : owned) if (e.getKey().test(player)) return e.getValue();
+        return provider;
+    }
+
     private void refreshAll() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             boolean wants = core.profiles().find(player.getUniqueId())
@@ -70,7 +83,7 @@ public final class Sidebars implements Listener {
             }
             Board board;
             try {
-                board = provider.apply(player);
+                board = providerFor(player).apply(player);
             } catch (RuntimeException e) {
                 core.getLogger().warning("sidebar provider failed for " + player.getName() + ": " + e);
                 continue;

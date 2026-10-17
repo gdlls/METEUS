@@ -187,6 +187,80 @@
       "mode": "skywars",
       "stat": "xp",
       "unit": "XP"
+    },
+    {
+      "id": "bridge:1v1",
+      "game": "bridge",
+      "title": "더 브릿지 1v1",
+      "mode": "bridge:1v1"
+    },
+    {
+      "id": "bridge:2v2",
+      "game": "bridge",
+      "title": "더 브릿지 2v2",
+      "mode": "bridge:2v2"
+    },
+    {
+      "id": "bridge:4v4",
+      "game": "bridge",
+      "title": "더 브릿지 4v4",
+      "mode": "bridge:4v4"
+    },
+    {
+      "id": "bridge:wins",
+      "game": "bridge",
+      "title": "더 브릿지 승리",
+      "mode": "bridge",
+      "stat": "wins",
+      "unit": "승"
+    },
+    {
+      "id": "bridge:kills",
+      "game": "bridge",
+      "title": "더 브릿지 처치",
+      "mode": "bridge",
+      "stat": "kills",
+      "unit": "킬"
+    },
+    {
+      "id": "bridge:scored",
+      "game": "bridge",
+      "title": "더 브릿지 득점",
+      "mode": "bridge",
+      "stat": "scored",
+      "unit": "점"
+    },
+    {
+      "id": "tntrun:wins",
+      "game": "tntrun",
+      "title": "TNT 런 승리",
+      "mode": "tntrun",
+      "stat": "wins",
+      "unit": "승"
+    },
+    {
+      "id": "tntrun:games",
+      "game": "tntrun",
+      "title": "TNT 런 게임 수",
+      "mode": "tntrun",
+      "stat": "games",
+      "unit": "판"
+    },
+    {
+      "id": "buildbattle:wins",
+      "game": "buildbattle",
+      "title": "빌드 배틀 승리",
+      "mode": "buildbattle",
+      "stat": "wins",
+      "unit": "승"
+    },
+    {
+      "id": "buildbattle:points",
+      "game": "buildbattle",
+      "title": "빌드 배틀 최고 점수",
+      "mode": "buildbattle",
+      "stat": "highest_points",
+      "unit": "점"
     }
   ]
 }

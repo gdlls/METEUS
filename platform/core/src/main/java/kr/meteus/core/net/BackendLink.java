@@ -139,6 +139,13 @@ public final class BackendLink implements AutoCloseable {
         });
     }
 
+    /** The hint without taking it (games sharing a server look at it to see whose player this is). */
+    public java.util.Optional<String> peekArrivalHint(Player player) {
+        Arrival arrival = arrivals.get(player.getUniqueId());
+        if (arrival == null || System.currentTimeMillis() - arrival.at() > 30_000) return java.util.Optional.empty();
+        return java.util.Optional.of(arrival.hint());
+    }
+
     /** The hint sent with this player's transfer here (once; hints older than 30 s are dropped). */
     public java.util.Optional<String> takeArrivalHint(Player player) {
         Arrival arrival = arrivals.remove(player.getUniqueId());

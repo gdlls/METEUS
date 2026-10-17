@@ -1,0 +1,160 @@
+{
+  "_source": "TheBridge arenas.yml instances.condo",
+  "id": "condo",
+  "name": "Grand 1v1",
+  "world": "Condo",
+  "teamSize": 1,
+  "minPlayers": 2,
+  "mode": "POINTS",
+  "goal": 5,
+  "resetBlocks": 10,
+  "resetTime": 5,
+  "waiting": {
+    "world": "Condo",
+    "x": -31.638,
+    "y": 98.0,
+    "z": 1.187,
+    "yaw": -88.2,
+    "pitch": 0.0
+  },
+  "spectator": {
+    "world": "Condo",
+    "x": 0.479,
+    "y": 118.997,
+    "z": 0.476,
+    "yaw": 83.7,
+    "pitch": 0.0
+  },
+  "middle": {
+    "world": "Condo",
+    "x": 0.443,
+    "y": 93.0,
+    "z": 0.501,
+    "yaw": 268.2,
+    "pitch": 0.0
+  },
+  "border": [
+    [
+      -52,
+      81,
+      18
+    ],
+    [
+      50,
+      100,
+      -14
+    ]
+  ],
+  "bases": [
+    {
+      "color": "RED",
+      "area": [
+        [
+          21,
+          78,
+          15
+        ],
+        [
+          54,
+          116,
+          -19
+        ]
+      ],
+      "portal": [
+        [
+          40,
+          91,
+          -1
+        ],
+        [
+          37,
+          90,
+          2
+        ]
+      ],
+      "cage": [
+        [
+          36,
+          102,
+          -3
+        ],
+        [
+          32,
+          102,
+          3
+        ]
+      ],
+      "spawn": {
+        "world": "Condo",
+        "x": 34.507,
+        "y": 103.0,
+        "z": 1.555,
+        "yaw": 81.7,
+        "pitch": 0.0
+      },
+      "respawn": {
+        "world": "Condo",
+        "x": 34.524,
+        "y": 98.0,
+        "z": 0.43,
+        "yaw": 89.5,
+        "pitch": 0.0
+      }
+    },
+    {
+      "color": "BLUE",
+      "area": [
+        [
+          -21,
+          82,
+          -14
+        ],
+        [
+          -51,
+          118,
+          16
+        ]
+      ],
+      "portal": [
+        [
+          -40,
+          91,
+          1
+        ],
+        [
+          -36,
+          90,
+          -1
+        ]
+      ],
+      "cage": [
+        [
+          -32,
+          102,
+          -3
+        ],
+        [
+          -36,
+          102,
+          3
+        ]
+      ],
+      "spawn": {
+        "world": "Condo",
+        "x": -33.198,
+        "y": 103.0,
+        "z": -0.082,
+        "yaw": -48.6,
+        "pitch": 0.0
+      },
+      "respawn": {
+        "world": "Condo",
+        "x": -33.471,
+        "y": 98.0,
+        "z": 0.429,
+        "yaw": 274.1,
+        "pitch": 0.0
+      }
+    }
+  ]
+}

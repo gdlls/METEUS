@@ -105,6 +105,23 @@ public final class Parkours implements Listener {
             core.leaderboards().register(new Leaderboards.Board("parkour:" + c.id(), "parkour", c.name() + " 기록", "parkour:" + c.id(), null, ""));
         }
         Bukkit.getScheduler().runTaskTimer(core, this::actionBars, 2L, 2L);
+        endless = new Endless(core);
+    }
+
+    private final Endless endless;
+
+    /** The infinite parkour (ajParkour). */
+    public Endless endless() {
+        return endless;
+    }
+
+    /** Starts the infinite parkour in an area (null = the area of the player's world). */
+    public void startEndless(Player player, String area) {
+        if (active(player)) {
+            player.sendMessage(core.text().get("endless.busy"));
+            return;
+        }
+        endless.start(player, area);
     }
 
     ParkourRepository repository() {
@@ -117,7 +134,7 @@ public final class Parkours implements Listener {
     }
 
     public boolean active(Player player) {
-        return runs.containsKey(player.getUniqueId());
+        return runs.containsKey(player.getUniqueId()) || endless != null && endless.active(player);
     }
 
     // ---- world setup ----------------------------------------------------------------------------------
@@ -340,6 +357,14 @@ public final class Parkours implements Listener {
             .then(Commands.literal("checkpoint").executes(ctx -> { toCheckpoint((Player) ctx.getSource().getExecutor()); return Command.SINGLE_SUCCESS; }))
             .then(Commands.literal("reset").executes(ctx -> { reset((Player) ctx.getSource().getExecutor()); return Command.SINGLE_SUCCESS; }))
             .then(Commands.literal("leave").executes(ctx -> { quit((Player) ctx.getSource().getExecutor()); return Command.SINGLE_SUCCESS; }))
+            .then(Commands.literal("endless")
+                .executes(ctx -> { startEndless((Player) ctx.getSource().getExecutor(), null); return Command.SINGLE_SUCCESS; })
+                .then(Commands.argument("area", com.mojang.brigadier.arguments.StringArgumentType.word())
+                    .suggests((ctx, b) -> { endless.areas().forEach(a -> b.suggest(a.id())); return b.buildFuture(); })
+                    .executes(ctx -> {
+                        startEndless((Player) ctx.getSource().getExecutor(), com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "area"));
+                        return Command.SINGLE_SUCCESS;
+                    })))
             .then(Commands.literal("leaderboard").executes(ctx -> {
                 core.leaderboards().open((Player) ctx.getSource().getExecutor(), core.leaderboards().boards("parkour"), 0, null);
                 return Command.SINGLE_SUCCESS;

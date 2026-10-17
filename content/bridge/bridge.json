@@ -1,0 +1,26 @@
+{
+  "_source": "TheBridge 1.1.4-dev6 config.yml (original pack)",
+  "lobbyWorld": "tblobby",
+  "lobbySpawn": {
+    "world": "tblobby",
+    "x": 0.378,
+    "y": 81.0,
+    "z": -0.418,
+    "yaw": 5.0,
+    "pitch": 0.0
+  },
+  "startOnFull": 15,
+  "waitingTime": 60,
+  "gameplayTime": 500,
+  "endingTime": 10,
+  "fallDamage": false,
+  "foodLoss": false,
+  "fireworks": true,
+  "blockMaterial": "TERRACOTTA",
+  "bossbar": true,
+  "bowCooldown": 5,
+  "commandsAllowedInGame": [
+    "me",
+    "help"
+  ]
+}

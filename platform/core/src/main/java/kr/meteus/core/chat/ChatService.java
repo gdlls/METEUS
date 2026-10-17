@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -71,10 +72,22 @@ public final class ChatService implements Listener {
     }
 
     private volatile Scope scope;
+    /** Scopes of games sharing a server (arcade): the sender's game decides. */
+    private final List<Map.Entry<java.util.function.Predicate<Player>, Scope>> owned = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /** Replaces the chat scope (a game module sets its own; none = everyone on this server). */
     public void scope(Scope scope) {
         this.scope = scope;
+    }
+
+    /** A scope for senders {@code owner} accepts (several games on one server). */
+    public void scope(java.util.function.Predicate<Player> owner, Scope scope) {
+        owned.add(Map.entry(owner, scope));
+    }
+
+    private Scope scopeFor(Player sender) {
+        for (var e : owned) if (e.getKey().test(sender)) return e.getValue();
+        return scope;
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -123,7 +136,7 @@ public final class ChatService implements Listener {
 
         event.viewers().removeIf(viewer -> viewer instanceof Player v
             && core.profiles().find(v.getUniqueId()).map(p -> p.hasBlocked(sender.getUniqueId())).orElse(false));
-        Scope scope = this.scope;
+        Scope scope = scopeFor(sender);
         Component scopePrefix = Component.empty();
         if (scope != null) {
             String said = raw;

@@ -1,0 +1,160 @@
+{
+  "_source": "TheBridge arenas.yml instances.lighthouse4v4",
+  "id": "lighthouse4v4",
+  "name": "LightCity 4v4",
+  "world": "tblh4v4",
+  "teamSize": 4,
+  "minPlayers": 8,
+  "mode": "POINTS",
+  "goal": 5,
+  "resetBlocks": 10,
+  "resetTime": 5,
+  "waiting": {
+    "world": "tblh4v4",
+    "x": -20.174,
+    "y": 94.0,
+    "z": -0.099,
+    "yaw": 272.1,
+    "pitch": 0.0
+  },
+  "spectator": {
+    "world": "tblh4v4",
+    "x": 6.116,
+    "y": 106.122,
+    "z": 0.282,
+    "yaw": 269.2,
+    "pitch": 0.0
+  },
+  "middle": {
+    "world": "tblh4v4",
+    "x": 0.331,
+    "y": 93.0,
+    "z": 0.438,
+    "yaw": 91.1,
+    "pitch": 0.0
+  },
+  "border": [
+    [
+      45,
+      105,
+      11
+    ],
+    [
+      -45,
+      73,
+      -18
+    ]
+  ],
+  "bases": [
+    {
+      "color": "BLUE",
+      "area": [
+        [
+          -21,
+          86,
+          12
+        ],
+        [
+          -42,
+          106,
+          -17
+        ]
+      ],
+      "portal": [
+        [
+          -30,
+          93,
+          2
+        ],
+        [
+          -26,
+          93,
+          -2
+        ]
+      ],
+      "cage": [
+        [
+          -28,
+          101,
+          3
+        ],
+        [
+          -32,
+          101,
+          -3
+        ]
+      ],
+      "spawn": {
+        "world": "tblh4v4",
+        "x": -30.08,
+        "y": 102.0,
+        "z": 0.919,
+        "yaw": 269.7,
+        "pitch": 0.0
+      },
+      "respawn": {
+        "world": "tblh4v4",
+        "x": -27.927,
+        "y": 97.0,
+        "z": 0.656,
+        "yaw": 269.8,
+        "pitch": 0.0
+      }
+    },
+    {
+      "color": "RED",
+      "area": [
+        [
+          43,
+          99,
+          10
+        ],
+        [
+          19,
+          89,
+          -12
+        ]
+      ],
+      "portal": [
+        [
+          30,
+          93,
+          -2
+        ],
+        [
+          26,
+          93,
+          2
+        ]
+      ],
+      "cage": [
+        [
+          32,
+          101,
+          3
+        ],
+        [
+          28,
+          101,
+          -3
+        ]
+      ],
+      "spawn": {
+        "world": "tblh4v4",
+        "x": 30.844,
+        "y": 102.0,
+        "z": 0.543,
+        "yaw": 88.4,
+        "pitch": 0.0
+      },
+      "respawn": {
+        "world": "tblh4v4",
+        "x": 28.959,
+        "y": 97.0,
+        "z": 0.385,
+        "yaw": 88.8,
+        "pitch": 0.0
+      }
+    }
+  ]
+}

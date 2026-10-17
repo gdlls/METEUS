@@ -1,0 +1,319 @@
+{
+  "_source": "TheBridge KitRegistry + kits.yml",
+  "kits": [
+    {
+      "id": "bridge",
+      "name": "브릿지",
+      "description": "누구나 아는 기본 브릿지 키트!",
+      "icon": "GOLDEN_APPLE",
+      "unlock": {
+        "type": "free"
+      },
+      "maxHealth": 20,
+      "armor": "team",
+      "items": [
+        {
+          "type": "STONE_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "infinity": 10
+          }
+        },
+        {
+          "type": "ARROW",
+          "slot": 9
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "GOLDEN_APPLE",
+          "amount": 5
+        }
+      ]
+    },
+    {
+      "id": "light_tank",
+      "name": "라이트 탱크",
+      "description": "견습 탱커입니다! 철 갑옷과 체력 13칸.",
+      "icon": "LEATHER_CHESTPLATE",
+      "unlock": {
+        "type": "free"
+      },
+      "maxHealth": 26,
+      "armor": "iron",
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "COOKED_PORKCHOP",
+          "amount": 8
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "archer",
+      "name": "궁수",
+      "description": "무한 활과 화살, 가죽 갑옷, 나무 검으로 시작합니다. 활 재사용 대기 3초.",
+      "icon": "BOW",
+      "unlock": {
+        "type": "level",
+        "level": 2
+      },
+      "armor": "team",
+      "bowCooldown": 3,
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "infinity": 10
+          }
+        },
+        {
+          "type": "ARROW",
+          "slot": 9
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "COOKED_BEEF",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "id": "healer",
+      "name": "힐러",
+      "description": "치유 물약과 재생 물약으로 팀원을 치료할 수 있습니다.",
+      "icon": "POPPY",
+      "unlock": {
+        "type": "level",
+        "level": 6
+      },
+      "armor": "team",
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "COOKED_PORKCHOP",
+          "amount": 8
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "healing"
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "regeneration"
+        }
+      ]
+    },
+    {
+      "id": "medium_tank",
+      "name": "미디엄 탱크",
+      "description": "체력 16칸과 철 갑옷으로 시작합니다. 잃을 하트가 넉넉해요!",
+      "icon": "IRON_CHESTPLATE",
+      "unlock": {
+        "type": "level",
+        "level": 12
+      },
+      "maxHealth": 32,
+      "armor": "iron",
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "COOKED_PORKCHOP",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "id": "terminator",
+      "name": "터미네이터",
+      "description": "힘 물약과 강력한 뼈로 다른 플레이어를 쉽게 처치하세요!",
+      "icon": "ANVIL",
+      "unlock": {
+        "type": "level",
+        "level": 20
+      },
+      "armor": "team",
+      "items": [
+        {
+          "type": "STONE_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "BONE",
+          "enchants": {
+            "sharpness": 3,
+            "knockback": 4
+          }
+        },
+        {
+          "type": "COOKED_PORKCHOP",
+          "amount": 8
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "strength"
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "regeneration"
+        }
+      ]
+    },
+    {
+      "id": "hardcore",
+      "name": "하드코어",
+      "description": "체력 5칸. 왜 하드코어인지 직접 확인하세요.",
+      "icon": "PLAYER_HEAD",
+      "unlock": {
+        "type": "level",
+        "level": 100
+      },
+      "maxHealth": 10,
+      "armor": "team",
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "healing"
+        },
+        {
+          "type": "COOKIE",
+          "amount": 10
+        }
+      ]
+    },
+    {
+      "id": "premium_hardcore",
+      "name": "프리미엄 하드코어 마스터",
+      "description": "OP 검으로 대부분을 한 방에! 체력 3칸, 고수 전용입니다.",
+      "icon": "DIAMOND_SWORD",
+      "unlock": {
+        "type": "rank",
+        "rank": "VIP"
+      },
+      "maxHealth": 6,
+      "items": [
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 5
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "naked",
+      "name": "와일드 네이키드",
+      "description": "갑옷은 입을 수 없지만 더 강한 철 검으로 시작합니다.",
+      "icon": "IRON_SWORD",
+      "unlock": {
+        "type": "rank",
+        "rank": "VIP"
+      },
+      "noArmor": true,
+      "items": [
+        {
+          "type": "IRON_SWORD",
+          "enchants": {
+            "sharpness": 6,
+            "fire_aspect": 2,
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 4
+          }
+        }
+      ]
+    }
+  ]
+}
