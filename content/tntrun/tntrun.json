@@ -1,0 +1,36 @@
+{
+  "_source": "ajTNTRun 1.3.3 config.yml (original pack)",
+  "lobbyWorld": "tntlobby1",
+  "lobbySpawn": {
+    "x": 0.599,
+    "y": 62.0,
+    "z": 0.437,
+    "yaw": -89.1,
+    "pitch": 29.1
+  },
+  "minPlayers": 2,
+  "lobbyCountdown": 30,
+  "plateCountdown": 10,
+  "endDuration": 10,
+  "blockFallDelay": 10,
+  "airEliminateTime": 10,
+  "blockPvp": true,
+  "countdownSound": {
+    "sound": "block.note_block.pling",
+    "pitch": 2.0
+  },
+  "startSound": {
+    "sound": "entity.ender_dragon.growl",
+    "pitch": 1.0
+  },
+  "commandsAllowedInGame": [
+    "atr",
+    "tntrun",
+    "tr",
+    "msg",
+    "r",
+    "w",
+    "whisper",
+    "tell"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "_source": "ajTNTRun arenas.yml Arenas.tnt1",
+  "id": "tnt1",
+  "name": "TNT 런 3",
+  "world": "tnt5",
+  "maxPlayers": 8,
+  "start": {
+    "x": 18.31,
+    "y": 98.0,
+    "z": -17.234,
+    "yaw": -96.1,
+    "pitch": 18.5
+  },
+  "waiting": {
+    "x": 17.211,
+    "y": 111.0,
+    "z": -18.674,
+    "yaw": 10.2,
+    "pitch": 22.6
+  },
+  "box": [
+    [
+      32,
+      105,
+      -2
+    ],
+    [
+      3,
+      64,
+      -31
+    ]
+  ]
+}

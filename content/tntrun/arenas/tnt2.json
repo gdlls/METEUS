@@ -1,0 +1,33 @@
+{
+  "_source": "ajTNTRun arenas.yml Arenas.tnt2",
+  "id": "tnt2",
+  "name": "TNT 런 2",
+  "world": "tnt4",
+  "maxPlayers": 16,
+  "start": {
+    "x": -17.463,
+    "y": 62.0,
+    "z": -3.641,
+    "yaw": -94.4,
+    "pitch": 16.5
+  },
+  "waiting": {
+    "x": -17.463,
+    "y": 62.0,
+    "z": -3.641,
+    "yaw": -94.4,
+    "pitch": 16.5
+  },
+  "box": [
+    [
+      -62,
+      124,
+      75
+    ],
+    [
+      66,
+      14,
+      -69
+    ]
+  ]
+}

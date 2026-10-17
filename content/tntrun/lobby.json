@@ -1,0 +1,64 @@
+{
+  "world": "tntlobby1",
+  "npcs": [
+    {
+      "id": "216",
+      "x": 10.5,
+      "y": 62.0,
+      "z": -1.5,
+      "yaw": 55.3339,
+      "title": "<red><bold>TNT 런</bold></red>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "play"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzNTQyNjI5MTgxNCwKICAicHJvZmlsZUlkIiA6ICIyODA3ODZhYzgzNmE0OGUxOGFiZGZiODE1ZDA5MzlkZiIsCiAgInByb2ZpbGVOYW1lIiA6ICJpZGsiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZmYzNWUxZDc5NmQ3NzM2YzYyNTBlMzU5MTc0NzUzMGRjNDIzMTYyMTNlNmYzNWYzMmE4NTQwOTU3Mzg1OTYyOSIKICAgIH0sCiAgICAiQ0FQRSIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTUzY2FjOGI3NzlmZTQxMzgzZTY3NWVlMmI4NjA3MWE3MTY1OGYyMTgwZjU2ZmJjZThhYTMxNWVhNzBlMmVkNiIKICAgIH0KICB9Cn0=",
+        "signature": "OZTcSBwWDzi9oMCnTw5HKFkR8WtVnwJN0RB62xE4vmvZoT+wKIQVL0qf0R/vNa+bGTsFCJPSQmmeRrNN5VIhk7LIHHdsyLgNdw2QnpdD3dC1CVo4KRKrp66cBKBXPQFgAZ+c0Q5YLSKSvE0Jwkd6+Xqqcawn423BoYf5GGU4M/nwYIAGE12DFoZuPgAGpLJlWrTediPF1y8W8fHF1l2k0zn7fazhmGh4SEhjbvuAycRmWLjqVQFFEYLdwLZ5AuNf4F1MOq8CPtSztejhq/clpVg84x0azL8dE+BAD4cL/Y9zOrGsifXXW61VdPmeO4/t1/QB3jX32k/nZvaZZjK0co3ce6jCiNa/qn4hrF09ROZzfuvBMmDqhzEpO0H4jE5pywJbFLIOa9JTXYgPnD6GdUGEjUxjWc+uRKFJ3+i2B6SYxaADIYPKN9WkAZYjEhjJ0wwRFaLEVoVW4yBjfOKAvqpZLfKz7eehcHAJHLSXKJk2+YxeT70/h+9Wyxr/J7g0nbgw7lKBLoDx6wR7fULYQ76g1I1qIoWVwuE1LrI4V2N/PxZVYowFguaj22llOXABJ08xbNy6ZbdyewTgAJVrgPQoiVTcs3iB70REv24KC0cbEr5gg0AqdGQAHN5XN+5WfZ67MSnIXepZ0EeVjERMdOPxl6jrc0V6hE0ujR3c0xM="
+      }
+    },
+    {
+      "id": "234",
+      "x": 10.5,
+      "y": 62.0,
+      "z": 2.5,
+      "yaw": 155.1145,
+      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>뒤로 가기</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "lobby"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4Mzc0NTg1MywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
+        "signature": "bexeY/fYf3eRLro41iQNXpWoKiIDz/jaqFF2IWmOrcY59OHkwNCh7t9AhRzT/0C/6LzRnBVg7BFnWZszxZTlJOCsD/uQYXsy7Nz7RLEpXXl/5VVD6R5d2k6zDqYnaJo6dVEL8wL9Jl1yTIq7sT/kHDz1iuu0ZhYCHJHaJKKUm6THB56YiboT+d8QDgTrvpP4wI4S2oH38UEmHvnohKKoVMEqXjO3tOPLueR7a4ZKMz4jfSa4DBVW4fbMWdsXxWjQ8EtcvWFRJRDLsLGUcPmwUltuHARtpypqqFLxz73w7/wzz6mM7sW9prLGx+qFvzAaxMfRSYytHmUod/QdZZgMg70k+vhhsvz6vDQOLfU9c7HGG3WTrKor8jXMp2nCs/YiZCUVIP5xegEgybS3CPMmxPFQdLl6o/9rFLlR0CywazaQtMQKB/YNthJjk6aIhNJziXcMhfkUI15XPCtZw7Epx8aObMCW5D8GG5WuC+hyIpZYzExHgN9p8MUzKYd29HY0RW2u+izkErcrc3QnnIl4b5ZXbxYXzkf8QHbBlxHv72iv00IVY/pc+eCTrxMVRHZFpj8pgZcpwSW6Lri7XKfbpDHLx3HS+mRnTDkYP1r/LrDyf5r8CJkfXBTQRPXohXUsTF/Pa4jXPnB+eXOdhWCgNEukeKyUkoyGopfSiRrGVis="
+      }
+    },
+    {
+      "id": "242",
+      "x": 34.5,
+      "y": 62.0,
+      "z": 11.5,
+      "yaw": -151.3672,
+      "title": "<gold><bold>무한 파쿠르</bold></gold>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "parkour",
+        "area": "tnt1"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDgzMDA4NjcyNywKICAicHJvZmlsZUlkIiA6ICI0MDMzMTI4YTJkYWQ0YzBjYWIxYWJlMTY3ZTYwYWI5MyIsCiAgInByb2ZpbGVOYW1lIiA6ICJEYXMiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzhjNGZiYmRiMmRhYjFhMzIzNDc2M2QyMjBlNDNhZTE1MGZiNDIxZDAwYmEyMjQ1NWJhNGNmNGI3YTkxMzhhOCIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
+        "signature": "XFmnm/ElEDc1asEnQdTyvyEQTYCFqiNkHZohMPseAGgeku1COhQPoNkf+Qq6w6aS2Hju4G99Paus739duQ+4msEV2zFWmUuC1wE8lE1H0sMZnzxX0dxeI3WomjE5K4FfKjPn1MiLR9FrqDkJWvcaCCxComBzibrRAu8Qatg9kGJtq9wh0UQlFVl906ftLwMj9MtY0hEPaUj4OT/0OM8wxNNMIlMJzI6soe/w0hFaTQxhu9FOLa3tXhzjp6lkccANY/5JiaKdPor04jFUK1r/UW8ppgl3j6uxOkyg2eE2rHLzJCzHYhEfsxc3KHCBndE5j4+o+6p965JrgaORaPHvXDAuX39If/BMAMfqO3oAf1TdKhOV9hqroXS6Jsqi1xzzC4fA+Y+dFplaworgGU5IP3aOfpj9u0uhZg5Pn0ojxVG21mshE9wRS8d8SlwCk9nusqJyHLotHt4zM/MkAMEdR/meZCO56n92FgpdPGZolonAKaQ+OAjg2jyHEpb3NF4Uv3kdUK8Cm8xoGkFzi1VKd9HlqvBu/7IsQSzkBSOlIHZk29sFuxU3m+Y6EnKjnchKxRK2fLS61yu/Xst9PtLbnwMIqV2e5OEI/X4kqEGttkrYF9crq7ueA4A5+L6KphVg8iLlgVSE7EL1SpuI8YfKMKfsdYw4hnE9hYGUvvK6LdY="
+      }
+    }
+  ],
+  "boards": [
+    {
+      "id": "tr",
+      "board": "tntrun:wins",
+      "x": 21.931,
+      "y": 66.236,
+      "z": -6.7,
+      "title": "<aqua><bold>최다 승리</bold></aqua>"
+    }
+  ]
+}

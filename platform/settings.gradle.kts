@@ -23,5 +23,6 @@ include("pvp")
 include("bedwars")
 include("skywars")
 include("bridge")
+include("tntrun")
 // The Velocity plugin.
 include("proxy")

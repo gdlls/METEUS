@@ -1,0 +1,12 @@
+name: MeteusTntRun
+version: '${version}'
+main: kr.meteus.tntrun.MeteusTntRun
+api-version: '1.21.11'
+description: METEUS TNT Run (ajTNTRun 1.3.3 rules)
+authors: [METEUS]
+dependencies:
+  server:
+    MeteusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

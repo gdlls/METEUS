@@ -1,0 +1,33 @@
+{
+  "_source": "ajTNTRun arenas.yml Arenas.tnt",
+  "id": "tnt",
+  "name": "TNT 런 1",
+  "world": "tnt",
+  "maxPlayers": 16,
+  "start": {
+    "x": 1.293,
+    "y": 85.0,
+    "z": 0.018,
+    "yaw": 187.8,
+    "pitch": 25.2
+  },
+  "waiting": {
+    "x": 1.293,
+    "y": 85.0,
+    "z": 0.018,
+    "yaw": 187.8,
+    "pitch": 24.1
+  },
+  "box": [
+    [
+      18,
+      118,
+      -16
+    ],
+    [
+      -17,
+      8,
+      19
+    ]
+  ]
+}

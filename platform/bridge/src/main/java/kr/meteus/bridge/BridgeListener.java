@@ -58,21 +58,40 @@ final class BridgeListener implements Listener {
 
     // ---- arriving and leaving -----------------------------------------------------------------------
 
+    /**
+     * Arrivals: a player sent for "bridge" (the hint may come just before or just after the join) goes to
+     * tblobby, with a size straight into a match. When this is the server's default game, a player who
+     * arrived for no game and is still in the main world a moment later comes here too.
+     */
     @EventHandler(priority = EventPriority.HIGH)
     public void onJoin(PlayerJoinEvent event) {
-        Player p = event.getPlayer();
+        claim(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onProfile(kr.meteus.core.profile.ProfileChangeEvent event) {
+        if (!event.join()) return;
+        Player p = event.player();
+        if (claim(p) || !plugin.isDefaultGame()) return;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline() && p.getWorld().equals(Bukkit.getWorlds().getFirst()) && MeteusCore.get().link().peekArrivalHint(p).isEmpty()) {
+                plugin.send(p);
+            }
+        }, 10L);
+    }
+
+    private boolean claim(Player p) {
         String hint = MeteusCore.get().link().peekArrivalHint(p).orElse("");
-        boolean mine = hint.equals("bridge") || hint.startsWith("bridge:");
-        if (!mine && !(hint.isEmpty() && plugin.isDefaultGame())) return;
-        if (mine) MeteusCore.get().link().takeArrivalHint(p);
-        plugin.lobby().send(p);
-        plugin.refreshStats(p, false);
+        if (!hint.equals("bridge") && !hint.startsWith("bridge:")) return false;
+        MeteusCore.get().link().takeArrivalHint(p);
+        plugin.send(p);
         if (hint.startsWith("bridge:")) {
             String group = hint.substring("bridge:".length());
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (p.isOnline() && game(p) == null && Games.GROUPS.contains(group)) plugin.games().joinGroup(p, group);
             }, 10L);
         }
+        return true;
     }
 
     @EventHandler
