@@ -48,6 +48,35 @@ public final class ChatService implements Listener {
         this.core = core;
     }
 
+    /** Who hears a message and what goes in front of it (a game's team or spectator chat). */
+    public interface Scope {
+        boolean hears(Player sender, Player viewer);
+
+        /** Text before the line ("[팀] "), or empty. */
+        Component prefix(Player sender);
+
+        /** As {@link #hears(Player, Player)}, knowing the message (a "!" shout reaches the whole match). */
+        default boolean hears(Player sender, Player viewer, String raw) {
+            return hears(sender, viewer);
+        }
+
+        default Component prefix(Player sender, String raw) {
+            return prefix(sender);
+        }
+
+        /** The message with any scope marker removed (e.g. "!" for all in the match). */
+        default String message(Player sender, String raw) {
+            return raw;
+        }
+    }
+
+    private volatile Scope scope;
+
+    /** Replaces the chat scope (a game module sets its own; none = everyone on this server). */
+    public void scope(Scope scope) {
+        this.scope = scope;
+    }
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         Player sender = event.getPlayer();
@@ -94,12 +123,21 @@ public final class ChatService implements Listener {
 
         event.viewers().removeIf(viewer -> viewer instanceof Player v
             && core.profiles().find(v.getUniqueId()).map(p -> p.hasBlocked(sender.getUniqueId())).orElse(false));
+        Scope scope = this.scope;
+        Component scopePrefix = Component.empty();
+        if (scope != null) {
+            String said = raw;
+            event.viewers().removeIf(viewer -> viewer instanceof Player v && !scope.hears(sender, v, said));
+            scopePrefix = scope.prefix(sender, said);
+            raw = scope.message(sender, raw);
+        }
         Component line = core.text().get("chat.format",
             Messages.styled("prefix", rank == Rank.DEFAULT ? "" : rank.prefix() + " "),
             Messages.color("namecolor", rank.nameColor()),
             Messages.arg("name", profile.displayName()),
             Messages.arg("message", raw));
-        event.renderer((source, displayName, message, viewer) -> line);
+        Component shown = scope == null ? line : scopePrefix.append(line);
+        event.renderer((source, displayName, message, viewer) -> shown);
 
         String lower = raw.toLowerCase(Locale.ROOT);
         if (lower.contains("@")) {

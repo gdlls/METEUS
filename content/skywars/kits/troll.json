@@ -1,0 +1,63 @@
+{
+  "id": "troll",
+  "name": "트롤",
+  "icon": "COBWEB",
+  "armor": [
+    {
+      "type": "LEATHER_BOOTS"
+    },
+    {
+      "type": "LEATHER_LEGGINGS"
+    },
+    {
+      "type": "LEATHER_CHESTPLATE"
+    },
+    {
+      "type": "LEATHER_HELMET"
+    }
+  ],
+  "items": [
+    {
+      "type": "COBWEB",
+      "amount": 16
+    },
+    {
+      "type": "FIREWORK_ROCKET",
+      "amount": 5
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

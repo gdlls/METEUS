@@ -1,0 +1,12 @@
+name: MeteusSkyWars
+version: '${version}'
+main: kr.meteus.skywars.MeteusSkyWars
+api-version: '1.21.11'
+description: METEUS SkyWars (SkyWarsReloaded 5.6.29 rules)
+authors: [METEUS]
+dependencies:
+  server:
+    MeteusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true

@@ -60,6 +60,7 @@ public final class MeteusCore extends JavaPlugin {
     private kr.meteus.core.parkour.Parkours parkours;
     private kr.meteus.core.anticheat.Anticheat anticheat;
     private kr.meteus.core.quest.Quests quests;
+    private ChatService chat;
 
     /** The running core (modules load after it, so this is set whenever they run). */
     public static MeteusCore get() {
@@ -124,7 +125,8 @@ public final class MeteusCore extends JavaPlugin {
         pm.registerEvents(quests, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(new RankPermissions(this), this);
-        pm.registerEvents(new ChatService(this), this);
+        chat = new ChatService(this);
+        pm.registerEvents(chat, this);
         pm.registerEvents(sidebars, this);
         pm.registerEvents(nameTags, this);
         pm.registerEvents(tabList, this);
@@ -218,6 +220,8 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.anticheat.Anticheat anticheat() { return anticheat; }
 
     public kr.meteus.core.quest.Quests quests() { return quests; }
+
+    public ChatService chat() { return chat; }
 
     /**
      * Messages for a module: the shared bundle (from the core jar) plus the module's own

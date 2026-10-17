@@ -1,0 +1,39 @@
+{
+  "_source": "SkyWarsReloaded 5.6.29 config.yml (original pack)",
+  "lobbyWorld": "swlobby7",
+  "lobbySpawn": [
+    292.475,
+    75.062,
+    255.703,
+    2.9,
+    0.0
+  ],
+  "waitTimer": 15,
+  "pvpTimer": 10,
+  "quickDeathY": -10,
+  "snowballDamage": 1,
+  "eggDamage": 1,
+  "timeAfterMatch": 15,
+  "showHealth": true,
+  "coinsForWin": 5,
+  "coinsForKill": 1,
+  "xpForWin": 5,
+  "xpForKill": 1,
+  "modifiers": {
+    "strength": 1,
+    "speed": 2,
+    "jump": 2
+  },
+  "tauntCooldown": 10,
+  "maxChestItems": 26,
+  "maxDoubleChestItems": 53,
+  "fireworks": true,
+  "kitVoting": true,
+  "spectate": true,
+  "teamCageMaterial": "WOOL",
+  "commandsAllowedInGame": [
+    "msg",
+    "r",
+    "sw quit"
+  ]
+}

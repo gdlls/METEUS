@@ -1,0 +1,57 @@
+{
+  "id": "armorer",
+  "name": "갑옷 장인",
+  "icon": "GOLDEN_HELMET",
+  "armor": [
+    {
+      "type": "GOLDEN_BOOTS"
+    },
+    {
+      "type": "GOLDEN_LEGGINGS"
+    },
+    {
+      "type": "GOLDEN_CHESTPLATE"
+    },
+    {
+      "type": "GOLDEN_HELMET"
+    }
+  ],
+  "items": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

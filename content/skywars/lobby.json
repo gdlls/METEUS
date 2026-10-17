@@ -1,0 +1,97 @@
+{
+  "world": "swlobby7",
+  "npcs": [
+    {
+      "id": "225",
+      "x": 286.5,
+      "y": 77.0,
+      "z": 305.5,
+      "yaw": 128.9457,
+      "title": "<aqua><bold>솔로</bold></aqua>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "mode",
+        "mode": "solo"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTk2Mjk5MSwKICAicHJvZmlsZUlkIiA6ICI0Y2E1OTAyY2Y3YjM0OWRmYWU0YzU0NmJiNzU1NTE2NSIsCiAgInByb2ZpbGVOYW1lIiA6ICJCN1AiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNGM0MTdiMmI0MTNhZjU4NzljZDliN2Y2YjkxNDBmNmM1OTQyNGZhODhkN2E5MzI2MjVlMGM3MDYxODZmNjNhNiIKICAgIH0KICB9Cn0=",
+        "signature": "C2D5zED3P3ZB6dawndVVVpuceUuxBo0u6EiZWeuVz56W178jb4q+iXmp0mdO1rpXBgwvEfcytv61tQMf8gti9v7/Lknzilsf+ce3VTmIFBDee6r3ZPYVjhcH4PaIqcegv0MEiuJyH32IcVy2geX5zULBMXTZ0FRT+BpL7PRZ1F5CGfdsyrFyA96HHkQi7GPP4nDOuhXk4JJY2/r3hyCx4PGArAC9AGMZFpb6KLkUWEV1QI3N7dvrur1ViwCu4smrWQwFneW5PdNjI/LdP+iPrHJAnei738DkKhUoGihsEgkPisYbaqudpuZ6rjSQMkBll09eWGNUyrVGrMk0EvSlZyAzQSoeHW/3hJMaQKscV+kfVLT3DO7nwbfVa35ifCw9BcNAtkNzW/a68OxrczkJT+AeHdRDCapjMQx6V2N7kiQv8x/yojhpC5eLa92n3f8lzPVIm+k+RekxX1QxCPcz/3A5r/iYT8yXjtiP8SI91pvM1p6SLsrwIKKaTkqyfDoFpVHvvO59hQCvmn+PfRFTWSVAAGp/us3EEqjG8TOMcSNB3HWsaz7Nu0r5sJcfS8vZo/3EhUpXbzf9XhRMjkPETDoUiPAEBrMkOI35NdiRyht9T/bhq2RpB588JeVUN3gAo79QAOxcx5DwEmn6ALilK0B39NWALsRef2p1Gz8pyXo="
+      }
+    },
+    {
+      "id": "226",
+      "x": 299.5,
+      "y": 77.0,
+      "z": 305.5,
+      "yaw": -179.679,
+      "title": "<aqua><bold>팀 (2인)</bold></aqua>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "mode",
+        "mode": "team"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTk0Mzk5OSwKICAicHJvZmlsZUlkIiA6ICJjYjIzYjEwMzk1MGM0MDE4ODNkMmU2OTA1NzZlOWU5ZiIsCiAgInByb2ZpbGVOYW1lIiA6ICJuaWthbGwiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzI1MzJmN2YwMDgzZDJmMjg1NjdhZTExYTJkMDRiZGQzYWYwNzYwZjljNzRhMDI5YWEyODdjZDY3NTg1MmJiMCIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
+        "signature": "MwLi/7BdSqTHMWgVrxbBlbCYl/cWdMBCUvur+J0rOhe/BY4BG6oOTeX/vNQVdCpIrfQlkS78cQPetdoCF0ocDyiwVSaIpYBHN4RLeB3GGtcuQuG0dWuppRDxF+xp5BIBE0G14kREprn0wLqyHWpQn4XFOg7Nb73cb8jX/L1UvldL6SwzcTseyEG58rJsvDM0C9QE/xODahbXjFa+KGPaVL+LDOmHJ7mztUYfYdlw4VQDVk3O+ir5WorREqu5YWiPnE/d9UEZsbD4UgGYwCA0eNXN2rNvH1Hk8cs+68tlqWX9Pv5l4TFxTP9laU7dPoedZpFZ1sfvX+c72Sx++pFBWLN7orLFz03qm+MUn87TfrhV8JVQSMrMxm3AmP1T0ezpsHhurcO44sKf5gmWziJuWAB/Imw+0bh0xFitXLQtN5tBiND1F4qyIAbjCZ7GafdAmHNdPOGGcDPk5b0PCwa5ouI/zvSDyukLUyORc16OsZ4DYFYVqGc2c/MtJh/DOu0zbMGQQUAXmUUkwRr3GLaeviaUYLpMGeUzER+ggX4e7P3bXo/tkxTJyoydM/4ipTilddxHDQGZJxoeYvkUT59O3+XhYJEWlxuRK3LQk1yYf+94SbxnL/NDIZxFRHQbSzO2HwJUOEOMWPNJ9xb8tWMZbqFYnSKpI5hD2jUwAEngUaE="
+      }
+    },
+    {
+      "id": "228",
+      "x": 283.5,
+      "y": 73.0,
+      "z": 291.5,
+      "yaw": -179.6892,
+      "title": "<light_purple><bold>치장품</bold></light_purple>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "cosmetics"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTc5NDM1MCwKICAicHJvZmlsZUlkIiA6ICI4ZWRjNzc3NjE2ZGI0NGQzYjQ5YjMzYTliMWFmZGMwZCIsCiAgInByb2ZpbGVOYW1lIiA6ICJibGFja2dvc3QiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNjU5MDZmYTUwNmVhYmJmNzZjMzgyMTZhNjViNDU0NzdlNzczZjcyYmUyNDA2ZmYwY2U3ZDIwMzcxMmMwMDU0NSIKICAgIH0KICB9Cn0=",
+        "signature": "nR2m50/85dzcgeoouo7Kkc6aj3e87NTGb762ZRycLmNNggO8iMyb7ni/Lmf6G0ciLulRoarJFNE+D/ElOryXiHJPfzhJMdDyt//QlZFfGQzIc79s8ka3on/eFqutC8MlbIiQiptpDnj5z+bDVipj9oL/GpVoCNgLMejctWnvsFPrc9Nh2A0jCSwPwnEU87n/mqyzWvgMZ+vPGJ5oUhAF9JooMgNQU+JHNVOlsF6qQGoHzwL1/tbAOdHceb2WNmq+uO8mf6I19YEktVcfH8KlXcqENA47hF24/nggpKAKfHU/d2OeaRpmUV/J3M4Uee7fdBbE4oWc/S6f7RdzxE0mWLrEGfg/15FCRfA+BngiYGWV02iNBCJ7gpF1/ahqcvKazK1DNnYu+pLQcUzjMmEX/4173gzS/9qUHHrTC13yeTWGsdBOVQIMhJ1MZyZJpGlc87fngS+MpZq7lRrMZHottWzQWX3wCNmAvdMqOLKNmUaOPGCPK7243GLf3/psCZYAJmUQw6v7x97HfrKEaCbWchD5i0hMRgIo8ctaQDkNJpUmZcaPGAezBuRyvZZ4Jp+wzMsGYQsJaZuDgNTdcfaFOxjz6Y1auYlwEm1b42P4Lsv9Lv7HAdVEDor6HRN3ZqRiqZZQ4C9eqRgutRdVQGS9H8ZyUQX2mHATj2NP6Fgicqo="
+      }
+    },
+    {
+      "id": "229",
+      "x": 300.5,
+      "y": 73.0,
+      "z": 292.5,
+      "yaw": -167.1717,
+      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "subtitle": "<gold>\\<\\< </gold><yellow><bold>뒤로 가기</bold></yellow><gold> >></gold>",
+      "action": {
+        "type": "lobby"
+      },
+      "skin": {
+        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4Mzc0NTg1MywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
+        "signature": "bexeY/fYf3eRLro41iQNXpWoKiIDz/jaqFF2IWmOrcY59OHkwNCh7t9AhRzT/0C/6LzRnBVg7BFnWZszxZTlJOCsD/uQYXsy7Nz7RLEpXXl/5VVD6R5d2k6zDqYnaJo6dVEL8wL9Jl1yTIq7sT/kHDz1iuu0ZhYCHJHaJKKUm6THB56YiboT+d8QDgTrvpP4wI4S2oH38UEmHvnohKKoVMEqXjO3tOPLueR7a4ZKMz4jfSa4DBVW4fbMWdsXxWjQ8EtcvWFRJRDLsLGUcPmwUltuHARtpypqqFLxz73w7/wzz6mM7sW9prLGx+qFvzAaxMfRSYytHmUod/QdZZgMg70k+vhhsvz6vDQOLfU9c7HGG3WTrKor8jXMp2nCs/YiZCUVIP5xegEgybS3CPMmxPFQdLl6o/9rFLlR0CywazaQtMQKB/YNthJjk6aIhNJziXcMhfkUI15XPCtZw7Epx8aObMCW5D8GG5WuC+hyIpZYzExHgN9p8MUzKYd29HY0RW2u+izkErcrc3QnnIl4b5ZXbxYXzkf8QHbBlxHv72iv00IVY/pc+eCTrxMVRHZFpj8pgZcpwSW6Lri7XKfbpDHLx3HS+mRnTDkYP1r/LrDyf5r8CJkfXBTQRPXohXUsTF/Pa4jXPnB+eXOdhWCgNEukeKyUkoyGopfSiRrGVis="
+      }
+    }
+  ],
+  "boards": [
+    {
+      "id": "Swk",
+      "board": "skywars:kills",
+      "x": 301.711,
+      "y": 77.25,
+      "z": 275.335,
+      "title": "<aqua><bold>최다 처치</bold></aqua>"
+    },
+    {
+      "id": "Swl",
+      "board": "skywars:xp",
+      "x": 301.615,
+      "y": 77.25,
+      "z": 282.003,
+      "title": "<aqua><bold>최고 레벨 플레이어</bold></aqua>"
+    },
+    {
+      "id": "Sww",
+      "board": "skywars:wins",
+      "x": 302.137,
+      "y": 77.25,
+      "z": 288.734,
+      "title": "<aqua><bold>최다 승리</bold></aqua>"
+    }
+  ]
+}

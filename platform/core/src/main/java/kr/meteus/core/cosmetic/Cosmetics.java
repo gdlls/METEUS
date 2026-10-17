@@ -46,7 +46,12 @@ public final class Cosmetics implements Listener {
         KILL_EFFECT("처치 효과", "<red>", Material.REDSTONE),
         DEATH_EFFECT("사망 효과", "<gray>", Material.BONE),
         WIN_CELEBRATION("승리 축하", "<gold>", Material.FIREWORK_ROCKET),
-        KILL_MESSAGE("킬 메시지", "<yellow>", Material.NAME_TAG);
+        KILL_MESSAGE("킬 메시지", "<yellow>", Material.NAME_TAG),
+        KILL_SOUND("킬 사운드", "<light_purple>", Material.NOTE_BLOCK),
+        WIN_SOUND("승리 사운드", "<gold>", Material.JUKEBOX),
+        PROJECTILE_TRAIL("투사체 궤적", "<aqua>", Material.ARROW),
+        TAUNT("도발", "<red>", Material.FLINT_AND_STEEL),
+        GLASS_COLOR("케이지 유리", "<white>", Material.GLASS);
 
         public final String display;
         public final String color;
@@ -64,7 +69,9 @@ public final class Cosmetics implements Listener {
     }
 
     /** One entry of content/cosmetics.json. */
-    public record Cosmetic(String id, Type type, String name, int price, Rank rank, Material icon, Particle particle, Object data, String format) {
+    public record Cosmetic(String id, Type type, String name, int price, Rank rank, Material icon, Particle particle, Object data, String format,
+                           List<Particle> particles, String sound, float volume, float pitch, String message, Material block,
+                           String unlockGame, int unlockLevel) {
         /** Free entries (kill message styles) belong to everyone of the rank. */
         public boolean free() {
             return price <= 0;
@@ -76,12 +83,19 @@ public final class Cosmetics implements Listener {
     }
 
     private record Json(List<Entry> cosmetics) {
-        private record Entry(String id, String type, String name, int price, String rank, String icon, String particle, String color, String format) {}
+        private record Entry(String id, String type, String name, int price, String rank, String icon, String particle, String color, String format,
+                             List<String> particles, String sound, Float volume, Float pitch, String message, String block, Unlock unlock) {}
+
+        private record Unlock(String game, int level) {}
     }
 
     private static final class State {
         final Set<String> owned = ConcurrentHashMap.newKeySet();
         final Map<Type, Cosmetic> equipped = new ConcurrentHashMap<>();
+        /** Game levels for level-unlocked cosmetics (SkyWars level from its XP). */
+        final Map<String, Integer> levels = new ConcurrentHashMap<>();
+        volatile long lastSneak;
+        volatile long lastTaunt;
     }
 
     private final MeteusCore core;
@@ -89,6 +103,9 @@ public final class Cosmetics implements Listener {
     private final Map<String, Cosmetic> byId = new LinkedHashMap<>();
     private final Map<UUID, State> states = new ConcurrentHashMap<>();
     private volatile Predicate<Player> trailFilter = p -> true;
+    /** Where taunts may be used (a game turns them on for players in a match); off by default. */
+    private volatile Predicate<Player> tauntFilter = p -> false;
+    private volatile long tauntCooldownMs = 10_000;
 
     public Cosmetics(MeteusCore core, CosmeticRepository repository) throws Exception {
         this.core = core;
@@ -99,7 +116,12 @@ public final class Cosmetics implements Listener {
                 Type type = Type.valueOf(e.type().toUpperCase(Locale.ROOT));
                 Particle particle = e.particle() == null ? null : Particle.valueOf(e.particle());
                 Object data = particle == null ? null : data(particle, e.color());
-                byId.put(e.id(), new Cosmetic(e.id(), type, e.name(), e.price(), Rank.valueOf(e.rank()), Material.valueOf(e.icon()), particle, data, e.format()));
+                List<Particle> particles = e.particles() == null ? (particle == null ? List.of() : List.of(particle))
+                    : e.particles().stream().map(Particle::valueOf).toList();
+                byId.put(e.id(), new Cosmetic(e.id(), type, e.name(), e.price(), Rank.valueOf(e.rank()), Material.valueOf(e.icon()), particle, data, e.format(),
+                    particles, e.sound(), e.volume() == null ? 1f : e.volume(), e.pitch() == null ? 1f : e.pitch(), e.message(),
+                    e.block() == null ? null : Material.valueOf(e.block()), e.unlock() == null ? null : e.unlock().game(),
+                    e.unlock() == null ? 0 : e.unlock().level()));
             }
         }
         Bukkit.getScheduler().runTaskTimer(core, this::pulseTrails, 5L, 5L);
@@ -114,6 +136,10 @@ public final class Cosmetics implements Listener {
         if (type == Float.class) return 1.0f;
         if (type == Integer.class) return 0;
         if (type == Color.class) return c;
+        if (type == Particle.Spell.class) return new Particle.Spell(c, 1.0f);
+        if (type == Particle.DustTransition.class) return new Particle.DustTransition(c, Color.WHITE, 1.2f);
+        if (type == org.bukkit.block.data.BlockData.class) return org.bukkit.Material.REDSTONE_BLOCK.createBlockData();
+        if (type == org.bukkit.inventory.ItemStack.class) return new org.bukkit.inventory.ItemStack(org.bukkit.Material.REDSTONE);
         throw new IllegalArgumentException("particle " + particle + " needs " + type.getSimpleName());
     }
 
@@ -123,6 +149,29 @@ public final class Cosmetics implements Listener {
 
     public int size() {
         return byId.size();
+    }
+
+    /** Taunts (double sneak) are possible only where this says yes, with this cooldown. */
+    public void taunts(Predicate<Player> filter, int cooldownSeconds) {
+        this.tauntFilter = filter;
+        this.tauntCooldownMs = cooldownSeconds * 1000L;
+    }
+
+    /** SkyWarsReloaded's level from experience points (the 1.8 experience-level curve). */
+    public static int skyWarsLevel(long xp) {
+        if (xp <= 352) return (int) Math.floor(root(1.0, 6.0, -xp));
+        if (xp <= 1507) return (int) Math.floor(root(2.5, -40.5, 360 - xp));
+        return (int) Math.floor(root(4.5, -162.5, 2220 - xp));
+    }
+
+    private static double root(double a, double b, double c) {
+        return (-b + Math.sqrt(b * b - 4 * a * c)) / (2 * a);
+    }
+
+    /** A game's level for unlocks (refreshed by the game when it changes). */
+    public void level(Player player, String game, int level) {
+        State s = state(player);
+        if (s != null) s.levels.put(game, level);
     }
 
     /** While this says no, a player leaves no trail (e.g. during a fight). */
@@ -144,6 +193,9 @@ public final class Cosmetics implements Listener {
                 if (c != null && c.type().key().equals(type)) state.equipped.put(c.type(), c);
             });
             if (Bukkit.getPlayer(uuid) != null) states.put(uuid, state);
+        }).thenCompose(v -> core.stats().counters(uuid, "skywars")).thenAccept(counters -> {
+            State state = states.get(uuid);
+            if (state != null) state.levels.put("skywars", skyWarsLevel(counters.getOrDefault("xp", 0L)));
         }).exceptionally(error -> {
             core.getLogger().warning("Could not load cosmetics of " + uuid + ": " + error);
             return null;
@@ -161,7 +213,18 @@ public final class Cosmetics implements Listener {
 
     public boolean owns(Player player, Cosmetic c) {
         State s = state(player);
-        return c.free() ? rank(player).isAtLeast(c.rank()) : s != null && s.owned.contains(c.id());
+        if (c.free()) return rank(player).isAtLeast(c.rank()) && levelMet(s, c);
+        return s != null && s.owned.contains(c.id());
+    }
+
+    /** The cosmetic's level requirement (if any) is met. */
+    public boolean levelMet(Player player, Cosmetic c) {
+        return levelMet(state(player), c);
+    }
+
+    private static boolean levelMet(State s, Cosmetic c) {
+        if (c.unlockGame() == null) return true;
+        return s != null && s.levels.getOrDefault(c.unlockGame(), 0) >= c.unlockLevel();
     }
 
     public Cosmetic equipped(Player player, Type type) {
@@ -199,6 +262,11 @@ public final class Cosmetics implements Listener {
             return;
         }
         Rank rank = rank(player);
+        if (!levelMet(s, c)) {
+            player.sendMessage(core.text().get("cosmetic.need-level", Messages.arg("level", c.unlockLevel())));
+            Sounds.deny(player);
+            return;
+        }
         if (!rank.isAtLeast(c.rank())) {
             player.sendMessage(core.text().get("cosmetic.need-rank", Messages.styled("rank", c.rank().prefix())));
             Sounds.deny(player);
@@ -242,9 +310,64 @@ public final class Cosmetics implements Listener {
         }
     }
 
+    private static void play(Cosmetic c, Location at) {
+        if (c == null || c.sound() == null || at.getWorld() == null) return;
+        at.getWorld().playSound(at, c.sound(), org.bukkit.SoundCategory.PLAYERS, c.volume(), c.pitch());
+    }
+
+    // ---- projectile trails, taunts ------------------------------------------------------------------
+
+    @EventHandler(ignoreCancelled = true)
+    public void onLaunch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
+        if (!(event.getEntity().getShooter() instanceof Player shooter)) return;
+        Cosmetic trail = equipped(shooter, Type.PROJECTILE_TRAIL);
+        if (trail == null || !owns(shooter, trail)) return;
+        var projectile = event.getEntity();
+        Bukkit.getScheduler().runTaskTimer(core, task -> {
+            if (!projectile.isValid() || projectile.isOnGround() || projectile.getTicksLived() > 200) {
+                task.cancel();
+                return;
+            }
+            spawn(trail, projectile.getLocation(), 2, 0, 0, 0, 0);
+        }, 1L, 2L);
+    }
+
+    @EventHandler
+    public void onSneak(org.bukkit.event.player.PlayerToggleSneakEvent event) {
+        if (!event.isSneaking()) return;
+        Player player = event.getPlayer();
+        State s = state(player);
+        if (s == null || !tauntFilter.test(player)) return;
+        long now = System.currentTimeMillis();
+        long previous = s.lastSneak;
+        s.lastSneak = now;
+        if (now - previous > 500) return; // a taunt is two quick sneaks
+        s.lastSneak = 0;
+        Cosmetic taunt = s.equipped.get(Type.TAUNT);
+        if (taunt == null || !owns(player, taunt)) return;
+        if (now - s.lastTaunt < tauntCooldownMs) {
+            player.sendMessage(core.text().get("cosmetic.taunt-cooldown", Messages.arg("seconds", (tauntCooldownMs - (now - s.lastTaunt) + 999) / 1000)));
+            return;
+        }
+        s.lastTaunt = now;
+        play(taunt, player.getLocation());
+        for (Particle particle : taunt.particles()) {
+            player.getWorld().spawnParticle(particle, player.getLocation().add(0, 1, 0), 24, 1.0, 1.0, 1.0, 0, data(particle, null));
+        }
+        if (taunt.message() != null && !taunt.message().isEmpty()) {
+            Component line = core.text().get("cosmetic.taunt", Messages.arg("player", player.getName()), Messages.arg("message", taunt.message()));
+            double range = Math.max(15, taunt.volume() * 15);
+            for (Player p : player.getWorld().getPlayers()) {
+                if (p.getLocation().distanceSquared(player.getLocation()) < range * range) p.sendMessage(line);
+            }
+        }
+    }
+
     private static void spawn(Cosmetic c, Location at, int count, double dx, double dy, double dz, double speed) {
         if (c.particle() == null || at.getWorld() == null) return;
-        at.getWorld().spawnParticle(c.particle(), at, count, dx, dy, dz, speed, c.data());
+        for (Particle particle : c.particles()) {
+            at.getWorld().spawnParticle(particle, at, count, dx, dy, dz, speed, particle == c.particle() ? c.data() : data(particle, null));
+        }
     }
 
     /**
@@ -257,6 +380,8 @@ public final class Cosmetics implements Listener {
         if (killer == null) return;
         Cosmetic effect = equipped(killer, Type.KILL_EFFECT);
         if (effect != null) spawn(effect, at.clone().add(0, 1, 0), 20, 0.5, 0.5, 0.5, 0.1);
+        Cosmetic sound = equipped(killer, Type.KILL_SOUND);
+        if (sound != null && owns(killer, sound)) play(sound, at);
         Component message = killMessage(killer, victim);
         if (audience == null) Bukkit.getServer().sendMessage(message);
         else for (Player p : audience) p.sendMessage(message);
@@ -292,6 +417,8 @@ public final class Cosmetics implements Listener {
 
     /** The winner's celebration (a firework when none is equipped is not given: celebrations are bought). */
     public void celebrate(Player winner) {
+        Cosmetic sound = equipped(winner, Type.WIN_SOUND);
+        if (sound != null && owns(winner, sound)) play(sound, winner.getLocation());
         Cosmetic c = equipped(winner, Type.WIN_CELEBRATION);
         if (c == null || !winner.isOnline()) return;
         Location at = winner.getLocation().add(0, 1, 0);

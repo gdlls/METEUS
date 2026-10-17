@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
 
 /** The PvP cosmetics screens: categories, then each category's cosmetics (chest screens, icons matter here). */
 final class CosmeticMenu {
-    private static final int[] CATEGORY_SLOTS = {10, 12, 14, 16, 22};
+    private static final int[] CATEGORY_SLOTS = {10, 11, 12, 13, 14, 15, 16, 20, 22, 24};
     private static final int[] INNER = inner();
 
     private final MeteusCore core;
@@ -63,11 +63,13 @@ final class CosmeticMenu {
             Cosmetics.Cosmetic c = list.get(i);
             boolean on = c == equipped;
             boolean owned = cosmetics.owns(player, c);
-            String state = on ? "equipped" : owned ? "owned" : rank.isAtLeast(c.rank()) ? "buy" : "locked";
+            boolean levelOk = cosmetics.levelMet(player, c);
+            String state = on ? "equipped" : owned ? "owned" : rank.isAtLeast(c.rank()) && levelOk ? "buy" : "locked";
             List<Component> lore = new ArrayList<>();
             if (!c.free()) lore.add(core.text().get("cosmetic.menu.price", Messages.arg("price", c.price(rank)),
                 Messages.arg("full", c.price()), Messages.arg("discount", rank.shopDiscount())));
             if (c.rank() != Rank.DEFAULT) lore.add(core.text().get("cosmetic.menu.rank", Messages.styled("rank", c.rank().prefix())));
+            if (c.unlockGame() != null) lore.add(core.text().get("cosmetic.menu.level", Messages.arg("level", c.unlockLevel())));
             lore.add(Component.empty());
             lore.add(core.text().get("cosmetic.menu.state." + state));
             Material icon = state.equals("locked") ? Material.GRAY_DYE : c.icon();

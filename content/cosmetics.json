@@ -622,6 +622,1465 @@
       "rank": "ELITE",
       "icon": "NAME_TAG",
       "format": "<aqua>⚡ </aqua><blue><killer> </blue><gray>님이 </gray><aqua><victim> </aqua><gray>님을 </gray><blue><weapon> </blue><gray>으로 처치했습니다</gray>"
+    },
+    {
+      "id": "sw_glass_color_white",
+      "type": "glass_color",
+      "name": "흰색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "WHITE_STAINED_GLASS",
+      "block": "WHITE_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 1
+      }
+    },
+    {
+      "id": "sw_glass_color_orange",
+      "type": "glass_color",
+      "name": "주황색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ORANGE_STAINED_GLASS",
+      "block": "ORANGE_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 6
+      }
+    },
+    {
+      "id": "sw_glass_color_magenta",
+      "type": "glass_color",
+      "name": "자홍색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "MAGENTA_STAINED_GLASS",
+      "block": "MAGENTA_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 11
+      }
+    },
+    {
+      "id": "sw_glass_color_lightblue",
+      "type": "glass_color",
+      "name": "하늘색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "LIGHT_BLUE_STAINED_GLASS",
+      "block": "LIGHT_BLUE_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 16
+      }
+    },
+    {
+      "id": "sw_glass_color_yellow",
+      "type": "glass_color",
+      "name": "노란색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "YELLOW_STAINED_GLASS",
+      "block": "YELLOW_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 21
+      }
+    },
+    {
+      "id": "sw_glass_color_lime",
+      "type": "glass_color",
+      "name": "연두색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "LIME_STAINED_GLASS",
+      "block": "LIME_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 26
+      }
+    },
+    {
+      "id": "sw_glass_color_pink",
+      "type": "glass_color",
+      "name": "분홍색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "PINK_STAINED_GLASS",
+      "block": "PINK_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 31
+      }
+    },
+    {
+      "id": "sw_glass_color_gray",
+      "type": "glass_color",
+      "name": "회색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "GRAY_STAINED_GLASS",
+      "block": "GRAY_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 36
+      }
+    },
+    {
+      "id": "sw_glass_color_lightgray",
+      "type": "glass_color",
+      "name": "연회색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "LIGHT_GRAY_STAINED_GLASS",
+      "block": "LIGHT_GRAY_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 41
+      }
+    },
+    {
+      "id": "sw_glass_color_cyan",
+      "type": "glass_color",
+      "name": "청록색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "CYAN_STAINED_GLASS",
+      "block": "CYAN_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 46
+      }
+    },
+    {
+      "id": "sw_glass_color_purple",
+      "type": "glass_color",
+      "name": "보라색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "PURPLE_STAINED_GLASS",
+      "block": "PURPLE_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 51
+      }
+    },
+    {
+      "id": "sw_glass_color_blue",
+      "type": "glass_color",
+      "name": "파란색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLUE_STAINED_GLASS",
+      "block": "BLUE_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 56
+      }
+    },
+    {
+      "id": "sw_glass_color_brown",
+      "type": "glass_color",
+      "name": "갈색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BROWN_STAINED_GLASS",
+      "block": "BROWN_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 61
+      }
+    },
+    {
+      "id": "sw_glass_color_green",
+      "type": "glass_color",
+      "name": "초록색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "GREEN_STAINED_GLASS",
+      "block": "GREEN_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 66
+      }
+    },
+    {
+      "id": "sw_glass_color_red",
+      "type": "glass_color",
+      "name": "빨간색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "RED_STAINED_GLASS",
+      "block": "RED_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 71
+      }
+    },
+    {
+      "id": "sw_glass_color_black",
+      "type": "glass_color",
+      "name": "검은색",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLACK_STAINED_GLASS",
+      "block": "BLACK_STAINED_GLASS",
+      "unlock": {
+        "game": "skywars",
+        "level": 76
+      }
+    },
+    {
+      "id": "sw_glass_color_lapis",
+      "type": "glass_color",
+      "name": "청금석",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "LAPIS_BLOCK",
+      "block": "LAPIS_BLOCK",
+      "unlock": {
+        "game": "skywars",
+        "level": 81
+      }
+    },
+    {
+      "id": "sw_glass_color_redstone",
+      "type": "glass_color",
+      "name": "레드스톤",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "REDSTONE_BLOCK",
+      "block": "REDSTONE_BLOCK",
+      "unlock": {
+        "game": "skywars",
+        "level": 86
+      }
+    },
+    {
+      "id": "sw_glass_color_emerald",
+      "type": "glass_color",
+      "name": "에메랄드",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "EMERALD_BLOCK",
+      "block": "EMERALD_BLOCK",
+      "unlock": {
+        "game": "skywars",
+        "level": 91
+      }
+    },
+    {
+      "id": "sw_glass_color_diamond",
+      "type": "glass_color",
+      "name": "다이아몬드",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "DIAMOND_BLOCK",
+      "block": "DIAMOND_BLOCK",
+      "unlock": {
+        "game": "skywars",
+        "level": 96
+      }
+    },
+    {
+      "id": "sw_kill_sound_pigdeath",
+      "type": "kill_sound",
+      "name": "돼지 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.pig.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 4
+      }
+    },
+    {
+      "id": "sw_kill_sound_cathiss",
+      "type": "kill_sound",
+      "name": "고양이 하악질",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.cat.hiss",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 9
+      }
+    },
+    {
+      "id": "sw_kill_sound_donekydeath",
+      "type": "kill_sound",
+      "name": "당나귀 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.donkey.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 14
+      }
+    },
+    {
+      "id": "sw_kill_sound_lightning",
+      "type": "kill_sound",
+      "name": "번개",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.lightning_bolt.thunder",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 19
+      }
+    },
+    {
+      "id": "sw_kill_sound_fireworkblast",
+      "type": "kill_sound",
+      "name": "폭죽",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.firework_rocket.blast",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 24
+      }
+    },
+    {
+      "id": "sw_kill_sound_explosion",
+      "type": "kill_sound",
+      "name": "폭발",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.generic.explode",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 29
+      }
+    },
+    {
+      "id": "sw_kill_sound_ghastwarn",
+      "type": "kill_sound",
+      "name": "가스트 경고",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.ghast.scream",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 34
+      }
+    },
+    {
+      "id": "sw_kill_sound_wolfgrowl",
+      "type": "kill_sound",
+      "name": "늑대 으르렁",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.wolf.growl",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 39
+      }
+    },
+    {
+      "id": "sw_kill_sound_skeletondeath",
+      "type": "kill_sound",
+      "name": "스켈레톤 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.skeleton.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 44
+      }
+    },
+    {
+      "id": "sw_kill_sound_horsedeath",
+      "type": "kill_sound",
+      "name": "말 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.horse.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 49
+      }
+    },
+    {
+      "id": "sw_kill_sound_zombieconverted",
+      "type": "kill_sound",
+      "name": "좀비 치료",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.zombie_villager.cure",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 54
+      }
+    },
+    {
+      "id": "sw_kill_sound_zombiedeath",
+      "type": "kill_sound",
+      "name": "좀비 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.zombie.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 59
+      }
+    },
+    {
+      "id": "sw_kill_sound_blazedeath",
+      "type": "kill_sound",
+      "name": "블레이즈 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.blaze.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 64
+      }
+    },
+    {
+      "id": "sw_kill_sound_villagerdeath",
+      "type": "kill_sound",
+      "name": "주민 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.villager.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 69
+      }
+    },
+    {
+      "id": "sw_kill_sound_endermandeath",
+      "type": "kill_sound",
+      "name": "엔더맨 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.enderman.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 74
+      }
+    },
+    {
+      "id": "sw_kill_sound_ghastmoan",
+      "type": "kill_sound",
+      "name": "가스트 신음",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.ghast.ambient",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 79
+      }
+    },
+    {
+      "id": "sw_kill_sound_golemdeath",
+      "type": "kill_sound",
+      "name": "골렘 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.iron_golem.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 84
+      }
+    },
+    {
+      "id": "sw_kill_sound_endermanscream",
+      "type": "kill_sound",
+      "name": "엔더맨 절규",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.enderman.scream",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 89
+      }
+    },
+    {
+      "id": "sw_kill_sound_witherdeath",
+      "type": "kill_sound",
+      "name": "위더 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.wither.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 94
+      }
+    },
+    {
+      "id": "sw_kill_sound_dragongrowl",
+      "type": "kill_sound",
+      "name": "드래곤 포효",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "entity.ender_dragon.growl",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 99
+      }
+    },
+    {
+      "id": "sw_win_sound_thunder",
+      "type": "win_sound",
+      "name": "천둥 번개",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.lightning_bolt.thunder",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 5
+      }
+    },
+    {
+      "id": "sw_win_sound_anvilbreak",
+      "type": "win_sound",
+      "name": "레코드 13",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "block.anvil.break",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 45
+      }
+    },
+    {
+      "id": "sw_win_sound_blazedeath",
+      "type": "win_sound",
+      "name": "블레이즈 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.blaze.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 15
+      }
+    },
+    {
+      "id": "sw_win_sound_wolfgrowl",
+      "type": "win_sound",
+      "name": "늑대 으르렁",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.wolf.growl",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 20
+      }
+    },
+    {
+      "id": "sw_win_sound_wolfhowl",
+      "type": "win_sound",
+      "name": "늑대 울음",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.wolf.howl",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 25
+      }
+    },
+    {
+      "id": "sw_win_sound_portaltravel",
+      "type": "win_sound",
+      "name": "차원 이동",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "block.portal.travel",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 30
+      }
+    },
+    {
+      "id": "sw_win_sound_portaltrigger",
+      "type": "win_sound",
+      "name": "차원문 작동",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "block.portal.trigger",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 35
+      }
+    },
+    {
+      "id": "sw_win_sound_endermanscream",
+      "type": "win_sound",
+      "name": "엔더맨 절규",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.enderman.scream",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 40
+      }
+    },
+    {
+      "id": "sw_win_sound_enderdragondeath",
+      "type": "win_sound",
+      "name": "드래곤 최후",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ender_dragon.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 50
+      }
+    },
+    {
+      "id": "sw_win_sound_zombiecure",
+      "type": "win_sound",
+      "name": "좀비 치료",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.zombie_villager.cure",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 55
+      }
+    },
+    {
+      "id": "sw_win_sound_golemdeath",
+      "type": "win_sound",
+      "name": "골렘 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.iron_golem.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 60
+      }
+    },
+    {
+      "id": "sw_win_sound_rain",
+      "type": "win_sound",
+      "name": "빗소리",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "weather.rain",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 65
+      }
+    },
+    {
+      "id": "sw_win_sound_ghastdeath",
+      "type": "win_sound",
+      "name": "가스트 최후",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ghast.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 70
+      }
+    },
+    {
+      "id": "sw_win_sound_ghastscream",
+      "type": "win_sound",
+      "name": "가스트 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ghast.scream",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 75
+      }
+    },
+    {
+      "id": "sw_win_sound_ghastscream2",
+      "type": "win_sound",
+      "name": "가스트 비명 2",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ghast.hurt",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 80
+      }
+    },
+    {
+      "id": "sw_win_sound_witherdeath",
+      "type": "win_sound",
+      "name": "위더 비명",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.wither.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 85
+      }
+    },
+    {
+      "id": "sw_win_sound_witherspawn",
+      "type": "win_sound",
+      "name": "위더 소환",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.wither.spawn",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 90
+      }
+    },
+    {
+      "id": "sw_win_sound_enderdragongrowl",
+      "type": "win_sound",
+      "name": "드래곤 포효",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ender_dragon.growl",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 95
+      }
+    },
+    {
+      "id": "sw_win_sound_strad",
+      "type": "win_sound",
+      "name": "스트라드",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "JUKEBOX",
+      "sound": "entity.ender_dragon.death",
+      "volume": 10,
+      "pitch": 1,
+      "unlock": {
+        "game": "skywars",
+        "level": 100
+      }
+    },
+    {
+      "id": "sw_trail_water",
+      "type": "trail",
+      "name": "스카이워즈 물",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "SPLASH",
+      "unlock": {
+        "game": "skywars",
+        "level": 2
+      }
+    },
+    {
+      "id": "sw_trail_flame",
+      "type": "trail",
+      "name": "스카이워즈 불꽃",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "FLAME",
+      "unlock": {
+        "game": "skywars",
+        "level": 7
+      }
+    },
+    {
+      "id": "sw_trail_smoke",
+      "type": "trail",
+      "name": "스카이워즈 연기",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "LARGE_SMOKE",
+      "unlock": {
+        "game": "skywars",
+        "level": 12
+      }
+    },
+    {
+      "id": "sw_trail_critical",
+      "type": "trail",
+      "name": "스카이워즈 치명타",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "CRIT",
+      "unlock": {
+        "game": "skywars",
+        "level": 17
+      }
+    },
+    {
+      "id": "sw_trail_slime",
+      "type": "trail",
+      "name": "스카이워즈 슬라임",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "ITEM_SLIME",
+      "unlock": {
+        "game": "skywars",
+        "level": 22
+      }
+    },
+    {
+      "id": "sw_trail_snow",
+      "type": "trail",
+      "name": "스카이워즈 눈",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "ITEM_SNOWBALL",
+      "unlock": {
+        "game": "skywars",
+        "level": 27
+      }
+    },
+    {
+      "id": "sw_trail_magic",
+      "type": "trail",
+      "name": "스카이워즈 마법",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "WITCH",
+      "unlock": {
+        "game": "skywars",
+        "level": 32
+      }
+    },
+    {
+      "id": "sw_trail_music",
+      "type": "trail",
+      "name": "스카이워즈 음악",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "NOTE",
+      "unlock": {
+        "game": "skywars",
+        "level": 37
+      }
+    },
+    {
+      "id": "sw_trail_happy",
+      "type": "trail",
+      "name": "스카이워즈 행복",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "HAPPY_VILLAGER",
+      "unlock": {
+        "game": "skywars",
+        "level": 42
+      }
+    },
+    {
+      "id": "sw_trail_angry",
+      "type": "trail",
+      "name": "스카이워즈 분노",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "ANGRY_VILLAGER",
+      "unlock": {
+        "game": "skywars",
+        "level": 47
+      }
+    },
+    {
+      "id": "sw_trail_potion",
+      "type": "trail",
+      "name": "스카이워즈 물약",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "EFFECT",
+      "unlock": {
+        "game": "skywars",
+        "level": 52
+      }
+    },
+    {
+      "id": "sw_trail_poison",
+      "type": "trail",
+      "name": "스카이워즈 독",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "INSTANT_EFFECT",
+      "unlock": {
+        "game": "skywars",
+        "level": 57
+      }
+    },
+    {
+      "id": "sw_trail_alphabet",
+      "type": "trail",
+      "name": "스카이워즈 알파벳",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "ENCHANT",
+      "unlock": {
+        "game": "skywars",
+        "level": 62
+      }
+    },
+    {
+      "id": "sw_trail_lava",
+      "type": "trail",
+      "name": "스카이워즈 용암",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "LAVA",
+      "unlock": {
+        "game": "skywars",
+        "level": 67
+      }
+    },
+    {
+      "id": "sw_trail_lava_drip",
+      "type": "trail",
+      "name": "스카이워즈 용암 방울",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "DRIPPING_LAVA",
+      "unlock": {
+        "game": "skywars",
+        "level": 72
+      }
+    },
+    {
+      "id": "sw_trail_heart",
+      "type": "trail",
+      "name": "스카이워즈 하트",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "HEART",
+      "unlock": {
+        "game": "skywars",
+        "level": 77
+      }
+    },
+    {
+      "id": "sw_trail_redstone",
+      "type": "trail",
+      "name": "스카이워즈 레드스톤",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "DUST",
+      "color": "#FF3333",
+      "unlock": {
+        "game": "skywars",
+        "level": 82
+      }
+    },
+    {
+      "id": "sw_trail_sparks",
+      "type": "trail",
+      "name": "스카이워즈 불꽃놀이",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "FIREWORK",
+      "unlock": {
+        "game": "skywars",
+        "level": 87
+      }
+    },
+    {
+      "id": "sw_trail_portal",
+      "type": "trail",
+      "name": "스카이워즈 차원문",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "PORTAL",
+      "unlock": {
+        "game": "skywars",
+        "level": 92
+      }
+    },
+    {
+      "id": "sw_trail_colourful",
+      "type": "trail",
+      "name": "스카이워즈 알록달록",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "BLAZE_POWDER",
+      "particle": "DUST",
+      "particles": [
+        "DUST",
+        "ITEM_SLIME",
+        "LAVA",
+        "PORTAL"
+      ],
+      "color": "#FF3333",
+      "unlock": {
+        "game": "skywars",
+        "level": 97
+      }
+    },
+    {
+      "id": "sw_projectile_trail_water",
+      "type": "projectile_trail",
+      "name": "물",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "SPLASH",
+      "unlock": {
+        "game": "skywars",
+        "level": 3
+      }
+    },
+    {
+      "id": "sw_projectile_trail_flame",
+      "type": "projectile_trail",
+      "name": "불꽃",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "FLAME",
+      "unlock": {
+        "game": "skywars",
+        "level": 8
+      }
+    },
+    {
+      "id": "sw_projectile_trail_smoke",
+      "type": "projectile_trail",
+      "name": "연기",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "LARGE_SMOKE",
+      "unlock": {
+        "game": "skywars",
+        "level": 13
+      }
+    },
+    {
+      "id": "sw_projectile_trail_critical",
+      "type": "projectile_trail",
+      "name": "치명타",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "CRIT",
+      "unlock": {
+        "game": "skywars",
+        "level": 18
+      }
+    },
+    {
+      "id": "sw_projectile_trail_slime",
+      "type": "projectile_trail",
+      "name": "슬라임",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "ITEM_SLIME",
+      "unlock": {
+        "game": "skywars",
+        "level": 23
+      }
+    },
+    {
+      "id": "sw_projectile_trail_snow",
+      "type": "projectile_trail",
+      "name": "눈",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "ITEM_SNOWBALL",
+      "unlock": {
+        "game": "skywars",
+        "level": 28
+      }
+    },
+    {
+      "id": "sw_projectile_trail_magic",
+      "type": "projectile_trail",
+      "name": "마법",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "WITCH",
+      "unlock": {
+        "game": "skywars",
+        "level": 33
+      }
+    },
+    {
+      "id": "sw_projectile_trail_music",
+      "type": "projectile_trail",
+      "name": "음악",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "NOTE",
+      "unlock": {
+        "game": "skywars",
+        "level": 38
+      }
+    },
+    {
+      "id": "sw_projectile_trail_happy",
+      "type": "projectile_trail",
+      "name": "행복",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "HAPPY_VILLAGER",
+      "unlock": {
+        "game": "skywars",
+        "level": 43
+      }
+    },
+    {
+      "id": "sw_projectile_trail_angry",
+      "type": "projectile_trail",
+      "name": "분노",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "ANGRY_VILLAGER",
+      "unlock": {
+        "game": "skywars",
+        "level": 48
+      }
+    },
+    {
+      "id": "sw_projectile_trail_potion",
+      "type": "projectile_trail",
+      "name": "물약",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "EFFECT",
+      "unlock": {
+        "game": "skywars",
+        "level": 53
+      }
+    },
+    {
+      "id": "sw_projectile_trail_poison",
+      "type": "projectile_trail",
+      "name": "독",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "INSTANT_EFFECT",
+      "unlock": {
+        "game": "skywars",
+        "level": 58
+      }
+    },
+    {
+      "id": "sw_projectile_trail_alphabet",
+      "type": "projectile_trail",
+      "name": "알파벳",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "ENCHANT",
+      "unlock": {
+        "game": "skywars",
+        "level": 63
+      }
+    },
+    {
+      "id": "sw_projectile_trail_lava",
+      "type": "projectile_trail",
+      "name": "용암",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "LAVA",
+      "unlock": {
+        "game": "skywars",
+        "level": 68
+      }
+    },
+    {
+      "id": "sw_projectile_trail_lava_drip",
+      "type": "projectile_trail",
+      "name": "용암 방울",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "DRIPPING_LAVA",
+      "unlock": {
+        "game": "skywars",
+        "level": 73
+      }
+    },
+    {
+      "id": "sw_projectile_trail_heart",
+      "type": "projectile_trail",
+      "name": "하트",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "HEART",
+      "unlock": {
+        "game": "skywars",
+        "level": 78
+      }
+    },
+    {
+      "id": "sw_projectile_trail_redstone",
+      "type": "projectile_trail",
+      "name": "레드스톤",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "DUST",
+      "color": "#FF3333",
+      "unlock": {
+        "game": "skywars",
+        "level": 83
+      }
+    },
+    {
+      "id": "sw_projectile_trail_sparks",
+      "type": "projectile_trail",
+      "name": "불꽃놀이",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "FIREWORK",
+      "unlock": {
+        "game": "skywars",
+        "level": 88
+      }
+    },
+    {
+      "id": "sw_projectile_trail_portal",
+      "type": "projectile_trail",
+      "name": "차원문",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "PORTAL",
+      "unlock": {
+        "game": "skywars",
+        "level": 93
+      }
+    },
+    {
+      "id": "sw_projectile_trail_clouds",
+      "type": "projectile_trail",
+      "name": "구름",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "ARROW",
+      "particle": "CLOUD",
+      "unlock": {
+        "game": "skywars",
+        "level": 98
+      }
+    },
+    {
+      "id": "sw_taunt_playwithfire",
+      "type": "taunt",
+      "name": "불장난",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "FLINT_AND_STEEL",
+      "sound": "block.fire.ambient",
+      "volume": 10,
+      "pitch": 1,
+      "particles": [
+        "FLAME",
+        "LAVA",
+        "SMOKE"
+      ],
+      "particle": "FLAME",
+      "message": "불장난하면 화상 입는다!",
+      "unlock": {
+        "game": "skywars",
+        "level": 5
+      }
+    },
+    {
+      "id": "sw_taunt_chicken",
+      "type": "taunt",
+      "name": "겁쟁이",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "EGG",
+      "sound": "entity.chicken.hurt",
+      "volume": 10,
+      "pitch": 1,
+      "particles": [
+        "ITEM_SNOWBALL",
+        "ANGRY_VILLAGER"
+      ],
+      "particle": "ITEM_SNOWBALL",
+      "message": "누가 겁쟁이래요~!",
+      "unlock": {
+        "game": "skywars",
+        "level": 10
+      }
+    },
+    {
+      "id": "sw_taunt_pig",
+      "type": "taunt",
+      "name": "꿀꿀이",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "PORKCHOP",
+      "sound": "entity.pig.death",
+      "volume": 10,
+      "pitch": 1,
+      "particles": [
+        "ITEM_SNOWBALL",
+        "ANGRY_VILLAGER"
+      ],
+      "particle": "ITEM_SNOWBALL",
+      "message": "꿀꿀꿀, 이리 와 돼지야!",
+      "unlock": {
+        "game": "skywars",
+        "level": 15
+      }
+    },
+    {
+      "id": "sw_taunt_dragon",
+      "type": "taunt",
+      "name": "드래곤",
+      "price": 0,
+      "rank": "DEFAULT",
+      "icon": "DRAGON_EGG",
+      "sound": "entity.ender_dragon.growl",
+      "volume": 10,
+      "pitch": 1,
+      "particles": [
+        "DRAGON_BREATH",
+        "SMOKE"
+      ],
+      "particle": "DRAGON_BREATH",
+      "message": "킁... 킁... 두려움의 냄새가 난다!!",
+      "unlock": {
+        "game": "skywars",
+        "level": 20
+      }
     }
   ]
 }

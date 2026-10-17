@@ -1,0 +1,65 @@
+{
+  "id": "enchanter",
+  "name": "마법부여사",
+  "icon": "ENCHANTING_TABLE",
+  "armor": [
+    {
+      "type": "GOLDEN_BOOTS"
+    },
+    {
+      "type": "GOLDEN_LEGGINGS"
+    },
+    {
+      "type": "GOLDEN_CHESTPLATE"
+    },
+    {
+      "type": "GOLDEN_HELMET"
+    }
+  ],
+  "items": [
+    {
+      "type": "BOOKSHELF",
+      "amount": 8
+    },
+    {
+      "type": "ENCHANTING_TABLE"
+    },
+    {
+      "type": "EXPERIENCE_BOTTLE",
+      "amount": 64
+    },
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ]
+}

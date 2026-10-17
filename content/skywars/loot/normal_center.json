@@ -1,0 +1,134 @@
+{
+  "_source": "centerchest.yml",
+  "rolls": [
+    {
+      "chance": 25,
+      "items": [
+        {
+          "type": "DIAMOND_CHESTPLATE"
+        },
+        {
+          "type": "DIAMOND_BOOTS"
+        },
+        {
+          "type": "DIAMOND_LEGGINGS"
+        },
+        {
+          "type": "DIAMOND_HELMET"
+        },
+        {
+          "type": "DIAMOND_SWORD"
+        },
+        {
+          "type": "DIAMOND_AXE"
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 30,
+      "items": [
+        {
+          "type": "DIAMOND_PICKAXE"
+        },
+        {
+          "type": "DIAMOND_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 40,
+      "items": [
+        {
+          "type": "IRON_BOOTS"
+        },
+        {
+          "type": "IRON_HELMET"
+        },
+        {
+          "type": "IRON_LEGGINGS"
+        },
+        {
+          "type": "IRON_CHESTPLATE"
+        },
+        {
+          "type": "GOLDEN_APPLE"
+        },
+        {
+          "type": "IRON_AXE"
+        },
+        {
+          "type": "IRON_SWORD"
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 50,
+      "items": [
+        {
+          "type": "EGG",
+          "amount": 4
+        },
+        {
+          "type": "SNOWBALL",
+          "amount": 4
+        },
+        {
+          "type": "ARROW",
+          "amount": 4
+        },
+        {
+          "type": "OAK_PLANKS",
+          "amount": 16
+        },
+        {
+          "type": "STONE",
+          "amount": 16
+        },
+        {
+          "type": "COOKED_BEEF",
+          "amount": 2
+        },
+        {
+          "type": "COOKED_CHICKEN",
+          "amount": 2
+        },
+        {
+          "type": "STONE_PICKAXE"
+        },
+        {
+          "type": "STONE_SWORD"
+        },
+        {
+          "type": "STONE_AXE"
+        },
+        {
+          "type": "STONE_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 65,
+      "items": [
+        {
+          "type": "SNOWBALL",
+          "amount": 2
+        },
+        {
+          "type": "EGG",
+          "amount": 2
+        },
+        {
+          "type": "BOW"
+        }
+      ]
+    }
+  ]
+}

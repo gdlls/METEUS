@@ -21,5 +21,6 @@ include("probe")
 include("lobby")
 include("pvp")
 include("bedwars")
+include("skywars")
 // The Velocity plugin.
 include("proxy")

@@ -151,6 +151,42 @@
       "mode": "bedwars",
       "stat": "kills",
       "unit": "킬"
+    },
+    {
+      "id": "skywars:solo",
+      "game": "skywars",
+      "title": "스카이워즈 솔로",
+      "mode": "skywars:solo"
+    },
+    {
+      "id": "skywars:team",
+      "game": "skywars",
+      "title": "스카이워즈 팀",
+      "mode": "skywars:team"
+    },
+    {
+      "id": "skywars:wins",
+      "game": "skywars",
+      "title": "스카이워즈 승리",
+      "mode": "skywars",
+      "stat": "wins",
+      "unit": "승"
+    },
+    {
+      "id": "skywars:kills",
+      "game": "skywars",
+      "title": "스카이워즈 처치",
+      "mode": "skywars",
+      "stat": "kills",
+      "unit": "킬"
+    },
+    {
+      "id": "skywars:xp",
+      "game": "skywars",
+      "title": "스카이워즈 경험치",
+      "mode": "skywars",
+      "stat": "xp",
+      "unit": "XP"
     }
   ]
 }

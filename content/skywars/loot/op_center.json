@@ -1,0 +1,176 @@
+{
+  "_source": "opcenterchest.yml",
+  "rolls": [
+    {
+      "chance": 25,
+      "items": [
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 5,
+            "fire_aspect": 2,
+            "knockback": 2
+          }
+        },
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 5,
+            "punch": 2,
+            "flame": 2
+          }
+        }
+      ]
+    },
+    {
+      "chance": 40,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 4,
+            "fire_aspect": 2
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 4,
+            "punch": 2,
+            "flame": 1
+          }
+        }
+      ]
+    },
+    {
+      "chance": 50,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 2,
+            "fire_aspect": 1
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 2,
+            "punch": 1
+          }
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 60,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 1
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+{
+  "_source": "chest.yml",
+  "rolls": [
+    {
+      "chance": 5,
+      "items": [
+        {
+          "type": "DIAMOND_CHESTPLATE"
+        },
+        {
+          "type": "DIAMOND_BOOTS"
+        },
+        {
+          "type": "DIAMOND_LEGGINGS"
+        },
+        {
+          "type": "DIAMOND_HELMET"
+        },
+        {
+          "type": "DIAMOND_SWORD"
+        },
+        {
+          "type": "DIAMOND_AXE",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 10,
+      "items": [
+        {
+          "type": "DIAMOND_PICKAXE"
+        },
+        {
+          "type": "DIAMOND_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 15,
+      "items": [
+        {
+          "type": "IRON_BOOTS"
+        },
+        {
+          "type": "IRON_HELMET"
+        },
+        {
+          "type": "IRON_LEGGINGS"
+        },
+        {
+          "type": "IRON_CHESTPLATE"
+        },
+        {
+          "type": "GOLDEN_APPLE"
+        },
+        {
+          "type": "IRON_AXE"
+        },
+        {
+          "type": "IRON_SWORD",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 20,
+      "items": [
+        {
+          "type": "ARROW",
+          "amount": 8
+        }
+      ]
+    },
+    {
+      "chance": 25,
+      "items": [
+        {
+          "type": "GOLDEN_BOOTS"
+        },
+        {
+          "type": "GOLDEN_LEGGINGS"
+        },
+        {
+          "type": "GOLDEN_HELMET"
+        },
+        {
+          "type": "GOLDEN_CHESTPLATE"
+        },
+        {
+          "type": "EXPERIENCE_BOTTLE"
+        },
+        {
+          "type": "IRON_PICKAXE"
+        },
+        {
+          "type": "IRON_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 30,
+      "items": [
+        {
+          "type": "EGG",
+          "amount": 4
+        },
+        {
+          "type": "SNOWBALL",
+          "amount": 4
+        },
+        {
+          "type": "ARROW",
+          "amount": 4
+        },
+        {
+          "type": "OAK_PLANKS",
+          "amount": 16
+        },
+        {
+          "type": "STONE",
+          "amount": 16
+        },
+        {
+          "type": "COOKED_BEEF",
+          "amount": 2
+        },
+        {
+          "type": "COOKED_CHICKEN",
+          "amount": 2
+        },
+        {
+          "type": "STONE_PICKAXE"
+        },
+        {
+          "type": "STONE_SWORD"
+        },
+        {
+          "type": "STONE_AXE"
+        },
+        {
+          "type": "STONE_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 35,
+      "items": [
+        {
+          "type": "LEATHER_BOOTS"
+        },
+        {
+          "type": "LEATHER_CHESTPLATE"
+        },
+        {
+          "type": "LEATHER_HELMET"
+        },
+        {
+          "type": "LEATHER_LEGGINGS"
+        },
+        {
+          "type": "WOODEN_SHOVEL"
+        },
+        {
+          "type": "WOODEN_PICKAXE"
+        },
+        {
+          "type": "WOODEN_AXE"
+        },
+        {
+          "type": "WOODEN_SWORD"
+        }
+      ]
+    },
+    {
+      "chance": 40,
+      "items": [
+        {
+          "type": "SNOWBALL",
+          "amount": 2
+        },
+        {
+          "type": "EGG",
+          "amount": 2
+        },
+        {
+          "type": "BOW"
+        }
+      ]
+    },
+    {
+      "chance": 50,
+      "items": [
+        {
+          "type": "OAK_PLANKS",
+          "amount": 8
+        },
+        {
+          "type": "STONE",
+          "amount": 8
+        },
+        {
+          "type": "BREAD",
+          "amount": 3
+        },
+        {
+          "type": "APPLE",
+          "amount": 3
+        },
+        {
+          "type": "BAKED_POTATO",
+          "amount": 3
+        },
+        {
+          "type": "WATER_BUCKET"
+        },
+        {
+          "type": "LAVA_BUCKET"
+        }
+      ]
+    }
+  ]
+}

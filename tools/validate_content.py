@@ -174,6 +174,34 @@ if BW.is_dir():
     if not isinstance(lang, dict) or len(lang) < 10:
         err("bedwars: language file is empty")
 
+# ---- skywars --------------------------------------------------------------------------------------
+SW = CONTENT / "skywars"
+if SW.is_dir():
+    def check_item(where, it):
+        if it and ITEMS and it["type"] not in ITEMS:
+            err(f"{where}: unknown item {it['type']}")
+    for mp in sorted((SW / "maps").glob("*.json")):
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        check_world(f"skywars map {m['id']}", m["id"])
+        if len(m["teams"]) < 2:
+            err(f"skywars map {m['id']}: fewer than two spawns/teams")
+        for team in m["teams"]:
+            if len(team) != m["teamSize"]:
+                err(f"skywars map {m['id']}: a team has {len(team)} spawns for team size {m['teamSize']}")
+        if not m["chests"]:
+            err(f"skywars map {m['id']}: no chests")
+    for lp in sorted((SW / "loot").glob("*.json")):
+        for roll in json.loads(lp.read_text(encoding="utf-8"))["rolls"]:
+            for it in roll["items"]:
+                check_item(f"skywars loot {lp.stem}", it)
+    for kp in sorted((SW / "kits").glob("*.json")):
+        k = json.loads(kp.read_text(encoding="utf-8"))
+        for it in k["armor"] + k["items"]:
+            check_item(f"skywars kit {k['id']}", it)
+        check_item(f"skywars kit {k['id']} icon", {"type": k["icon"]})
+    sw = json.loads((SW / "skywars.json").read_text(encoding="utf-8"))
+    check_world("skywars lobby", sw["lobbyWorld"])
+
 # ---- parkour -----------------------------------------------------------------------------------------
 parkour = load("parkour.json")
 course_ids = set()

@@ -1,0 +1,330 @@
+{
+  "_source": "opchest.yml",
+  "rolls": [
+    {
+      "chance": 5,
+      "items": [
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 5,
+            "fire_aspect": 2,
+            "knockback": 2
+          }
+        },
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 5
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 5,
+            "punch": 2,
+            "flame": 2
+          }
+        }
+      ]
+    },
+    {
+      "chance": 10,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 4,
+            "fire_aspect": 2
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 4
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 4,
+            "punch": 2,
+            "flame": 1
+          }
+        }
+      ]
+    },
+    {
+      "chance": 15,
+      "items": [
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 3
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 3
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 3
+          }
+        },
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 3
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 3,
+            "knockback": 2
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 3,
+            "punch": 1
+          }
+        }
+      ]
+    },
+    {
+      "chance": 20,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 2,
+            "fire_aspect": 1
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 2
+          }
+        },
+        {
+          "type": "BOW",
+          "enchants": {
+            "power": 2,
+            "punch": 1
+          }
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 25,
+      "items": [
+        {
+          "type": "DIAMOND_LEGGINGS",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_BOOTS",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_HELMET",
+          "enchants": {
+            "protection": 1
+          }
+        },
+        {
+          "type": "DIAMOND_SWORD",
+          "enchants": {
+            "sharpness": 1
+          }
+        }
+      ]
+    },
+    {
+      "chance": 30,
+      "items": [
+        {
+          "type": "EGG",
+          "amount": 6
+        },
+        {
+          "type": "SNOWBALL",
+          "amount": 6
+        },
+        {
+          "type": "ARROW",
+          "amount": 8
+        },
+        {
+          "type": "OAK_PLANKS",
+          "amount": 32
+        },
+        {
+          "type": "STONE",
+          "amount": 32
+        },
+        {
+          "type": "COOKED_BEEF",
+          "amount": 6
+        },
+        {
+          "type": "COOKED_CHICKEN",
+          "amount": 6
+        }
+      ]
+    },
+    {
+      "chance": 35,
+      "items": [
+        {
+          "type": "DIAMOND_SWORD"
+        },
+        {
+          "type": "DIAMOND_HELMET"
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        },
+        {
+          "type": "DIAMOND_AXE"
+        },
+        {
+          "type": "DIAMOND_CHESTPLATE"
+        },
+        {
+          "type": "DIAMOND_BOOTS"
+        },
+        {
+          "type": "DIAMOND_LEGGINGS"
+        }
+      ]
+    },
+    {
+      "chance": 40,
+      "items": [
+        {
+          "type": "SNOWBALL",
+          "amount": 4
+        },
+        {
+          "type": "EGG",
+          "amount": 4
+        },
+        {
+          "type": "BOW"
+        },
+        {
+          "type": "ENDER_PEARL",
+          "amount": 2
+        }
+      ]
+    },
+    {
+      "chance": 50,
+      "items": [
+        {
+          "type": "OAK_PLANKS",
+          "amount": 16
+        },
+        {
+          "type": "STONE",
+          "amount": 16
+        },
+        {
+          "type": "BREAD",
+          "amount": 8
+        },
+        {
+          "type": "APPLE",
+          "amount": 8
+        },
+        {
+          "type": "BAKED_POTATO",
+          "amount": 8
+        },
+        {
+          "type": "WATER_BUCKET"
+        },
+        {
+          "type": "LAVA_BUCKET"
+        }
+      ]
+    }
+  ]
+}
