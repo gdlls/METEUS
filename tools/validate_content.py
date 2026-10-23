@@ -202,6 +202,55 @@ if SW.is_dir():
     sw = json.loads((SW / "skywars.json").read_text(encoding="utf-8"))
     check_world("skywars lobby", sw["lobbyWorld"])
 
+# ---- bridge ---------------------------------------------------------------------------------------
+BR = CONTENT / "bridge"
+if BR.is_dir():
+    br_cfg = load("bridge/bridge.json")
+    if br_cfg:
+        check_world("bridge lobby", br_cfg["lobbyWorld"])
+    br_lobby = load("bridge/lobby.json")
+    if br_lobby:
+        check_world("bridge lobby.json", br_lobby["world"])
+    for ap in sorted((BR / "arenas").glob("*.json")):
+        a = json.loads(ap.read_text(encoding="utf-8"))
+        check_world(f"bridge arena {a['id']}", a["world"])
+
+# ---- tntrun ---------------------------------------------------------------------------------------
+TR = CONTENT / "tntrun"
+if TR.is_dir():
+    tr_cfg = load("tntrun/tntrun.json")
+    if tr_cfg:
+        check_world("tntrun lobby", tr_cfg["lobbyWorld"])
+    tr_lobby = load("tntrun/lobby.json")
+    if tr_lobby:
+        check_world("tntrun lobby.json", tr_lobby["world"])
+    for ap in sorted((TR / "arenas").glob("*.json")):
+        a = json.loads(ap.read_text(encoding="utf-8"))
+        check_world(f"tntrun arena {a['id']}", a["world"])
+
+# ---- buildbattle ----------------------------------------------------------------------------------
+BB = CONTENT / "buildbattle"
+if BB.is_dir():
+    bb_cfg = load("buildbattle/buildbattle.json")
+    if bb_cfg:
+        check_world("buildbattle lobby", bb_cfg["lobbyWorld"])
+    bb_lobby = load("buildbattle/lobby.json")
+    if bb_lobby:
+        check_world("buildbattle lobby.json", bb_lobby["world"])
+    for ap in sorted((BB / "arenas").glob("*.json")):
+        a = json.loads(ap.read_text(encoding="utf-8"))
+        check_world(f"buildbattle arena {a['id']}", a["world"])
+        if len(a["plots"]) < 2:
+            err(f"buildbattle arena {a['id']}: fewer than two plots")
+    bb_opts = load("buildbattle/options.json")
+    if bb_opts and ITEMS:
+        for v in bb_opts.get("votes", []):
+            if v["icon"] not in ITEMS:
+                err(f"buildbattle vote {v['points']}: unknown item {v['icon']}")
+        for b in bb_opts.get("biomes", []):
+            if b["icon"] not in ITEMS:
+                err(f"buildbattle biome {b['biome']}: unknown icon {b['icon']}")
+
 # ---- parkour -----------------------------------------------------------------------------------------
 parkour = load("parkour.json")
 course_ids = set()
@@ -218,6 +267,10 @@ if parkour:
         points += [(p["x"], p["y"], p["z"]) for p in c["checkpoints"]]
         if len(set(points)) != len(points):
             err(f"{where}: two plates share a block")
+endless = load("parkour-endless.json")
+if endless:
+    for area in endless.get("areas", []):
+        check_world(f"endless parkour {area['id']}", area["world"])
 
 # ---- cosmetics ---------------------------------------------------------------------------------------
 cosmetics = load("cosmetics.json")
@@ -276,7 +329,7 @@ def bundle(path: Path) -> set[str]:
 
 shared = bundle(PLATFORM / "common/src/main/resources/meteus/lang/ko.properties")
 core_keys = bundle(PLATFORM / "core/src/main/resources/meteus/lang/core.properties")
-for module, own in (("core", core_keys), ("lobby", None), ("pvp", None), ("proxy", None), ("bedwars", None)):
+for module, own in (("core", core_keys), ("lobby", None), ("pvp", None), ("proxy", None), ("bedwars", None), ("skywars", None), ("bridge", None), ("tntrun", None), ("buildbattle", None)):
     props = list((PLATFORM / module / "src/main/resources/meteus/lang").glob("*.properties"))
     keys = set(shared) | core_keys | set().union(*(bundle(p) for p in props))
     sources = (PLATFORM / module / "src/main/java").rglob("*.java")

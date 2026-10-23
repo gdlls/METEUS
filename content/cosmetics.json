@@ -2081,6 +2081,725 @@
         "game": "skywars",
         "level": 20
       }
+    },
+    {
+      "id": "gm_hat_hamburger",
+      "type": "hat",
+      "name": "햄버거 모자",
+      "price": 240,
+      "rank": "DEFAULT",
+      "icon": "CARVED_PUMPKIN"
+    },
+    {
+      "id": "gm_hat_chocolate_donut",
+      "type": "hat",
+      "name": "초콜릿 도넛 모자",
+      "price": 300,
+      "rank": "DEFAULT",
+      "icon": "COOKIE"
+    },
+    {
+      "id": "gm_hat_sandwich",
+      "type": "hat",
+      "name": "샌드위치 모자",
+      "price": 300,
+      "rank": "DEFAULT",
+      "icon": "BREAD"
+    },
+    {
+      "id": "gm_hat_black_chocolate_bar",
+      "type": "hat",
+      "name": "검정 초콜릿 Bar 모자",
+      "price": 300,
+      "rank": "DEFAULT",
+      "icon": "COCOA_BEANS"
+    },
+    {
+      "id": "gm_hat_white_chocolate_bar",
+      "type": "hat",
+      "name": "흰색 초콜릿 Bar 모자",
+      "price": 300,
+      "rank": "DEFAULT",
+      "icon": "SUGAR"
+    },
+    {
+      "id": "gm_hat_candy_cane",
+      "type": "hat",
+      "name": "사탕 지팡이 모자",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "BLAZE_ROD"
+    },
+    {
+      "id": "gm_hat_computer",
+      "type": "hat",
+      "name": "컴퓨터 모자",
+      "price": 240,
+      "rank": "DEFAULT",
+      "icon": "REDSTONE_LAMP"
+    },
+    {
+      "id": "gm_hat_gold_steve",
+      "type": "hat",
+      "name": "금빛 Steve 모자",
+      "price": 560,
+      "rank": "VIP",
+      "icon": "GOLDEN_HELMET"
+    },
+    {
+      "id": "gm_hat_diamond_steve",
+      "type": "hat",
+      "name": "다이아몬드 스티브 모자",
+      "price": 760,
+      "rank": "MVP",
+      "icon": "DIAMOND_HELMET"
+    },
+    {
+      "id": "gm_hat_emerald_steve",
+      "type": "hat",
+      "name": "에메랄드 스티브 모자",
+      "price": 960,
+      "rank": "DIAMOND",
+      "icon": "EMERALD"
+    },
+    {
+      "id": "gm_hat_scared",
+      "type": "hat",
+      "name": "겁먹은 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "SKELETON_SKULL"
+    },
+    {
+      "id": "gm_hat_angel",
+      "type": "hat",
+      "name": "천사 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "FEATHER"
+    },
+    {
+      "id": "gm_hat_embarrassed",
+      "type": "hat",
+      "name": "당황한 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "TNT"
+    },
+    {
+      "id": "gm_hat_sad",
+      "type": "hat",
+      "name": "슬픈 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "JACK_O_LANTERN"
+    },
+    {
+      "id": "gm_hat_cool",
+      "type": "hat",
+      "name": "멋진 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "SLIME_BLOCK"
+    },
+    {
+      "id": "gm_hat_surprised",
+      "type": "hat",
+      "name": "놀란 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "GOLD_BLOCK"
+    },
+    {
+      "id": "gm_hat_dead",
+      "type": "hat",
+      "name": "죽은 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "DIAMOND_BLOCK"
+    },
+    {
+      "id": "gm_hat_cry",
+      "type": "hat",
+      "name": "우는 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "EMERALD_BLOCK"
+    },
+    {
+      "id": "gm_hat_grin",
+      "type": "hat",
+      "name": "활짝 웃는 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "RED_MUSHROOM_BLOCK"
+    },
+    {
+      "id": "gm_hat_wink",
+      "type": "hat",
+      "name": "윙크 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "BROWN_MUSHROOM_BLOCK"
+    },
+    {
+      "id": "gm_hat_derp",
+      "type": "hat",
+      "name": "얼빠진 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "HAY_BLOCK"
+    },
+    {
+      "id": "gm_hat_mustache",
+      "type": "hat",
+      "name": "콧수염 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "MELON"
+    },
+    {
+      "id": "gm_hat_big_smile",
+      "type": "hat",
+      "name": "환한 미소 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "CACTUS"
+    },
+    {
+      "id": "gm_hat_smile",
+      "type": "hat",
+      "name": "미소 모자",
+      "price": 160,
+      "rank": "DEFAULT",
+      "icon": "BEACON"
+    },
+    {
+      "id": "gm_hat_siren",
+      "type": "hat",
+      "name": "사이렌 애니메이션 모자",
+      "price": 400,
+      "rank": "VIP",
+      "icon": "SEA_LANTERN"
+    },
+    {
+      "id": "gm_hat_sammy_the_cookie",
+      "type": "hat",
+      "name": "쿠키 샘미 애니메이션 모자",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "GLOWSTONE"
+    },
+    {
+      "id": "gm_hat_chroma_slime",
+      "type": "hat",
+      "name": "크로마 슬라임 애니메이션 모자",
+      "price": 560,
+      "rank": "VIP",
+      "icon": "BOOKSHELF"
+    },
+    {
+      "id": "gm_hat_color_block",
+      "type": "hat",
+      "name": "컬러 블록 애니메이션 모자",
+      "price": 560,
+      "rank": "VIP",
+      "icon": "CHEST"
+    },
+    {
+      "id": "gm_banner_snow_bunny",
+      "type": "banner",
+      "name": "눈토끼 배너",
+      "price": 300,
+      "rank": "MVP",
+      "icon": "WHITE_BANNER"
+    },
+    {
+      "id": "gm_banner_reindeer",
+      "type": "banner",
+      "name": "순록 배너",
+      "price": 400,
+      "rank": "MVP",
+      "icon": "BROWN_BANNER"
+    },
+    {
+      "id": "gm_banner_holiday_tree",
+      "type": "banner",
+      "name": "크리스마스 트리 배너",
+      "price": 400,
+      "rank": "MVP",
+      "icon": "GREEN_BANNER"
+    },
+    {
+      "id": "gm_banner_santa",
+      "type": "banner",
+      "name": "산타 배너",
+      "price": 500,
+      "rank": "MVP",
+      "icon": "RED_BANNER"
+    },
+    {
+      "id": "gm_banner_holiday_wreath",
+      "type": "banner",
+      "name": "크리스마스 리스 배너",
+      "price": 560,
+      "rank": "MVP",
+      "icon": "LIME_BANNER"
+    },
+    {
+      "id": "gm_banner_heart",
+      "type": "banner",
+      "name": "하트 배너",
+      "price": 600,
+      "rank": "MVP",
+      "icon": "PINK_BANNER"
+    },
+    {
+      "id": "gm_banner_guitar",
+      "type": "banner",
+      "name": "기타 배너",
+      "price": 500,
+      "rank": "MVP",
+      "icon": "ORANGE_BANNER"
+    },
+    {
+      "id": "gm_banner_dino",
+      "type": "banner",
+      "name": "공룡 배너",
+      "price": 800,
+      "rank": "MVP",
+      "icon": "YELLOW_BANNER"
+    },
+    {
+      "id": "gm_banner_redpool",
+      "type": "banner",
+      "name": "레드풀 배너",
+      "price": 840,
+      "rank": "MVP",
+      "icon": "BLACK_BANNER"
+    },
+    {
+      "id": "gm_banner_pengu",
+      "type": "banner",
+      "name": "펭구 배너",
+      "price": 1000,
+      "rank": "MVP",
+      "icon": "LIGHT_BLUE_BANNER"
+    },
+    {
+      "id": "gm_banner_pug",
+      "type": "banner",
+      "name": "퍼그 배너",
+      "price": 960,
+      "rank": "MVP",
+      "icon": "LIGHT_GRAY_BANNER"
+    },
+    {
+      "id": "gm_banner_skull_king",
+      "type": "banner",
+      "name": "해골 왕 배너",
+      "price": 1300,
+      "rank": "DIAMOND",
+      "icon": "PURPLE_BANNER"
+    },
+    {
+      "id": "gm_suit_frog",
+      "type": "suit",
+      "name": "개구리 슈트",
+      "price": 1370,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#33AA33"
+    },
+    {
+      "id": "gm_suit_ninja",
+      "type": "suit",
+      "name": "닌자 슈트",
+      "price": 1450,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#222222"
+    },
+    {
+      "id": "gm_suit_speedster",
+      "type": "suit",
+      "name": "스피드스터 슈트",
+      "price": 1230,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#CC2222"
+    },
+    {
+      "id": "gm_suit_ghostly",
+      "type": "suit",
+      "name": "유령 스켈레톤 슈트",
+      "price": 1230,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FF8800"
+    },
+    {
+      "id": "gm_suit_disco",
+      "type": "suit",
+      "name": "디스코 슈트",
+      "price": 1230,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#33CCFF"
+    },
+    {
+      "id": "gm_suit_mermaid",
+      "type": "suit",
+      "name": "인어 슈트",
+      "price": 1220,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#00AAAA"
+    },
+    {
+      "id": "gm_suit_spooderman",
+      "type": "suit",
+      "name": "스푸더맨 슈트",
+      "price": 1330,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FF8800"
+    },
+    {
+      "id": "gm_suit_warrior",
+      "type": "suit",
+      "name": "전사 슈트",
+      "price": 1270,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#777788"
+    },
+    {
+      "id": "gm_suit_necromancer",
+      "type": "suit",
+      "name": "네크로맨서 슈트",
+      "price": 1450,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#551177"
+    },
+    {
+      "id": "gm_suit_thor",
+      "type": "suit",
+      "name": "토르 슈트",
+      "price": 1130,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#4466AA"
+    },
+    {
+      "id": "gm_suit_baker",
+      "type": "suit",
+      "name": "제빵사 슈트",
+      "price": 1130,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#DDAA55"
+    },
+    {
+      "id": "gm_suit_bumblebee",
+      "type": "suit",
+      "name": "호박벌 슈트",
+      "price": 1130,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FFCC00"
+    },
+    {
+      "id": "gm_suit_firefighter",
+      "type": "suit",
+      "name": "소방관 슈트",
+      "price": 1420,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FF8800"
+    },
+    {
+      "id": "gm_suit_plumber",
+      "type": "suit",
+      "name": "배관공 슈트",
+      "price": 1300,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#DD2222"
+    },
+    {
+      "id": "gm_suit_ice_walker",
+      "type": "suit",
+      "name": "얼음 보행자 슈트",
+      "price": 1130,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FF8800"
+    },
+    {
+      "id": "gm_suit_vampire",
+      "type": "suit",
+      "name": "뱀파이어 슈트",
+      "price": 1330,
+      "rank": "VIP",
+      "icon": "LEATHER_CHESTPLATE",
+      "color": "#FF8800"
+    },
+    {
+      "id": "gm_cloak_superhero",
+      "type": "cloak",
+      "name": "슈퍼히어로 망토",
+      "price": 1300,
+      "rank": "DIAMOND",
+      "icon": "RED_DYE",
+      "particle": "DUST",
+      "color": "#DD2222"
+    },
+    {
+      "id": "gm_cloak_mystical",
+      "type": "cloak",
+      "name": "신비의 망토",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "BOOK",
+      "particle": "ENCHANT"
+    },
+    {
+      "id": "gm_cloak_firewings",
+      "type": "cloak",
+      "name": "불꽃 날개 망토",
+      "price": 1440,
+      "rank": "DIAMOND",
+      "icon": "BLAZE_POWDER",
+      "particle": "FLAME"
+    },
+    {
+      "id": "gm_cloak_vampire_wings",
+      "type": "cloak",
+      "name": "뱀파이어 날개 망토",
+      "price": 1560,
+      "rank": "DIAMOND",
+      "icon": "REDSTONE",
+      "particle": "DUST",
+      "color": "#880000"
+    },
+    {
+      "id": "gm_cloak_frosty",
+      "type": "cloak",
+      "name": "서리 망토",
+      "price": 1560,
+      "rank": "DIAMOND",
+      "icon": "SNOWBALL",
+      "particle": "SNOWFLAKE"
+    },
+    {
+      "id": "gm_cloak_icewings",
+      "type": "cloak",
+      "name": "얼음 날개 망토",
+      "price": 1440,
+      "rank": "DIAMOND",
+      "icon": "ICE",
+      "particle": "SNOWFLAKE"
+    },
+    {
+      "id": "gm_cloak_shaman",
+      "type": "cloak",
+      "name": "주술사 망토",
+      "price": 1700,
+      "rank": "DIAMOND",
+      "icon": "BONE",
+      "particle": "CLOUD"
+    },
+    {
+      "id": "gm_cloak_firerings",
+      "type": "cloak",
+      "name": "불꽃 고리 망토",
+      "price": 1000,
+      "rank": "DIAMOND",
+      "icon": "BLAZE_ROD",
+      "particle": "FLAME"
+    },
+    {
+      "id": "gm_cloak_scanner",
+      "type": "cloak",
+      "name": "스캐너 망토",
+      "price": 1300,
+      "rank": "DIAMOND",
+      "icon": "BEACON",
+      "particle": "END_ROD"
+    },
+    {
+      "id": "gm_aura_water_splash",
+      "type": "cloak",
+      "name": "물보라 파티클",
+      "price": 300,
+      "rank": "DEFAULT",
+      "icon": "NETHER_STAR",
+      "particle": "SPLASH"
+    },
+    {
+      "id": "gm_aura_drip_water",
+      "type": "cloak",
+      "name": "물방울 파티클",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "WATER_BUCKET",
+      "particle": "DRIPPING_WATER"
+    },
+    {
+      "id": "gm_aura_drip_lava",
+      "type": "cloak",
+      "name": "용암 방울 파티클",
+      "price": 500,
+      "rank": "VIP",
+      "icon": "LAVA_BUCKET",
+      "particle": "DRIPPING_LAVA"
+    },
+    {
+      "id": "gm_aura_crit",
+      "type": "cloak",
+      "name": "치명타 파티클",
+      "price": 440,
+      "rank": "VIP",
+      "icon": "STONE_SWORD",
+      "particle": "CRIT"
+    },
+    {
+      "id": "gm_aura_magic_crit",
+      "type": "cloak",
+      "name": "마법 치명타 파티클",
+      "price": 400,
+      "rank": "VIP",
+      "icon": "POTION",
+      "particle": "ENCHANTED_HIT"
+    },
+    {
+      "id": "gm_aura_spell",
+      "type": "cloak",
+      "name": "주문 파티클",
+      "price": 600,
+      "rank": "MVP",
+      "icon": "ENDER_CHEST",
+      "particle": "EFFECT"
+    },
+    {
+      "id": "gm_aura_instant_spell",
+      "type": "cloak",
+      "name": "즉시 주문 파티클",
+      "price": 640,
+      "rank": "MVP",
+      "icon": "GHAST_TEAR",
+      "particle": "INSTANT_EFFECT"
+    },
+    {
+      "id": "gm_aura_witch_spell",
+      "type": "cloak",
+      "name": "마녀 주문 파티클",
+      "price": 800,
+      "rank": "DIAMOND",
+      "icon": "DRAGON_BREATH",
+      "particle": "WITCH"
+    },
+    {
+      "id": "gm_aura_angry_villager",
+      "type": "cloak",
+      "name": "화난 주민 파티클",
+      "price": 640,
+      "rank": "MVP",
+      "icon": "FIRE_CHARGE",
+      "particle": "ANGRY_VILLAGER"
+    },
+    {
+      "id": "gm_aura_happy_villager",
+      "type": "cloak",
+      "name": "행복한 주민 파티클",
+      "price": 700,
+      "rank": "MVP",
+      "icon": "EMERALD",
+      "particle": "HAPPY_VILLAGER"
+    },
+    {
+      "id": "gm_aura_town_aura",
+      "type": "cloak",
+      "name": "마을 오라 파티클",
+      "price": 360,
+      "rank": "DEFAULT",
+      "icon": "MYCELIUM",
+      "particle": "MYCELIUM"
+    },
+    {
+      "id": "gm_aura_note",
+      "type": "cloak",
+      "name": "음표 파티클",
+      "price": 700,
+      "rank": "MVP",
+      "icon": "NOTE_BLOCK",
+      "particle": "NOTE"
+    },
+    {
+      "id": "gm_aura_portal",
+      "type": "cloak",
+      "name": "포털 파티클",
+      "price": 360,
+      "rank": "DEFAULT",
+      "icon": "OBSIDIAN",
+      "particle": "PORTAL"
+    },
+    {
+      "id": "gm_aura_enchantment_table",
+      "type": "cloak",
+      "name": "마법 부여대 파티클",
+      "price": 560,
+      "rank": "VIP",
+      "icon": "ENCHANTING_TABLE",
+      "particle": "ENCHANT"
+    },
+    {
+      "id": "gm_aura_flame",
+      "type": "cloak",
+      "name": "불꽃 파티클",
+      "price": 900,
+      "rank": "DIAMOND",
+      "icon": "BLAZE_POWDER",
+      "particle": "FLAME"
+    },
+    {
+      "id": "gm_aura_redstone",
+      "type": "cloak",
+      "name": "레드스톤 파티클",
+      "price": 960,
+      "rank": "DIAMOND",
+      "icon": "REDSTONE",
+      "particle": "DUST",
+      "color": "#FF3333"
+    },
+    {
+      "id": "gm_aura_heart",
+      "type": "cloak",
+      "name": "하트 파티클",
+      "price": 560,
+      "rank": "VIP",
+      "icon": "RED_DYE",
+      "particle": "HEART"
+    },
+    {
+      "id": "gm_aura_fireworks_spark",
+      "type": "cloak",
+      "name": "폭죽 불꽃 파티클",
+      "price": 1040,
+      "rank": "DIAMOND",
+      "icon": "FIREWORK_ROCKET",
+      "particle": "FIREWORK"
+    },
+    {
+      "id": "gm_aura_smoke",
+      "type": "cloak",
+      "name": "연기 파티클",
+      "price": 360,
+      "rank": "DEFAULT",
+      "icon": "COAL",
+      "particle": "SMOKE"
     }
   ]
 }

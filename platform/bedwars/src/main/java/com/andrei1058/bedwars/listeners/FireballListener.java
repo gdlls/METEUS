@@ -89,6 +89,7 @@ public class FireballListener implements Listener {
             } else {
                 y = y*fireballVertical*1.5; // kb for jumping
             }
+            kr.meteus.core.MeteusCore.get().anticheat().exemptForTicks(player, 60);
             player.setVelocity(horizontalVector.setY(y));
 
             LastHit lh = LastHit.getLastHit(player);

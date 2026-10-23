@@ -24,5 +24,6 @@ include("bedwars")
 include("skywars")
 include("bridge")
 include("tntrun")
+include("buildbattle")
 // The Velocity plugin.
 include("proxy")

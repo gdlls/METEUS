@@ -365,6 +365,10 @@ final class Game {
         if (cage == null || cageFloors.get(i) == null || cageFloors.get(i) == Material.AIR) return;
         cage.fill(world, Material.AIR);
         noFallUntil[i] = System.currentTimeMillis() + 4000;
+        for (UUID u : bases.get(i)) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) MeteusCore.get().anticheat().exemptForTicks(p, 80);
+        }
     }
 
     private void closeCage(int i) {
@@ -517,7 +521,7 @@ final class Game {
         String mode = "bridge:" + arena.group();
         StatsRepository stats = MeteusCore.get().stats();
         Map<UUID, CompletableFuture<Map<String, StatsRepository.Rating>>> loads = new HashMap<>();
-        for (UUID u : played.keySet()) loads.put(u, stats.ratings(u, mode));
+        for (UUID u : played.keySet()) loads.put(u, stats.ratings(u, mode).exceptionally(e -> Map.of()));
         CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).thenAccept(v -> {
             int[] ratings = new int[teams.size()];
             int[] places = new int[teams.size()];

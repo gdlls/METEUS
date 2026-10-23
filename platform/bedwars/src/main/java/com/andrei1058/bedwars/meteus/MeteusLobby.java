@@ -60,6 +60,10 @@ public final class MeteusLobby {
             return;
         }
         var text = core.text();
+        core.parkours().decorate(world);
+        core.parkours().afterLeave(p -> {
+            if (p.getWorld().equals(world) && Arena.getArenaByPlayer(p) == null) Arena.sendLobbyCommandItems(p);
+        });
         for (Npc npc : content.npcs()) {
             Location at = new Location(world, npc.x(), npc.y(), npc.z(), npc.yaw(), 0f);
             core.npcs().spawn("bw:" + npc.id(), at, text.parse(npc.title()), text.parse(npc.subtitle()), npc.skin(), p -> act(p, npc.action()));

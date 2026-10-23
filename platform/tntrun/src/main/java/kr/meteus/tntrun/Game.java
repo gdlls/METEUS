@@ -222,6 +222,9 @@ final class Game {
         runners.addAll(alive);
         Content.Sound start = plugin.content().settings.startSound();
         for (Player p : online()) {
+            org.bukkit.inventory.ItemStack jump = Items.named(Material.FEATHER, plugin.msg("item.double-jump"), "double-jump");
+            jump.setAmount(3);
+            p.getInventory().setItem(0, jump);
             p.playSound(p.getLocation(), start.sound(), 1f, start.pitch());
             p.showTitle(Title.title(plugin.msg("title.go"), plugin.msg("title.go-sub")));
         }
@@ -229,6 +232,17 @@ final class Game {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             for (Player p : online()) if (isAlive(p)) walk(p.getLocation());
         }, 20L);
+    }
+
+    void doubleJump(Player p) {
+        if (state != State.PLAYING || !isAlive(p)) return;
+        org.bukkit.inventory.ItemStack hand = p.getInventory().getItemInMainHand();
+        if (hand.getType() != Material.FEATHER || hand.getAmount() <= 0) return;
+        hand.setAmount(hand.getAmount() - 1);
+        air.put(p.getUniqueId(), 0);
+        MeteusCore.get().anticheat().exemptForTicks(p, 50);
+        p.setVelocity(p.getLocation().getDirection().multiply(0.55).setY(0.85));
+        p.playSound(p.getLocation(), org.bukkit.Sound.ENTITY_ENDER_DRAGON_FLAP, 1f, 1.2f);
     }
 
     /** The plate at {@code at} (with sand or gravel and TNT under it) falls after the fall delay. */
@@ -342,7 +356,7 @@ final class Game {
         String mode = "tntrun";
         StatsRepository stats = MeteusCore.get().stats();
         Map<UUID, CompletableFuture<Map<String, StatsRepository.Rating>>> loads = new HashMap<>();
-        for (UUID u : order) loads.put(u, stats.ratings(u, mode));
+        for (UUID u : order) loads.put(u, stats.ratings(u, mode).exceptionally(e -> Map.of()));
         CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).thenAccept(v -> {
             int[] ratings = new int[order.size()];
             int[] places = new int[order.size()];

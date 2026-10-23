@@ -23,9 +23,12 @@ import org.bukkit.permissions.PermissionAttachment;
  */
 public final class Anticheat implements Listener {
     private static final String API = "ac.grim.grimac.api.GrimAbstractAPI";
+    public static final java.util.List<String> MOVEMENT_CHECKS = java.util.List.of("Simulation", "GroundSpoof", "NoFall", "Knockback", "Timer");
 
     private final MeteusCore core;
     private final Map<UUID, PermissionAttachment> exempt = new ConcurrentHashMap<>();
+    private final Map<UUID, PermissionAttachment> timed = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> timedUntil = new ConcurrentHashMap<>();
 
     public Anticheat(MeteusCore core) {
         this.core = core;
@@ -40,8 +43,37 @@ public final class Anticheat implements Listener {
         refresh(player);
     }
 
+    /** Temporarily turns off movement/knockback checks for {@code ticks} (launch pads, double-jumps, TNT/fireball jumps, cage drops). */
+    public void exemptForTicks(Player player, int ticks) {
+        exemptForTicks(player, MOVEMENT_CHECKS, ticks);
+    }
+
+    /** Temporarily turns off {@code checks} for {@code ticks} without disturbing permanent kit exemptions. */
+    public void exemptForTicks(Player player, Collection<String> checks, int ticks) {
+        if (player == null || ticks <= 0) return;
+        UUID uuid = player.getUniqueId();
+        long until = System.currentTimeMillis() + ticks * 50L;
+        timedUntil.merge(uuid, until, Math::max);
+        PermissionAttachment prev = timed.remove(uuid);
+        if (prev != null) player.removeAttachment(prev);
+        PermissionAttachment attachment = player.addAttachment(core);
+        for (String check : checks) attachment.setPermission("grim.exempt." + check.toLowerCase(Locale.ROOT), true);
+        timed.put(uuid, attachment);
+        refresh(player);
+        Bukkit.getScheduler().runTaskLater(core, () -> {
+            if (System.currentTimeMillis() + 25L < timedUntil.getOrDefault(uuid, 0L)) return;
+            timedUntil.remove(uuid);
+            PermissionAttachment removed = timed.remove(uuid);
+            if (removed != null && player.isOnline()) {
+                player.removeAttachment(removed);
+                refresh(player);
+            }
+        }, ticks);
+    }
+
     public boolean exempted(Player player) {
-        return exempt.containsKey(player.getUniqueId());
+        UUID u = player.getUniqueId();
+        return exempt.containsKey(u) || timed.containsKey(u);
     }
 
     public void restore(Player player) {
@@ -53,7 +85,10 @@ public final class Anticheat implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        exempt.remove(event.getPlayer().getUniqueId());
+        UUID u = event.getPlayer().getUniqueId();
+        exempt.remove(u);
+        timed.remove(u);
+        timedUntil.remove(u);
     }
 
     private void refresh(Player player) {

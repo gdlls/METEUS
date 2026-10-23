@@ -9,10 +9,11 @@ const bot = mineflayer.createBot({ host, port: Number(port), username: name, ver
 const results = []
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-// Board order as the server builds it: content/leaderboards.json, then one board per parkour course.
+// Board order as the server builds it: content/leaderboards.json, then one board per parkour course, then endless parkour.
 const content = path.resolve(__dirname, '..', '..', 'content')
 const boards = require(path.join(content, 'leaderboards.json')).boards.map(b => b.title)
   .concat(require(path.join(content, 'parkour.json')).courses.map(c => c.name + ' 기록'))
+  .concat(['무한 파쿠르 최고 점수'])
 const N = boards.length
 const WINS = boards.indexOf('PvP 듀얼 승리') + 1
 

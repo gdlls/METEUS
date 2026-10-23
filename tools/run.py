@@ -299,6 +299,11 @@ enabled = false
 
 def start_proxy(cfg, args, instances, secret, state):
     profile = cfg["proxy"]["profiles"][args.profile]
+    proxy_port = int(profile["bind"].rsplit(":", 1)[1])
+    if port_open(proxy_port):
+        raise SystemExit(f"port {proxy_port} for proxy is already in use by another process")
+    if port_open(cfg["control"]["port"]):
+        raise SystemExit(f"control port {cfg['control']['port']} is already in use by another process")
     folder = cfg["runtimeRoot"] / "proxy"
     write_velocity(cfg, profile, instances, secret, folder)
     plugins = folder / "plugins"
@@ -397,8 +402,8 @@ def cmd_start(args):
 def cmd_stop(args):
     cfg = load_config()
     state = load_state(cfg)
-    names = [n for n in state["processes"] if not args.only or n in args.only.split(",") or n == "proxy"]
-    if "proxy" in names and (not args.only):
+    names = [n for n in state["processes"] if not args.only or n in args.only.split(",")]
+    if "proxy" in names:
         info = state["processes"]["proxy"]
         if pid_alive(info["pid"]):
             subprocess.run(["taskkill", "/PID", str(info["pid"]), "/T", "/F"], capture_output=True)

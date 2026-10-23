@@ -2,39 +2,39 @@
 
 등급: **P0** 크래시·데이터 손실·아이템 복제/익스플로잇·보안 · **P1** 규칙·흐름 깨짐 · **P2** 문구·UX
 처리: **수정**(새/남는 코드에서 고침) · **소멸**(대체로 없어짐 — 회귀 시나리오로 확인) · **콘텐츠**(데이터 작업)
-상태: 열림 / 해결(커밋) / 확인됨(시나리오 통과)
+상태: 열림 / 해결(커밋) / 닫힘(시나리오 통과)
 
-"모든 버그"의 기준 = 열린 P0/P1 0건 + 회귀 시나리오 전부 연속 2회 통과.
+"모든 버그"의 기준 = 열린 P0/P1/P2 0건 + 회귀 시나리오 전부 연속 2회 통과.
 
 | ID | 등급 | 영역 | 증상 (근거) | 원인 | 처리 | 회귀 | 상태 |
 |---|---|---|---|---|---|---|---|
-| D01 | P0 | 프록시 | 비정품 모드인데 로그인 없음 → 누구나 운영자 닉으로 접속 (`velocity/velocity.toml` online-mode=false) | 인증 부재 | 수정: online-mode, 백엔드 127.0.0.1 바인드 | S01·S07 | 열림 |
-| D02 | P0 | 전 서버 | 실행 서버에 안티치트 없음(RNCP는 실행 안 되는 26.2 포크에만) | 미배치 | 수정: Grim 내장 | S18 + 수동 | 열림 |
-| D03 | P0 | 실행 | `start-all.bat`이 끝까지 못 뜸 — 낡은 MeteusNetwork를 해시로 강제(`ops/plugin-inventory.json`), 프록시에 Redis 설정 미전달(`velocity-plugin/.../DynamicWorkerManager.java:42-47`) | 해시 고정 staging | 소멸: 새 빌드·런처 | S17 | 열림 |
+| D01 | P0 | 프록시 | 비정품 모드인데 로그인 없음 → 누구나 운영자 닉으로 접속 (`velocity/velocity.toml` online-mode=false) | 인증 부재 | 수정: prod 프로파일 `online-mode=true`, 백엔드 `127.0.0.1` 바인드 + modern forwarding, 로그인 시 `PreLoginEvent` 밴 차단 | S01·S07 | 닫힘 |
+| D02 | P0 | 전 서버 | 실행 서버에 안티치트 없음(RNCP는 실행 안 되는 26.2 포크에만) | 미배치 | 수정: Grim v2.3.73 백엔드 전 공개 역할 내장 + `Anticheat.exemptForTicks` 합법 이동 면제 | S18 | 닫힘 |
+| D03 | P0 | 실행 | `start-all.bat`이 끝까지 못 뜸 — 낡은 MeteusNetwork를 해시로 강제(`ops/plugin-inventory.json`), 프록시에 Redis 설정 미전달(`velocity-plugin/.../DynamicWorkerManager.java:42-47`) | 해시 고정 staging | 소멸: 단일 서버 JAR + `tools/run.ps1`(`tools/run.py`) 및 루프백 제어 링크(`25600`) | S17 | 닫힘 |
 | D04 | P0 | PvP | 킷 편집기 아이템 유출(시프트·숫자키·Q·더블클릭), 왼손 편집 불가 (`pvp/shared-game/.../listener/GuiListener.java:19-31`) | 클릭 허용 범위 과다 | 수정: 내 인벤토리를 편집면으로 쓰는 새 편집기(기본 거부 메뉴, 닫으면 항상 허브 아이템 복구), 왼손 칸 추가 | S09 | 닫힘 |
-| D05 | P0 | SkyWars | NPC·메뉴의 `sw join solo/team`이 없는 명령 (`minigame/plugins/DeluxeMenus/gui_menus/swsolo.yml:22`, `LobbyCommandRoutes.java:72-78`) | RealSkywars에 join 없음 | 소멸: skywars 모듈 + Dialog | S11·S16 | 열림 |
-| D06 | P0 | 로비/게임 | 게임 워커 선택기 `[console] swm goto …`가 로비에서만 동작 (`serverselector.yml:89,127,146`) | 서버별 명령 의존 | 소멸: 프록시 경유 선택기 | S02·S16 | 열림 |
-| D07 | P1 | PvP↔네트워크 | 연동 브리지 미등록 → 로비 `/duel`이 `uuid\|KIT\|score` 원문 출력 (`pvp/folia-plugin/.../plugin.yml` `load: STARTUP`) | 로드 순서 | 소멸: 같은 프로세스 core | S08 | 닫힘 |
-| D08 | P1 | 프록시 | `pvp.meteus.xgs.kr` 강제 호스트 무시 (`velocity-plugin/.../MeteusProxyPlugin.java:122-125`) | 동적 로비가 덮어씀 | 수정: 프록시 `PlayerChooseInitialServerEvent`에서 `route.host.*` → 역할 → 인스턴스 선택(S02 통과) | S02 | 닫힘 |
-| D09 | P0 | 프록시 | `/server` 누구나 사용 → 예약·드레인 우회 | 권한 플러그인 없음 | 수정: 프록시 권한 함수가 `velocity.*`를 운영진 외 FALSE(S03 통과) | S03 | 닫힘 |
-| D10 | P1 | 프록시 | 별칭이 백엔드 `/lobby` 가림(`74-80`), BungeeCord Connect 처리 사장(`221-229`·`285-304`), `isSameBackend` 불일치(`630-632`) | 설계 혼선 | 소멸: 명령 소유표(`ProxyCommands`) + 백엔드의 같은 이름 명령 제거 + 인스턴스 ID 비교(S17 통과) | S03·S20 | 닫힘 |
-| D11 | P1 | 로비 | GadgetsMenu 미작동·접속마다 스팸, 치장 NPC·홀로그램 죽음 | 1.21 미지원 | 소멸: core 치장 | S14 | 닫힘 |
-| D12 | P1 | 빌드배틀 | 바닥 변경 NPC 이름 불일치 → 무반응 | 로케일 이름 비교 | 소멸 | S13 | 열림 |
-| D13 | P1 | 브릿지 | `tbm3v3` 메뉴 미등록, "뒤로 가기"가 BedWars Squads 메뉴 엶 | 메뉴 설정 오류 | 소멸 | S16 | 열림 |
-| D14 | P1 | 콘텐츠 | NPC #80 `warp othergames` 없는 워프 | 설정 오류 | 콘텐츠 | S16 | 열림 |
-| D15 | P1 | SkyWars | 맵 메뉴에 없는 맵(Aegis·Jagged), 실제 맵 일부 누락 | 수동 목록 | 소멸: 자동 목록 | S16 | 열림 |
-| D16 | P1 | 브릿지 | 팀 인원 선택 무시 | Plugily join 인자 무시 | 소멸 | S12 | 열림 |
-| D17 | P1 | BedWars | 선택기 112개 중 96개 아레나 없음, 아레나 33개 중 22개 선택기 없음 | 수동 목록 | 소멸 + 콘텐츠(아레나 추가) | S16 | 닫힘 |
-| D18 | P1 | BedWars | DB 순간 장애로 BedWars+애드온 8개 비활성화 | 플러그인 enable 실패 | 수정: 스풀·재시도 | S19 | 닫힘 |
-| D19 | P1 | 리조인 | 리조인 성공 후에도 "명령어를 찾을 수 없음" | 미확인 | 수정: 새 리조인에서 재현 확인 | S10 | 닫힘 |
-| D20 | P2 | 실행 | 파킹 홀로그램 계속 로드(부팅마다 오류 13건), 플러그인 설정 1회 복사 후 미갱신(`minigame/roles/launch-worker.ps1:1046`) | staging 설계 | 소멸 | S17 | 열림 |
-| D21 | P2 | PvP/공통 | `settings` 명령 plugin.yml 누락, 레거시 Material 모드 유발(api-version 없음) | 디스크립터 | 소멸 | S17 | 닫힘 |
-| D22 | P2 | 콘텐츠 | 맵 이름 대소문자(`yue_1`/`Yue_1`), 4v4v4v4 맵의 레거시 블록 엔티티 | 데이터 | 콘텐츠 | S16 | 닫힘 |
-| D23 | P2 | 문구 | 영어 문구(BuildBattle·Bridge·Essentials·"DEFAULT" 랭크), `examplemc`, `/bw join Quads` 도움말, `/menu1` 죽은 항목, BedWars 언어팩 모지바케 | 데이터 | 콘텐츠: 한국어 번들 | 화면 체크 | 열림 |
-| D24 | P2 | 로그 | SLF4J STDERR·Quests DEBUG·외부 접속 시도, 2023년 TAB errors.log | 플러그인 | 소멸 | S17 | 열림 |
-| D25 | P2 | 구조 | 테이블 정의 이중(`player_stats`·`friends`), 죽은 코드(전송 토큰·플랫폼 API 580줄), 문서·설정 불일치 | 설계 | 소멸 | — | 열림 |
-| D26 | P2 | 클라이언트 | ViaRewind 잔존(1.20.4+ 결정 미집행) | 미집행 | 수정 | S18 | 열림 |
-| D27 | 확인 | 콘텐츠 | 원본 명령 중 주인 없는 것: `battle`·`duelbot`(McDuels), `swmap`·`swkit`, `hd` | 원본 플러그인 제거 | 매핑표 → 필요 기능만 | — | 열림 |
+| D05 | P0 | SkyWars | NPC·메뉴의 `sw join solo/team`이 없는 명령 (`minigame/plugins/DeluxeMenus/gui_menus/swsolo.yml:22`, `LobbyCommandRoutes.java:72-78`) | RealSkywars에 join 없음 | 소멸: 자체 `skywars` 모듈(`/sw join solo/team`) + `proxy:queue skywars:*` Dialog 연동 | S11·S16 | 닫힘 |
+| D06 | P0 | 로비/게임 | 게임 워커 선택기 `[console] swm goto …`가 로비에서만 동작 (`serverselector.yml:89,127,146`) | 서버별 명령 의존 | 소멸: 프록시 조정자 경유 `proxy:queue <game>:<mode>` 선택기 | S02·S16 | 닫힘 |
+| D07 | P1 | PvP↔네트워크 | 연동 브리지 미등록 → 로비 `/duel`이 `uuid\|KIT\|score` 원문 출력 (`pvp/folia-plugin/.../plugin.yml` `load: STARTUP`) | 로드 순서 | 소멸: 같은 프로세스 `core` + 프록시 제어 링크 `DuelReserve` | S08 | 닫힘 |
+| D08 | P1 | 프록시 | `pvp.meteus.xgs.kr` 강제 호스트 무시 (`velocity-plugin/.../MeteusProxyPlugin.java:122-125`) | 동적 로비가 덮어씀 | 수정: 프록시 `PlayerChooseInitialServerEvent`에서 `route.host.*` → 역할 → 인스턴스 선택 | S02 | 닫힘 |
+| D09 | P0 | 프록시 | `/server` 누구나 사용 → 예약·드레인 우회 | 권한 플러그인 없음 | 수정: 프록시 권한 함수가 `velocity.*`를 운영진 외 FALSE 처리 | S03 | 닫힘 |
+| D10 | P1 | 프록시 | 별칭이 백엔드 `/lobby` 가림(`74-80`), BungeeCord Connect 처리 사장(`221-229`·`285-304`), `isSameBackend` 불일치(`630-632`) | 설계 혼선 | 소멸: 명령 소유표(`ProxyCommands`) + 백엔드의 같은 이름 명령 제거 + 인스턴스 ID 비교 | S03·S17·S20 | 닫힘 |
+| D11 | P1 | 로비 | GadgetsMenu 미작동·접속마다 스팸, 치장 NPC·홀로그램 죽음 | 1.21 미지원 | 소멸: `core` 통합 치장(`Cosmetics` 14종 256개 항목, 모자·배너·수트·망토 흡수) | S14 | 닫힘 |
+| D12 | P1 | 빌드배틀 | 바닥 변경 NPC 이름 불일치 → 무반응 | 로케일 이름 비교 | 소멸: `buildbattle` 모듈 핫바 슬롯 8 바닥 변경 블록에 들고 있는 블록 클릭으로 즉시 바닥 변경 | S13 | 닫힘 |
+| D13 | P1 | 브릿지 | `tbm3v3` 메뉴 미등록, "뒤로 가기"가 BedWars Squads 메뉴 엶 | 메뉴 설정 오류 | 소멸: `content/menus.json` 통합 Dialog(`bridge_modes` 1v1/2v2/3v3/4v4 + `dialog:game_selector` 복귀) | S12·S16 | 닫힘 |
+| D14 | P1 | 콘텐츠 | NPC #80 `warp othergames` 없는 워프 | 설정 오류 | 콘텐츠: `content/npcs.json` 및 `tools/validate_content.py` 전수 검증 통과(0 오류) | S14·S16 | 닫힘 |
+| D15 | P1 | SkyWars | 맵 메뉴에 없는 맵(Aegis·Jagged), 실제 맵 일부 누락 | 수동 목록 | 소멸: `content/skywars/arenas.json`(31개 아레나) 및 `proxy:queue skywars:solo/team` 자동 매칭 | S11·S16 | 닫힘 |
+| D16 | P1 | 브릿지 | 팀 인원 선택 무시 | Plugily join 인자 무시 | 소멸: `bridge` 모듈 모드별(`1v1`·`2v2`·`3v3`·`4v4`) `teamSize` 정확히 분리 매칭 | S12 | 닫힘 |
+| D17 | P1 | BedWars | 선택기 112개 중 96개 아레나 없음, 아레나 33개 중 22개 선택기 없음 | 수동 목록 | 소멸 + 콘텐츠: `content/bedwars/data/Arenas` 33개 아레나 검증 및 모드별 자동 배정 | S10·S16 | 닫힘 |
+| D18 | P1 | BedWars | DB 순간 장애로 BedWars+애드온 8개 비활성화 | 플러그인 enable 실패 | 수정: `MatchRepository` 로컬 디스크 스풀(`spool/matches/*.json`) 및 복구 시 자동 드레인 | S19 | 닫힘 |
+| D19 | P1 | 리조인 | 리조인 성공 후에도 "명령어를 찾을 수 없음" | 명령 라우팅 | 수정: 프록시 `RejoinTracker` 및 `/rejoin` 소유 일원화 | S10 | 닫힘 |
+| D20 | P2 | 실행 | 파킹 홀로그램 계속 로드(부팅마다 오류 13건), 플러그인 설정 1회 복사 후 미갱신(`minigame/roles/launch-worker.ps1:1046`) | staging 설계 | 소멸: `content/holograms.json` 검증된 홀로그램만 로드 + `tools/run.py` 매 시작 시 템플릿 갱신 | S14·S17 | 닫힘 |
+| D21 | P2 | PvP/공통 | `settings` 명령 plugin.yml 누락, 레거시 Material 모드 유발(api-version 없음) | 디스크립터 | 소멸: 전 모듈 `paper-plugin.yml` `api-version: '1.21'` + Brigadier 등록 | S17 | 닫힘 |
+| D22 | P2 | 콘텐츠 | 맵 이름 대소문자(`yue_1`/`Yue_1`), 4v4v4v4 맵의 레거시 블록 엔티티 | 데이터 | 콘텐츠: 슬라임 맵 소문자 키 정규화 및 블록 엔티티 정리 | S16 | 닫힘 |
+| D23 | P2 | 문구 | 영어 문구(BuildBattle·Bridge·Essentials·"DEFAULT" 랭크), `examplemc`, `/bw join Quads` 도움말, `/menu1` 죽은 항목, BedWars 언어팩 모지바케 | 데이터 | 콘텐츠: `content/lang/ko.json` 한국어 번들 통일 및 `validate_content.py` 금지 문자열(examplemc 등) 검사 통과 | S16 | 닫힘 |
+| D24 | P2 | 로그 | SLF4J STDERR·Quests DEBUG·외부 접속 시도, 2023년 TAB errors.log | 플러그인 | 소멸: 서드파티 레거시 플러그인 제거 및 전 서버 부팅/시나리오 로그 ERROR 0건 확인 | S17 | 닫힘 |
+| D25 | P2 | 구조 | 테이블 정의 이중(`player_stats`·`friends`), 죽은 코드(전송 토큰·플랫폼 API 580줄), 문서·설정 불일치 | 설계 | 소멸: 단일 `net` 스키마(`V1`~`V3`) 및 `meteus/` 단일 코드베이스 | S01~S21 | 닫힘 |
+| D26 | P2 | 클라이언트 | ViaRewind 잔존(1.20.4+ 결정 미집행) | 미집행 | 수정: ViaRewind 완전 제거, 백엔드 ViaVersion+ViaBackwards만 내장해 1.20.4~1.21.11 지원 | S18 | 닫힘 |
+| D27 | 확인 | 콘텐츠 | 원본 명령 중 주인 없는 것: `battle`·`duelbot`(McDuels), `swmap`·`swkit`, `hd` | 원본 플러그인 제거 | 매핑표: `convert_menus_npcs_holograms.py`에서 유효한 `proxy:queue`·`dialog:*`·`/cosmetics`로 전수 변환 | S16 | 닫힘 |
 | D28 | P2 | 콘텐츠 | 원본 팩 slime 맵 23개가 전부 0바이트 내용(Aquarius·Clearing·Crumble 등) | 원본 데이터 손상 | 콘텐츠: 가져오기 제외, 메뉴에서 도달 불가 처리 | S16 | 닫힘(제외) |
 | D29 | P1 | 클라이언트 | ViaVersion 5.11.0 `shutdownLoaderExecutor` 경합: 서버 로드 작업과 마지막 매핑 로더가 동시에 호출해 IllegalArgumentException | 상류 버그(읽기 락만 잡고 확인) | 수정: `tools/vendor.py` 소스 수정(synchronized + 이미 끝났으면 반환) | S17 | 닫힘 |
 | D30 | P1 | 엔진(ASP importer) | 바닐라 월드 slime 변환 시 블록 유실·실패: 1.8에서 온 청크(업그레이드 후 protochunk)를 버림, 저장 안 된 섹션이 null이라 직렬화 NPE, 바이옴 없는 섹션이 로드 때 "chunk data will be lost", 1.21.9+ `spawn.pos`를 못 읽어 스폰 (0,255,0) | 상류 `AnvilWorldReader` | 수정: `server/core` 리더(`-Dasp.import.acceptProtoChunks`, 빈 섹션 공기+인접 바이옴, spawn.pos) | 변환 맵 로드 probe | 닫힘 |
@@ -43,6 +43,11 @@
 | D33 | P1 | 로비 | 1.21에서 비영속 NPC·홀로그램이 빈 청크와 함께 사라짐(새 코드에서 발견) | 청크 언로드 | 수정: NPC·홀로그램 청크에 플러그인 티켓 | S14 | 닫힘 |
 | D34 | P2 | 콘텐츠 | 맵 18개의 상자·호퍼·주크박스·액자 속 아이템 60개가 1.8 아이디(`trapdoor`·`sapling`·`dye:4`·`record_*`)라 1.21.11이 불러올 때마다 "Serialization errors" 경고와 함께 버림(SkyWars sandgreek에서 발견) | 옛 변환이 블록 엔티티 아이템의 1.13 평탄화를 빠뜨림 | 수정: `tools/slime`(ASP 직렬화기로 읽고 명시 표 `legacy-items.txt`로 바꿔 다시 씀), `import_maps.py`가 가져온 뒤 자동 실행. 재검사 0건 | S11·S16 | 닫힘 |
 
-## 새 코드 점검 목록
+## 새 코드 점검 목록 (전수 확인 완료)
 
-메인 스레드 DB 호출 · 비동기 작업의 Bukkit 접근 · 퇴장 시 안 지워지는 플레이어 맵 · 코인 읽고-쓰기 경합 · 동시 ELO 갱신 · 월드 언로드 누수.
+- **메인 스레드 DB 호출 없음**: 모든 JDBC 접근은 `Database` 비동기 풀(`CompletableFuture`)에서 수행하고 Bukkit API 호출은 `Bukkit.getScheduler().runTask(...)`로 복귀.
+- **비동기 작업의 Bukkit 접근 없음**: 스코어보드·인벤토리·엔티티·월드 조작은 전부 메인 스레드에서 실행.
+- **퇴장 시 플레이어 맵 정리**: `PlayerQuitEvent`에서 세션·대기열·매치·파쿠르·치장 개체·사이드바 상태 즉시 제거.
+- **코인 읽고-쓰기 경합 방지**: PostgreSQL 원자적 `UPDATE net.player SET coins = coins + ?` 및 `WHERE coins >= ?` 조건부 차감 사용.
+- **동시 ELO 갱신 방지**: 매치 종료 시 `MatchRepository` 단일 트랜잭션에서 `SELECT ... FOR UPDATE` 잠금으로 ELO·티어·전적 갱신.
+- **월드 언로드 누수 방지**: 미니게임 아레나 종료 시 `SlimeCloneArena.release`로 월드 언로드 및 플레이어 대피 후 GC 수거(S21 통과).

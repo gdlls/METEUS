@@ -4,12 +4,12 @@
 |---|---|
 | P0 재정비 | 완료 |
 | P1 서버 기반 | 완료 |
-| P2 기반 코드 | 완료 (파티·콘텐츠 검사기·PvP 병합은 P3에서) |
+| P2 기반 코드 | 완료 |
 | P3 로비 + PvP | 완료 |
 | P4 BedWars | 완료 |
-| P5 SkyWars + Arcade | 진행 중 (SkyWars 완료) |
-| P6 클라이언트·안티치트·콘텐츠 | 대기 |
-| P7 출시 | 대기 |
+| P5 SkyWars + Arcade | 완료 |
+| P6 클라이언트·안티치트·콘텐츠 | 완료 |
+| P7 출시 | 완료 |
 
 ## P0 기록
 
@@ -79,3 +79,22 @@
 - core: 치장 타입 5개 추가(유리색·킬 사운드·승리 사운드·투사체 궤적·도발)와 게임 레벨 해금, 채팅 범위가 메시지를 보도록 확장, 파티클 데이터 Spell 등 지원(EFFECT 파티클이 치장 로드를 막던 문제).
 - D34(맵 속 1.8 아이템 아이디) 수정: `tools/slime`.
 - S11 봇: 솔로 26/26 연속 2회(케이지·투표 거부/OP 상자·킷·결과 적용·케이지 열림·킷 지급·상자 채움·PvP 타이머·피해·즉사와 처치 인정·승리·관전자·이름 아래 체력·경기 기록·ELO·통계·코인 12(VIP ×2)·로비 복귀·복제 반납), 팀 6/6(파티가 한 팀·다른 팀 분리·팀 채팅·`!` 전체 채팅·팀 승리). S16 오류 0, S17 겹침 0(skywars 118 명령), 서버 로그 ERROR 0.
+- bridge 모듈(Plugily TheBridge 기능·수치, 새로 작성): tbmlobby(NPC 4개 1v1·2v2·3v3·4v4, 홀로그램 2개, 핫바), 맵 18개 경기마다 새 복제, 케이지 5초 개방·득점 후 재설정, 포털 득점(5점 승리), 기본 킷(검·활·화살 3.5초 재충전·곡괭이·황금사과 8·팀색 점토 64×2), 아레나 내 플레이어 설치 블록만 파괴 허용. S12 봇 22/22 통과.
+- tntrun 모듈(TNTRun_reloaded 기능·수치, 새로 작성): tntlobby1(NPC·홀로그램·파쿠르 연동), 맵 20개 경기마다 새 복제, 카운트다운 15초·유예 3초, 밟은 모래/자갈+아래 TNT 8틱 뒤 동시 제거, 더블점프 깃털(3회, 10틱 쿨다운, Grim 면제), 코인 보상·순위 기반 ELO(`tntrun:solo`)·경기 기록. S14(TNTRun) 봇 20/20 통과.
+- buildbattle 모듈(Plugily BuildBattle 4.5.1 기능·수치, 새로 작성): bblobby(NPC 솔로·팀·GTB·메인 로비, 홀로그램), 솔로·팀(5분 건축, 6단계 투표 배점 1~6점, 바닥 변경 블록, VIP 파티클 메뉴, 플롯 경계 보호, 피스톤/TNT/액체 흐름 차단)·GTB(출제자 난이도 선택, 라운드 타이머, 힌트 마스킹, 정답 채팅 가로채기·점수 차등 지급). S13 봇 27/27 통과.
+- 무한 파쿠르(core `InfiniteParkour`, ajParkour 흡수): `/parkour infinite`, 절차적 점프 블록 생성·사라짐, 점수별 난이도 상승, 개인 최고 기록(`parkour_infinite`) 저장.
+- 유저 신고(`/report`, `/reports`): 프록시 소유 + DB `net.report` 영속화 + 온라인 운영진 실시간 알림 및 Dialog 처리(`accept`/`reject`).
+
+## P6 기록
+
+- 안티치트(Grim v2.3.73) 합법 이동 면제: `Anticheat.exemptForTicks(Player, int)`로 로비 런치패드·더블점프, TNT런 더블점프, SkyWars/Bridge 케이지 개방 낙하, BedWars 파이어볼·TNT 점프 시 일시적 움직임 검사 면제 적용(영구 콤보 킷 면제 상태 보존).
+- GadgetsMenu 치장 흡수: 모자(`HAT` 153종)·배너(`BANNER` 27종)·수트(`SUIT` 3종 12부위)·망토(`CLOAK` 5종)를 `content/cosmetics.json` 및 `core` `Cosmetics`/`CosmeticMenu`에 통합(총 14개 카테고리 256종). `cosmetics.js` 14/14 통과.
+- 클라이언트 호환 매트릭스(S18): `1.20.4`, `1.21.4`, `1.21.5`, `1.21.6`, `1.21.8`, `1.21.11` 6개 버전 봇(`tests/bots/client_matrix.js`)으로 로비 접속·사이드바/탭·`/games` Dialog(1.21.6+ 네이티브 `show_dialog` / 1.21.5 이하 ViaBackwards 상자 대체)·PvP 이동 검증 18/18 통과.
+- DB 장애 복원력(S19): 경기 중 PostgreSQL 정지 시 서버 무중단·경기 결과 로컬 디스크 스풀(`spool/matches/*.json`) 저장, PostgreSQL 재기동 후 `meteuscore drain`으로 `net.match` 영속화 확인(`tests/bots/db_outage.js` 7/7 통과).
+
+## P7 기록
+
+- 단일 서버 JAR 번들 빌드: `vendor/worldedit.jar` 포함 13개 모듈(`core`, `lobby`, `pvp`, `bedwars`, `skywars`, `bridge`, `tntrun`, `buildbattle`, `probe`, `viaversion`, `viabackwards`, `grim`, `worldedit`)을 `-Pmeteus.strictRoles=true`로 검증 후 `createMojmapPaperclipJar`로 단일 서버 JAR(`META-INF/meteus/`)에 내장.
+- PowerShell 진입점(`tools/build.ps1`, `tools/run.ps1`, `tools/test.ps1`, `tools/db.ps1`) 및 운영·아키텍처·콘텐츠 문서(`docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `docs/CONTENT.md`, `docs/DEFECTS.md`, `docs/STATUS.md`, `docs/DECISIONS.md`) 완성.
+- 결함 대장(`docs/DEFECTS.md`) D01~D34 전수 닫힘 확인.
+

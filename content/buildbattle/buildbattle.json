@@ -1,0 +1,68 @@
+{
+  "_source": "BuildBattle 4.5.2-dev29 config.yml (original pack)",
+  "lobbyWorld": "nice",
+  "timers": {
+    "classic": {
+      "lobby": 60,
+      "themeVote": 25,
+      "build": 480,
+      "plotVote": 20
+    },
+    "team": {
+      "lobby": 60,
+      "themeVote": 25,
+      "build": 540,
+      "plotVote": 20
+    },
+    "gtb": {
+      "lobby": 60,
+      "themeSelect": 15,
+      "build": 120,
+      "delay": 5,
+      "shortener": 10,
+      "allGuessed": 5
+    }
+  },
+  "endTime": 10,
+  "gtbEndTime": 15,
+  "fireworks": true,
+  "defaultFloor": "OAK_LOG",
+  "particleAmount": 20,
+  "maxParticles": 25,
+  "particleRefreshTicks": 10,
+  "mobsPerPlot": 20,
+  "buildTimeNotices": [
+    300,
+    240,
+    180,
+    120,
+    60,
+    30,
+    15
+  ],
+  "guessingPoints": [
+    0,
+    0,
+    0
+  ],
+  "blacklistedItems": [
+    "tnt",
+    "water"
+  ],
+  "blacklistedFloors": [
+    "SPAWNER",
+    "TNT",
+    "AIR"
+  ],
+  "commandsAllowedInGame": [
+    "me",
+    "help"
+  ],
+  "lobbySpawn": {
+    "x": 0.0,
+    "y": 78.0,
+    "z": -30.0,
+    "yaw": -1.0,
+    "pitch": 0.0
+  }
+}

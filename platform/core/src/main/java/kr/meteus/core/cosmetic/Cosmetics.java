@@ -51,7 +51,11 @@ public final class Cosmetics implements Listener {
         WIN_SOUND("승리 사운드", "<gold>", Material.JUKEBOX),
         PROJECTILE_TRAIL("투사체 궤적", "<aqua>", Material.ARROW),
         TAUNT("도발", "<red>", Material.FLINT_AND_STEEL),
-        GLASS_COLOR("케이지 유리", "<white>", Material.GLASS);
+        GLASS_COLOR("케이지 유리", "<white>", Material.GLASS),
+        HAT("모자", "<green>", Material.CARVED_PUMPKIN),
+        BANNER("배너", "<light_purple>", Material.WHITE_BANNER),
+        SUIT("슈트", "<gold>", Material.LEATHER_CHESTPLATE),
+        CLOAK("망토·오라", "<dark_purple>", Material.ELYTRA);
 
         public final String display;
         public final String color;
@@ -71,7 +75,7 @@ public final class Cosmetics implements Listener {
     /** One entry of content/cosmetics.json. */
     public record Cosmetic(String id, Type type, String name, int price, Rank rank, Material icon, Particle particle, Object data, String format,
                            List<Particle> particles, String sound, float volume, float pitch, String message, Material block,
-                           String unlockGame, int unlockLevel) {
+                           String unlockGame, int unlockLevel, String hexColor) {
         /** Free entries (kill message styles) belong to everyone of the rank. */
         public boolean free() {
             return price <= 0;
@@ -121,7 +125,7 @@ public final class Cosmetics implements Listener {
                 byId.put(e.id(), new Cosmetic(e.id(), type, e.name(), e.price(), Rank.valueOf(e.rank()), Material.valueOf(e.icon()), particle, data, e.format(),
                     particles, e.sound(), e.volume() == null ? 1f : e.volume(), e.pitch() == null ? 1f : e.pitch(), e.message(),
                     e.block() == null ? null : Material.valueOf(e.block()), e.unlock() == null ? null : e.unlock().game(),
-                    e.unlock() == null ? 0 : e.unlock().level()));
+                    e.unlock() == null ? 0 : e.unlock().level(), e.color()));
             }
         }
         Bukkit.getScheduler().runTaskTimer(core, this::pulseTrails, 5L, 5L);
@@ -192,7 +196,13 @@ public final class Cosmetics implements Listener {
                 Cosmetic c = byId.get(id);
                 if (c != null && c.type().key().equals(type)) state.equipped.put(c.type(), c);
             });
-            if (Bukkit.getPlayer(uuid) != null) states.put(uuid, state);
+            if (Bukkit.getPlayer(uuid) != null) {
+                states.put(uuid, state);
+                Bukkit.getScheduler().runTask(core, () -> {
+                    Player p = Bukkit.getPlayer(uuid);
+                    if (p != null) applyWearables(p);
+                });
+            }
         }).thenCompose(v -> core.stats().counters(uuid, "skywars")).thenAccept(counters -> {
             State state = states.get(uuid);
             if (state != null) state.levels.put("skywars", skyWarsLevel(counters.getOrDefault("xp", 0L)));
@@ -248,6 +258,7 @@ public final class Cosmetics implements Listener {
         if (s.equipped.get(c.type()) == c) {
             s.equipped.remove(c.type());
             repository.equip(player.getUniqueId(), c.type().key(), null);
+            applyWearables(player);
             player.sendMessage(core.text().get("cosmetic.unequipped", Messages.arg("name", c.name())));
             Sounds.click(player);
             after.run();
@@ -256,6 +267,7 @@ public final class Cosmetics implements Listener {
         if (owns(player, c)) {
             s.equipped.put(c.type(), c);
             repository.equip(player.getUniqueId(), c.type().key(), c.id());
+            applyWearables(player);
             player.sendMessage(core.text().get("cosmetic.equipped", Messages.arg("name", c.name())));
             Sounds.click(player);
             after.run();
@@ -287,6 +299,7 @@ public final class Cosmetics implements Listener {
                 case ALREADY_OWNED, OK -> {
                     s.owned.add(c.id());
                     s.equipped.put(c.type(), c);
+                    applyWearables(player);
                     if (result == CosmeticRepository.Purchase.OK) {
                         player.sendMessage(core.text().get("cosmetic.bought", Messages.arg("name", c.name()), Messages.arg("price", price)));
                         Sounds.success(player);
@@ -298,15 +311,56 @@ public final class Cosmetics implements Listener {
         }));
     }
 
+    /** Wears equipped lobby cosmetics (hats, banners, suits from GadgetsMenu) on the lobby role. */
+    public void applyWearables(Player player) {
+        if (!kr.meteus.common.Meteus.role().equals("lobby")) return;
+        State s = state(player);
+        if (s == null) return;
+        Cosmetic suit = s.equipped.get(Type.SUIT);
+        if (suit != null && owns(player, suit)) {
+            Color color = suit.hexColor() != null && suit.hexColor().startsWith("#")
+                ? Color.fromRGB(Integer.parseInt(suit.hexColor().substring(1), 16)) : Color.ORANGE;
+            player.getInventory().setHelmet(dyedLeather(Material.LEATHER_HELMET, color, suit.name()));
+            player.getInventory().setChestplate(dyedLeather(Material.LEATHER_CHESTPLATE, color, suit.name()));
+            player.getInventory().setLeggings(dyedLeather(Material.LEATHER_LEGGINGS, color, suit.name()));
+            player.getInventory().setBoots(dyedLeather(Material.LEATHER_BOOTS, color, suit.name()));
+        } else {
+            player.getInventory().setHelmet(null);
+            player.getInventory().setChestplate(null);
+            player.getInventory().setLeggings(null);
+            player.getInventory().setBoots(null);
+        }
+        Cosmetic banner = s.equipped.get(Type.BANNER);
+        Cosmetic hat = s.equipped.get(Type.HAT);
+        Cosmetic head = banner != null && owns(player, banner) ? banner : (hat != null && owns(player, hat) ? hat : null);
+        if (head != null) {
+            ItemStack stack = new ItemStack(head.icon());
+            stack.editMeta(m -> m.itemName(Component.text(head.name())));
+            player.getInventory().setHelmet(stack);
+        }
+    }
+
+    private static ItemStack dyedLeather(Material material, Color color, String name) {
+        ItemStack stack = new ItemStack(material);
+        stack.editMeta(org.bukkit.inventory.meta.LeatherArmorMeta.class, m -> {
+            m.setColor(color);
+            m.setUnbreakable(true);
+            m.itemName(Component.text(name));
+        });
+        return stack;
+    }
+
     // ---- effects ----------------------------------------------------------------------------------
 
     private void pulseTrails() {
         for (Map.Entry<UUID, State> e : states.entrySet()) {
             Cosmetic trail = e.getValue().equipped.get(Type.TRAIL);
-            if (trail == null) continue;
+            Cosmetic cloak = e.getValue().equipped.get(Type.CLOAK);
+            if (trail == null && cloak == null) continue;
             Player p = Bukkit.getPlayer(e.getKey());
             if (p == null || p.isDead() || p.getGameMode() == GameMode.SPECTATOR || !trailFilter.test(p)) continue;
-            spawn(trail, p.getLocation().add(0, 0.2, 0), 2, 0.1, 0.1, 0.1, 0.02);
+            if (trail != null) spawn(trail, p.getLocation().add(0, 0.2, 0), 2, 0.1, 0.1, 0.1, 0.02);
+            if (cloak != null) spawn(cloak, p.getLocation().add(0, 1.0, 0), 4, 0.35, 0.45, 0.35, 0.02);
         }
     }
 

@@ -208,6 +208,7 @@ public class DamageDeathMove implements Listener {
                                 double force = ((tnt.getYield() * tnt.getYield()) / (tntJumpStrengthReductionConstant + distance.length()));
                                 Vector resultingForce = direction.clone().multiply(force);
                                 resultingForce.setY(resultingForce.getY() / (distance.length() + tntJumpYAxisReductionConstant));
+                                kr.meteus.core.MeteusCore.get().anticheat().exemptForTicks(p, 60);
                                 damaged.setVelocity(resultingForce);
                             } else {
                                 ITeam currentTeam = a.getTeam(p);

@@ -118,6 +118,7 @@ async function toTntRun (bot) {
   const started = await until(() => saw(a, '발판이 1초 후'), 15000)
   check(started, 'plate countdown')
   await sleep(1500)
+  check(a.inventory.slots.some(it => it?.name === 'feather' && it?.count === 3), 'runner received 3 double-jump feathers')
   // The plate under the start point falls (with its sand and TNT) a moment after the start.
   const s = arena.start
   const block = () => cmd('arcade-1', `execute in minecraft:${world} if block ${Math.floor(s.x)} ${Math.floor(s.y)} ${Math.floor(s.z)} minecraft:air`)

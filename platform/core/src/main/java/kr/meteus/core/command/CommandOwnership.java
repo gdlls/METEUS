@@ -70,6 +70,11 @@ public final class CommandOwnership implements Listener {
                     + " released=" + report.released() + " uncollected=" + report.uncollected());
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             }))
+            .then(io.papermc.paper.command.brigadier.Commands.literal("drain").executes(ctx -> {
+                org.bukkit.Bukkit.getScheduler().runTaskAsynchronously(core, () -> core.matches().drain());
+                ctx.getSource().getSender().sendMessage("draining");
+                return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+            }))
             // Who is exempt from which anticheat checks right now, and the combat attributes games change.
             .then(io.papermc.paper.command.brigadier.Commands.literal("anticheat")
                 .then(io.papermc.paper.command.brigadier.Commands.argument("player", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {

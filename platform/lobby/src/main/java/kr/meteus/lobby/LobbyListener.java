@@ -245,6 +245,7 @@ final class LobbyListener implements Listener {
         LobbyConfig.Launchpad pad = lobby.config().launchpad();
         if (plate == null || plate.getType() != Material.valueOf(pad.top())) return;
         if (plate.getRelative(0, -1, 0).getType() != Material.valueOf(pad.bottom())) return;
+        lobby.core().anticheat().exemptForTicks(player, 60);
         Vector velocity = player.getLocation().getDirection().multiply(pad.power()).setY(pad.powerY());
         player.setVelocity(velocity);
         player.playSound(Sound.sound(org.bukkit.Sound.ENTITY_BAT_TAKEOFF, Sound.Source.PLAYER, 1f, 1f));
@@ -265,6 +266,7 @@ final class LobbyListener implements Listener {
         Long last = jumpCooldown.get(player.getUniqueId());
         if (last != null && now - last < jump.cooldownSeconds() * 1000L) return;
         jumpCooldown.put(player.getUniqueId(), now);
+        lobby.core().anticheat().exemptForTicks(player, 60);
         player.setVelocity(player.getLocation().getDirection().multiply(jump.power()).setY(jump.powerY()));
         player.playSound(Sound.sound(org.bukkit.Sound.ENTITY_BAT_TAKEOFF, Sound.Source.PLAYER, 1f, 1f));
     }

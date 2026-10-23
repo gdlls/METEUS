@@ -176,6 +176,11 @@ final class TntListener implements Listener {
             case "leave" -> plugin.games().leave(p);
             case "cosmetics" -> MeteusCore.get().cosmetics().open(p);
             case "lobby" -> MeteusCore.get().link().transfer(p, "lobby");
+            case "double-jump" -> {
+                Game g = game(p);
+                if (g != null) g.doubleJump(p);
+                return;
+            }
             default -> { }
         }
         Sounds.click(p);

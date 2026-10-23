@@ -6,6 +6,13 @@ const runtime = process.env.METEUS_BOT_RUNTIME || path.join(process.env.USERPROF
 const mineflayer = require(path.join(runtime, 'node_modules', 'mineflayer'))
 const [host, port, name] = process.argv.slice(2)
 const bot = mineflayer.createBot({ host, port: Number(port), username: name, version: '1.21.11', auth: 'offline' })
+const CONFIG_PACKETS = new Set(['settings', 'custom_payload', 'finish_configuration', 'keep_alive', 'pong', 'resource_pack_receive',
+  'select_known_packs', 'configuration_acknowledged', 'cookie_response', 'custom_click_action', 'login_acknowledged'])
+const write = bot._client.write.bind(bot._client)
+bot._client.write = (packet, data) => {
+  if (bot._client.state === 'configuration' && !CONFIG_PACKETS.has(packet)) return
+  return write(packet, data)
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const dialogs = []
 const lines = []

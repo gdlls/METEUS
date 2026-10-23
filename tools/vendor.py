@@ -26,6 +26,7 @@ VENDORS = {
     "viaversion": ("viaversion", ["build", "-x", "test", "-x", "javadoc"], "build/libs/ViaVersion-*.jar"),
     "viabackwards": ("viabackwards", ["build", "-x", "test", "-x", "javadoc"], "build/libs/ViaBackwards-*.jar"),
     "grim": ("grim", [":bukkit:shadowJar", "-x", "test"], "bukkit/build/libs/grimac-bukkit-*.jar"),
+    "worldedit": ("worldedit", [":worldedit-bukkit:shadowJar", "-x", "test", "-x", "check"], "worldedit-bukkit/build/libs/worldedit-bukkit-*-dist.jar"),
 }
 GRIM_TAG = "v2.3.73"
 
@@ -68,6 +69,9 @@ def prepare_sources():
         target = WORK / name
         if not target.exists():
             shutil.copytree(OLD_PLUGINS / name, target, ignore=shutil.ignore_patterns("build", ".gradle", "out", "*.iml"))
+    we_target = WORK / "worldedit"
+    if not we_target.exists():
+        shutil.copytree(OLD_PLUGINS / "worldedit", we_target, ignore=shutil.ignore_patterns(".gradle", "out", "*.iml"))
     grim = WORK / "grim"
     if not grim.exists():
         run(["git", "clone", "-q", "--depth", "1", "--branch", GRIM_TAG, "https://github.com/GrimAnticheat/Grim.git", str(grim)], WORK)

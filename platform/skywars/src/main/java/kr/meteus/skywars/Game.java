@@ -308,6 +308,7 @@ final class Game {
             for (UUID member : team) {
                 Player p = Bukkit.getPlayer(member);
                 if (p == null) continue;
+                MeteusCore.get().anticheat().exemptForTicks(p, 80);
                 p.closeInventory();
                 prepare(p);
                 p.setGameMode(GameMode.SURVIVAL);
@@ -637,7 +638,7 @@ final class Game {
         if (playing.size() < 2) return;
         StatsRepository stats = MeteusCore.get().stats();
         Map<UUID, CompletableFuture<Map<String, StatsRepository.Rating>>> loads = new HashMap<>();
-        for (int t : playing) for (UUID u : teams.get(t)) loads.put(u, stats.ratings(u, mode));
+        for (int t : playing) for (UUID u : teams.get(t)) loads.put(u, stats.ratings(u, mode).exceptionally(e -> Map.of()));
         CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).thenAccept(v -> {
             int[] ratings = new int[playing.size()];
             int[] places = new int[playing.size()];

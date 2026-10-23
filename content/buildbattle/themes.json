@@ -1,0 +1,784 @@
+{
+  "_source": "BuildBattle config.yml Themes, Holiday-Themes",
+  "classic": [
+    {
+      "ko": "하트",
+      "en": "Heart"
+    },
+    {
+      "ko": "성",
+      "en": "Castle"
+    },
+    {
+      "ko": "이모지",
+      "en": "Emoji"
+    },
+    {
+      "ko": "집",
+      "en": "House"
+    },
+    {
+      "ko": "꽃",
+      "en": "Flower"
+    },
+    {
+      "ko": "건조기",
+      "en": "Dryer"
+    },
+    {
+      "ko": "강판",
+      "en": "Grater"
+    },
+    {
+      "ko": "벽난로",
+      "en": "Hearth"
+    },
+    {
+      "ko": "항아리",
+      "en": "Jar"
+    },
+    {
+      "ko": "자물쇠",
+      "en": "Lock"
+    },
+    {
+      "ko": "머그잔",
+      "en": "Mug"
+    },
+    {
+      "ko": "절굿공이",
+      "en": "Pestle"
+    },
+    {
+      "ko": "러그",
+      "en": "Rug"
+    },
+    {
+      "ko": "스테이플러",
+      "en": "Stapler"
+    },
+    {
+      "ko": "횃불",
+      "en": "Torch"
+    },
+    {
+      "ko": "세탁기",
+      "en": "Washer"
+    },
+    {
+      "ko": "지퍼",
+      "en": "Zipper"
+    },
+    {
+      "ko": "옷장",
+      "en": "Almirah"
+    },
+    {
+      "ko": "바구니",
+      "en": "Basket"
+    },
+    {
+      "ko": "베개 쿠션",
+      "en": "Bolster"
+    },
+    {
+      "ko": "양동이",
+      "en": "Bucket"
+    },
+    {
+      "ko": "양초",
+      "en": "Candle"
+    },
+    {
+      "ko": "시계",
+      "en": "Clock"
+    },
+    {
+      "ko": "선풍기",
+      "en": "Fan"
+    },
+    {
+      "ko": "체육관",
+      "en": "Gym"
+    },
+    {
+      "ko": "갈고리",
+      "en": "Hook"
+    },
+    {
+      "ko": "착즙기",
+      "en": "Juicer"
+    },
+    {
+      "ko": "자석",
+      "en": "Magnets"
+    },
+    {
+      "ko": "아기방",
+      "en": "Nursery"
+    },
+    {
+      "ko": "접시",
+      "en": "Plate"
+    },
+    {
+      "ko": "가위",
+      "en": "Scissors"
+    },
+    {
+      "ko": "식탁",
+      "en": "Table"
+    },
+    {
+      "ko": "수건",
+      "en": "Towel"
+    },
+    {
+      "ko": "손목시계",
+      "en": "Watch"
+    },
+    {
+      "ko": "담요",
+      "en": "Blanket"
+    },
+    {
+      "ko": "아파트",
+      "en": "Apartment"
+    },
+    {
+      "ko": "침대",
+      "en": "Bed"
+    },
+    {
+      "ko": "볼트",
+      "en": "Bolt"
+    },
+    {
+      "ko": "전구",
+      "en": "Bulb"
+    },
+    {
+      "ko": "카펫",
+      "en": "Carpet"
+    },
+    {
+      "ko": "옷감",
+      "en": "Cloth"
+    }
+  ],
+  "teams": [
+    {
+      "ko": "하트",
+      "en": "Heart"
+    },
+    {
+      "ko": "성",
+      "en": "Castle"
+    },
+    {
+      "ko": "이모지",
+      "en": "Emoji"
+    },
+    {
+      "ko": "집",
+      "en": "House"
+    },
+    {
+      "ko": "꽃",
+      "en": "Flower"
+    },
+    {
+      "ko": "건조기",
+      "en": "Dryer"
+    },
+    {
+      "ko": "강판",
+      "en": "Grater"
+    },
+    {
+      "ko": "벽난로",
+      "en": "Hearth"
+    },
+    {
+      "ko": "항아리",
+      "en": "Jar"
+    },
+    {
+      "ko": "자물쇠",
+      "en": "Lock"
+    },
+    {
+      "ko": "머그잔",
+      "en": "Mug"
+    },
+    {
+      "ko": "절굿공이",
+      "en": "Pestle"
+    },
+    {
+      "ko": "러그",
+      "en": "Rug"
+    },
+    {
+      "ko": "스테이플러",
+      "en": "Stapler"
+    },
+    {
+      "ko": "횃불",
+      "en": "Torch"
+    },
+    {
+      "ko": "세탁기",
+      "en": "Washer"
+    },
+    {
+      "ko": "지퍼",
+      "en": "Zipper"
+    },
+    {
+      "ko": "옷장",
+      "en": "Almirah"
+    },
+    {
+      "ko": "바구니",
+      "en": "Basket"
+    },
+    {
+      "ko": "베개 쿠션",
+      "en": "Bolster"
+    },
+    {
+      "ko": "양동이",
+      "en": "Bucket"
+    },
+    {
+      "ko": "양초",
+      "en": "Candle"
+    },
+    {
+      "ko": "시계",
+      "en": "Clock"
+    },
+    {
+      "ko": "선풍기",
+      "en": "Fan"
+    },
+    {
+      "ko": "체육관",
+      "en": "Gym"
+    },
+    {
+      "ko": "갈고리",
+      "en": "Hook"
+    },
+    {
+      "ko": "착즙기",
+      "en": "Juicer"
+    },
+    {
+      "ko": "자석",
+      "en": "Magnets"
+    },
+    {
+      "ko": "아기방",
+      "en": "Nursery"
+    },
+    {
+      "ko": "접시",
+      "en": "Plate"
+    },
+    {
+      "ko": "가위",
+      "en": "Scissors"
+    },
+    {
+      "ko": "식탁",
+      "en": "Table"
+    },
+    {
+      "ko": "수건",
+      "en": "Towel"
+    },
+    {
+      "ko": "손목시계",
+      "en": "Watch"
+    },
+    {
+      "ko": "담요",
+      "en": "Blanket"
+    },
+    {
+      "ko": "아파트",
+      "en": "Apartment"
+    },
+    {
+      "ko": "침대",
+      "en": "Bed"
+    },
+    {
+      "ko": "볼트",
+      "en": "Bolt"
+    },
+    {
+      "ko": "전구",
+      "en": "Bulb"
+    },
+    {
+      "ko": "카펫",
+      "en": "Carpet"
+    },
+    {
+      "ko": "옷감",
+      "en": "Cloth"
+    },
+    {
+      "ko": "우물",
+      "en": "Well"
+    },
+    {
+      "ko": "자동차",
+      "en": "Car"
+    },
+    {
+      "ko": "무지개",
+      "en": "Rainbow"
+    },
+    {
+      "ko": "오락기",
+      "en": "Arcade Machine"
+    }
+  ],
+  "gtb": {
+    "easy": [
+      {
+        "ko": "쓰레기",
+        "en": "Garbage"
+      },
+      {
+        "ko": "망치",
+        "en": "Hammer"
+      },
+      {
+        "ko": "호스",
+        "en": "Hose"
+      },
+      {
+        "ko": "주전자",
+        "en": "Kettle"
+      },
+      {
+        "ko": "화장 붓",
+        "en": "Makeup Brush"
+      },
+      {
+        "ko": "페인트 붓",
+        "en": "Paint Brush"
+      },
+      {
+        "ko": "프린터",
+        "en": "Printer"
+      },
+      {
+        "ko": "주걱",
+        "en": "Scraper"
+      },
+      {
+        "ko": "탁상 선풍기",
+        "en": "Table Fan"
+      },
+      {
+        "ko": "우산",
+        "en": "Umbrella"
+      },
+      {
+        "ko": "물",
+        "en": "Water"
+      },
+      {
+        "ko": "충전기",
+        "en": "Charger"
+      },
+      {
+        "ko": "재",
+        "en": "Ash"
+      },
+      {
+        "ko": "침실",
+        "en": "Bedroom"
+      },
+      {
+        "ko": "병따개",
+        "en": "Bottle Opener"
+      },
+      {
+        "ko": "단추",
+        "en": "Button"
+      },
+      {
+        "ko": "보석함",
+        "en": "Casket"
+      },
+      {
+        "ko": "컨테이너",
+        "en": "Container"
+      },
+      {
+        "ko": "대문",
+        "en": "Gate"
+      },
+      {
+        "ko": "옷걸이",
+        "en": "Hanger"
+      },
+      {
+        "ko": "아이스크림",
+        "en": "Ice Cream"
+      },
+      {
+        "ko": "열쇠",
+        "en": "Key"
+      },
+      {
+        "ko": "전자레인지",
+        "en": "Microwave Oven"
+      },
+      {
+        "ko": "펜",
+        "en": "Pen"
+      },
+      {
+        "ko": "라디오",
+        "en": "Radio"
+      },
+      {
+        "ko": "소파",
+        "en": "Sofa"
+      },
+      {
+        "ko": "찻주전자",
+        "en": "Teapot"
+      },
+      {
+        "ko": "청소기",
+        "en": "Vacuum"
+      },
+      {
+        "ko": "채찍",
+        "en": "Whip"
+      },
+      {
+        "ko": "드릴",
+        "en": "Drill"
+      },
+      {
+        "ko": "다락방",
+        "en": "Attic"
+      },
+      {
+        "ko": "공구함",
+        "en": "Toolbox"
+      },
+      {
+        "ko": "상자",
+        "en": "Box"
+      },
+      {
+        "ko": "사과",
+        "en": "Apple"
+      },
+      {
+        "ko": "태양",
+        "en": "Sun"
+      },
+      {
+        "ko": "빵",
+        "en": "Bread"
+      },
+      {
+        "ko": "책",
+        "en": "Book"
+      },
+      {
+        "ko": "달러",
+        "en": "Dollar"
+      }
+    ],
+    "medium": [
+      {
+        "ko": "스쿨버스",
+        "en": "School Bus"
+      },
+      {
+        "ko": "말",
+        "en": "Horse"
+      },
+      {
+        "ko": "분수",
+        "en": "Fountain"
+      },
+      {
+        "ko": "스모",
+        "en": "Sumo"
+      },
+      {
+        "ko": "자전거",
+        "en": "Bicycle"
+      },
+      {
+        "ko": "카메라",
+        "en": "Camera"
+      },
+      {
+        "ko": "가마솥",
+        "en": "Cauldron"
+      },
+      {
+        "ko": "식기",
+        "en": "Cutlery"
+      },
+      {
+        "ko": "유리잔",
+        "en": "Glass"
+      },
+      {
+        "ko": "헤드폰",
+        "en": "Headphones"
+      },
+      {
+        "ko": "다리미",
+        "en": "Iron Box"
+      },
+      {
+        "ko": "램프",
+        "en": "Lamp"
+      },
+      {
+        "ko": "대걸레",
+        "en": "Mop"
+      },
+      {
+        "ko": "연필",
+        "en": "Pencil"
+      },
+      {
+        "ko": "우비",
+        "en": "Raincoat"
+      },
+      {
+        "ko": "도장",
+        "en": "Stamp"
+      },
+      {
+        "ko": "온도계",
+        "en": "Thermometer"
+      },
+      {
+        "ko": "꽃병",
+        "en": "Vase"
+      },
+      {
+        "ko": "털실",
+        "en": "Yarn"
+      },
+      {
+        "ko": "구급상자",
+        "en": "First-aid Kit"
+      },
+      {
+        "ko": "베개들",
+        "en": "Pillows"
+      },
+      {
+        "ko": "믹서기",
+        "en": "Blender"
+      },
+      {
+        "ko": "빗자루",
+        "en": "Broom"
+      },
+      {
+        "ko": "캔 따개",
+        "en": "Can Opener"
+      },
+      {
+        "ko": "의자",
+        "en": "Chair"
+      },
+      {
+        "ko": "책상",
+        "en": "Desk"
+      }
+    ],
+    "hard": [
+      {
+        "ko": "축구",
+        "en": "Soccer"
+      },
+      {
+        "ko": "생일 케이크",
+        "en": "Birthday Cake"
+      },
+      {
+        "ko": "타자기",
+        "en": "Typewriter"
+      },
+      {
+        "ko": "태양계",
+        "en": "Solar System"
+      },
+      {
+        "ko": "찬장",
+        "en": "Cupboard"
+      },
+      {
+        "ko": "베개",
+        "en": "Pillow"
+      },
+      {
+        "ko": "커피 메이커",
+        "en": "Coffee maker"
+      },
+      {
+        "ko": "침대",
+        "en": "Bed"
+      },
+      {
+        "ko": "숟가락",
+        "en": "Spoon"
+      },
+      {
+        "ko": "담요",
+        "en": "Blanket"
+      },
+      {
+        "ko": "칼",
+        "en": "Knife"
+      },
+      {
+        "ko": "가스레인지",
+        "en": "Stove"
+      },
+      {
+        "ko": "싱크대",
+        "en": "Sink"
+      },
+      {
+        "ko": "세탁기",
+        "en": "Washing machine"
+      },
+      {
+        "ko": "냄비",
+        "en": "Pot"
+      },
+      {
+        "ko": "접시",
+        "en": "Dish"
+      },
+      {
+        "ko": "냉장고",
+        "en": "Fridge"
+      },
+      {
+        "ko": "소파",
+        "en": "Sofa"
+      },
+      {
+        "ko": "등받이 없는 의자",
+        "en": "Stool"
+      },
+      {
+        "ko": "컵",
+        "en": "Cup"
+      },
+      {
+        "ko": "포크",
+        "en": "Fork"
+      },
+      {
+        "ko": "유리잔",
+        "en": "Glass"
+      }
+    ]
+  },
+  "holidays": {
+    "April-Fools": [
+      {
+        "ko": "하이퍼큐브",
+        "en": "Hypercube"
+      },
+      {
+        "ko": "아무것도 없음",
+        "en": "Nothing"
+      },
+      {
+        "ko": "공허",
+        "en": "Void"
+      },
+      {
+        "ko": "마인크래프트",
+        "en": "Minecraft"
+      },
+      {
+        "ko": "모장",
+        "en": "Mojang"
+      }
+    ],
+    "Valentines-Day": [
+      {
+        "ko": "하트",
+        "en": "Heart"
+      },
+      {
+        "ko": "사랑",
+        "en": "Love"
+      },
+      {
+        "ko": "큐피드",
+        "en": "Cupid"
+      },
+      {
+        "ko": "초콜릿 상자",
+        "en": "Chocolate Box"
+      }
+    ],
+    "Halloween": [
+      {
+        "ko": "호박",
+        "en": "Pumpkin"
+      },
+      {
+        "ko": "해골",
+        "en": "Skeleton"
+      },
+      {
+        "ko": "잭오랜턴",
+        "en": "Jack'o'Lantern"
+      },
+      {
+        "ko": "사탕",
+        "en": "Candies"
+      }
+    ],
+    "Christmas": [
+      {
+        "ko": "산타",
+        "en": "Santa"
+      },
+      {
+        "ko": "선물",
+        "en": "Presents"
+      },
+      {
+        "ko": "눈사람",
+        "en": "Snowman"
+      },
+      {
+        "ko": "양말",
+        "en": "Stocking"
+      }
+    ]
+  },
+  "blacklist": [
+    "fuck"
+  ]
+}

@@ -84,6 +84,7 @@ public final class Worlds {
         if (existing != null) return existing;
         World world = AdvancedSlimePaperAPI.instance().loadWorld(template(map), true).getBukkitWorld();
         applyRules(world, use);
+        if (use == Use.LOBBY && core.parkours() != null) core.parkours().decorate(world);
         return world;
     }
 

@@ -1,0 +1,749 @@
+{
+  "_source": "BuildBattle biomes.yml, particles.yml, heads/menus/*.yml, voteItems.yml",
+  "biomes": [
+    {
+      "biome": "SUNFLOWER_PLAINS",
+      "name": "해바라기 평원",
+      "icon": "SUNFLOWER",
+      "vip": true
+    },
+    {
+      "biome": "FLOWER_FOREST",
+      "name": "꽃 숲",
+      "icon": "DANDELION",
+      "vip": true
+    },
+    {
+      "biome": "ICE_SPIKES",
+      "name": "역고드름",
+      "icon": "PACKED_ICE",
+      "vip": true
+    },
+    {
+      "biome": "THE_VOID",
+      "name": "공허",
+      "icon": "ENDER_PEARL",
+      "vip": true
+    },
+    {
+      "biome": "SWAMP",
+      "name": "늪",
+      "icon": "LILY_PAD",
+      "vip": true
+    },
+    {
+      "biome": "BEACH",
+      "name": "해변",
+      "icon": "SAND",
+      "vip": true
+    },
+    {
+      "biome": "BADLANDS",
+      "name": "악지",
+      "icon": "RED_SAND",
+      "vip": true
+    },
+    {
+      "biome": "DARK_FOREST",
+      "name": "어두운 숲",
+      "icon": "RED_MUSHROOM_BLOCK",
+      "vip": true
+    },
+    {
+      "biome": "OCEAN",
+      "name": "바다",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "biome": "PLAINS",
+      "name": "평원",
+      "icon": "SHORT_GRASS",
+      "vip": true
+    },
+    {
+      "biome": "DESERT",
+      "name": "사막",
+      "icon": "SANDSTONE",
+      "vip": true
+    },
+    {
+      "biome": "FOREST",
+      "name": "숲",
+      "icon": "OAK_LOG",
+      "vip": true
+    },
+    {
+      "biome": "TAIGA",
+      "name": "타이가",
+      "icon": "SPRUCE_LOG",
+      "vip": true
+    },
+    {
+      "biome": "FROZEN_OCEAN",
+      "name": "얼어붙은 바다",
+      "icon": "ICE",
+      "vip": true
+    },
+    {
+      "biome": "JUNGLE",
+      "name": "정글",
+      "icon": "JUNGLE_LOG",
+      "vip": true
+    },
+    {
+      "biome": "BIRCH_FOREST",
+      "name": "자작나무 숲",
+      "icon": "BIRCH_LOG",
+      "vip": true
+    },
+    {
+      "biome": "SAVANNA",
+      "name": "사바나",
+      "icon": "ACACIA_LOG",
+      "vip": true
+    }
+  ],
+  "particles": [
+    {
+      "particle": "ASH",
+      "name": "재",
+      "icon": "CHARCOAL",
+      "vip": true
+    },
+    {
+      "particle": "BLOCK_MARKER",
+      "name": "방벽",
+      "icon": "BARRIER",
+      "vip": true
+    },
+    {
+      "particle": "BLOCK",
+      "name": "블록 조각",
+      "icon": "PAPER",
+      "vip": true
+    },
+    {
+      "particle": "BUBBLE_COLUMN_UP",
+      "name": "거품 기둥",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "BUBBLE_POP",
+      "name": "거품 터짐",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "CAMPFIRE_COSY_SMOKE",
+      "name": "모닥불 연기",
+      "icon": "CAMPFIRE",
+      "vip": true
+    },
+    {
+      "particle": "CAMPFIRE_SIGNAL_SMOKE",
+      "name": "신호 연기",
+      "icon": "CAMPFIRE",
+      "vip": true
+    },
+    {
+      "particle": "CLOUD",
+      "name": "구름",
+      "icon": "SNOW_BLOCK",
+      "vip": true
+    },
+    {
+      "particle": "COMPOSTER",
+      "name": "퇴비",
+      "icon": "COMPOSTER",
+      "vip": true
+    },
+    {
+      "particle": "CRIMSON_SPORE",
+      "name": "진홍빛 포자",
+      "icon": "CRIMSON_FUNGUS",
+      "vip": true
+    },
+    {
+      "particle": "CRIT",
+      "name": "치명타",
+      "icon": "LIGHT_GRAY_DYE",
+      "vip": true
+    },
+    {
+      "particle": "ENCHANTED_HIT",
+      "name": "마법 치명타",
+      "icon": "CYAN_DYE",
+      "vip": true
+    },
+    {
+      "particle": "CURRENT_DOWN",
+      "name": "물살",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "DAMAGE_INDICATOR",
+      "name": "피해 표시",
+      "icon": "NETHER_WART",
+      "vip": true
+    },
+    {
+      "particle": "DOLPHIN",
+      "name": "돌고래",
+      "icon": "DOLPHIN_SPAWN_EGG",
+      "vip": true
+    },
+    {
+      "particle": "DRAGON_BREATH",
+      "name": "드래곤의 숨결",
+      "icon": "DRAGON_BREATH",
+      "vip": true
+    },
+    {
+      "particle": "DRIPPING_LAVA",
+      "name": "떨어지는 용암",
+      "icon": "LAVA_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "DRIPPING_WATER",
+      "name": "떨어지는 물",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "DRIPPING_HONEY",
+      "name": "떨어지는 꿀",
+      "icon": "HONEYCOMB",
+      "vip": true
+    },
+    {
+      "particle": "DRIPPING_OBSIDIAN_TEAR",
+      "name": "흑요석 눈물",
+      "icon": "OBSIDIAN",
+      "vip": true
+    },
+    {
+      "particle": "ENCHANT",
+      "name": "마법 부여",
+      "icon": "ENCHANTING_TABLE",
+      "vip": true
+    },
+    {
+      "particle": "END_ROD",
+      "name": "엔드 막대기",
+      "icon": "END_ROD",
+      "vip": true
+    },
+    {
+      "particle": "POOF",
+      "name": "연기 펑",
+      "icon": "TNT",
+      "vip": true
+    },
+    {
+      "particle": "EXPLOSION",
+      "name": "폭발",
+      "icon": "TNT",
+      "vip": true
+    },
+    {
+      "particle": "EXPLOSION_EMITTER",
+      "name": "큰 폭발",
+      "icon": "TNT",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_DUST",
+      "name": "떨어지는 먼지",
+      "icon": "MELON_SEEDS",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_HONEY",
+      "name": "꿀 방울",
+      "icon": "HONEYCOMB",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_LAVA",
+      "name": "용암 방울",
+      "icon": "LAVA_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_NECTAR",
+      "name": "꽃가루",
+      "icon": "WHITE_TERRACOTTA",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_OBSIDIAN_TEAR",
+      "name": "흑요석 눈물 방울",
+      "icon": "OBSIDIAN",
+      "vip": true
+    },
+    {
+      "particle": "FALLING_WATER",
+      "name": "물방울",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "FIREWORK",
+      "name": "불꽃놀이",
+      "icon": "FIREWORK_ROCKET",
+      "vip": true
+    },
+    {
+      "particle": "FLAME",
+      "name": "불꽃",
+      "icon": "BLAZE_POWDER",
+      "vip": true
+    },
+    {
+      "particle": "FLASH",
+      "name": "섬광",
+      "icon": "NETHER_STAR",
+      "vip": true
+    },
+    {
+      "particle": "HEART",
+      "name": "하트",
+      "icon": "REDSTONE",
+      "vip": true
+    },
+    {
+      "particle": "ITEM",
+      "name": "아이템 조각",
+      "icon": "PAPER",
+      "vip": true
+    },
+    {
+      "particle": "LANDING_HONEY",
+      "name": "꿀 자국",
+      "icon": "HONEYCOMB",
+      "vip": true
+    },
+    {
+      "particle": "LANDING_LAVA",
+      "name": "용암 자국",
+      "icon": "LAVA_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "LANDING_OBSIDIAN_TEAR",
+      "name": "흑요석 눈물 자국",
+      "icon": "OBSIDIAN",
+      "vip": true
+    },
+    {
+      "particle": "LAVA",
+      "name": "용암 튐",
+      "icon": "LAVA_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "ELDER_GUARDIAN",
+      "name": "엘더 가디언",
+      "icon": "PAPER",
+      "vip": true
+    },
+    {
+      "particle": "NAUTILUS",
+      "name": "앵무조개",
+      "icon": "NAUTILUS_SHELL",
+      "vip": true
+    },
+    {
+      "particle": "NOTE",
+      "name": "음표",
+      "icon": "NOTE_BLOCK",
+      "vip": true
+    },
+    {
+      "particle": "PORTAL",
+      "name": "포탈",
+      "icon": "ENDER_EYE",
+      "vip": true
+    },
+    {
+      "particle": "DUST",
+      "name": "레드스톤 가루",
+      "icon": "REDSTONE",
+      "vip": true
+    },
+    {
+      "particle": "REVERSE_PORTAL",
+      "name": "역포탈",
+      "icon": "ENDER_EYE",
+      "vip": true
+    },
+    {
+      "particle": "ITEM_SLIME",
+      "name": "슬라임",
+      "icon": "SLIME_BLOCK",
+      "vip": true
+    },
+    {
+      "particle": "SMOKE",
+      "name": "연기",
+      "icon": "FLINT",
+      "vip": true
+    },
+    {
+      "particle": "LARGE_SMOKE",
+      "name": "큰 연기",
+      "icon": "COAL_BLOCK",
+      "vip": true
+    },
+    {
+      "particle": "SNEEZE",
+      "name": "재채기",
+      "icon": "BAMBOO",
+      "vip": true
+    },
+    {
+      "particle": "ITEM_SNOWBALL",
+      "name": "눈덩이",
+      "icon": "SNOWBALL",
+      "vip": true
+    },
+    {
+      "particle": "SNOWFLAKE",
+      "name": "눈송이",
+      "icon": "SNOWBALL",
+      "vip": true
+    },
+    {
+      "particle": "SOUL",
+      "name": "영혼",
+      "icon": "SOUL_SAND",
+      "vip": true
+    },
+    {
+      "particle": "SOUL_FIRE_FLAME",
+      "name": "영혼 불꽃",
+      "icon": "SOUL_CAMPFIRE",
+      "vip": true
+    },
+    {
+      "particle": "EFFECT",
+      "name": "물약 효과",
+      "icon": "SPLASH_POTION",
+      "vip": true
+    },
+    {
+      "particle": "INSTANT_EFFECT",
+      "name": "즉시 효과",
+      "icon": "SPLASH_POTION",
+      "vip": true
+    },
+    {
+      "particle": "ENTITY_EFFECT",
+      "name": "몹 효과",
+      "icon": "LINGERING_POTION",
+      "vip": true
+    },
+    {
+      "particle": "WITCH",
+      "name": "마녀",
+      "icon": "WITCH_SPAWN_EGG",
+      "vip": true
+    },
+    {
+      "particle": "SPIT",
+      "name": "침",
+      "icon": "LLAMA_SPAWN_EGG",
+      "vip": true
+    },
+    {
+      "particle": "SQUID_INK",
+      "name": "오징어 먹물",
+      "icon": "INK_SAC",
+      "vip": true
+    },
+    {
+      "particle": "UNDERWATER",
+      "name": "수중 입자",
+      "icon": "INK_SAC",
+      "vip": true
+    },
+    {
+      "particle": "SWEEP_ATTACK",
+      "name": "휩쓸기",
+      "icon": "IRON_SWORD",
+      "vip": true
+    },
+    {
+      "particle": "TOTEM_OF_UNDYING",
+      "name": "불사의 토템",
+      "icon": "TOTEM_OF_UNDYING",
+      "vip": true
+    },
+    {
+      "particle": "MYCELIUM",
+      "name": "균사체",
+      "icon": "COAL",
+      "vip": true
+    },
+    {
+      "particle": "ANGRY_VILLAGER",
+      "name": "화난 주민",
+      "icon": "EMERALD",
+      "vip": true
+    },
+    {
+      "particle": "HAPPY_VILLAGER",
+      "name": "행복한 주민",
+      "icon": "EMERALD",
+      "vip": true
+    },
+    {
+      "particle": "WARPED_SPORE",
+      "name": "뒤틀린 포자",
+      "icon": "WARPED_ROOTS",
+      "vip": true
+    },
+    {
+      "particle": "BUBBLE",
+      "name": "물거품",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "SPLASH",
+      "name": "물 튐",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "FISHING",
+      "name": "물결",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "WHITE_ASH",
+      "name": "흰 재",
+      "icon": "BONE_MEAL",
+      "vip": true
+    },
+    {
+      "particle": "RAIN",
+      "name": "빗방울",
+      "icon": "WATER_BUCKET",
+      "vip": true
+    }
+  ],
+  "heads": [
+    {
+      "id": "animals",
+      "name": "동물 머리",
+      "heads": [
+        {
+          "name": "돼지",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNjIxNjY4ZWY3Y2I3OWRkOWMyMmNlM2QxZjNmNGNiNmUyNTU5ODkzYjZkZjRhNDY5NTE0ZTY2N2MxNmFhNCJ9fX0="
+        },
+        {
+          "name": "소",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNWQ2YzZlZGE5NDJmN2Y1ZjcxYzMxNjFjNzMwNmY0YWVkMzA3ZDgyODk1ZjlkMmIwN2FiNDUyNTcxOGVkYzUifX19"
+        },
+        {
+          "name": "닭",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTYzODQ2OWE1OTljZWVmNzIwNzUzNzYwMzI0OGE5YWIxMWZmNTkxZmQzNzhiZWE0NzM1YjM0NmE3ZmFlODkzIn19fQ=="
+        },
+        {
+          "name": "늑대",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNjlkMWQzMTEzZWM0M2FjMjk2MWRkNTlmMjgxNzVmYjQ3MTg4NzNjNmM0NDhkZmNhODcyMjMxN2Q2NyJ9fX0="
+        },
+        {
+          "name": "오실롯",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNTY1N2NkNWMyOTg5ZmY5NzU3MGZlYzRkZGNkYzY5MjZhNjhhMzM5MzI1MGMxYmUxZjBiMTE0YTFkYjEifX19"
+        },
+        {
+          "name": "양",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjMxZjljY2M2YjNlMzJlY2YxM2I4YTExYWMyOWNkMzNkMThjOTVmYzczZGI4YTY2YzVkNjU3Y2NiOGJlNzAifX19"
+        },
+        {
+          "name": "오징어",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMDE0MzNiZTI0MjM2NmFmMTI2ZGE0MzRiODczNWRmMWViNWIzY2IyY2VkZTM5MTQ1OTc0ZTljNDgzNjA3YmFjIn19fQ=="
+        },
+        {
+          "name": "주민",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvODIyZDhlNzUxYzhmMmZkNGM4OTQyYzQ0YmRiMmY1Y2E0ZDhhZThlNTc1ZWQzZWIzNGMxOGE4NmU5M2IifX19"
+        },
+        {
+          "name": "크리퍼",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjQyNTQ4MzhjMzNlYTIyN2ZmY2EyMjNkZGRhYWJmZTBiMDIxNWY3MGRhNjQ5ZTk0NDQ3N2Y0NDM3MGNhNjk1MiJ9fX0="
+        },
+        {
+          "name": "좀비",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNTZmYzg1NGJiODRjZjRiNzY5NzI5Nzk3M2UwMmI3OWJjMTA2OTg0NjBiNTFhNjM5YzYwZTVlNDE3NzM0ZTExIn19fQ=="
+        },
+        {
+          "name": "스켈레톤",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMzAxMjY4ZTljNDkyZGExZjBkODgyNzFjYjQ5MmE0YjMwMjM5NWY1MTVhN2JiZjc3ZjRhMjBiOTVmYzAyZWIyIn19fQ=="
+        },
+        {
+          "name": "위더 스켈레톤",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzk1M2I2YzY4NDQ4ZTdlNmI2YmY4ZmIyNzNkNzIwM2FjZDhlMWJlMTllODE0ODFlYWQ1MWY0NWRlNTlhOCJ9fX0="
+        },
+        {
+          "name": "위더",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvY2RmNzRlMzIzZWQ0MTQzNjk2NWY1YzU3ZGRmMjgxNWQ1MzMyZmU5OTllNjhmYmI5ZDZjZjVjOGJkNDEzOWYifX19"
+        },
+        {
+          "name": "엔더맨",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvN2E1OWJiMGE3YTMyOTY1YjNkOTBkOGVhZmE4OTlkMTgzNWY0MjQ1MDllYWRkNGU2YjcwOWFkYTUwYjljZiJ9fX0="
+        },
+        {
+          "name": "골렘",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvODkwOTFkNzllYTBmNTllZjdlZjk0ZDdiYmE2ZTVmMTdmMmY3ZDQ1NzJjNDRmOTBmNzZjNDgxOWE3MTQifX19"
+        },
+        {
+          "name": "블레이즈",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjc4ZWYyZTRjZjJjNDFhMmQxNGJmZGU5Y2FmZjEwMjE5ZjViMWJmNWIzNWE0OWViNTFjNjQ2Nzg4MmNiNWYwIn19fQ=="
+        },
+        {
+          "name": "좀비 피글린",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzRlOWM2ZTk4NTgyZmZkOGZmOGZlYjMzMjJjZDE4NDljNDNmYjE2YjE1OGFiYjExY2E3YjQyZWRhNzc0M2ViIn19fQ=="
+        },
+        {
+          "name": "마녀",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZGRlZGJlZTQyYmU0NzJlM2ViNzkxZTdkYmRmYWYxOGM4ZmU1OTNjNjM4YmExMzk2YzllZjY4ZjU1NWNiY2UifX19"
+        }
+      ]
+    },
+    {
+      "id": "miniblocks",
+      "name": "미니 블록",
+      "heads": [
+        {
+          "name": "흙",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMWFiNDNiOGMzZDM0ZjEyNWU1YTNmOGI5MmNkNDNkZmQxNGM2MjQwMmMzMzI5ODQ2MWQ0ZDRkN2NlMmQzYWVhIn19fQ=="
+        },
+        {
+          "name": "균사체",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvN2ViNGM0MWY0ODFlODE2Y2Y0YjUwN2IwYTE3NTk1ZjJiYTFmMjQ2NjRkYzQzMmJlMzQ3ZDRlN2E0ZWIzIn19fQ=="
+        },
+        {
+          "name": "원목",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDNjNzQxNDlkYmM0MTM0ZDhiNWUzYmJlMjk5N2JhMzZhOGE4MDJlMWFmOTI5NThhNDkzYjczNmYxZjQ2OGM4In19fQ=="
+        },
+        {
+          "name": "나뭇잎",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDM3ZGJjNzE5MWJmYzM5YTQ1MDRlMmZhODkwYjAyNTlmNTFjMDY0ODIyMWVlZTliNDdmNGRhMmIzZDA1ZjIxIn19fQ=="
+        },
+        {
+          "name": "선인장",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMzhjOWE3MzAyNjljZTFkZTNlOWZhMDY0YWZiMzcwY2JjZDA3NjZkNzI5ZjNlMjllNGYzMjBhNDMzYjA5OGI1In19fQ=="
+        },
+        {
+          "name": "수박",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzNmZWQ1MTRjM2UyMzhjYTdhYzFjOTRiODk3ZmY2NzExYjFkYmU1MDE3NGFmYzIzNWM4ZjgwZDAyOSJ9fX0="
+        },
+        {
+          "name": "돌",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZGU5YjhhYWU3ZjljYzc2ZDYyNWNjYjhhYmM2ODZmMzBkMzhmOWU2YzQyNTMzMDk4YjlhZDU3N2Y5MWMzMzNjIn19fQ=="
+        },
+        {
+          "name": "조약돌",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTk1NTM0ZTAyYzU5YjMzZWNlNTYxOTI4MDMzMTk3OTc3N2UwMjVmYTVmYTgxYWU3NWU5OWZkOGVmZGViYjgifX19"
+        },
+        {
+          "name": "석재 벽돌",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzdhMmMxOGZmYTRkM2Y0MjE2YjI0MTQxNzllY2Q4OGFlNzllNmIxZTBlODljN2JmMjVkZDM1OTk0ZjdiOTYifX19"
+        },
+        {
+          "name": "다이아몬드 블록",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzAxNDYxOTczNjM0NTI1MTk2ZWNjNzU3NjkzYjE3MWFkYTRlZjI0YWE5MjgzNmY0MmVhMTFiZDc5YzNhNTAyZCJ9fX0="
+        },
+        {
+          "name": "금",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjZkMWNlNjk3ZTlkYmFhNGNjZjY0MjUxNmFhYTU5ODEzMzJkYWMxZDMzMWFmZWUyZWUzZGNjODllZmRlZGIifX19"
+        },
+        {
+          "name": "철",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmJhODQ1OTE0NWQ4M2ZmYzQ0YWQ1OGMzMjYwZTc0Y2E1YTBmNjM0YzdlZWI1OWExYWQzMjM0ODQ5YzkzM2MifX19"
+        },
+        {
+          "name": "TNT",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzI4YTE4MTU2ODlkNzE5NGNmN2RiMDYxYjU5ZjYzMTA2MjY0YjUxMzg3OTc2YTdmYjc0YWI3OWI1NjQxIn19fQ=="
+        },
+        {
+          "name": "건초 더미",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNGUzY2E1YjM5MGQxZTVmMjk3MjgzMjU3Y2U5MGFjNmY4NzgzZDc4NmVjYWVlMDk1YjQ5Y2M2Yjk0NGQ3MmQifX19"
+        },
+        {
+          "name": "레드스톤 램프",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMWFmZjkzZWJlY2MxZjhmYmQxM2JhNzgzOWVjN2JkY2RlY2FiN2MwN2ZkOGJhNzhlZTc4YWQwYmQzYWNjYmUifX19"
+        },
+        {
+          "name": "흑요석",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDkzNmE0YjZhYjM1OGVmM2YxYjljYmNkOTljYTYyZGM3ODc3ZDIxZWQ1NjQ3ZDhjNzBkOTY0OTA5ZjU3Y2EifX19"
+        }
+      ]
+    },
+    {
+      "id": "info",
+      "name": "안내 머리",
+      "heads": [
+        {
+          "name": "물음표",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmFkYzA0OGE3Y2U3OGY3ZGFkNzJhMDdkYTI3ZDg1YzA5MTY4ODFlNTUyMmVlZWQxZTNkYWYyMTdhMzhjMWEifX19"
+        },
+        {
+          "name": "위 화살표",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMzA0MGZlODM2YTZjMmZiZDJjN2E5YzhlYzZiZTUxNzRmZGRmMWFjMjBmNTVlMzY2MTU2ZmE1ZjcxMmUxMCJ9fX0="
+        },
+        {
+          "name": "아래 화살표",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzQzNzM0NmQ4YmRhNzhkNTI1ZDE5ZjU0MGE5NWU0ZTc5ZGFlZGE3OTVjYmM1YTEzMjU2MjM2MzEyY2YifX19"
+        },
+        {
+          "name": "왼쪽 화살표",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmQ2OWUwNmU1ZGFkZmQ4NGU1ZjNkMWMyMTA2M2YyNTUzYjJmYTk0NWVlMWQ0ZDcxNTJmZGM1NDI1YmMxMmE5In19fQ=="
+        },
+        {
+          "name": "오른쪽 화살표",
+          "texture": "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMTliZjMyOTJlMTI2YTEwNWI1NGViYTcxM2FhMWIxNTJkNTQxYTFkODkzODgyOWM1NjM2NGQxNzhlZDIyYmYifX19"
+        }
+      ]
+    }
+  ],
+  "votes": [
+    {
+      "points": 1,
+      "icon": "YELLOW_TERRACOTTA",
+      "name": "최악"
+    },
+    {
+      "points": 2,
+      "icon": "TERRACOTTA",
+      "name": "별로"
+    },
+    {
+      "points": 3,
+      "icon": "LIME_TERRACOTTA",
+      "name": "괜찮음"
+    },
+    {
+      "points": 4,
+      "icon": "GREEN_TERRACOTTA",
+      "name": "좋음"
+    },
+    {
+      "points": 5,
+      "icon": "BLUE_TERRACOTTA",
+      "name": "멋짐"
+    },
+    {
+      "points": 6,
+      "icon": "YELLOW_TERRACOTTA",
+      "name": "전설"
+    }
+  ]
+}

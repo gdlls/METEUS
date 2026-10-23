@@ -77,6 +77,16 @@ bot.once('spawn', async () => {
   r = await clickAndSee(11, '장착했습니다')
   check(r.ok && psql(`select cosmetic from net.cosmetic_equipped where uuid=${who} and type='kill_message'`) === 'kill_message_classic',
     'free kill message style equipped')
+  opened = nextWindow()
+  click(45)
+  w = await opened
+  opened = nextWindow()
+  click(21) // HAT category (GadgetsMenu absorption)
+  w = await opened
+  check(title(w).includes('모자'), `hat category (${title(w)})`)
+  r = await clickAndSee(10, '구매하고 장착')
+  check(r.ok && psql(`select cosmetic from net.cosmetic_equipped where uuid=${who} and type='hat'`) === 'gm_hat_hamburger',
+    'bought and equipped GadgetsMenu hat')
   bot.closeWindow(bot.currentWindow)
   await sleep(500)
   results.forEach(x => console.log(x))

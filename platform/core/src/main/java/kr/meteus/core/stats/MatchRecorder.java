@@ -65,7 +65,7 @@ public final class MatchRecorder {
     }
 
     /** Retries spooled matches (off the main thread). */
-    private void drain() {
+    public void drain() {
         if (!Files.isDirectory(spool) || !draining.compareAndSet(false, true)) return;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(spool, "*.json")) {
             for (Path file : files) {

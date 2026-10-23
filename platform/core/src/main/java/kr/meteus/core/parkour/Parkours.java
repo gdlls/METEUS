@@ -91,7 +91,7 @@ public final class Parkours implements Listener {
     private final Set<UUID> moving = ConcurrentHashMap.newKeySet();
     /** Left a run while standing on a start plate: that plate starts nothing until they step off. */
     private final Map<UUID, Block> steppedOff = new ConcurrentHashMap<>();
-    private volatile Consumer<Player> afterLeave = p -> { };
+    private final List<Consumer<Player>> afterLeave = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public Parkours(MeteusCore core, ParkourRepository repository) throws java.io.IOException {
         this.core = core;
@@ -130,7 +130,7 @@ public final class Parkours implements Listener {
 
     /** Called after a player leaves a run (the lobby gives its hotbar back). */
     public void afterLeave(Consumer<Player> afterLeave) {
-        this.afterLeave = afterLeave;
+        this.afterLeave.add(afterLeave);
     }
 
     public boolean active(Player player) {
@@ -426,7 +426,7 @@ public final class Parkours implements Listener {
         var inv = player.getInventory();
         for (int slot : new int[] {SLOT_CHECKPOINT, SLOT_RESET, SLOT_QUIT}) inv.setItem(slot, null);
         player.sendActionBar(net.kyori.adventure.text.Component.empty());
-        afterLeave.accept(player);
+        for (Consumer<Player> cb : afterLeave) cb.accept(player);
     }
 
     /** A message that would repeat every tick while standing on a plate: once per 3 seconds. */

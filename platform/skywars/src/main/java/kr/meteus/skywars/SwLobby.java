@@ -54,6 +54,13 @@ final class SwLobby {
             return;
         }
         var text = core.text();
+        core.parkours().afterLeave(p -> {
+            if (p.getWorld().equals(world) && plugin.games().of(p).isEmpty()) {
+                p.getInventory().setItem(0, Items.named(Material.COMPASS, plugin.msg("item.play"), "play"));
+                p.getInventory().setItem(4, Items.named(Material.CHEST, plugin.msg("item.cosmetics"), "cosmetics"));
+                p.getInventory().setItem(8, Items.named(Material.RED_BED, plugin.msg("item.lobby"), "lobby"));
+            }
+        });
         for (Npc npc : content.npcs()) {
             Location at = new Location(world, npc.x(), npc.y(), npc.z(), npc.yaw(), 0f);
             core.npcs().spawn("sw:" + npc.id(), at, text.parse(npc.title()), text.parse(npc.subtitle()), npc.skin(), p -> act(p, npc.action()));

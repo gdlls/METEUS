@@ -16,7 +16,7 @@ import org.bukkit.inventory.ItemStack;
 
 /** The PvP cosmetics screens: categories, then each category's cosmetics (chest screens, icons matter here). */
 final class CosmeticMenu {
-    private static final int[] CATEGORY_SLOTS = {10, 11, 12, 13, 14, 15, 16, 20, 22, 24};
+    private static final int[] CATEGORY_SLOTS = {10, 11, 12, 13, 22, 14, 15, 16, 19, 20, 21, 23, 24, 25};
     private static final int[] INNER = inner();
 
     private final MeteusCore core;

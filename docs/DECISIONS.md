@@ -74,3 +74,14 @@
 - SkyWars 사망: 원본처럼 아이템을 떨어뜨리고 관전(1.21 관전자 모드, 관전 위치로). 관전자 채팅은 관전자끼리, 팀 맵에서 살아 있는 플레이어 채팅은 팀에게만, `!`로 시작하면 경기 전체(`[전체]`). 경기 중 명령은 원본 예외(msg·r·sw quit) + 나가기만. 대기 중(케이지)에 죽는 일(운영자 /kill 등)은 탈락이 아니고 같은 케이지로 돌아감.
 - SkyWars 이름 아래 체력(원본 showHealth): 서버 메인 스코어보드의 BELOW_NAME 하트 → SkyWars 서버 전체(로비 포함)에 보임. 로비에서는 모두 가득 찬 체력이라 문제없음.
 - SkyWars 상자 채우기는 원본 알고리즘 그대로: 확률 묶음을 낮은 확률부터, 묶음의 아이템마다 확률로 무작위 칸에, 최대 26개(큰 상자 53개).
+
+## 2026-10-23 — P5·P6·P7 마감 결정
+
+- Arcade 3종(The Bridge·BuildBattle·TNT Run) 모두 폐쇄형/구형 플러그인을 배제하고 원본 설정·맵·수치를 `tools/content-import`로 변환해 자체 모듈(`bridge`·`buildbattle`·`tntrun`)로 구현.
+- 무한 파쿠르(ajParkour)는 별도 플러그인 대신 `core` `InfiniteParkour`(`/parkour infinite`)로 통합해 로비 및 대기 구역 어디서나 동작.
+- 유저 신고(`/report`·`/reports`)는 프록시가 명령과 실시간 운영진 알림을 소유하고, 백엔드 `core`가 제어 링크 `open reports` 신호를 받아 미처리 신고 목록 Dialog를 열어 처리(`accept`/`reject`).
+- 합법 이동 안티치트 면제: `Anticheat.exemptForTicks(Player, int)`가 틱 단위 타이머로 움직임 검사(`simulation`·`knockback`·`groundspoof`·`nofall`·`phase`)만 일시 면제하며, 영구 면제(콤보 킷) 집합과 분리 관리해 타이머 만료 시 콤보 면제가 풀리지 않게 함.
+- GadgetsMenu 치장 흡수: 1.8 전용 GadgetsMenu를 완전 폐기하고 모자(`HAT`)·배너(`BANNER`)·수트(`SUIT`)·망토(`CLOAK`)를 `core` 치장(`content/cosmetics.json`, 총 14개 카테고리 256종)으로 흡수.
+- DB 장애 내성: 경기 기록(`MatchRepository`)이 DB 연결 실패 시 인스턴스 로컬 `spool/matches/<uuid>.json`에 원자적으로 기록하고, 복구 시 자동 또는 `meteuscore drain`으로 재적재.
+- `build` 역할: `vendor/worldedit.jar`(WorldEdit 7.4.5)를 번들에 포함하고 `deploy/network.json`에 `devOnly: true`로 등록해 평시 Velocity 라우팅에서 완전히 제외, 필요 시 `--only build`로만 기동.
+

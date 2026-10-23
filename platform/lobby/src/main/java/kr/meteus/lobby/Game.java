@@ -37,6 +37,7 @@ enum Game {
                 new String[] {"3v3v3v3", "3v3v3v3"}, new String[] {"4v4v4v4", "4v4v4v4"}, new String[] {"1v1", "1v1"});
             case SKYWARS -> java.util.List.of(new String[] {"solo", "솔로"}, new String[] {"team", "팀 (2인)"});
             case BRIDGE -> java.util.List.of(new String[] {"1v1", "1v1"}, new String[] {"2v2", "2v2"}, new String[] {"4v4", "4v4"});
+            case BUILDBATTLE -> java.util.List.of(new String[] {"solo", "솔로"}, new String[] {"team", "듀오"}, new String[] {"gtb", "Guess The Build"});
             default -> java.util.List.of();
         };
     }

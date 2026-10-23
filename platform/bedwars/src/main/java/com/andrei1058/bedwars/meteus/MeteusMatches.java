@@ -105,7 +105,7 @@ public final class MeteusMatches implements Listener {
         StatsRepository stats = MeteusCore.get().stats();
         List<UUID> everyone = match.teams.values().stream().flatMap(List::stream).toList();
         Map<UUID, CompletableFuture<Map<String, StatsRepository.Rating>>> loads = new HashMap<>();
-        for (UUID uuid : everyone) loads.put(uuid, stats.ratings(uuid, mode));
+        for (UUID uuid : everyone) loads.put(uuid, stats.ratings(uuid, mode).exceptionally(e -> Map.of()));
         CompletableFuture.allOf(loads.values().toArray(CompletableFuture[]::new)).thenAccept(v -> {
             List<String> teams = new ArrayList<>(match.teams.keySet());
             int[] ratings = new int[teams.size()];
