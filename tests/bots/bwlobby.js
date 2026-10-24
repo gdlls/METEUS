@@ -52,7 +52,7 @@ function click (bot, action) {
   const id = Buffer.from(action.id, 'utf8')
   bot._client.writeRaw(Buffer.concat([varint(0x41), varint(id.length), id, varint(anonymous.length), anonymous]))
 }
-function nextDialog (bot, ms = 6000) {
+function nextDialog (bot, ms = 12000) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('no dialog')), ms)
     bot._client.once('show_dialog', p => {

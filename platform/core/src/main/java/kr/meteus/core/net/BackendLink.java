@@ -109,6 +109,11 @@ public final class BackendLink implements AutoCloseable {
         });
     }
 
+    /** Registers a control-link message handled by this server (see {@link LinkClient#on}). */
+    public void on(String type, LinkConnection.Handler handler) {
+        client.on(type, handler);
+    }
+
     /**
      * Tells the proxy (and through it every server) that cached data of a player changed:
      * {@code settings}, {@code mute}, {@code rank}, {@code block}.

@@ -99,6 +99,55 @@ public final class Anticheat implements Listener {
         exempt.remove(u);
         timed.remove(u);
         timedUntil.remove(u);
+        quiet.remove(u);
+    }
+
+    // ---- quiet situations -------------------------------------------------------------------------
+    //
+    // Grim replays the whole client simulation on every movement packet. In a place where no fight can
+    // happen - the hub lobby, the build server, a spectator - that simulation can never catch anything
+    // a player could gain from, so it is turned off there and switched back on the moment the player is
+    // back in a competitive area. Gamemode alone is not a signal: TNTRun plays in ADVENTURE, so an
+    // ADVENTURE check would exempt a whole match (flying in TNTRun is exactly what Grim has to catch).
+
+    private final Map<UUID, PermissionAttachment> quiet = new ConcurrentHashMap<>();
+
+    /** True where nothing competitive can happen: the hub role, the build role, or a spectator. */
+    public static boolean quiet(Player player) {
+        if (player.getGameMode() == org.bukkit.GameMode.SPECTATOR) return true;
+        String role = kr.meteus.common.Meteus.role();
+        return role.equals("lobby") || role.equals("build");
+    }
+
+    private void applyQuiet(Player player) {
+        UUID uuid = player.getUniqueId();
+        boolean wanted = quiet(player);
+        boolean have = quiet.containsKey(uuid);
+        if (wanted == have) return;
+        if (wanted) {
+            PermissionAttachment attachment = player.addAttachment(core);
+            for (String check : MOVEMENT_CHECKS) attachment.setPermission("grim.exempt." + check.toLowerCase(Locale.ROOT), true);
+            quiet.put(uuid, attachment);
+        } else {
+            PermissionAttachment attachment = quiet.remove(uuid);
+            if (attachment != null) player.removeAttachment(attachment);
+        }
+        refresh(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoinQuiet(org.bukkit.event.player.PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTask(core, () -> applyQuiet(event.getPlayer()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onGameModeQuiet(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
+        Bukkit.getScheduler().runTask(core, () -> applyQuiet(event.getPlayer()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldQuiet(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        applyQuiet(event.getPlayer());
     }
 
     /** 1.21+ wind charges propel nearby players; exempt them from Grim movement prediction checks. */

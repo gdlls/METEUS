@@ -146,6 +146,21 @@
 - **The Bridge**: 라운드 블럭 초기화가 `placed` 전체를 블럭별로 순회하던 것을 `setBlocksFast` 한 번으로.
 - **의도적으로 하지 않은 것**: BuildBattle 플롯 리셋(횃불/램프 조명이 있어 물리·조명 갱신을 건너뛸 수 없다), BedWars `OreGenerator`의 상한 검사(같은 *종류*의 아이템만 세므로 전체 아이템 엔티티 카운트로 바꾸면 게임 규칙이 달라진다), SkyWars 케이지(14블럭 × 인원수, 이득이 없다).
 - 검증: bridge·tntrun·buildbattle 봇 PASS, 전체 스위트 재실행(3라운드).
+### P8-9 2단계 `/lobby` 라우팅과 정적 구간 안티치트 면제 (4라운드)
+
+- **2단계 `/lobby`**: 프록시가 명령을 소유하지만, 판정은 서버가 한다. 프록시가 제어 링크로 `lobby.decide`를 **요청**하고(`LinkConnection.request`, 루프백 지연 <1ms, 실패·타임아웃 시 기존처럼 즉시 로비 이동) 대상 서버가 `handled`를 돌려준다.
+  - PvP 서버: 듀얼·FFA·파티 대전·관전 중(`PvpPlayers.state != HUB`)이면 자기 허브로 복귀시키고 `handled=true` → 프록시는 손대지 않는다. 이미 허브에 있으면 `handled=false` → 프록시가 lobby-1로 옮긴다(기존 동작 그대로).
+  - 서버가 등록하는 메시지가 필요해서 `LinkClient`의 핸들러 맵을 불변 `Map.copyOf`에서 동시 맵으로 바꾸고 `LinkClient.on`/`BackendLink.on`을 열었다(모듈이 onEnable에서 자기 메시지를 등록).
+  - 응답은 링크 읽기 스레드로 오므로 Velocity 연결은 프록시 이벤트 루프로 넘겨서 만진다(`proxy.getScheduler()`).
+  - 검증: 새 봇 테스트 `tests/bots/lobby_hub.js`(S22, `run_all.py` Phase A에 편입) — 허브 착지 → `/ffa sword`로 아레나(602.9블럭) → `/lobby` **재로그인 0회로 허브 복귀** → `/lobby` **로비 이동(book)** 4/4 PASS.
+- **정적 구간 Grim 면제**: `Anticheat`이 `lobby`·`build` 역할과 관전자(`SPECTATOR`)에서 이동 계열 검사(`Simulation`, `GroundSpoof`, `NoFall`, `Knockback`, `Timer`)를 자동 면제하고, 접속·게임모드 변경·월드 이동 시 재평가한다. 키트 면제·시간제 면제와 분리된 `quiet` 어태치먼트라 서로 덮어쓰지 않는다.
+  - **의도적으로 안 한 것**: "게임모드 ADVENTURE ⇒ 대기실" 규칙. TNTRun은 경기 중에도 ADVENTURE라서 그 규칙을 넣으면 **경기 내내** 비행/스피드 검사가 꺼진다(안티치트 구멍). 대신 역할·관전자 기준으로만 면제한다.
+
+- **검증(4라운드)**: 전체 스위트 `tests/run_all.py --skip-unit` **307 PASS, RUN 1/1 PASSED COMPLETELY** (Phase A·B·C·D·E 전부). 이 과정에서 드러난 두 가지 테스트 취약점을 고쳤다(제품 코드 아님):
+  - `swteam.js`의 승리 검사가 전체 스위트에서만 실패했다. 원인은 타이밍: 팀 경기 시작 직후 10초 PvP 타이머 동안에는 **모든 피해(=/kill 포함)가 취소**되는데, 채팅 검사들이 끝나는 시점이 시작 +9.5초라 500ms 차이로 `kill SwTC`가 타이머 안에 들어갔다. 단독 실행에서는 봇 접속 지연 때문에 통과해 flake로 보였다. 타이머를 기다린 뒤 죽이도록 고쳐 순서 재현(`skywars.js` → `swteam.js`)에서도 통과.
+  - `bwlobby.js`의 대화상자 대기 6초 → 12초(병렬 부하에서 패킷이 늦게 도착).
+  - `check_logs`가 모장 세션 서버 오류(외부 네트워크)를 METEUS 오류로 세던 것을 제외.
+
 ### P8-8 3라운드 전체 스위트
 
 Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 한 번 실패했는데, 같은 jar로 단독 재실행하니 PASS(승리 메시지 확인). 전체 스위트가 여러 서버를 동시에 돌리는 부하에서 15초 대기가 짧았던 것으로 보고 25초로 늘렸다(검사 내용은 그대로). 엔진 변경(블럭 단위 리셋, TNTRun 큐, Bridge 배치)은 게임 로직·체감에 영향 없음.

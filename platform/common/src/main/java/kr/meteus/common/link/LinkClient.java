@@ -38,14 +38,21 @@ public final class LinkClient implements AutoCloseable {
         this.port = port;
         this.secret = secret.clone();
         this.self = self;
-        this.handlers = Map.copyOf(handlers);
+        this.handlers = new java.util.concurrent.ConcurrentHashMap<>(handlers);
         this.listener = listener;
         this.onError = onError;
         this.thread = Thread.ofVirtual().name("meteus-link-client").start(this::run);
     }
 
-    public boolean isConnected() {
-        LinkConnection connection = current.get();
+    /**
+     * Adds a message handler after the client was built. Modules register their own messages at enable
+     * time (the PvP hub answers the proxy's "lobby.decide"), which is later than construction.
+     */
+    public void on(String type, LinkConnection.Handler handler) {
+        this.handlers.put(type, handler);
+    }
+
+    public boolean isConnected() {        LinkConnection connection = current.get();
         return connection != null && connection.isOpen();
     }
 

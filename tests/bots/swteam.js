@@ -87,7 +87,9 @@ const cage = bot => bot.blockAt(bot.entity.position.offset(0, -0.5, 0))?.name
   const log = require('node:fs').readFileSync(path.join(process.env.USERPROFILE, 'meteus-runtime', 'network', 'skywars-1', 'logs', 'latest.log'), 'utf-8')
   check(saw(c, 'hello all', from[2]) && saw(d, 'hello all', from[3]) && log.includes('[전체]SwTA: hello all'), '"!" reaches the whole match with [전체]')
 
-  // C and D out: the party wins.
+  // C and D out: the party wins. The match starts with a 10 s PvP timer during which all damage - and
+  // /kill too - is cancelled, so wait it out first; the chats above end only ~9.5 s after the start.
+  await sleep(12000)
   const startLine = a.lines.length
   cmd('skywars-1', 'kill SwTC')
   await sleep(500)

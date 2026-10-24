@@ -55,6 +55,10 @@ def check_logs(instances: list[str], allow_db_spool: bool = False):
             if " ERROR]:" in line or " SEVERE]:" in line:
                 if allow_db_spool and ("spool" in line.lower() or "hikari" in line.lower() or "postgres" in line.lower() or "connection" in line.lower()):
                     continue
+                # Mojang's session server is outside this network: a blocked/failed skin or profile
+                # lookup is not a METEUS error and says nothing about the code under test.
+                if "sessionserver.mojang.com" in line or "textures.minecraft.net" in line:
+                    continue
                 bad.append(line)
         if bad:
             raise SystemExit(f"{inst} console.log had unexpected ERROR lines:\n" + "\n".join(bad[:10]))
@@ -115,6 +119,8 @@ def run_once(iteration: int, total: int, skip_unit: bool):
 
         run_bot("social.js")
         run_bot("routing.js")
+        # S22: two stage /lobby (arena -> PvP hub -> METEUS lobby)
+        run_bot("lobby_hub.js")
         check_logs(["lobby-1", "pvp-1"], allow_db_spool=False)
 
         # S19: DB outage & spool recovery

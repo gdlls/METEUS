@@ -94,6 +94,23 @@ public final class MeteusPvp extends JavaPlugin {
         core.screen("pvp:party", menus::party);
         core.leaderboards().home("pvp");
         core.cosmetics().trailFilter(p -> !kr.meteus.core.display.Countdown.active(p) && !PvpListener.fighting(this, p));
+        // Two stage /lobby: the proxy asks this server first. A player who is in a duel, an FFA arena or
+        // a party fight goes back to the PvP hub (stage 1) and the proxy does not move them; a player who
+        // is already in the hub is left to the proxy, which transfers them to the METEUS lobby (stage 2).
+        core.link().on("lobby.decide", (connection, message) -> {
+            java.util.concurrent.CompletableFuture<com.google.gson.JsonObject> reply = new java.util.concurrent.CompletableFuture<>();
+            java.util.UUID uuid = java.util.UUID.fromString(message.body().get("uuid").getAsString());
+            getServer().getScheduler().runTask(this, () -> {
+                org.bukkit.entity.Player player = getServer().getPlayer(uuid);
+                boolean inMatch = player != null && players.find(uuid)
+                    .map(data -> data.state != PvpPlayers.State.HUB).orElse(false);
+                if (inMatch) hub.send(player);
+                com.google.gson.JsonObject body = new com.google.gson.JsonObject();
+                body.addProperty("handled", inMatch);
+                reply.complete(body);
+            });
+            return reply;
+        });
     }
 
     @Override
