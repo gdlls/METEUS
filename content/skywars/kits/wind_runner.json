@@ -1,0 +1,34 @@
+{
+  "id": "wind_runner",
+  "name": "윈드러너",
+  "icon": "WIND_CHARGE",
+  "armor": [
+    {
+      "type": "IRON_BOOTS",
+      "enchants": {
+        "feather_falling": 3
+      }
+    },
+    null,
+    {
+      "type": "LEATHER_CHESTPLATE",
+      "enchants": {
+        "protection": 2
+      }
+    },
+    null
+  ],
+  "items": [
+    {
+      "type": "STONE_SWORD"
+    },
+    {
+      "type": "WIND_CHARGE",
+      "amount": 6
+    },
+    {
+      "type": "OAK_PLANKS",
+      "amount": 16
+    }
+  ]
+}

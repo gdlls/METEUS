@@ -21,6 +21,17 @@
         },
         {
           "type": "IRON_SWORD"
+        },
+        {
+          "type": "SHIELD",
+          "uses": 80
+        },
+        {
+          "type": "CROSSBOW"
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 2
         }
       ]
     },
@@ -96,6 +107,9 @@
         },
         {
           "type": "STONE_SHOVEL"
+        },
+        {
+          "type": "STONE_SPEAR"
         }
       ]
     },

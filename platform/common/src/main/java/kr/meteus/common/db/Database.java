@@ -45,7 +45,14 @@ public final class Database implements AutoCloseable {
         // Start even when the database is down; calls fail (and callers spool or retry) until it is back.
         hikari.setInitializationFailTimeout(-1);
         hikari.addDataSourceProperty("ApplicationName", poolName);
+        // One round trip per statement where the driver can manage it: a batch is rewritten as a
+        // multi-row INSERT, statements are prepared on the server from their first execution and
+        // kept in the connection's cache (256 statements, 16 MiB) instead of being re-parsed.
         hikari.addDataSourceProperty("reWriteBatchedInserts", "true");
+        hikari.addDataSourceProperty("prepareThreshold", "1");
+        hikari.addDataSourceProperty("preparedStatementCacheQueries", "256");
+        hikari.addDataSourceProperty("preparedStatementCacheSizeMiB", "16");
+        hikari.addDataSourceProperty("tcpKeepAlive", "true");
         return new Database(config, new HikariDataSource(hikari));
     }
 

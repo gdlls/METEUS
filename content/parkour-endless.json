@@ -208,6 +208,55 @@
       "blocks": [
         "BRICKS"
       ]
+    },
+    {
+      "id": "cherry",
+      "blocks": [
+        "CHERRY_PLANKS",
+        "STRIPPED_CHERRY_WOOD",
+        "PINK_TERRACOTTA"
+      ]
+    },
+    {
+      "id": "pale_garden",
+      "blocks": [
+        "PALE_OAK_PLANKS",
+        "PALE_MOSS_BLOCK",
+        "RESIN_BRICKS"
+      ]
+    },
+    {
+      "id": "amethyst",
+      "blocks": [
+        "AMETHYST_BLOCK",
+        "CALCITE",
+        "PURPUR_BLOCK"
+      ]
+    },
+    {
+      "id": "copper",
+      "blocks": [
+        "COPPER_BLOCK",
+        "EXPOSED_COPPER",
+        "WEATHERED_COPPER",
+        "OXIDIZED_COPPER",
+        "TUFF_BRICKS"
+      ]
+    },
+    {
+      "id": "deep_dark",
+      "blocks": [
+        "SCULK",
+        "DEEPSLATE_TILES",
+        "POLISHED_BLACKSTONE_BRICKS"
+      ]
+    },
+    {
+      "id": "bamboo",
+      "blocks": [
+        "BAMBOO_PLANKS",
+        "BAMBOO_MOSAIC"
+      ]
     }
   ],
   "rewardEvery": 10,

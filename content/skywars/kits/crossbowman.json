@@ -1,0 +1,35 @@
+{
+  "id": "crossbowman",
+  "name": "석궁병",
+  "icon": "CROSSBOW",
+  "armor": [
+    {
+      "type": "LEATHER_BOOTS"
+    },
+    {
+      "type": "CHAINMAIL_LEGGINGS"
+    },
+    {
+      "type": "CHAINMAIL_CHESTPLATE"
+    },
+    {
+      "type": "LEATHER_HELMET"
+    }
+  ],
+  "items": [
+    {
+      "type": "STONE_SWORD"
+    },
+    {
+      "type": "CROSSBOW",
+      "enchants": {
+        "quick_charge": 2,
+        "multishot": 1
+      }
+    },
+    {
+      "type": "SPECTRAL_ARROW",
+      "amount": 16
+    }
+  ]
+}

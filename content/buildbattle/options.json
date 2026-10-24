@@ -102,6 +102,54 @@
       "name": "사바나",
       "icon": "ACACIA_LOG",
       "vip": true
+    },
+    {
+      "biome": "CHERRY_GROVE",
+      "name": "벚꽃 숲",
+      "icon": "CHERRY_SAPLING",
+      "vip": true
+    },
+    {
+      "biome": "PALE_GARDEN",
+      "name": "창백한 정원",
+      "icon": "PALE_OAK_SAPLING",
+      "vip": true
+    },
+    {
+      "biome": "DEEP_DARK",
+      "name": "깊은 어둠",
+      "icon": "SCULK_CATALYST",
+      "vip": true
+    },
+    {
+      "biome": "LUSH_CAVES",
+      "name": "무성한 동굴",
+      "icon": "SPORE_BLOSSOM",
+      "vip": true
+    },
+    {
+      "biome": "MANGROVE_SWAMP",
+      "name": "맹그로브 늪",
+      "icon": "MANGROVE_PROPAGULE",
+      "vip": true
+    },
+    {
+      "biome": "DRIPSTONE_CAVES",
+      "name": "점적석 동굴",
+      "icon": "POINTED_DRIPSTONE",
+      "vip": true
+    },
+    {
+      "biome": "MEADOW",
+      "name": "목초지",
+      "icon": "CORNFLOWER",
+      "vip": true
+    },
+    {
+      "biome": "JAGGED_PEAKS",
+      "name": "뾰족한 봉우리",
+      "icon": "POWDER_SNOW_BUCKET",
+      "vip": true
     }
   ],
   "particles": [
@@ -535,6 +583,66 @@
       "particle": "RAIN",
       "name": "빗방울",
       "icon": "WATER_BUCKET",
+      "vip": true
+    },
+    {
+      "particle": "CHERRY_LEAVES",
+      "name": "벚꽃잎",
+      "icon": "PINK_PETALS",
+      "vip": true
+    },
+    {
+      "particle": "PALE_OAK_LEAVES",
+      "name": "창백한 참나무 잎",
+      "icon": "PALE_OAK_LEAVES",
+      "vip": true
+    },
+    {
+      "particle": "GUST",
+      "name": "돌풍",
+      "icon": "WIND_CHARGE",
+      "vip": true
+    },
+    {
+      "particle": "TRIAL_SPAWNER_DETECTION",
+      "name": "시련의 불꽃",
+      "icon": "TRIAL_KEY",
+      "vip": true
+    },
+    {
+      "particle": "TRIAL_SPAWNER_DETECTION_OMINOUS",
+      "name": "불길한 시련 불꽃",
+      "icon": "OMINOUS_TRIAL_KEY",
+      "vip": true
+    },
+    {
+      "particle": "SCULK_SOUL",
+      "name": "스컬크 영혼",
+      "icon": "SCULK_SHRIEKER",
+      "vip": true
+    },
+    {
+      "particle": "SONIC_BOOM",
+      "name": "워든 음파",
+      "icon": "ECHO_SHARD",
+      "vip": true
+    },
+    {
+      "particle": "GLOW",
+      "name": "발광 입자",
+      "icon": "GLOW_INK_SAC",
+      "vip": true
+    },
+    {
+      "particle": "SPORE_BLOSSOM_AIR",
+      "name": "포자 꽃가루",
+      "icon": "SPORE_BLOSSOM",
+      "vip": true
+    },
+    {
+      "particle": "ELECTRIC_SPARK",
+      "name": "전기 스파크",
+      "icon": "LIGHTNING_ROD",
       "vip": true
     }
   ],

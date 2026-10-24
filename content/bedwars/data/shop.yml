@@ -338,6 +338,26 @@ blocks-category:
               material: OBSIDIAN
               data: 0
               amount: 4
+    scaffolding:
+      content-settings:
+        content-slot: 28
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: SCAFFOLDING
+            data: 0
+            amount: 8
+            enchanted: false
+          tier-settings:
+            cost: 12
+            currency: iron
+          buy-items:
+            scaffolding:
+              material: SCAFFOLDING
+              data: 0
+              amount: 8
 melee-category:
   category-slot: 2
   category-item:
@@ -427,6 +447,96 @@ melee-category:
               data: 0
               amount: 1
               enchants: KNOCKBACK 1
+    iron-spear:
+      content-settings:
+        content-slot: 23
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: IRON_SPEAR
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 10
+            currency: gold
+          buy-items:
+            spear:
+              material: IRON_SPEAR
+              data: 0
+              amount: 1
+              enchants: LUNGE 1
+              unbreakable: true
+    diamond-spear:
+      content-settings:
+        content-slot: 24
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: DIAMOND_SPEAR
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 4
+            currency: emerald
+          buy-items:
+            spear:
+              material: DIAMOND_SPEAR
+              data: 0
+              amount: 1
+              enchants: LUNGE 2
+              unbreakable: true
+    mace:
+      content-settings:
+        content-slot: 25
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: MACE
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 6
+            currency: emerald
+          buy-items:
+            mace:
+              material: MACE
+              data: 0
+              amount: 1
+              enchants: DENSITY 2,WIND_BURST 1
+              unbreakable: true
+    shield:
+      content-settings:
+        content-slot: 28
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: SHIELD
+            data: 0
+            amount: 1
+            enchanted: false
+          tier-settings:
+            cost: 4
+            currency: gold
+          buy-items:
+            shield:
+              material: SHIELD
+              data: 0
+              amount: 1
+              uses: 60
 tools-category:
   category-slot: 4
   category-item:
@@ -676,6 +786,95 @@ ranged-category:
               data: 0
               amount: 1
               enchants: POWER 1,PUNCH 1
+    crossbow1:
+      content-settings:
+        content-slot: 23
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: CROSSBOW
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 16
+            currency: gold
+          buy-items:
+            crossbow:
+              material: CROSSBOW
+              data: 0
+              amount: 1
+              enchants: QUICK_CHARGE 2
+              unbreakable: true
+    crossbow2:
+      content-settings:
+        content-slot: 24
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: CROSSBOW
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 4
+            currency: emerald
+          buy-items:
+            crossbow:
+              material: CROSSBOW
+              data: 0
+              amount: 1
+              enchants: QUICK_CHARGE 2,MULTISHOT 1,PIERCING 1
+              unbreakable: true
+    trident:
+      content-settings:
+        content-slot: 25
+        is-permanent: false
+        is-downgradable: false
+        is-unbreakable: true
+      content-tiers:
+        tier1:
+          tier-item:
+            material: TRIDENT
+            data: 0
+            amount: 1
+            enchanted: true
+          tier-settings:
+            cost: 5
+            currency: emerald
+          buy-items:
+            trident:
+              material: TRIDENT
+              data: 0
+              amount: 1
+              enchants: LOYALTY 3
+              unbreakable: true
+    spectral-arrow:
+      content-settings:
+        content-slot: 28
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: SPECTRAL_ARROW
+            data: 0
+            amount: 8
+            enchanted: false
+          tier-settings:
+            cost: 3
+            currency: gold
+          buy-items:
+            arrows:
+              material: SPECTRAL_ARROW
+              data: 0
+              amount: 8
 potions-category:
   category-slot: 6
   category-item:
@@ -753,6 +952,52 @@ potions-category:
               potion: INVISIBILITY 30 1
               potion-color: ''
               name: '&o투명화 물약 (30초)'
+    turtle-potion:
+      content-settings:
+        content-slot: 22
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: POTION
+            data: 0
+            amount: 1
+            enchanted: false
+          tier-settings:
+            cost: 2
+            currency: emerald
+          buy-items:
+            turtle:
+              material: POTION
+              data: 0
+              amount: 1
+              potion: RESISTANCE 10 2,SLOWNESS 10 3
+              potion-color: ''
+              name: '&o거북 도사 물약 (10초)'
+    slow-falling-potion:
+      content-settings:
+        content-slot: 23
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: POTION
+            data: 0
+            amount: 1
+            enchanted: false
+          tier-settings:
+            cost: 1
+            currency: emerald
+          buy-items:
+            slow-falling:
+              material: POTION
+              data: 0
+              amount: 1
+              potion: SLOW_FALLING 30 0
+              potion-color: ''
+              name: '&o느린 낙하 물약 (30초)'
 utility-category:
   category-slot: 7
   category-item:
@@ -980,3 +1225,25 @@ utility-category:
             tower:
               material: CHEST
               data: 0
+
+              amount: 1
+    wind-charge:
+      content-settings:
+        content-slot: 32
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: WIND_CHARGE
+            data: 0
+            amount: 2
+            enchanted: false
+          tier-settings:
+            cost: 24
+            currency: iron
+          buy-items:
+            wind-charge:
+              material: WIND_CHARGE
+              data: 0
+              amount: 2

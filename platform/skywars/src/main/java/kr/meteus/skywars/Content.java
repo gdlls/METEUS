@@ -40,7 +40,7 @@ final class Content {
         }
     }
 
-    record Item(String type, Integer amount, Map<String, Integer> enchants) {
+    record Item(String type, Integer amount, Map<String, Integer> enchants, String potion, Integer uses) {
         ItemStack stack() {
             ItemStack stack = new ItemStack(Material.valueOf(type), amount == null ? 1 : amount);
             if (enchants != null) {
@@ -48,6 +48,17 @@ final class Content {
                     Enchantment e = Registry.ENCHANTMENT.get(NamespacedKey.minecraft(name.toLowerCase(Locale.ROOT)));
                     if (e != null) stack.addUnsafeEnchantment(e, level);
                 });
+            }
+            if (potion != null && stack.getItemMeta() instanceof org.bukkit.inventory.meta.PotionMeta pm) {
+                pm.setBasePotionType(org.bukkit.potion.PotionType.valueOf(potion.toUpperCase(Locale.ROOT)));
+                stack.setItemMeta(pm);
+            }
+            if (uses != null && stack.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmg) {
+                int max = stack.getType().getMaxDurability();
+                if (max > 0 && uses > 0 && uses < max) {
+                    dmg.setDamage(max - uses);
+                    stack.setItemMeta(dmg);
+                }
             }
             return stack;
         }

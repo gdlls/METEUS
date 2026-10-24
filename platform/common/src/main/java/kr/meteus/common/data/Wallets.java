@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -79,5 +80,52 @@ public final class Wallets {
                 }
             }
         });
+    }
+
+    /**
+     * One coin change inside a larger transaction, sent as part of two batches instead of two
+     * statements per row (a finished 16-player match pays every participant with two round trips
+     * in total). Only rewards (a positive delta) take this path; spending uses {@link #change}.
+     */
+    public record Change(UUID uuid, long delta, String reason, String ref) {
+        public Change {
+            if (delta <= 0) throw new IllegalArgumentException("batched coin changes are rewards only");
+        }
+    }
+
+    /**
+     * Applies reward changes in two round trips: the ledger rows first (the unique (uuid, reason,
+     * ref) key keeps a retried reward from paying twice) and then the balances of the rows the
+     * ledger actually accepted.
+     */
+    static void changeAll(Connection c, List<Change> changes) throws SQLException {
+        if (changes.isEmpty()) return;
+        int[] accepted;
+        try (PreparedStatement ps = c.prepareStatement("""
+                INSERT INTO coin_ledger (uuid, delta, balance, reason, ref)
+                SELECT ?, ?, w.coins + ?, ?, ? FROM wallet w WHERE w.uuid = ?
+                ON CONFLICT (uuid, reason, ref) DO NOTHING""")) {
+            for (Change change : changes) {
+                ps.setObject(1, change.uuid());
+                ps.setLong(2, change.delta());
+                ps.setLong(3, change.delta());
+                ps.setString(4, change.reason());
+                ps.setString(5, change.ref());
+                ps.setObject(6, change.uuid());
+                ps.addBatch();
+            }
+            accepted = ps.executeBatch();
+        }
+        try (PreparedStatement ps = c.prepareStatement("UPDATE wallet SET coins = coins + ? WHERE uuid = ?")) {
+            boolean any = false;
+            for (int i = 0; i < changes.size(); i++) {
+                if (i < accepted.length && accepted[i] == 0) continue; // already applied (a retry)
+                ps.setLong(1, changes.get(i).delta());
+                ps.setObject(2, changes.get(i).uuid());
+                ps.addBatch();
+                any = true;
+            }
+            if (any) ps.executeBatch();
+        }
     }
 }

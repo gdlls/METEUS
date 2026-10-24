@@ -129,6 +129,55 @@ final class SwListener implements Listener {
         if (!attacker.equals(victim)) lastHit.put(victim.getUniqueId(), new Hit(attacker.getUniqueId(), System.currentTimeMillis()));
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onWindKnockback(com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent event) {
+        if (!(event.getHitBy() instanceof org.bukkit.entity.AbstractWindCharge wc)) return;
+        if (!(event.getEntity() instanceof Player victim)) return;
+        if (!(wc.getShooter() instanceof Player attacker)) return;
+        Game g = game(victim);
+        if (g == null || game(attacker) != g || !g.isAlive(attacker) || g.state != Game.State.PLAYING || g.damageOff) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!g.map.friendlyFire() && g.map.teamSize() > 1 && g.sameTeam(attacker, victim) && !attacker.equals(victim)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!attacker.equals(victim)) {
+            lastHit.put(victim.getUniqueId(), new Hit(attacker.getUniqueId(), System.currentTimeMillis()));
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onWindExplode(org.bukkit.event.entity.EntityExplodeEvent event) {
+        if (event.getEntity() instanceof org.bukkit.entity.AbstractWindCharge) {
+            event.blockList().clear();
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTridentLaunch(org.bukkit.event.entity.ProjectileLaunchEvent event) {
+        if (!(event.getEntity() instanceof org.bukkit.entity.Trident trident)) return;
+        if (!(trident.getShooter() instanceof Player shooter)) return;
+        Game g = game(shooter);
+        if (g == null || !trident.getItemStack().containsEnchantment(org.bukkit.enchantments.Enchantment.LOYALTY)) return;
+        int killY = plugin.content().settings.quickDeathY();
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!trident.isValid() || trident.isDead() || trident.isInBlock()) {
+                task.cancel();
+                return;
+            }
+            if (trident.getLocation().getY() < killY) {
+                task.cancel();
+                if (g.isAlive(shooter) && g.state == Game.State.PLAYING) {
+                    shooter.getInventory().addItem(trident.getItemStack());
+                    shooter.playSound(shooter.getLocation(), org.bukkit.Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
+                }
+                trident.remove();
+            }
+        }, 5L, 5L);
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent event) {
         Player p = event.getPlayer();

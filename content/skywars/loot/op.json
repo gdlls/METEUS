@@ -87,6 +87,20 @@
             "punch": 2,
             "flame": 1
           }
+        },
+        {
+          "type": "DIAMOND_SPEAR",
+          "enchants": {
+            "sharpness": 3,
+            "lunge": 2
+          }
+        },
+        {
+          "type": "MACE",
+          "enchants": {
+            "density": 2,
+            "wind_burst": 1
+          }
         }
       ]
     },
@@ -177,6 +191,18 @@
         {
           "type": "ENDER_PEARL",
           "amount": 2
+        },
+        {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 3,
+            "multishot": 1,
+            "piercing": 2
+          }
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 8
         }
       ]
     },
@@ -262,6 +288,18 @@
           "amount": 2
         },
         {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 3,
+            "multishot": 1,
+            "piercing": 2
+          }
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 8
+        },
+        {
           "type": "DIAMOND_AXE"
         },
         {
@@ -292,6 +330,18 @@
         {
           "type": "ENDER_PEARL",
           "amount": 2
+        },
+        {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 3,
+            "multishot": 1,
+            "piercing": 2
+          }
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 8
         }
       ]
     },

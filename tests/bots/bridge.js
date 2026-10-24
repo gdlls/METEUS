@@ -113,13 +113,15 @@ async function toBridge (bot) {
     fs.readdirSync(path.join(repo, 'content', 'bridge', 'arenas')).find(f => f.replace('.json', '').toLowerCase() === arenaId)), 'utf-8'))
   check(a.inventory.slots.some(s => s?.name === 'nether_star') && a.inventory.slots.some(s => s?.name === 'white_wool'), 'waiting hotbar: kit and team items')
 
-  // Kits: Archer needs level 2 -> refused; Light Tank (free) taken.
+  // Kits: Hardcore needs level 100 -> refused; Light Tank (free) taken.
   let d = nextDialog(a)
   a.chat('/bridge kit')
   d = await d
   let from = a.lines.length
-  click(a, d.buttons[2]) // bridge, light_tank, archer, ...
-  check(await until(() => saw(a, '잠겨 있습니다', from), 4000), 'level-locked kit refused (Archer, level 2)')
+  click(a, d.buttons[6]) // bridge, light_tank, archer, healer, medium_tank, terminator, hardcore
+  // Hardcore is level 100, so the refusal holds even when earlier runs left experience in the
+  // database (Archer's level 2 is reached by the first re-run of this scenario).
+  check(await until(() => saw(a, '잠겨 있습니다', from), 4000), 'level-locked kit refused (Hardcore, level 100)')
   d = nextDialog(a)
   a.chat('/bridge kit')
   d = await d

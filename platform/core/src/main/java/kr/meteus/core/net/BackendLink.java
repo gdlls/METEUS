@@ -56,6 +56,12 @@ public final class BackendLink implements AutoCloseable {
                 arrivals.put(UUID.fromString(message.body().get("uuid").getAsString()),
                     new Arrival(message.body().get("hint").getAsString(), System.currentTimeMillis()));
                 return null;
+            }),
+            // The proxy pushes the profile it already loaded, just before routing the player here:
+            // the pre-login then needs no database query (Profiles falls back to one if it is absent).
+            "profile", LinkConnection.sync((connection, message) -> {
+                core.profiles().offer(kr.meteus.common.data.ProfileSnapshot.fromJson(message.body()));
+                return null;
             }));
         this.client = new LinkClient(config.linkPort(), config.linkSecret(),
             new LinkServer.Peer(Meteus.instance(), Meteus.role(), Bukkit.getPort()), handlers,

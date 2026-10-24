@@ -1,0 +1,37 @@
+{
+  "id": "shield_bearer",
+  "name": "방패병",
+  "icon": "SHIELD",
+  "armor": [
+    {
+      "type": "IRON_BOOTS"
+    },
+    {
+      "type": "LEATHER_LEGGINGS",
+      "enchants": {
+        "protection": 2
+      }
+    },
+    {
+      "type": "IRON_CHESTPLATE",
+      "enchants": {
+        "protection": 1
+      }
+    },
+    {
+      "type": "IRON_HELMET"
+    }
+  ],
+  "items": [
+    {
+      "type": "IRON_AXE"
+    },
+    {
+      "type": "SHIELD",
+      "uses": 100
+    },
+    {
+      "type": "GOLDEN_APPLE"
+    }
+  ]
+}

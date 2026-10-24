@@ -8,10 +8,12 @@ import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.connection.PostLoginEvent;
 import com.velocitypowered.api.event.permission.PermissionsSetupEvent;
 import com.velocitypowered.api.event.player.PlayerChooseInitialServerEvent;
+import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.proxy.ProxyPingEvent;
 import com.velocitypowered.api.permission.PermissionFunction;
 import com.velocitypowered.api.permission.Tristate;
 import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerPing;
 import com.velocitypowered.api.util.GameProfile;
 import java.time.Instant;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import kr.meteus.common.data.PlayerSettings;
+import kr.meteus.common.link.LinkConnection;
 import kr.meteus.common.rank.Rank;
 import kr.meteus.common.text.Messages;
 import kr.meteus.proxy.MeteusProxy;
@@ -67,23 +70,46 @@ public final class ConnectionListener {
         String ip = player.getRemoteAddress().getAddress().getHostAddress();
         Optional<GameProfile.Property> textures = player.getGameProfileProperties().stream()
             .filter(p -> p.getName().equals("textures")).findFirst();
-        CompletableFuture<?> work = plugin.punishments().activeBan(uuid, ip).thenCompose(ban -> {
-            if (ban.isPresent()) {
-                event.setResult(ResultedEvent.ComponentResult.denied(plugin.msg("login.banned",
-                    Messages.arg("reason", ban.get().reason()), Messages.arg("remaining", MeteusProxy.remaining(ban.get().expiresAt())))));
-                return CompletableFuture.completedFuture(null);
-            }
-            return plugin.players().recordLogin(uuid, player.getUsername(),
-                    textures.map(GameProfile.Property::getValue).orElse(null),
-                    textures.map(GameProfile.Property::getSignature).orElse(null), ip)
-                .thenCompose(v -> plugin.profiles().load(uuid))
-                .thenAccept(record -> joinedAt.put(uuid, Instant.now()));
-        }).exceptionally(error -> {
-            plugin.logger().error("Login of {} failed: {}", player.getUsername(), error.toString());
-            event.setResult(ResultedEvent.ComponentResult.denied(plugin.msg("login.storage-unavailable")));
-            return null;
-        });
+        // One connection, one round trip: ban check, identity refresh, wallet, profile, mute, blocks.
+        CompletableFuture<?> work = plugin.players().login(uuid, player.getUsername(),
+                textures.map(GameProfile.Property::getValue).orElse(null),
+                textures.map(GameProfile.Property::getSignature).orElse(null), ip)
+            .thenAccept(state -> {
+                if (state.ban().isPresent()) {
+                    var ban = state.ban().get();
+                    event.setResult(ResultedEvent.ComponentResult.denied(plugin.msg("login.banned",
+                        Messages.arg("reason", ban.reason()), Messages.arg("remaining", MeteusProxy.remaining(ban.expiresAt())))));
+                    return;
+                }
+                plugin.profiles().accept(state);
+                joinedAt.put(uuid, Instant.now());
+            }).exceptionally(error -> {
+                plugin.logger().error("Login of {} failed: {}", player.getUsername(), error.toString());
+                event.setResult(ResultedEvent.ComponentResult.denied(plugin.msg("login.storage-unavailable")));
+                return null;
+            });
         return EventTask.resumeWhenComplete(work);
+    }
+
+    /**
+     * Pushes the player's profile to the backend right before the connection is made, so the
+     * backend's pre-login does not query the database for a player the proxy just loaded. Covers
+     * every way a player reaches a server: the first join, /server, a transfer, a party follow and
+     * a rejoin.
+     */
+    @Subscribe
+    public void onServerPreConnect(ServerPreConnectEvent event) {
+        Optional<RegisteredServer> target = event.getResult().getServer();
+        if (target.isEmpty()) return;
+        LinkConnection connection = plugin.link().connection(target.get().getServerInfo().getName());
+        if (connection == null || !connection.isOpen()) return;
+        plugin.profiles().snapshot(event.getPlayer().getUniqueId()).ifPresent(snapshot -> {
+            try {
+                connection.send("profile", snapshot.toJson());
+            } catch (RuntimeException error) {
+                plugin.logger().warn("could not push the profile of {}: {}", event.getPlayer().getUsername(), error.toString());
+            }
+        });
     }
 
     @Subscribe

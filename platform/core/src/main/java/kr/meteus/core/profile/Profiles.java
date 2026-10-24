@@ -26,18 +26,32 @@ import org.bukkit.event.player.PlayerQuitEvent;
  * they are on this server. A player whose profile cannot be loaded is not let in.
  */
 public final class Profiles implements Listener {
+    private static final long PUSH_MAX_AGE_MS = 60_000;
+
+    private record Pushed(PlayerRecord record, PunishmentRepository.Punishment mute, Set<UUID> blocked, long at) {}
+
     private final MeteusCore core;
     private final PlayerRepository players;
     private final PunishmentRepository punishments;
     private final SocialRepository social;
     private final Map<UUID, Profile> online = new ConcurrentHashMap<>();
     private final Map<UUID, Profile> pending = new ConcurrentHashMap<>();
+    /** Profiles the proxy pushed over the control link just before routing the player here. */
+    private final Map<UUID, Pushed> pushed = new ConcurrentHashMap<>();
 
     public Profiles(MeteusCore core, PlayerRepository players, PunishmentRepository punishments, SocialRepository social) {
         this.core = core;
         this.players = players;
         this.punishments = punishments;
         this.social = social;
+    }
+
+    /**
+     * A profile from the proxy (its own login load), delivered on the control link right before the
+     * player is routed here. The pre-login then costs the backend no database query at all.
+     */
+    public void offer(kr.meteus.common.data.ProfileSnapshot snapshot) {
+        pushed.put(snapshot.record().uuid(), new Pushed(snapshot.record(), snapshot.mute(), snapshot.blocked(), System.currentTimeMillis()));
     }
 
     /** The profile of an online player (always present between join and quit). */
@@ -51,20 +65,29 @@ public final class Profiles implements Listener {
         return Optional.ofNullable(online.get(uuid));
     }
 
-    private CompletableFuture<Profile> load(UUID uuid) {
-        CompletableFuture<PlayerRecord> record = players.load(uuid).thenApply(r -> r.orElseThrow(
-            () -> new IllegalStateException("player " + uuid + " has no row (did they come through the proxy?)")));
-        CompletableFuture<Optional<PunishmentRepository.Punishment>> mute = punishments.activeMute(uuid);
-        CompletableFuture<Set<UUID>> blocked = social.blockedIds(uuid);
-        return CompletableFuture.allOf(record, mute, blocked)
-            .thenApply(v -> new Profile(record.join(), mute.join().orElse(null), blocked.join()));
+    /** One query for the whole profile (record, mute and block list), or the proxy's push. */
+    private Profile load(UUID uuid) throws Exception {
+        Pushed offered = pushed.remove(uuid);
+        if (offered != null && System.currentTimeMillis() - offered.at() < PUSH_MAX_AGE_MS) {
+            return new Profile(offered.record(), offered.mute(), offered.blocked());
+        }
+        Optional<kr.meteus.common.data.ProfileSnapshot> snapshot = players.loadFull(uuid).get(5, TimeUnit.SECONDS);
+        return snapshot.map(s -> new Profile(s.record(), s.mute(), s.blocked())).orElse(null);
+    }
+
+    /** Reads the profile from the database (never from a push): the proxy said something changed. */
+    private CompletableFuture<Profile> loadFresh(UUID uuid) {
+        return players.loadFull(uuid).thenApply(snapshot ->
+            snapshot.map(s -> new Profile(s.record(), s.mute(), s.blocked())).orElse(null));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
         try {
-            pending.put(event.getUniqueId(), load(event.getUniqueId()).get(5, TimeUnit.SECONDS));
+            Profile profile = load(event.getUniqueId());
+            if (profile == null) throw new IllegalStateException("no player row for " + event.getUniqueId());
+            pending.put(event.getUniqueId(), profile);
         } catch (Exception e) {
             core.getLogger().warning("Could not load the profile of " + event.getName() + ": " + e);
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, core.text().get("common.storage-unavailable"));
@@ -98,13 +121,23 @@ public final class Profiles implements Listener {
     /** Reloads an online player's profile (after the proxy said it changed) and fires the change event. */
     public CompletableFuture<Profile> reload(UUID uuid) {
         if (!online.containsKey(uuid)) return CompletableFuture.completedFuture(null);
-        return load(uuid).thenCompose(loaded -> core.onMain(() -> {
+        return loadFresh(uuid).thenCompose(loaded -> core.onMain(() -> {
             Profile profile = online.get(uuid);
             Player player = Bukkit.getPlayer(uuid);
-            if (profile == null || player == null) return null;
+            if (loaded == null || profile == null || player == null) return null;
             profile.replace(loaded);
             Bukkit.getPluginManager().callEvent(new ProfileChangeEvent(player, profile, false));
             return profile;
         }));
+    }
+
+    /**
+     * Moves the coin balance this server has in memory (a match reward, a quest completion) instead
+     * of re-reading the whole profile from the database: the row was already written by the same
+     * transaction that paid, so a reload would only cost four queries per player per match.
+     */
+    public void adjustCoins(UUID uuid, long delta) {
+        Profile profile = online.get(uuid);
+        if (profile != null) profile.coins(profile.coins() + delta);
     }
 }

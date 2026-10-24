@@ -530,6 +530,7 @@ public class BreakPlace implements Listener {
 
     @EventHandler
     public void onBlow(@NotNull EntityExplodeEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.AbstractWindCharge) { e.blockList().clear(); return; }
         if (e.isCancelled()) return;
 
         IArena a = Arena.getArenaByIdentifier(e.getLocation().getWorld().getName());

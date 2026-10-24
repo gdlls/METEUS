@@ -1,3 +1,4 @@
 # Applied in this order; never edit a file after it has been applied anywhere.
 V001__init.sql
 V002__bedwars.sql
+V003__boards.sql

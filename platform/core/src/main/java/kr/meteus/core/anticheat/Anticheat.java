@@ -1,5 +1,7 @@
 package kr.meteus.core.anticheat;
 
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.Locale;
@@ -8,10 +10,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import kr.meteus.core.MeteusCore;
 import org.bukkit.Bukkit;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.AbstractWindCharge;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRiptideEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.permissions.PermissionAttachment;
 
 /**
@@ -89,6 +99,61 @@ public final class Anticheat implements Listener {
         exempt.remove(u);
         timed.remove(u);
         timedUntil.remove(u);
+    }
+
+    /** 1.21+ wind charges propel nearby players; exempt them from Grim movement prediction checks. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWindChargeHit(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof AbstractWindCharge windCharge)) return;
+        var loc = windCharge.getLocation();
+        if (loc.getWorld() == null) return;
+        for (Entity nearby : loc.getWorld().getNearbyEntities(loc, 5.0, 5.0, 5.0)) {
+            if (nearby instanceof Player p) exemptForTicks(p, 60);
+        }
+    }
+
+    /** Explosion knockback (Wind Charge, Mace Wind Burst, TNT/Fireball) exemptions. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onExplosionKnockback(EntityKnockbackEvent event) {
+        if (event.getEntity() instanceof Player p && event.getCause() == EntityKnockbackEvent.Cause.EXPLOSION) {
+            exemptForTicks(p, 60);
+        }
+    }
+
+    /** 1.21.11 Spear Lunge enchantment propels the player forward/upward on jab swing. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLungeSwing(PlayerArmSwingEvent event) {
+        Player p = event.getPlayer();
+        ItemStack hand = p.getInventory().getItem(event.getHand());
+        if (hand != null && hand.getEnchantmentLevel(Enchantment.LUNGE) > 0) {
+            exemptForTicks(p, 40);
+        }
+    }
+
+    /** 1.21 Mace Wind Burst and 1.21.11 Spear Lunge combat hits. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onModernWeaponHit(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player attacker)) return;
+        ItemStack weapon = attacker.getInventory().getItemInMainHand();
+        if (weapon.getEnchantmentLevel(Enchantment.LUNGE) > 0) {
+            exemptForTicks(attacker, 40);
+        }
+        if (weapon.getEnchantmentLevel(Enchantment.WIND_BURST) > 0) {
+            exemptForTicks(attacker, 60);
+            if (event.getEntity() instanceof Player victim) exemptForTicks(victim, 60);
+            var loc = event.getEntity().getLocation();
+            if (loc.getWorld() != null) {
+                for (Entity nearby : loc.getWorld().getNearbyEntities(loc, 4.5, 4.5, 4.5)) {
+                    if (nearby instanceof Player p) exemptForTicks(p, 60);
+                }
+            }
+        }
+    }
+
+    /** Trident Riptide launch exemption. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRiptide(PlayerRiptideEvent event) {
+        exemptForTicks(event.getPlayer(), 60);
     }
 
     private void refresh(Player player) {

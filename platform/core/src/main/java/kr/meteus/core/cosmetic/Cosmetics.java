@@ -462,6 +462,7 @@ public final class Cosmetics implements Listener {
     private static String glyph(ItemStack weapon) {
         String name = weapon.getType().name();
         if (name.endsWith("_SWORD")) return "⚔";
+        if (name.endsWith("_SPEAR")) return "⇸";
         if (name.endsWith("_AXE")) return "⚒";
         if (name.contains("BOW")) return "➶";
         if (name.equals("TRIDENT")) return "♆";

@@ -60,6 +60,22 @@
         {
           "type": "IRON_SWORD",
           "amount": 2
+        },
+        {
+          "type": "IRON_SPEAR",
+          "enchants": {
+            "lunge": 1
+          }
+        },
+        {
+          "type": "SHIELD",
+          "uses": 80
+        },
+        {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 1
+          }
         }
       ]
     },
@@ -69,6 +85,14 @@
         {
           "type": "ARROW",
           "amount": 8
+        },
+        {
+          "type": "SPECTRAL_ARROW",
+          "amount": 4
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 3
         }
       ]
     },

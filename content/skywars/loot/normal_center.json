@@ -23,6 +23,25 @@
           "type": "DIAMOND_AXE"
         },
         {
+          "type": "DIAMOND_SPEAR",
+          "enchants": {
+            "lunge": 2
+          }
+        },
+        {
+          "type": "MACE",
+          "enchants": {
+            "density": 1,
+            "wind_burst": 1
+          }
+        },
+        {
+          "type": "TRIDENT",
+          "enchants": {
+            "loyalty": 3
+          }
+        },
+        {
           "type": "ENDER_PEARL",
           "amount": 2
         }
@@ -62,6 +81,21 @@
         },
         {
           "type": "IRON_SWORD"
+        },
+        {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 2,
+            "multishot": 1
+          }
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 6
+        },
+        {
+          "type": "SPLASH_POTION",
+          "potion": "TURTLE_MASTER"
         },
         {
           "type": "ENDER_PEARL",

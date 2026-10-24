@@ -160,6 +160,17 @@ public class BuyItem implements IBuyItem {
         if (yml.get(upgradeIdentifier + "." + ConfigPath.SHOP_CATEGORY_CONTENT_IS_UNBREAKABLE) != null) {
             unbreakable = yml.getBoolean(upgradeIdentifier + "." + ConfigPath.SHOP_CATEGORY_CONTENT_IS_UNBREAKABLE);
         }
+        if (yml.get(path + ".unbreakable") != null) {
+            unbreakable = yml.getBoolean(path + ".unbreakable");
+        }
+        if (yml.get(path + ".uses") != null && itemStack.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable dmg) {
+            int uses = yml.getInt(path + ".uses");
+            int max = itemStack.getType().getMaxDurability();
+            if (max > 0 && uses > 0 && uses < max) {
+                dmg.setDamage(max - uses);
+                itemStack.setItemMeta(dmg);
+            }
+        }
 
         loaded = true;
     }
@@ -255,14 +266,18 @@ public class BuyItem implements IBuyItem {
                 if (!BedWars.nms.isSword(itm)) continue;
                 if (itm == i) continue;
                 if (nms.isCustomBedWarsItem(itm) && nms.getCustomData(itm).equals("DEFAULT_ITEM")) {
-                    if (BedWars.nms.getDamage(itm) <= BedWars.nms.getDamage(i)) {
+                    if (BedWars.nms.getDamage(itm) <= BedWars.nms.getDamage(i) || i.getType().name().endsWith("_SPEAR")) {
                         player.getInventory().remove(itm);
                     }
                 }
             }
         }
         //
-        player.getInventory().addItem(i);
+        if (i.getType() == Material.SHIELD && player.getInventory().getItemInOffHand().getType() == Material.AIR) {
+            player.getInventory().setItemInOffHand(i);
+        } else {
+            player.getInventory().addItem(i);
+        }
         player.updateInventory();
     }
 

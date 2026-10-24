@@ -11,10 +11,13 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import kr.meteus.common.data.QuestRepository;
 import kr.meteus.common.text.Messages;
@@ -55,6 +58,18 @@ public final class Quests implements Listener {
     private final Map<String, BiConsumer<Player, Integer>> rewardHandlers = new ConcurrentHashMap<>();
     /** Challenge progress within the current game: player -> (quest@game -> count). */
     private final Map<UUID, Map<String, Integer>> games = new ConcurrentHashMap<>();
+    /** Quests by the event they count, so a kill only looks at the quests of that event. */
+    private final Map<String, List<Quest>> byEvent;
+    private final Map<String, Quest> questsById;
+    /** Progress not written yet: (player, quest, period) -> increase. Flushed in batches. */
+    private final Map<Key, AtomicInteger> pending = new ConcurrentHashMap<>();
+    private final AtomicBoolean flushing = new AtomicBoolean();
+    /** The current day and week, refreshed when the date changes instead of on every event. */
+    private volatile LocalDate day;
+    private volatile String dayPeriod;
+    private volatile String weekPeriod;
+
+    private record Key(UUID uuid, String quest, String period) {}
 
     public Quests(MeteusCore core, QuestRepository repository) throws java.io.IOException {
         this.core = core;
@@ -64,6 +79,21 @@ public final class Quests implements Listener {
             content = new Gson().fromJson(reader, Json.class);
         }
         zone = ZoneId.of(content.zone());
+        Map<String, List<Quest>> byEvent = new HashMap<>();
+        Map<String, Quest> byId = new HashMap<>();
+        for (Quest quest : content.quests()) {
+            byEvent.computeIfAbsent(quest.event(), e -> new ArrayList<>()).add(quest);
+            byId.put(quest.id(), quest);
+        }
+        byEvent.replaceAll((event, quests) -> List.copyOf(quests));
+        this.byEvent = Map.copyOf(byEvent);
+        this.questsById = Map.copyOf(byId);
+        LocalDate today = ZonedDateTime.now(zone).toLocalDate();
+        day = today;
+        dayPeriod = today.toString();
+        weekPeriod = weekly(today);
+        // Progress alone is written when it is convenient: every 5 s, on quit and at match end.
+        Bukkit.getScheduler().runTaskTimerAsynchronously(core, this::flush, 100L, 100L);
     }
 
     /** A game's own reward type (e.g. "bedwars_exp"), given after the quest completed. */
@@ -76,17 +106,31 @@ public final class Quests implements Listener {
     }
 
     String period(Quest quest) {
-        LocalDate today = ZonedDateTime.now(zone).toLocalDate();
+        refreshPeriods();
         return switch (quest.period()) {
-            case "daily" -> today.toString();
-            case "weekly" -> "W" + today.with(TemporalAdjusters.previousOrSame(DayOfWeek.valueOf(content.weeklyResetDay()))).toString();
+            case "daily" -> dayPeriod;
+            case "weekly" -> weekPeriod;
             case "once" -> "once";
-            default -> today.toString();
+            default -> dayPeriod;
         };
     }
 
+    private String weekly(LocalDate today) {
+        return "W" + today.with(TemporalAdjusters.previousOrSame(DayOfWeek.valueOf(content.weeklyResetDay()))).toString();
+    }
+
+    private void refreshPeriods() {
+        LocalDate today = ZonedDateTime.now(zone).toLocalDate();
+        if (!today.equals(day)) {
+            day = today;
+            dayPeriod = today.toString();
+            weekPeriod = weekly(today);
+        }
+    }
+
     String today() {
-        return ZonedDateTime.now(zone).toLocalDate().toString();
+        refreshPeriods();
+        return dayPeriod;
     }
 
     int dailyChallenges() {
@@ -95,12 +139,14 @@ public final class Quests implements Listener {
 
     /**
      * A game event happened for the player. {@code game} identifies the match for challenges (counts
-     * reset with every new match).
+     * reset with every new match). Only the quests of this event are looked at, and plain progress
+     * is accumulated in memory: it costs no database round trip per event.
      */
     public void progress(Player player, String event, int amount, String game) {
+        List<Quest> quests = byEvent.get(event);
+        if (quests == null) return;
         UUID uuid = player.getUniqueId();
-        for (Quest quest : content.quests()) {
-            if (!quest.event().equals(event)) continue;
+        for (Quest quest : quests) {
             if (quest.challenge()) {
                 String key = quest.id() + "@" + game;
                 Map<String, Integer> counts = games.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
@@ -118,15 +164,58 @@ public final class Quests implements Listener {
                         return null;
                     });
             } else {
-                repository.add(uuid, quest.id(), period(quest), amount, quest.goal(), quest.coins())
-                    .thenAccept(result -> {
-                        if (result.completed()) Bukkit.getScheduler().runTask(core, () -> completed(player, quest));
-                    })
-                    .exceptionally(error -> {
-                        core.getLogger().warning("quest " + quest.id() + " of " + player.getName() + " not saved: " + error);
-                        return null;
-                    });
+                pending.computeIfAbsent(new Key(uuid, quest.id(), period(quest)), k -> new AtomicInteger()).addAndGet(amount);
             }
+        }
+    }
+
+    /**
+     * Writes the progress accumulated so far (one transaction, two batched statements) and shows the
+     * completion reward of every quest this flush finished. Called every 5 seconds, when a player
+     * leaves and when a match ends.
+     */
+    public void flush() {
+        if (pending.isEmpty() || !flushing.compareAndSet(false, true)) return;
+        List<QuestRepository.Delta> deltas = new ArrayList<>();
+        List<Key> drained = new ArrayList<>();
+        List<Integer> counts = new ArrayList<>();
+        try {
+            for (Map.Entry<Key, AtomicInteger> entry : pending.entrySet()) {
+                Key key = entry.getKey();
+                Quest quest = questsById.get(key.quest());
+                if (quest == null) {
+                    pending.remove(key);
+                    continue;
+                }
+                int count = entry.getValue().getAndSet(0);
+                if (count <= 0) {
+                    pending.remove(key, entry.getValue());
+                    continue;
+                }
+                deltas.add(new QuestRepository.Delta(key.uuid(), key.quest(), key.period(), count, quest.goal(), quest.coins()));
+                drained.add(key);
+                counts.add(count);
+            }
+            if (deltas.isEmpty()) return;
+            repository.flush(deltas).thenAccept(completed -> {
+                if (completed.isEmpty()) return;
+                Bukkit.getScheduler().runTask(core, () -> {
+                    for (QuestRepository.Completed done : completed) {
+                        Player player = Bukkit.getPlayer(done.uuid());
+                        Quest quest = questsById.get(done.quest());
+                        if (player != null && quest != null && player.isOnline()) completed(player, quest);
+                    }
+                });
+            }).exceptionally(error -> {
+                // The database is down: keep the progress and try again on the next flush.
+                for (int i = 0; i < drained.size(); i++) {
+                    pending.computeIfAbsent(drained.get(i), k -> new AtomicInteger()).addAndGet(counts.get(i));
+                }
+                core.getLogger().warning("quest progress not saved yet: " + error);
+                return null;
+            });
+        } finally {
+            flushing.set(false);
         }
     }
 
@@ -134,6 +223,7 @@ public final class Quests implements Listener {
     public void gameOver(Player player, String game) {
         Map<String, Integer> counts = games.get(player.getUniqueId());
         if (counts != null) counts.keySet().removeIf(k -> k.endsWith("@" + game));
+        flush();
     }
 
     private void completed(Player player, Quest quest) {
@@ -145,7 +235,7 @@ public final class Quests implements Listener {
                 if (handler != null) handler.accept(player, amount);
             });
         }
-        if (quest.coins() > 0) core.profiles().reload(player.getUniqueId());
+        if (quest.coins() > 0) core.profiles().adjustCoins(player.getUniqueId(), quest.coins());
         player.sendMessage(core.text().get("quest.completed", Messages.arg("title", quest.title())));
         player.sendMessage(rewardLine(quest));
         core.toasts().show(player, new org.bukkit.inventory.ItemStack(org.bukkit.Material.WRITABLE_BOOK),
@@ -197,5 +287,6 @@ public final class Quests implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         games.remove(event.getPlayer().getUniqueId());
+        flush(); // their progress is written now rather than with the next timer tick
     }
 }

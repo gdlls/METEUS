@@ -46,8 +46,9 @@ public final class MatchRecorder {
     public CompletableFuture<Boolean> record(Match match) {
         return stats.record(match).handle((stored, error) -> {
             if (error == null) {
-                // Coin rewards change the balance shown on the sidebar.
-                match.participants().stream().filter(p -> p.coins() != 0).forEach(p -> core.profiles().reload(p.uuid()));
+                // The reward was written by the same transaction; show it without re-reading the profile.
+                match.participants().stream().filter(p -> p.coins() != 0)
+                    .forEach(p -> core.profiles().adjustCoins(p.uuid(), p.coins()));
                 return true;
             }
             core.getLogger().warning("Match " + match.matchId() + " could not be written now (" + error.getCause() + "); spooled");

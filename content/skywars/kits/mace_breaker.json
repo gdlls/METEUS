@@ -1,0 +1,34 @@
+{
+  "id": "mace_breaker",
+  "name": "철퇴 집행자",
+  "icon": "MACE",
+  "armor": [
+    {
+      "type": "DIAMOND_BOOTS",
+      "enchants": {
+        "feather_falling": 2
+      }
+    },
+    null,
+    {
+      "type": "GOLDEN_CHESTPLATE",
+      "enchants": {
+        "protection": 2
+      }
+    },
+    null
+  ],
+  "items": [
+    {
+      "type": "MACE",
+      "enchants": {
+        "density": 1,
+        "wind_burst": 1
+      }
+    },
+    {
+      "type": "WIND_CHARGE",
+      "amount": 3
+    }
+  ]
+}

@@ -43,6 +43,31 @@
             "punch": 2,
             "flame": 2
           }
+        },
+        {
+          "type": "NETHERITE_SPEAR",
+          "enchants": {
+            "sharpness": 4,
+            "lunge": 3
+          }
+        },
+        {
+          "type": "MACE",
+          "enchants": {
+            "density": 3,
+            "wind_burst": 2,
+            "breach": 2
+          }
+        },
+        {
+          "type": "TRIDENT",
+          "enchants": {
+            "loyalty": 3,
+            "impaling": 4
+          }
+        },
+        {
+          "type": "TOTEM_OF_UNDYING"
         }
       ]
     },
@@ -134,6 +159,10 @@
         {
           "type": "ENDER_PEARL",
           "amount": 2
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 12
         }
       ]
     },

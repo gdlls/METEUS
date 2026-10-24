@@ -71,11 +71,13 @@ public final class LinkServer implements AutoCloseable {
         return peers.get(connection);
     }
 
-    /** Sends {@code type} to every connected backend. */
+    /** Sends {@code type} to every connected backend, encoding the frame once. */
     public void broadcast(String type, JsonObject body) {
+        if (connections.isEmpty()) return;
+        byte[] frame = LinkMessage.of(type, body).encode();
         for (LinkConnection connection : connections.values()) {
             try {
-                connection.send(type, body);
+                connection.writeFrame(frame);
             } catch (LinkConnection.LinkClosedException ignored) {
                 // dropped below by its read loop
             }

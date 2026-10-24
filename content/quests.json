@@ -19,6 +19,12 @@
     {"id": "bw_offensive", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:bed_break", "goal": 2,
      "title": "도전: 공격", "description": "한 게임에서 침대 2개 부수기", "rewards": {"bedwars_exp": 250, "coins": 100}},
     {"id": "bw_support", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:collect:DIAMOND", "goal": 10,
-     "title": "도전: 지원", "description": "한 게임에서 생성기 다이아몬드 10개 모으기", "rewards": {"bedwars_exp": 250, "coins": 100}}
+     "title": "도전: 지원", "description": "한 게임에서 생성기 다이아몬드 10개 모으기", "rewards": {"bedwars_exp": 250, "coins": 100}},
+    {"id": "bw_spear_master", "game": "bedwars", "kind": "quest", "period": "daily", "event": "bedwars:buy:IRON-SPEAR", "goal": 3,
+     "title": "일일 퀘스트: 창술의 달인", "description": "팀 상점에서 철 창 3번 구매하기", "rewards": {"bedwars_exp": 300, "coins": 300}},
+    {"id": "bw_wind_rider", "game": "bedwars", "kind": "quest", "period": "weekly", "event": "bedwars:buy:WIND-CHARGE", "goal": 10,
+     "title": "주간 퀘스트: 바람을 타는 자", "description": "팀 상점에서 돌풍구 10번 구매하기", "rewards": {"bedwars_exp": 2500, "coins": 2000}},
+    {"id": "bw_mace_hero", "game": "bedwars", "kind": "challenge", "period": "game", "event": "bedwars:buy:MACE", "goal": 1,
+     "title": "도전: 천상의 심판", "description": "한 게임에서 철퇴 구매하기", "rewards": {"bedwars_exp": 300, "coins": 150}}
   ]
 }

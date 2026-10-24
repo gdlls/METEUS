@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,12 +87,27 @@ public final class StatsRepository {
     /** Applies counters outside a match (killstreak milestones, playtime ...). */
     public CompletableFuture<Void> apply(UUID uuid, List<Counter> counters) {
         return db.transaction(c -> {
-            for (Counter counter : counters) applyCounter(c, uuid, counter);
+            Map<Op, PreparedStatement> statements = new EnumMap<>(Op.class);
+            try {
+                for (Counter counter : counters) {
+                    PreparedStatement ps = counterStatement(c, statements, counter.op());
+                    bindCounter(ps, uuid, counter);
+                    ps.addBatch();
+                }
+                for (PreparedStatement ps : statements.values()) ps.executeBatch();
+            } finally {
+                closeAll(statements);
+            }
             return null;
         });
     }
 
-    /** Records a finished match once; false when this match id was already recorded. */
+    /**
+     * Records a finished match once; false when this match id was already recorded. A 16-player
+     * match writes its rows in a handful of JDBC batches instead of ~140 single statements: the
+     * server sees four round trips (match, players, ratings, counters/rewards) however many
+     * participants there are.
+     */
     public CompletableFuture<Boolean> record(Match match) {
         return db.transaction(c -> {
             try (PreparedStatement ps = c.prepareStatement("""
@@ -106,53 +122,94 @@ public final class StatsRepository {
                 ps.setString(7, match.dataJson() == null ? "{}" : match.dataJson());
                 if (ps.executeUpdate() == 0) return false;
             }
-            for (Participant p : match.participants()) {
-                try (PreparedStatement ps = c.prepareStatement("""
-                        INSERT INTO match_player (match_id, uuid, team, placement, elo_before, elo_after)
-                        VALUES (?, ?, ?, ?, ?, ?)""")) {
+            List<Participant> participants = match.participants();
+            try (PreparedStatement ps = c.prepareStatement("""
+                    INSERT INTO match_player (match_id, uuid, team, placement, elo_before, elo_after)
+                    VALUES (?, ?, ?, ?, ?, ?)""")) {
+                for (Participant p : participants) {
                     ps.setObject(1, match.matchId());
                     ps.setObject(2, p.uuid());
                     ps.setString(3, p.team());
                     ps.setInt(4, p.placement());
                     ps.setObject(5, p.eloBefore());
                     ps.setObject(6, p.eloAfter());
-                    ps.executeUpdate();
+                    ps.addBatch();
                 }
-                if (p.ratingMode() != null && p.eloAfter() != null) {
-                    try (PreparedStatement ps = c.prepareStatement("""
-                            INSERT INTO rating (uuid, mode, elo, peak, games, wins) VALUES (?, ?, ?, ?, 1, ?)
-                            ON CONFLICT (uuid, mode) DO UPDATE SET elo = excluded.elo,
-                                peak = GREATEST(rating.peak, excluded.elo), games = rating.games + 1,
-                                wins = rating.wins + excluded.wins""")) {
-                        ps.setObject(1, p.uuid());
-                        ps.setString(2, p.ratingMode());
-                        ps.setInt(3, p.eloAfter());
-                        ps.setInt(4, p.eloAfter());
-                        ps.setInt(5, p.won() ? 1 : 0);
-                        ps.executeUpdate();
+                ps.executeBatch();
+            }
+            try (PreparedStatement ps = c.prepareStatement("""
+                    INSERT INTO rating (uuid, mode, elo, peak, games, wins) VALUES (?, ?, ?, ?, 1, ?)
+                    ON CONFLICT (uuid, mode) DO UPDATE SET elo = excluded.elo,
+                        peak = GREATEST(rating.peak, excluded.elo), games = rating.games + 1,
+                        wins = rating.wins + excluded.wins""")) {
+                boolean any = false;
+                for (Participant p : participants) {
+                    if (p.ratingMode() == null || p.eloAfter() == null) continue;
+                    ps.setObject(1, p.uuid());
+                    ps.setString(2, p.ratingMode());
+                    ps.setInt(3, p.eloAfter());
+                    ps.setInt(4, p.eloAfter());
+                    ps.setInt(5, p.won() ? 1 : 0);
+                    ps.addBatch();
+                    any = true;
+                }
+                if (any) ps.executeBatch();
+            }
+            Map<Op, PreparedStatement> counters = new EnumMap<>(Op.class);
+            try {
+                for (Participant p : participants) {
+                    for (Counter counter : p.counters()) {
+                        PreparedStatement ps = counterStatement(c, counters, counter.op());
+                        bindCounter(ps, p.uuid(), counter);
+                        ps.addBatch();
                     }
                 }
-                for (Counter counter : p.counters()) applyCounter(c, p.uuid(), counter);
-                if (p.coins() != 0) Wallets.change(c, p.uuid(), p.coins(), "match:" + match.mode(), match.matchId().toString());
+                for (PreparedStatement ps : counters.values()) ps.executeBatch();
+            } finally {
+                closeAll(counters);
             }
+            String reason = "match:" + match.mode();
+            String ref = match.matchId().toString();
+            List<Wallets.Change> rewards = new ArrayList<>(); // batched: two round trips for everyone
+            for (Participant p : participants) {
+                if (p.coins() > 0) rewards.add(new Wallets.Change(p.uuid(), p.coins(), reason, ref));
+                else if (p.coins() < 0) Wallets.change(c, p.uuid(), p.coins(), reason, ref); // a fee, not a reward
+            }
+            Wallets.changeAll(c, rewards);
             return true;
         });
     }
 
-    private static void applyCounter(Connection c, UUID uuid, Counter counter) throws SQLException {
-        String update = switch (counter.op()) {
+    /** One prepared statement per counter operation, reused for every participant of the match. */
+    private static PreparedStatement counterStatement(Connection c, Map<Op, PreparedStatement> cache, Op op) throws SQLException {
+        PreparedStatement cached = cache.get(op);
+        if (cached != null) return cached;
+        String update = switch (op) {
             case ADD -> "stat_counter.value + excluded.value";
             case MAX -> "GREATEST(stat_counter.value, excluded.value)";
             case MIN -> "LEAST(stat_counter.value, excluded.value)";
             case SET -> "excluded.value";
         };
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO stat_counter (uuid, mode, stat, value) VALUES (?, ?, ?, ?) "
-                + "ON CONFLICT (uuid, mode, stat) DO UPDATE SET value = " + update)) {
-            ps.setObject(1, uuid);
-            ps.setString(2, counter.mode());
-            ps.setString(3, counter.stat());
-            ps.setLong(4, counter.value());
-            ps.executeUpdate();
+        PreparedStatement ps = c.prepareStatement("INSERT INTO stat_counter (uuid, mode, stat, value) VALUES (?, ?, ?, ?) "
+            + "ON CONFLICT (uuid, mode, stat) DO UPDATE SET value = " + update);
+        cache.put(op, ps);
+        return ps;
+    }
+
+    private static void bindCounter(PreparedStatement ps, UUID uuid, Counter counter) throws SQLException {
+        ps.setObject(1, uuid);
+        ps.setString(2, counter.mode());
+        ps.setString(3, counter.stat());
+        ps.setLong(4, counter.value());
+    }
+
+    private static void closeAll(Map<Op, PreparedStatement> statements) {
+        for (PreparedStatement ps : statements.values()) {
+            try {
+                ps.close();
+            } catch (SQLException ignored) {
+                // closing the statement cache of one match; the connection stays usable
+            }
         }
     }
 

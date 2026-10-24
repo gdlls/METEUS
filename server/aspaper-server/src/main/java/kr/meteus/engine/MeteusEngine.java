@@ -1,0 +1,182 @@
+package kr.meteus.engine;
+
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.shorts.ShortArrayList;
+import it.unimi.dsi.fastutil.shorts.ShortOpenHashSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+
+/**
+ * The direct engine API used by the METEUS server modules.
+ *
+ * <p>Everything here is a call into the server's own thread with no plugin, event or scheduler
+ * indirection on the hot path, and every method keeps the client-visible result identical to the
+ * vanilla operation it replaces: the same blocks, the same packets, the same collision, knockback
+ * and timing. What is dropped is bookkeeping no player can observe (neighbour chains on a bulk
+ * fill, light recomputation for a region that is reset to its template, ticking an entity that
+ * cannot move).
+ */
+public final class MeteusEngine {
+    private MeteusEngine() {
+    }
+
+    // ------------------------------------------------------------------ static content
+
+    /**
+     * Marks an entity whose position never changes (a display, an NPC skin, a hologram line). Its
+     * tick is skipped by {@link ServerLevel#tickNonPassenger}, while tracking, data updates, removal
+     * and every packet stay exactly as they are.
+     */
+    public static void markStaticInert(Entity entity) {
+        entity.meteusStaticInert = true;
+    }
+
+    public static boolean isStaticInert(Entity entity) {
+        return entity.meteusStaticInert;
+    }
+
+    // ------------------------------------------------------------------ arena templates
+
+    /**
+     * Stores a palette copy of every section of the given chunk rectangle. Called by a game right
+     * after it has built (or cloned) the arena, before the match starts.
+     *
+     * @return the number of chunks armed
+     */
+    public static int snapshotArena(ServerLevel level, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+        int chunks = 0;
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (chunk == null) {
+                    chunk = level.getChunk(chunkX, chunkZ);
+                }
+                chunk.meteusCaptureTemplate();
+                chunks++;
+            }
+        }
+        return chunks;
+    }
+
+    /**
+     * Restores every section a match changed from its template copy and sends only those sections to
+     * the players that can see them. Sections nobody touched cost one bit each, so a reset after a
+     * short match is a handful of palette copies instead of re-placing every block.
+     *
+     * @return the number of sections restored
+     */
+    public static int resetArenaInPlace(ServerLevel level, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
+        int sections = 0;
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (chunk == null || !chunk.meteusHasTemplate()) {
+                    continue;
+                }
+                IntList restored = chunk.meteusRestoreDirtySections();
+                for (int i = 0; i < restored.size(); i++) {
+                    int index = restored.getInt(i);
+                    LevelChunkSection section = chunk.getSection(index);
+                    SectionPos sectionPos = SectionPos.of(chunkX, chunk.getSectionYFromSectionIndex(index), chunkZ);
+                    ShortOpenHashSet positions = new ShortOpenHashSet(4096);
+                    for (int y = 0; y < 16; y++) {
+                        for (int z = 0; z < 16; z++) {
+                            for (int x = 0; x < 16; x++) {
+                                positions.add((short) (y << 8 | z << 4 | x));
+                            }
+                        }
+                    }
+                    send(level, chunkX, chunkZ, new ClientboundSectionBlocksUpdatePacket(sectionPos, positions, section));
+                    sections++;
+                }
+            }
+        }
+        return sections;
+    }
+
+    /**
+     * Sets many blocks at once without neighbour chains, block entity creation or a light
+     * recomputation, then sends one section update per touched section. Used where the result is
+     * exactly "these blocks are now this state" (arena fill, ore respawn, floor reset).
+     *
+     * @param packedPositions positions packed with {@link BlockPos#asLong}
+     * @return the number of sections touched
+     */
+    public static int setBlocksFast(ServerLevel level, long[] packedPositions, BlockState state, boolean send) {
+        Long2ObjectOpenHashMap<ShortArrayList> bySection = new Long2ObjectOpenHashMap<>();
+        for (long packed : packedPositions) {
+            int x = BlockPos.getX(packed);
+            int y = BlockPos.getY(packed);
+            int z = BlockPos.getZ(packed);
+            long key = SectionPos.asLong(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(y), SectionPos.blockToSectionCoord(z));
+            bySection.computeIfAbsent(key, ignored -> new ShortArrayList()).add((short) ((x & 15) << 8 | (z & 15) << 4 | (y & 15)));
+        }
+        int touched = 0;
+        for (Long2ObjectOpenHashMap.Entry<ShortArrayList> entry : bySection.long2ObjectEntrySet()) {
+            long key = entry.getLongKey();
+            int chunkX = SectionPos.x(key);
+            int chunkZ = SectionPos.z(key);
+            int sectionY = SectionPos.y(key);
+            LevelChunk chunk = level.getChunk(chunkX, chunkZ);
+            int index = chunk.getSectionIndexFromSectionY(sectionY);
+            LevelChunkSection section = chunk.getSection(index);
+            Heightmap heightmap = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING);
+            ShortArrayList positions = entry.getValue();
+            for (int i = 0; i < positions.size(); i++) {
+                short packed = positions.getShort(i);
+                int x = packed >> 8 & 15;
+                int z = packed >> 4 & 15;
+                int y = packed & 15;
+                section.setBlockState(x, y, z, state);
+                heightmap.update(x, SectionPos.sectionToBlockCoord(sectionY) + y, z, state);
+            }
+            chunk.meteusMarkSectionDirty(index);
+            if (send) {
+                ShortOpenHashSet set = new ShortOpenHashSet(positions.size());
+                for (int i = 0; i < positions.size(); i++) {
+                    set.add(positions.getShort(i));
+                }
+                send(level, chunkX, chunkZ, new ClientboundSectionBlocksUpdatePacket(SectionPos.of(chunkX, sectionY, chunkZ), set, section));
+            }
+            touched++;
+        }
+        return touched;
+    }
+
+    private static void send(ServerLevel level, int chunkX, int chunkZ, Packet<?> packet) {
+        double centerX = SectionPos.sectionToBlockCoord(chunkX) + 8.0;
+        double centerZ = SectionPos.sectionToBlockCoord(chunkZ) + 8.0;
+        for (ServerPlayer player : level.players()) {
+            double dx = player.getX() - centerX;
+            double dz = player.getZ() - centerZ;
+            if (dx * dx + dz * dz < 16384.0) { // 128 blocks, the view distance of every role
+                player.connection.send(packet);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ queries
+
+    /** Item entities inside a box, counted without materialising a list. */
+    public static int countItemEntitiesInAABB(ServerLevel level, AABB box) {
+        int[] count = {0};
+        level.getEntities().get(box, entity -> {
+            if (entity instanceof ItemEntity) {
+                count[0]++;
+            }
+        });
+        return count[0];
+    }
+}

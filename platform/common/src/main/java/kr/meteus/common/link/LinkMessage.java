@@ -1,6 +1,7 @@
 package kr.meteus.common.link;
 
 import com.google.gson.JsonObject;
+import java.nio.charset.StandardCharsets;
 
 /**
  * One control link message: a type, an optional request id (set when the sender waits for an
@@ -13,6 +14,23 @@ public record LinkMessage(String type, long id, long replyTo, JsonObject body) {
 
     public boolean isReply() {
         return replyTo != 0;
+    }
+
+    /**
+     * The whole frame (4-byte big-endian length + UTF-8 JSON), encoded once. A broadcast encodes the
+     * message a single time and every backend socket writes the same bytes, instead of turning the
+     * JsonObject into a String and then into a byte array once per connection.
+     */
+    byte[] encode() {
+        byte[] json = toJson().toString().getBytes(StandardCharsets.UTF_8);
+        if (json.length > LinkConnection.MAX_FRAME) throw new IllegalArgumentException("link frame too large: " + type);
+        byte[] frame = new byte[4 + json.length];
+        frame[0] = (byte) (json.length >>> 24);
+        frame[1] = (byte) (json.length >>> 16);
+        frame[2] = (byte) (json.length >>> 8);
+        frame[3] = (byte) json.length;
+        System.arraycopy(json, 0, frame, 4, json.length);
+        return frame;
     }
 
     JsonObject toJson() {

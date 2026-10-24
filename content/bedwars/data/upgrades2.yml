@@ -211,6 +211,7 @@ base-trap-3:
   custom-announce: true
   receive:
   - 'remove-effect: INVISIBILITY,enemy'
+  - 'player-effect: GLOWING,0,10,enemy'
 base-trap-4:
   display-item:
     material: IRON_PICKAXE

@@ -98,3 +98,49 @@
 - PowerShell 진입점(`tools/build.ps1`, `tools/run.ps1`, `tools/test.ps1`, `tools/db.ps1`) 및 운영·아키텍처·콘텐츠 문서(`docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `docs/CONTENT.md`, `docs/DEFECTS.md`, `docs/STATUS.md`, `docs/DECISIONS.md`) 완성.
 - 결함 대장(`docs/DEFECTS.md`) D01~D34 전수 닫힘 확인.
 
+## P8 기록 — v3 극한 최적화 (2026-10-24 시작)
+
+목표는 하나다: **유저가 플레이할 때와 체감이 100% 동일**한 채로 서버·프록시·DB·UI·게임 규칙의 비용을 걷어낸다. 체감이 달라질 수 있는 최적화는 하지 않는다(아래에 왜 안전한지 함께 적는다).
+
+### P8-1 서버 엔진 (`server/aspaper-server`)
+
+- `kr.meteus.engine.MeteusRoleProfile` 신규: `-Dmeteus.role`로 역마다 필요한 바닐라 서브시스템만 켠다. dev/미지정 역할은 전부 바닐라(회귀 안전).
+- 걷어낸 서브시스템(모두 "그 역할에 그 시스템이 존재하지 않는다"는 근거가 있는 것만): 랜덤 틱(작물·얼음·불·낙엽), 예약 블록/유체 틱(로비는 읽기 전용, 아케이드·빌드는 정적), 블록 엔티티 틱(6개 역할 모두 화로·호퍼·스포너·양조기 없음), 자연 스폰·습격·POI, 청크/플레이어 `.dat` 저장(월드는 클론, 플레이어 데이터는 PostgreSQL), 바닐라 통계, 발전 과제 트리거, 게임 이벤트(스컬크·앨레이·워든 — 3×3×3 청크 순회), 워든 트래커, 인벤토리 맵 아이템 매 틱 갱신, locator 바 waypoint 속성(웅크리기 자세·히트박스·네임태그는 그대로).
+- `kr.meteus.engine.MeteusEngine` 신규(모듈이 직접 호출하는 엔진 API): `markStaticInert`(움직이지 않는 디스플레이/NPC의 틱 생략), `snapshotArena`/`resetArenaInPlace`(섹션 `PalettedContainer` 복사본으로 아레나 템플릿을 잡고, 변경된 섹션만 되돌려 그 섹션만 전송), `setBlocksFast`(이웃·블록엔티티·조명 재계산 없이 여러 블록을 한 번에, 섹션당 패킷 1장), `countItemEntitiesInAABB`(리스트 할당 없이 개수).
+- `LevelChunk`: 아레나 템플릿 비트마스크(`meteusDirtySections`)와 `meteusCopy()`/`meteusRestoreDirtySections()`; 블록 변경 시 높이맵은 `MOTION_BLOCKING`만 갱신(충돌·설치·발사체가 읽는 것), 나머지 3개는 dev/build 역할만.
+- 컴파일 확인: `:aspaper-server:compileJava` BUILD SUCCESSFUL, `createMojmapPaperclipJar`(모듈 13개 포함) BUILD SUCCESSFUL.
+- 아직: 설비/장비 버전 스탬프, 유체 스캔 단일 패스, 이동 패킷 무할당, 스폰 번들 캐시, 슬라임 팔레트 캐시, `PacketEncoder` ThreadLocal. `resetArenaInPlace`는 조명 재계산 경로(`StarLightInterface`)를 붙인 뒤 게임에 연결한다(지금은 API만 있고 미연결 — 클라이언트 조명이 어긋날 수 있는 상태로 게임에 넣지 않는다).
+
+### P8-2 프록시·제어 링크
+
+- 로그인 1회: `PlayerRepository.login(...)` — 한 번의 CTE 왕복으로 플레이어 upsert + 지갑 upsert + 프로필·랭크·차단·뮤트·밴을 모두 읽는다(`LoginState(ban, ProfileSnapshot)`). 프록시는 그 결과를 보관만 하고, 백엔드 접속 직전(`ServerPreConnectEvent`)에 `profile` 프레임으로 **푸시**한다.
+- 백엔드는 푸시를 60초간 신뢰하고, 없으면 `loadFull`(1회 질의)로 폴백한다 → `/server` 이동 1회에 DB 질의 0회.
+- 네트워크 스냅샷 브로드캐스트: 접속자 수·백엔드 지문이 바뀔 때만 전송(아니면 10초에 1회). 프레임은 한 번만 인코딩해 모든 연결에 같은 바이트를 쓴다(`LinkMessage.encode`/`LinkConnection.writeFrame`).
+- 로그인/프로필 경로 단위 테스트 3건 추가(`loginReturnsTheWholeProfileInOneQuery`, `profileSnapshotSurvivesTheControlLink`, `questProgressFlushesInBatches`) → `:common:unitTest` 31/31 통과.
+
+### P8-3 DB 계층
+
+- `Wallets.changeAll`: 원장 INSERT를 배치로, 수락된 행만 지갑 UPDATE 배치(양수 델타 전용, 음수는 기존 단일 경로).
+- `StatsRepository.record`: 문장 캐시(`EnumMap<Op, PreparedStatement>`) + `match_player`/`rating`/`stat_counter` 배치 + 코인 보상 `changeAll`.
+- `QuestRepository.flush`: 한 트랜잭션에서 진행도 upsert 배치 + 완료 표시 UPDATE 배치(행별 반환) + 완료자에게만 코인 지급. 코어는 100틱마다 비동기 flush, 게임 종료·퇴장 시 즉시 flush.
+- `Database`: Hikari `prepareThreshold=1`, 문장 캐시 256개/16MiB, `tcpKeepAlive`.
+- `V003__boards.sql`: 랭크 보드·통계 보드 커버링 인덱스, 활성 뮤트/밴 부분 인덱스(`index.txt`에 등록).
+
+### P8-4 측정 도구
+
+- `tools/perf.py` 하나로 네 가지만 측정한다(DECISIONS 2026-10-24): ① 역할별 유휴 MSPT ② 봇 N명 접속 시 MSPT ③ 서버 이동 1회당 PostgreSQL 트랜잭션/행 ④(예정) 아레나 리셋 소요. `meteuscore mspt` 콘솔 명령이 `mspt avg5s=… avg10s=… tps1m=… players=… chunks=… entities=…` 한 줄을 돌려주고, `tests/bots/hold.js`·`move.js`가 부하다. 결과는 `docs/PERF.md`.
+
+### P8-5 이번 라운드 첫 측정 (`docs/PERF.md`)
+
+| 항목 | 값 | 목표 |
+|---|---|---|
+| lobby-1 유휴 MSPT | 0.24~0.28ms | 0.05~0.15ms (미달, 원인 3가지 기록) |
+| pvp-1 봇 100명 MSPT | 3.61~3.81ms (TPS 20.0) | < 3.5ms (0.1~0.3ms 초과) |
+| `/server` 이동 1회 DB 질의 | 이동 14초 창 트랜잭션 2 / 쓰기 0 (같은 서버 조용한 13초 기준선 31 / 2) | 0회 → **달성** |
+
+### P8-6 검증 (2026-10-24)
+
+- 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
+- 봇 전체 스위트(`tests/run_all.py --skip-unit`): Phase A(lobby·pvp·duel·FFA·콤보·대결·킷·바닐라·클라 6버전·S21 50아레나·소셜·라우팅·DB 장애 복구) **전부 PASS**, Phase B(BedWars·bwlobby) **PASS**, Phase C(SkyWars·팀) **PASS**, Phase D(Bridge·TNTRun·BuildBattle) **74 PASS**, Phase E(build 역할 WorldEdit) **PASS**.
+- 발견·수정: ① `-XX:G1NewSizePercent`는 실험 옵션이라 `-XX:+UnlockExperimentalVMOptions`가 앞에 필요 — 그 없이 넣어 Phase B 부팅이 실패했고, 플래그를 고쳐 재검증했다. ② `bridge.js`의 "Archer(레벨 2) 잠김" 검사는 같은 DB로 재실행하면 봇이 이미 레벨 2가 되어 실패한다(테스트가 신규 DB를 전제). 레벨 100이 필요한 Hardcore 잠금 검사로 바꿔 재실행에 강하게 만들었다 — 게임 코드 변경 아님.
+

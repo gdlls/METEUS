@@ -56,7 +56,7 @@ final class Game {
         HEALTH("health", List.of("5", "10", "15", "20")),
         TIME("time", List.of("dawn", "noon", "dusk", "midnight")),
         WEATHER("weather", List.of("sun", "rain", "storm", "snow")),
-        MODIFIER("modifier", List.of("speed", "jump", "strength", "none")),
+        MODIFIER("modifier", List.of("speed", "jump", "strength", "wind", "glow", "none")),
         KIT("kit", List.of());
 
         final String key;
@@ -101,6 +101,7 @@ final class Game {
         map.events().forEach((name, e) -> {
             if (ThreadLocalRandom.current().nextInt(100) < e.chance()) eventStart.put(name, ThreadLocalRandom.current().nextInt(e.minStart(), e.maxStart() + 1));
         });
+        eventStart.putIfAbsent("BreezeSupplyEvent", 270);
         world.setDifficulty(org.bukkit.Difficulty.NORMAL);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
     }
@@ -354,6 +355,7 @@ final class Game {
         return switch (name) {
             case "DisableRegenEvent" -> "no-regen";
             case "ShrinkingBorderEvent" -> "border";
+            case "BreezeSupplyEvent" -> "breeze";
             default -> name;
         };
     }
@@ -389,6 +391,15 @@ final class Game {
                     if (alive.size() > 1 && border.getSize() > 2) border.setSize(border.getSize() - 1.0);
                 }, delay * 20L, 20L);
                 announce("event.border");
+            }
+            case "BreezeSupplyEvent" -> {
+                for (UUID u : alive) {
+                    Player p = Bukkit.getPlayer(u);
+                    if (p == null) continue;
+                    p.getInventory().addItem(new ItemStack(Material.WIND_CHARGE, 4));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 15 * 20, 0, false, false));
+                }
+                announce("event.breeze");
             }
             default -> { }
         }
@@ -510,6 +521,14 @@ final class Game {
             case "speed" -> p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, levels.get("speed") - 1, false, false));
             case "jump" -> p.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, PotionEffect.INFINITE_DURATION, levels.get("jump") - 1, false, false));
             case "strength" -> p.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, PotionEffect.INFINITE_DURATION, levels.get("strength") - 1, false, false));
+            case "wind" -> {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, PotionEffect.INFINITE_DURATION, 0, false, false));
+                p.getInventory().addItem(new ItemStack(Material.WIND_CHARGE, 8));
+            }
+            case "glow" -> {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, PotionEffect.INFINITE_DURATION, 0, false, false));
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 0, false, false));
+            }
             default -> { }
         }
     }

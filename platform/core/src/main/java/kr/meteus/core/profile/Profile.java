@@ -67,4 +67,11 @@ public final class Profile {
         record = new PlayerRecord(r.uuid(), r.name(), r.nick(), r.skinValue(), r.skinSignature(), settings, r.ranks(),
             r.coins(), r.firstSeen(), r.rulesAgreedAt());
     }
+
+    /** The coin balance as this server knows it (a reward was just written by the same transaction). */
+    public void coins(long coins) {
+        PlayerRecord r = record;
+        record = new PlayerRecord(r.uuid(), r.name(), r.nick(), r.skinValue(), r.skinSignature(), r.settings(), r.ranks(),
+            coins, r.firstSeen(), r.rulesAgreedAt());
+    }
 }

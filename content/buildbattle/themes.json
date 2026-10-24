@@ -164,6 +164,54 @@
     {
       "ko": "옷감",
       "en": "Cloth"
+    },
+    {
+      "ko": "워든",
+      "en": "Warden"
+    },
+    {
+      "ko": "브리즈",
+      "en": "Breeze"
+    },
+    {
+      "ko": "아홀로틀",
+      "en": "Axolotl"
+    },
+    {
+      "ko": "벚꽃 나무",
+      "en": "Cherry Tree"
+    },
+    {
+      "ko": "시련의 회당",
+      "en": "Trial Chambers"
+    },
+    {
+      "ko": "고대 도시",
+      "en": "Ancient City"
+    },
+    {
+      "ko": "창백한 정원",
+      "en": "Pale Garden"
+    },
+    {
+      "ko": "크리킹",
+      "en": "Creaking"
+    },
+    {
+      "ko": "알레이",
+      "en": "Allay"
+    },
+    {
+      "ko": "스니퍼",
+      "en": "Sniffer"
+    },
+    {
+      "ko": "철퇴",
+      "en": "Mace"
+    },
+    {
+      "ko": "삼지창",
+      "en": "Trident"
     }
   ],
   "teams": [
@@ -346,6 +394,30 @@
     {
       "ko": "오락기",
       "en": "Arcade Machine"
+    },
+    {
+      "ko": "시련의 회당",
+      "en": "Trial Chambers"
+    },
+    {
+      "ko": "고대 도시",
+      "en": "Ancient City"
+    },
+    {
+      "ko": "창백한 정원",
+      "en": "Pale Garden"
+    },
+    {
+      "ko": "벚꽃 나무",
+      "en": "Cherry Tree"
+    },
+    {
+      "ko": "워든",
+      "en": "Warden"
+    },
+    {
+      "ko": "브리즈",
+      "en": "Breeze"
     }
   ],
   "gtb": {
@@ -501,6 +573,26 @@
       {
         "ko": "달러",
         "en": "Dollar"
+      },
+      {
+        "ko": "모닥불",
+        "en": "Campfire"
+      },
+      {
+        "ko": "자수정",
+        "en": "Amethyst"
+      },
+      {
+        "ko": "방패",
+        "en": "Shield"
+      },
+      {
+        "ko": "삼지창",
+        "en": "Trident"
+      },
+      {
+        "ko": "대나무",
+        "en": "Bamboo"
       }
     ],
     "medium": [
@@ -607,6 +699,30 @@
       {
         "ko": "책상",
         "en": "Desk"
+      },
+      {
+        "ko": "아홀로틀",
+        "en": "Axolotl"
+      },
+      {
+        "ko": "철퇴",
+        "en": "Mace"
+      },
+      {
+        "ko": "벚꽃 나무",
+        "en": "Cherry Tree"
+      },
+      {
+        "ko": "알레이",
+        "en": "Allay"
+      },
+      {
+        "ko": "석궁",
+        "en": "Crossbow"
+      },
+      {
+        "ko": "피뢰침",
+        "en": "Lightning Rod"
       }
     ],
     "hard": [
@@ -697,6 +813,30 @@
       {
         "ko": "유리잔",
         "en": "Glass"
+      },
+      {
+        "ko": "워든",
+        "en": "Warden"
+      },
+      {
+        "ko": "브리즈",
+        "en": "Breeze"
+      },
+      {
+        "ko": "크리킹",
+        "en": "Creaking"
+      },
+      {
+        "ko": "스니퍼",
+        "en": "Sniffer"
+      },
+      {
+        "ko": "시련의 회당",
+        "en": "Trial Chambers"
+      },
+      {
+        "ko": "고대 도시",
+        "en": "Ancient City"
       }
     ]
   },

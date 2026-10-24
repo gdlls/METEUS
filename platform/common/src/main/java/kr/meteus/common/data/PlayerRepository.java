@@ -1,5 +1,7 @@
 package kr.meteus.common.data;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -8,16 +10,40 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import kr.meteus.common.data.PunishmentRepository.Kind;
+import kr.meteus.common.data.PunishmentRepository.Punishment;
 import kr.meteus.common.db.Database;
 import kr.meteus.common.rank.Rank;
 
 /** Player identity, ranks, settings and coin balance. */
 public final class PlayerRepository {
     public record NameEntry(UUID uuid, String name) {}
+
+    /** What a server needs about a player at join, read (or written) with one round trip. */
+    public record LoginState(Optional<Punishment> ban, ProfileSnapshot profile) {}
+
+    /**
+     * Every column the profile queries read, in one fixed order, so the login statement and the
+     * backend load statement share one reader.
+     */
+    private static final String PROFILE_COLUMNS = """
+            p.uuid, p.name, p.nick, p.skin_value, p.skin_signature, p.settings::text, p.first_seen, p.rules_agreed_at,
+            coalesce((SELECT w.coins FROM wallet w WHERE w.uuid = p.uuid), 0),
+            (SELECT coalesce(json_agg(json_build_array(r.rank, r.source, (extract(epoch FROM r.expires_at) * 1000)::bigint)), '[]'::json)
+               FROM player_rank r WHERE r.uuid = p.uuid)::text,
+            (SELECT coalesce(json_agg(b.blocked), '[]'::json) FROM block b WHERE b.blocker = p.uuid)::text,
+            (SELECT json_build_array(x.id, x.uuid, host(x.ip), x.kind, x.reason, x.issued_by,
+                        (extract(epoch FROM x.issued_at) * 1000)::bigint, (extract(epoch FROM x.expires_at) * 1000)::bigint)
+               FROM punishment x
+              WHERE x.uuid = p.uuid AND x.kind = 'mute' AND x.revoked_at IS NULL
+                AND (x.expires_at IS NULL OR x.expires_at > now())
+              ORDER BY x.expires_at DESC NULLS FIRST LIMIT 1)::text""";
 
     private final Database db;
 
@@ -26,31 +52,122 @@ public final class PlayerRepository {
     }
 
     /**
-     * Called by the proxy on every login: creates the player (and wallet) on first join and refreshes
-     * the name, signed skin and last address. The proxy is the only writer of identity columns.
+     * Creates the player (and wallet) on first join and refreshes the name, signed skin and last
+     * address. The proxy is the only writer of identity columns; it uses {@link #login} which does
+     * this and reads the profile in the same round trip.
      */
     public CompletableFuture<Void> recordLogin(UUID uuid, String name, String skinValue, String skinSignature, String ip) {
-        return db.transaction(c -> {
-            try (PreparedStatement ps = c.prepareStatement("""
+        return login(uuid, name, skinValue, skinSignature, ip).thenApply(state -> null);
+    }
+
+    /**
+     * The whole login in one connection and one round trip: refreshes identity, creates the wallet,
+     * and reads the profile, the active mute, the block list and the active ban together. The proxy
+     * asks for this once per connection; every server move afterwards is served from memory.
+     */
+    public CompletableFuture<LoginState> login(UUID uuid, String name, String skinValue, String skinSignature, String ip) {
+        return db.query(c -> {
+            String sql = """
+                WITH upserted AS (
                     INSERT INTO player (uuid, name, skin_value, skin_signature, last_ip, last_seen)
-                    VALUES (?, ?, ?, ?, ?::inet, now())
+                    VALUES (?::uuid, ?, ?, ?, ?::inet, now())
                     ON CONFLICT (uuid) DO UPDATE SET name = excluded.name,
                         skin_value = COALESCE(excluded.skin_value, player.skin_value),
                         skin_signature = COALESCE(excluded.skin_signature, player.skin_signature),
-                        last_ip = excluded.last_ip, last_seen = now()""")) {
+                        last_ip = excluded.last_ip, last_seen = now()
+                    RETURNING *
+                ), wallet_row AS (
+                    INSERT INTO wallet (uuid) SELECT u.uuid FROM upserted u ON CONFLICT DO NOTHING
+                )
+                """ + "SELECT " + PROFILE_COLUMNS + """
+                    , (SELECT json_build_array(x.id, x.uuid, host(x.ip), x.kind, x.reason, x.issued_by,
+                                (extract(epoch FROM x.issued_at) * 1000)::bigint, (extract(epoch FROM x.expires_at) * 1000)::bigint)
+                         FROM punishment x
+                        WHERE x.kind = 'ban' AND x.revoked_at IS NULL AND (x.expires_at IS NULL OR x.expires_at > now())
+                          AND (x.uuid = p.uuid OR (x.ip IS NOT NULL AND x.ip = ?::inet))
+                        ORDER BY x.expires_at DESC NULLS FIRST LIMIT 1)::text
+                FROM upserted p""";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setObject(1, uuid);
                 ps.setString(2, name);
                 ps.setString(3, skinValue);
                 ps.setString(4, skinSignature);
                 ps.setString(5, ip);
-                ps.executeUpdate();
+                ps.setString(6, ip);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) throw new SQLException("login of " + uuid + " returned no row");
+                    Optional<Punishment> ban = Optional.ofNullable(punishment(rs.getString(13)));
+                    return new LoginState(ban, profile(rs));
+                }
             }
-            try (PreparedStatement ps = c.prepareStatement("INSERT INTO wallet (uuid) VALUES (?) ON CONFLICT DO NOTHING")) {
-                ps.setObject(1, uuid);
-                ps.executeUpdate();
-            }
-            return null;
         });
+    }
+
+    /**
+     * The profile of an existing player in one round trip (profile, mute and blocks); used by a
+     * backend that was not handed a proxy snapshot (a direct connection, or after a reload).
+     */
+    public CompletableFuture<Optional<ProfileSnapshot>> loadFull(UUID uuid) {
+        return db.query(c -> {
+            try (PreparedStatement ps = c.prepareStatement("SELECT " + PROFILE_COLUMNS + " FROM player p WHERE p.uuid = ?")) {
+                ps.setObject(1, uuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(profile(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    /** Columns 1..12 of {@link #PROFILE_COLUMNS}. */
+    private static ProfileSnapshot profile(ResultSet rs) throws SQLException {
+        UUID uuid = rs.getObject(1, UUID.class);
+        String settings = rs.getString(6);
+        Timestamp agreed = rs.getTimestamp(8);
+        PlayerRecord record = new PlayerRecord(uuid, rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+            PlayerSettings.parse(settings), ranks(rs.getString(10)), rs.getLong(9), rs.getTimestamp(7).toInstant(),
+            agreed == null ? null : agreed.toInstant());
+        return new ProfileSnapshot(record, punishment(rs.getString(12)), blocked(rs.getString(11)));
+    }
+
+    private static List<PlayerRecord.RankGrant> ranks(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        List<PlayerRecord.RankGrant> ranks = new ArrayList<>();
+        JsonArray rows = com.google.gson.JsonParser.parseString(json).getAsJsonArray();
+        for (JsonElement element : rows) {
+            JsonArray row = element.getAsJsonArray();
+            Optional<Rank> rank = Rank.byId(row.get(0).getAsString());
+            if (rank.isEmpty()) continue; // a rank removed from the code; ignored, not deleted
+            Instant expires = row.get(2).isJsonNull() ? null : Instant.ofEpochMilli(row.get(2).getAsLong());
+            ranks.add(new PlayerRecord.RankGrant(rank.get(), row.get(1).getAsString(), expires));
+        }
+        return List.copyOf(ranks);
+    }
+
+    private static Set<UUID> blocked(String json) {
+        if (json == null || json.isBlank()) return Set.of();
+        Set<UUID> ids = new HashSet<>();
+        for (JsonElement element : com.google.gson.JsonParser.parseString(json).getAsJsonArray()) {
+            ids.add(UUID.fromString(element.getAsString()));
+        }
+        return Set.copyOf(ids);
+    }
+
+    private static Punishment punishment(String json) throws SQLException {
+        if (json == null || json.isBlank()) return null;
+        JsonArray row = com.google.gson.JsonParser.parseString(json).getAsJsonArray();
+        try {
+            return new Punishment(
+                row.get(0).getAsLong(),
+                row.get(1).isJsonNull() ? null : UUID.fromString(row.get(1).getAsString()),
+                row.get(2).isJsonNull() ? null : row.get(2).getAsString(),
+                Kind.valueOf(row.get(3).getAsString().toUpperCase(java.util.Locale.ROOT)),
+                row.get(4).getAsString(),
+                row.get(5).isJsonNull() ? null : UUID.fromString(row.get(5).getAsString()),
+                Instant.ofEpochMilli(row.get(6).getAsLong()),
+                row.get(7).isJsonNull() ? null : Instant.ofEpochMilli(row.get(7).getAsLong()));
+        } catch (RuntimeException e) {
+            throw new SQLException("bad punishment json: " + json, e);
+        }
     }
 
     public CompletableFuture<Optional<PlayerRecord>> load(UUID uuid) {

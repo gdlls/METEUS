@@ -177,7 +177,7 @@ public class CraftServer extends VersionSupport {
       }
 
       String type = itemStack.getType().name();
-      return type.endsWith("_SWORD");
+      return type.endsWith("_SWORD") || type.endsWith("_SPEAR");
    }
 
    public boolean isAxe(org.bukkit.inventory.ItemStack itemStack) {

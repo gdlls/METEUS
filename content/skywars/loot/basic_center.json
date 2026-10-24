@@ -21,6 +21,26 @@
         },
         {
           "type": "IRON_SWORD"
+        },
+        {
+          "type": "IRON_SPEAR",
+          "enchants": {
+            "lunge": 1
+          }
+        },
+        {
+          "type": "CROSSBOW",
+          "enchants": {
+            "quick_charge": 1
+          }
+        },
+        {
+          "type": "SHIELD",
+          "uses": 80
+        },
+        {
+          "type": "WIND_CHARGE",
+          "amount": 4
         }
       ]
     },

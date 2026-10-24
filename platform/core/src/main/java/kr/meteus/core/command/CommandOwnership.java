@@ -75,6 +75,20 @@ public final class CommandOwnership implements Listener {
                 ctx.getSource().getSender().sendMessage("draining");
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             }))
+            // Tick cost of this instance, in the format tools/perf.py parses.
+            .then(io.papermc.paper.command.brigadier.Commands.literal("mspt").executes(ctx -> {
+                var server = net.minecraft.server.MinecraftServer.getServer();
+                long tickInterval = server.tickRateManager().nanosecondsPerTick();
+                double avg5 = server.tickTimes5s.getMSPTData(null, tickInterval).avg();
+                double avg10 = server.tickTimes10s.getMSPTData(null, tickInterval).avg();
+                double[] tps = org.bukkit.Bukkit.getTPS();
+                ctx.getSource().getSender().sendMessage(String.format(java.util.Locale.ROOT,
+                    "mspt avg5s=%.3f avg10s=%.3f tps1m=%.2f tps5m=%.2f players=%d chunks=%d entities=%d",
+                    avg5, avg10, tps[0], tps[1], org.bukkit.Bukkit.getOnlinePlayers().size(),
+                    org.bukkit.Bukkit.getWorlds().stream().mapToInt(w -> w.getLoadedChunks().length).sum(),
+                    org.bukkit.Bukkit.getWorlds().stream().mapToInt(w -> w.getEntities().size()).sum()));
+                return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+            }))
             // Who is exempt from which anticheat checks right now, and the combat attributes games change.
             .then(io.papermc.paper.command.brigadier.Commands.literal("anticheat")
                 .then(io.papermc.paper.command.brigadier.Commands.argument("player", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {

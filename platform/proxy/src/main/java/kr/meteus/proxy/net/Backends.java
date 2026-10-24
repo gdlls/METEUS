@@ -90,4 +90,18 @@ public final class Backends {
         body.add("instances", instances);
         return body;
     }
+
+    /**
+     * A cheap value that changes when anything the network view shows changes (the player count, a
+     * linked backend, its role, its player count). The proxy only broadcasts when this differs, so
+     * a quiet network does not send an unchanged snapshot every second; the sum is order
+     * independent because backends live in a concurrent map.
+     */
+    public int fingerprint() {
+        int hash = proxy.getPlayerCount();
+        for (Backend b : linked.values()) {
+            hash += b.instance().hashCode() * 31 + b.role().hashCode() * 7 + b.players();
+        }
+        return hash;
+    }
 }

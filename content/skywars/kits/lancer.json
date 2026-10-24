@@ -1,0 +1,31 @@
+{
+  "id": "lancer",
+  "name": "창기사",
+  "icon": "IRON_SPEAR",
+  "armor": [
+    {
+      "type": "CHAINMAIL_BOOTS"
+    },
+    {
+      "type": "CHAINMAIL_LEGGINGS"
+    },
+    {
+      "type": "IRON_CHESTPLATE"
+    },
+    {
+      "type": "IRON_HELMET"
+    }
+  ],
+  "items": [
+    {
+      "type": "IRON_SPEAR",
+      "enchants": {
+        "lunge": 2
+      }
+    },
+    {
+      "type": "COOKED_BEEF",
+      "amount": 4
+    }
+  ]
+}

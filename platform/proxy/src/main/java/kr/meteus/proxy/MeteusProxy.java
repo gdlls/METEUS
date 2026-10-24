@@ -81,7 +81,7 @@ public final class MeteusProxy {
         players = new PlayerRepository(database);
         punishments = new PunishmentRepository(database);
         social = new SocialRepository(database);
-        profiles = new Profiles(players, punishments);
+        profiles = new Profiles(players);
         backends = new Backends(proxy, config.lobbySoftCap());
         parties = new kr.meteus.proxy.party.Parties();
         partyCommand = new kr.meteus.proxy.command.PartyCommand(this);
@@ -129,8 +129,23 @@ public final class MeteusProxy {
             }
         }, "meteus");
 
-        proxy.getScheduler().buildTask(this, () -> link.broadcast("network", backends.snapshot()))
-            .repeat(1, TimeUnit.SECONDS).schedule();
+        // The network view only goes out when it changed (someone joined, left or a backend linked);
+        // a quiet network refreshes every 10 s so a missed change cannot stay wrong. The frame is
+        // encoded once for all backends by LinkServer.broadcast.
+        proxy.getScheduler().buildTask(this, new Runnable() {
+            private int lastFingerprint = Integer.MIN_VALUE;
+            private long lastSent;
+
+            @Override
+            public void run() {
+                int fingerprint = backends.fingerprint();
+                long now = System.currentTimeMillis();
+                if (fingerprint == lastFingerprint && now - lastSent < 10_000) return;
+                lastFingerprint = fingerprint;
+                lastSent = now;
+                link.broadcast("network", backends.snapshot());
+            }
+        }).repeat(1, TimeUnit.SECONDS).schedule();
     }
 
     private void register(CommandManager manager, SimpleCommand command, String name, String... aliases) {

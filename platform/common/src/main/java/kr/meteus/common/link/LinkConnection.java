@@ -99,12 +99,14 @@ public final class LinkConnection implements AutoCloseable {
     }
 
     void write(LinkMessage message) {
-        byte[] bytes = message.toJson().toString().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MAX_FRAME) throw new IllegalArgumentException("link frame too large: " + message.type());
+        writeFrame(message.encode());
+    }
+
+    /** Writes an already encoded frame (a broadcast encodes once for every backend). */
+    void writeFrame(byte[] frame) {
         synchronized (out) {
             try {
-                out.writeInt(bytes.length);
-                out.write(bytes);
+                out.write(frame);
                 out.flush();
             } catch (IOException e) {
                 close();

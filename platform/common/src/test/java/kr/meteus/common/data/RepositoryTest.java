@@ -213,4 +213,78 @@ class RepositoryTest {
         assertEquals(1, standing.place());
         assertTrue(stats.standing(b, null, "pvp", "kills").get().isEmpty());
     }
+
+    @Test
+    void loginReturnsTheWholeProfileInOneQuery() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        PlayerRepository players = new PlayerRepository(db);
+        PunishmentRepository punishments = new PunishmentRepository(db);
+        SocialRepository social = new SocialRepository(db);
+        UUID uuid = UUID.randomUUID(), blocked = player("Blocked");
+        PlayerRepository.LoginState first = players.login(uuid, "One", "skin", "sig", "10.1.1.1").get();
+        assertTrue(first.ban().isEmpty());
+        assertEquals("One", first.profile().record().name());
+        assertEquals(0, first.profile().record().coins());
+        assertTrue(first.profile().blocked().isEmpty());
+
+        players.grantRank(uuid, Rank.VIP, "purchase", null, null).get();
+        new Wallets(db).change(uuid, 250, "test", "seed").get();
+        punishments.issue(uuid, null, PunishmentRepository.Kind.MUTE, "욕설", null, Instant.now().plus(Duration.ofHours(1))).get();
+        social.block(uuid, blocked).get();
+        PlayerRepository.LoginState second = players.login(uuid, "OneRenamed", null, null, "10.1.1.2").get();
+        assertEquals("OneRenamed", second.profile().record().name());
+        assertEquals("skin", second.profile().record().skinValue()); // kept when the login has none
+        assertEquals(250, second.profile().record().coins());
+        assertEquals(Rank.VIP, second.profile().record().rank(Instant.now()));
+        assertEquals("욕설", second.profile().mute().reason());
+        assertEquals(java.util.Set.of(blocked), second.profile().blocked());
+
+        punishments.issue(uuid, null, PunishmentRepository.Kind.BAN, "핵", null, null).get();
+        assertEquals("핵", players.login(uuid, "One", null, null, "10.9.9.9").get().ban().orElseThrow().reason());
+        // The fallback a backend uses when it was not handed a push: one query, same content.
+        ProfileSnapshot loaded = players.loadFull(uuid).get().orElseThrow();
+        assertEquals(250, loaded.record().coins());
+        assertEquals("욕설", loaded.mute().reason());
+        assertEquals(java.util.Set.of(blocked), loaded.blocked());
+        assertTrue(players.login(UUID.randomUUID(), "Fresh", null, null, "10.2.2.2").get().ban().isEmpty());
+    }
+
+    @Test
+    void profileSnapshotSurvivesTheControlLink() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        PlayerRepository players = new PlayerRepository(db);
+        UUID uuid = player("Linky");
+        players.grantRank(uuid, Rank.VIP, "purchase", null, Instant.now().plus(Duration.ofDays(3))).get();
+        new Wallets(db).change(uuid, 777, "test", "seed").get();
+        ProfileSnapshot snapshot = players.loadFull(uuid).get().orElseThrow();
+        ProfileSnapshot copy = ProfileSnapshot.fromJson(snapshot.toJson());
+        assertEquals(snapshot.record().uuid(), copy.record().uuid());
+        assertEquals(snapshot.record().name(), copy.record().name());
+        assertEquals(snapshot.record().coins(), copy.record().coins());
+        assertEquals(snapshot.record().ranks().getFirst().rank(), copy.record().ranks().getFirst().rank());
+        assertEquals(snapshot.record().ranks().getFirst().expiresAt(), copy.record().ranks().getFirst().expiresAt());
+        assertTrue(copy.blocked().isEmpty());
+        assertTrue(copy.mute() == null);
+    }
+
+    @Test
+    void questProgressFlushesInBatches() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        QuestRepository quests = new QuestRepository(db);
+        Wallets wallets = new Wallets(db);
+        UUID a = player("BatchA"), b = player("BatchB");
+        var first = quests.flush(List.of(
+            new QuestRepository.Delta(a, "bw_beds", "2026-10-24", 1, 2, 500),
+            new QuestRepository.Delta(b, "bw_beds", "2026-10-24", 5, 2, 500))).get();
+        assertEquals(List.of(new QuestRepository.Completed(b, "bw_beds")), first); // only B reached the goal
+        assertEquals(0L, wallets.balance(a).get());
+        assertEquals(500L, wallets.balance(b).get());
+        // More progress for A reaches the goal; a repeated flush of the same delta pays nothing twice.
+        assertEquals(List.of(new QuestRepository.Completed(a, "bw_beds")),
+            quests.flush(List.of(new QuestRepository.Delta(a, "bw_beds", "2026-10-24", 9, 2, 500))).get());
+        assertEquals(500L, wallets.balance(a).get());
+        assertTrue(quests.flush(List.of(new QuestRepository.Delta(a, "bw_beds", "2026-10-24", 9, 2, 500))).get().isEmpty());
+        assertEquals(500L, wallets.balance(a).get());
+        assertEquals(2, quests.load(a, List.<String[]>of(new String[] {"bw_beds", "2026-10-24"})).get().get("bw_beds").progress());
+    }
 }

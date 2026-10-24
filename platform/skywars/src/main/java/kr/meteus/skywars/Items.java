@@ -44,7 +44,14 @@ final class Items {
         List<Content.Item> items = kit.items();
         if (items == null) return;
         for (int slot = 0; slot < items.size() && slot < 36; slot++) {
-            if (items.get(slot) != null) player.getInventory().setItem(slot, items.get(slot).stack());
+            if (items.get(slot) == null) continue;
+            ItemStack stack = items.get(slot).stack();
+            if ((stack.getType() == Material.SHIELD || stack.getType() == Material.TOTEM_OF_UNDYING)
+                    && player.getInventory().getItemInOffHand().getType() == Material.AIR) {
+                player.getInventory().setItemInOffHand(stack);
+            } else {
+                player.getInventory().setItem(slot, stack);
+            }
         }
     }
 }

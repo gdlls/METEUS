@@ -47,6 +47,32 @@ public class FireballListener implements Listener {
 
     @EventHandler
     public void fireballHit(ProjectileHitEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.AbstractWindCharge windCharge) {
+            if (!(windCharge.getShooter() instanceof Player source)) return;
+            IArena arena = Arena.getArenaByPlayer(source);
+            if (arena == null) return;
+            ITeam sourceTeam = arena.getTeam(source);
+            if (sourceTeam == null) return;
+            Location loc = windCharge.getLocation();
+            World w = loc.getWorld();
+            if (w == null) return;
+            for (Entity entity : w.getNearbyEntities(loc, 4.5, 4.5, 4.5)) {
+                if (!(entity instanceof Player player)) continue;
+                if (!getAPI().getArenaUtil().isPlaying(player)) continue;
+                kr.meteus.core.MeteusCore.get().anticheat().exemptForTicks(player, 60);
+                ITeam playerTeam = arena.getTeam(player);
+                if (playerTeam != null && !playerTeam.equals(sourceTeam)) {
+                    LastHit lh = LastHit.getLastHit(player);
+                    if (lh != null) {
+                        lh.setDamager(source);
+                        lh.setTime(System.currentTimeMillis());
+                    } else {
+                        new LastHit(player, source, System.currentTimeMillis());
+                    }
+                }
+            }
+            return;
+        }
         if(!(e.getEntity() instanceof Fireball)) return;
         Location location = e.getEntity().getLocation();
 
@@ -121,6 +147,7 @@ public class FireballListener implements Listener {
 
     @EventHandler
     public void fireballDirectHit(EntityDamageByEntityEvent e) {
+        if (e.getDamager() instanceof org.bukkit.entity.AbstractWindCharge) return;
         if(!(e.getDamager() instanceof Fireball)) return;
         if(!(e.getEntity() instanceof Player)) return;
 
@@ -131,6 +158,7 @@ public class FireballListener implements Listener {
 
     @EventHandler
     public void fireballPrime(ExplosionPrimeEvent e) {
+        if (e.getEntity() instanceof org.bukkit.entity.AbstractWindCharge) return;
         if(!(e.getEntity() instanceof Fireball)) return;
         ProjectileSource shooter = ((Fireball)e.getEntity()).getShooter();
         if(!(shooter instanceof Player)) return;
@@ -139,6 +167,44 @@ public class FireballListener implements Listener {
         if(Arena.getArenaByPlayer(player) == null) return;
 
         e.setFire(fireballMakeFire);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onWindKnockback(com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent e) {
+        if (!(e.getHitBy() instanceof org.bukkit.entity.AbstractWindCharge wc)) return;
+        if (!(e.getEntity() instanceof Player target)) return;
+        if (!(wc.getShooter() instanceof Player shooter)) return;
+        if (target.equals(shooter)) return;
+        IArena arena = Arena.getArenaByPlayer(shooter);
+        if (arena == null) return;
+        ITeam shooterTeam = arena.getTeam(shooter);
+        if (shooterTeam != null && shooterTeam.equals(arena.getTeam(target))) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTridentLaunch(org.bukkit.event.entity.ProjectileLaunchEvent e) {
+        if (!(e.getEntity() instanceof org.bukkit.entity.Trident trident)) return;
+        if (!(trident.getShooter() instanceof Player shooter)) return;
+        IArena arena = Arena.getArenaByPlayer(shooter);
+        if (arena == null) return;
+        if (!trident.getItemStack().containsEnchantment(org.bukkit.enchantments.Enchantment.LOYALTY)) return;
+        int killY = arena.getConfig().getInt(ConfigPath.ARENA_Y_LEVEL_KILL);
+        org.bukkit.Bukkit.getScheduler().runTaskTimer(com.andrei1058.bedwars.BedWars.plugin, task -> {
+            if (!trident.isValid() || trident.isDead() || trident.isInBlock()) {
+                task.cancel();
+                return;
+            }
+            if (trident.getLocation().getY() < killY) {
+                task.cancel();
+                if (arena.isPlayer(shooter) && !arena.isReSpawning(shooter)) {
+                    shooter.getInventory().addItem(trident.getItemStack());
+                    shooter.playSound(shooter.getLocation(), org.bukkit.Sound.ITEM_TRIDENT_RETURN, 1.0f, 1.0f);
+                }
+                trident.remove();
+            }
+        }, 5L, 5L);
     }
 
 }
