@@ -221,6 +221,26 @@ public final class MeteusCore extends JavaPlugin {
 
     public kr.meteus.core.parkour.Parkours parkours() { return parkours; }
 
+    private final java.util.List<java.util.function.Consumer<org.bukkit.entity.Player>> gameLeaveHooks = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public void registerGameLeaveHook(java.util.function.Consumer<org.bukkit.entity.Player> hook) {
+        gameLeaveHooks.add(hook);
+    }
+
+    /** Cleans up active parkour runs and invokes registered game-leave hooks for other modules. */
+    public void leaveActiveGames(org.bukkit.entity.Player player) {
+        if (parkours != null) {
+            parkours.leave(player);
+        }
+        for (var hook : gameLeaveHooks) {
+            try {
+                hook.accept(player);
+            } catch (Throwable t) {
+                getLogger().log(java.util.logging.Level.WARNING, "Error running game leave hook for " + player.getName(), t);
+            }
+        }
+    }
+
     public kr.meteus.core.anticheat.Anticheat anticheat() { return anticheat; }
 
     public kr.meteus.core.quest.Quests quests() { return quests; }

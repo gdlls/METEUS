@@ -71,6 +71,7 @@ final class Game {
     private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Plate> decay = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
     private final List<Plate> duePlates = new ArrayList<>();
     private final BukkitTask decayTask;
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
 
     /** A plate, the sand under it and the TNT under that, all scheduled to fall at {@code dueTick}. */
     private record Plate(long dueTick, Block plate, Block sand, Block tnt, long plateKey, long sandKey, long tntKey,
@@ -148,9 +149,19 @@ final class Game {
         plugin.games().untrack(u);
         p.hideBossBar(bar);
         air.remove(u);
-        if (state == State.PLAYING && alive.contains(u)) eliminate(p, false);
-        alive.remove(u);
+        boolean wasAlive = alive.remove(u);
         broadcast(plugin.msg("game.left", Messages.arg("name", p.getName()), Messages.arg("count", players()), Messages.arg("max", arena.maxPlayers())));
+        if (everyone.isEmpty()) {
+            close();
+            return;
+        }
+        if (state == State.PLAYING && wasAlive) {
+            out.add(u);
+            broadcast(plugin.msg("game.eliminated", Messages.arg("name", p.getName()), Messages.arg("left", alive.size())));
+            if (alive.size() <= 1) end(alive.isEmpty() ? null : alive.iterator().next());
+        } else if (state == State.PREGAME && wasAlive) {
+            if (alive.size() <= 1) end(alive.isEmpty() ? null : alive.iterator().next());
+        }
     }
 
     private static void reset(Player p) {
@@ -196,6 +207,10 @@ final class Game {
                 if (timer <= 5) broadcast(plugin.msg("game.starting", Messages.arg("seconds", timer)));
             }
             case PREGAME -> {
+                if (alive.size() <= 1) {
+                    end(alive.isEmpty() ? null : alive.iterator().next());
+                    return;
+                }
                 timer--;
                 if (timer <= 0) {
                     play();
@@ -263,10 +278,11 @@ final class Game {
     void walk(Location at) {
         if (state != State.PLAYING) return;
         Block plate = at.getBlock();
+        long key = plate.getBlockKey();
+        if (falling.contains(key)) return;
         Block sand = plate.getRelative(0, -1, 0);
         Block tnt = plate.getRelative(0, -2, 0);
         if (sand.getType().isAir() || tnt.getType() != Material.TNT) return;
-        long key = plate.getBlockKey();
         if (!falling.add(key)) return;
         decay.put(key, new Plate(Bukkit.getCurrentTick() + plugin.content().settings.blockFallDelay(),
             plate, sand, tnt, key, sand.getBlockKey(), tnt.getBlockKey(), sand.getBlockData(),
@@ -439,9 +455,11 @@ final class Game {
     }
 
     void close() {
-        task.cancel();
-        decayTask.cancel();
+        if (!closed.compareAndSet(false, true)) return;
+        if (task != null) task.cancel();
+        if (decayTask != null) decayTask.cancel();
         decay.clear();
+        plugin.games().closed(this);
         for (UUID u : new ArrayList<>(everyone)) {
             Player p = Bukkit.getPlayer(u);
             plugin.games().untrack(u);
@@ -452,7 +470,10 @@ final class Game {
         }
         everyone.clear();
         for (Player p : world.getPlayers()) plugin.lobby().send(p);
-        plugin.games().closed(this);
-        MeteusCore.get().worlds().release(world);
+        try {
+            MeteusCore.get().worlds().releaseQuietly(world);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to release world " + world.getName() + ": " + t);
+        }
     }
 }

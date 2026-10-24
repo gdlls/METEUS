@@ -48,6 +48,11 @@ final class BridgeListener implements Listener {
         this.plugin = plugin;
     }
 
+    void clearCooldowns(UUID uuid) {
+        portalCooldown.remove(uuid);
+        bowReady.remove(uuid);
+    }
+
     private Game game(Player p) {
         return plugin.games().of(p).orElse(null);
     }
@@ -144,8 +149,9 @@ final class BridgeListener implements Listener {
         if (g.portals.get(own).contains(to)) {
             portalCooldown.put(p.getUniqueId(), now);
             p.sendMessage(plugin.msg("game.own-portal"));
+            int currentRound = g.round;
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (p.isOnline() && game(p) == g && playing(g) && g.portals.get(own).containsWithMargin(p.getLocation(), 1)) p.setHealth(0);
+                if (p.isOnline() && game(p) == g && playing(g) && g.round == currentRound && g.portals.get(own).containsWithMargin(p.getLocation(), 1)) p.setHealth(0);
             }, 60L);
             return;
         }

@@ -44,6 +44,7 @@ import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -78,11 +79,13 @@ final class LobbyListener implements Listener {
         if (event.join()) {
             welcome(player, profile);
         }
-        applyFlight(player, profile);
+        if (!lobby.core().parkours().active(player)) {
+            applyFlight(player, profile);
+            giveHotbar(player);
+        }
         if (profile.settings().flag(PlayerSettings.Key.HIDE_PLAYERS)) hiding.add(player.getUniqueId());
         else hiding.remove(player.getUniqueId());
         refreshVisibility(player);
-        giveHotbar(player);
     }
 
     private void welcome(Player player, Profile profile) {
@@ -143,6 +146,7 @@ final class LobbyListener implements Listener {
     }
 
     void applyFlight(Player player, Profile profile) {
+        if (lobby.core().parkours().active(player)) return;
         boolean fly = profile.rank().canFly() && profile.settings().flag(PlayerSettings.Key.LOBBY_FLY);
         // Everyone may double-jump: flight is allowed, and the toggle turns into a jump unless they may fly.
         player.setAllowFlight(true);
@@ -265,6 +269,8 @@ final class LobbyListener implements Listener {
         if (profile == null) return;
         if (profile.rank().canFly() && profile.settings().flag(PlayerSettings.Key.LOBBY_FLY)) return; // real flight
         event.setCancelled(true);
+        player.setFlying(false);
+        player.setAllowFlight(false);
         if (!event.isFlying()) return;
         long now = System.currentTimeMillis();
         LobbyConfig.DoubleJump jump = lobby.config().doubleJump();
@@ -274,6 +280,17 @@ final class LobbyListener implements Listener {
         lobby.core().anticheat().exemptForTicks(player, 60);
         player.setVelocity(player.getLocation().getDirection().multiply(jump.power()).setY(jump.powerY()));
         player.playSound(Sound.sound(org.bukkit.Sound.ENTITY_BAT_TAKEOFF, Sound.Source.PLAYER, 1f, 1f));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (!event.hasChangedBlock()) return;
+        Player player = event.getPlayer();
+        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (lobby.core().parkours().active(player)) return;
+        if (player.isOnGround() && !player.getAllowFlight()) {
+            player.setAllowFlight(true);
+        }
     }
 
     // ---- protection (DeluxeHub world_settings) -----------------------------------------------------

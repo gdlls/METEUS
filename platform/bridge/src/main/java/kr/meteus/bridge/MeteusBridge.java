@@ -31,6 +31,7 @@ public final class MeteusBridge extends JavaPlugin {
     private Messages text;
     private Games games;
     private BridgeLobby lobby;
+    private BridgeListener listener;
     private final Map<UUID, Map<String, Long>> stats = new ConcurrentHashMap<>();
 
     @Override
@@ -46,7 +47,9 @@ public final class MeteusBridge extends JavaPlugin {
         games = new Games(this);
         lobby = new BridgeLobby(this, lobbyWorld);
         lobby.start();
-        getServer().getPluginManager().registerEvents(new BridgeListener(this), this);
+        listener = new BridgeListener(this);
+        getServer().getPluginManager().registerEvents(listener, this);
+        core.registerGameLeaveHook(games::leave);
         core.sidebars().provider(this::owns, new BridgeBoard(this));
         core.chat().scope(this::owns, new ChatService.Scope() {
             @Override
@@ -170,6 +173,10 @@ public final class MeteusBridge extends JavaPlugin {
 
     BridgeLobby lobby() {
         return lobby;
+    }
+
+    BridgeListener listener() {
+        return listener;
     }
 
     Component msg(String key, TagResolver... args) {

@@ -133,8 +133,11 @@ final class KitEditor {
         if (!player.isOnline()) return;
         if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ChestMenu) return; // reopened (reset)
         player.setItemOnCursor(null);
-        player.getInventory().clear();
-        pvp.hub().giveItems(player);
+        var data = pvp.players().get(player);
+        if (data != null && data.state == PvpPlayers.State.HUB) {
+            player.getInventory().clear();
+            pvp.hub().giveItems(player);
+        }
     }
 
     private ItemStack pane(Material material, String nameKey) {

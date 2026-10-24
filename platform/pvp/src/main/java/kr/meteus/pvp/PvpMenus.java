@@ -49,7 +49,7 @@ final class PvpMenus {
         for (Kit kit : Kit.values()) {
             Rating rating = data.rating(kit);
             d.button(pvp.msg(kit == queued ? "menu.kit.selected" : "menu.kit", Messages.arg("kit", kit.display())),
-                pvp.msg("menu.queue.tip", Messages.arg("waiting", pvp.duels().queued(kit)), Messages.arg("playing", pvp.duels().playing(kit) * 2),
+                pvp.msg("menu.queue.tip", Messages.arg("waiting", pvp.duels().queued(kit)), Messages.arg("playing", pvp.duels().playing(kit)),
                     Messages.arg("elo", rating.elo()), Messages.styled("tier", tier(rating))),
                 100, (p, r) -> pvp.duels().toggleQueue(p, kit));
         }

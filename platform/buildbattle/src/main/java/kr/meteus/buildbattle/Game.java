@@ -82,6 +82,7 @@ final class Game {
     final List<UUID> guessed = new ArrayList<>();
     final Set<Integer> revealed = new HashSet<>();
     List<Content.Theme> offered = List.of();
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
 
     Game(MeteusBuildBattle plugin, Content.Arena arena, World world) {
         this.plugin = plugin;
@@ -170,11 +171,17 @@ final class Game {
         p.hideBossBar(bar);
         p.resetPlayerTime();
         p.resetPlayerWeather();
+        p.setCollidable(true);
         Plot plot = plotOf.remove(u);
         if (plot != null) plot.members.remove(u);
-        themeVoteOf.remove(u);
+        Content.Theme votedTheme = themeVoteOf.remove(u);
+        if (votedTheme != null) themeVotes.merge(votedTheme, -1, Integer::sum);
         voteOf.remove(u);
         broadcast(plugin.msg("game.left", Messages.arg("name", p.getName()), Messages.arg("count", players()), Messages.arg("max", arena.maxPlayers())));
+        if (everyone.isEmpty()) {
+            close();
+            return;
+        }
         if (state == State.WAITING || state == State.STARTING || state == State.ENDING) return;
         if (arena.gtb() && u.equals(builder) && state == State.GTB_BUILD) timer = 1;
         builders.remove(u);
@@ -772,9 +779,11 @@ final class Game {
     }
 
     void close() {
-        task.cancel();
+        if (!closed.compareAndSet(false, true)) return;
+        if (task != null) task.cancel();
         if (particlesTask != null) particlesTask.cancel();
         if (arena.floorNpcs() != null) for (int i = 0; i < arena.floorNpcs().size(); i++) MeteusCore.get().npcs().remove(npcId(i));
+        plugin.games().closed(this);
         for (UUID u : new ArrayList<>(everyone)) {
             Player p = Bukkit.getPlayer(u);
             plugin.games().untrack(u);
@@ -788,8 +797,11 @@ final class Game {
         }
         everyone.clear();
         for (Player p : world.getPlayers()) plugin.lobby().send(p);
-        plugin.games().closed(this);
-        MeteusCore.get().worlds().release(world);
+        try {
+            MeteusCore.get().worlds().releaseQuietly(world);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to release world " + world.getName() + ": " + t);
+        }
     }
 
     Material floorMaterial() {

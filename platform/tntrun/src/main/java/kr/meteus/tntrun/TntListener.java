@@ -88,7 +88,7 @@ final class TntListener implements Listener {
                     if (!inside) Bukkit.getScheduler().runTask(plugin, () -> p.teleport(g.arena.start().at(g.world)));
                 } else if (!inside) {
                     g.eliminate(p, true);
-                } else {
+                } else if (event.hasChangedBlock()) {
                     g.walk(event.getTo());
                 }
             }

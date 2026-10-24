@@ -317,8 +317,11 @@ final class VanillaEditor {
         if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ChestMenu) return;
         sessions.remove(player.getUniqueId());
         player.setItemOnCursor(null);
-        player.getInventory().clear();
-        pvp.hub().giveItems(player);
+        var data = pvp.players().get(player);
+        if (data != null && data.state == PvpPlayers.State.HUB) {
+            player.getInventory().clear();
+            pvp.hub().giveItems(player);
+        }
     }
 
     void quit(Player player) {

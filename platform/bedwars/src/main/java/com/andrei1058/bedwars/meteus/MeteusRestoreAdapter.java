@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import kr.meteus.core.MeteusCore;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 
@@ -32,6 +33,7 @@ public final class MeteusRestoreAdapter extends RestoreAdapter {
             World existing = Bukkit.getWorld(a.getWorldName());
             if (existing != null) {
                 a.init(existing);
+                if (TEAMS != null) a.setTeamAssigner(TEAMS.assigner());
                 return;
             }
             String map = MeteusCore.get().worlds().findMap(a.getArenaName());
@@ -70,8 +72,12 @@ public final class MeteusRestoreAdapter extends RestoreAdapter {
         if (world == null) return;
         // Anyone left behind (spectators, late respawns) goes to the BedWars lobby first.
         World lobby = Bukkit.getWorld(com.andrei1058.bedwars.BedWars.getLobbyWorld());
-        world.getPlayers().forEach(p -> p.teleport(lobby != null ? lobby.getSpawnLocation() : Bukkit.getWorlds().getFirst().getSpawnLocation()));
-        MeteusCore.get().worlds().release(world);
+        Location spawn = lobby != null ? lobby.getSpawnLocation() : Bukkit.getWorlds().getFirst().getSpawnLocation();
+        world.getPlayers().forEach(p -> {
+            if (p.isDead()) p.spigot().respawn();
+            p.teleport(spawn);
+        });
+        MeteusCore.get().worlds().releaseQuietly(world);
     }
 
     @Override

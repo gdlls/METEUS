@@ -18,20 +18,27 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingPlaceEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -144,18 +151,105 @@ final class BbListener implements Listener {
     }
 
     private Plot plotAt(Block b) {
-        if (!b.getWorld().getName().startsWith("bb_")) return null;
-        for (Game g : gamesIn(b)) for (Plot plot : g.plots) if (plot.contains(b.getX(), b.getY(), b.getZ())) return plot;
+        Game g = plugin.games().game(b.getWorld());
+        if (g == null) return null;
+        for (Plot plot : g.plots) {
+            if (plot.contains(b.getX(), b.getY(), b.getZ())) return plot;
+        }
         return null;
     }
 
-    private java.util.List<Game> gamesIn(Block b) {
-        java.util.List<Game> list = new java.util.ArrayList<>();
-        for (Player p : b.getWorld().getPlayers()) {
-            Game g = game(p);
-            if (g != null && g.world.equals(b.getWorld()) && !list.contains(g)) list.add(g);
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHangingPlace(HangingPlaceEvent event) {
+        Player p = event.getPlayer();
+        if (p == null || !plugin.owns(p)) return;
+        if (game(p) == null) {
+            if (!staff(p)) event.setCancelled(true);
+            return;
         }
-        return list;
+        if (!mayBuild(p, event.getEntity().getLocation().getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakByEntityEvent event) {
+        if (!(event.getRemover() instanceof Player p)) {
+            if (event.getEntity().getWorld().getName().startsWith("bb_")) event.setCancelled(true);
+            return;
+        }
+        if (!plugin.owns(p)) return;
+        if (game(p) == null) {
+            if (!staff(p)) event.setCancelled(true);
+            return;
+        }
+        if (!mayBuild(p, event.getEntity().getLocation().getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityDamage(EntityDamageByEntityEvent event) {
+        if (!event.getEntity().getWorld().getName().startsWith("bb_")) return;
+        if (!(event.getDamager() instanceof Player p)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!plugin.owns(p)) return;
+        if (game(p) == null) {
+            if (!staff(p)) event.setCancelled(true);
+            return;
+        }
+        if (!mayBuild(p, event.getEntity().getLocation().getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInteractEntity(PlayerInteractEntityEvent event) {
+        Player p = event.getPlayer();
+        if (!plugin.owns(p)) return;
+        if (game(p) == null) {
+            if (!staff(p)) event.setCancelled(true);
+            return;
+        }
+        if (!mayBuild(p, event.getRightClicked().getLocation().getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onArmorStandManipulate(PlayerArmorStandManipulateEvent event) {
+        Player p = event.getPlayer();
+        if (!plugin.owns(p)) return;
+        if (game(p) == null) {
+            if (!staff(p)) event.setCancelled(true);
+            return;
+        }
+        if (!mayBuild(p, event.getRightClicked().getLocation().getBlock())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onProjectileLaunch(ProjectileLaunchEvent event) {
+        if (!(event.getEntity().getShooter() instanceof Player p)) return;
+        if (!plugin.owns(p) || game(p) == null) return;
+        Game g = game(p);
+        if (g.state != Game.State.BUILD && g.state != Game.State.GTB_BUILD) {
+            event.setCancelled(true);
+            return;
+        }
+        Plot plot = g.plotOf.get(p.getUniqueId());
+        if (plot == null || !plot.contains(event.getEntity().getLocation().getBlockX(), event.getEntity().getLocation().getBlockY(), event.getEntity().getLocation().getBlockZ())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onDispense(BlockDispenseEvent event) {
+        if (!event.getBlock().getWorld().getName().startsWith("bb_")) return;
+        Plot plot = plotAt(event.getBlock());
+        if (plot == null) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getBlock().getBlockData() instanceof org.bukkit.block.data.Directional dir) {
+            Block to = event.getBlock().getRelative(dir.getFacing());
+            if (!plot.contains(to.getX(), to.getY(), to.getZ())) {
+                event.setCancelled(true);
+            }
+        }
     }
 
     /** Water and lava stay in their plot; pistons never push out of it; nothing explodes. */

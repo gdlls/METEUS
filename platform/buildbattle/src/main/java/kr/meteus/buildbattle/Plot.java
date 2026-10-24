@@ -96,8 +96,9 @@ final class Plot {
         }
         floor(w, floor);
         particles.clear();
-        for (Entity e : new ArrayList<>(w.getEntities())) {
-            if (!(e instanceof Player) && containsWithMargin(e.getLocation(), 1) && !e.getPersistentDataContainer().getKeys().stream()
+        org.bukkit.util.BoundingBox box = new org.bukkit.util.BoundingBox(minX - 1, minY, minZ - 1, maxX + 1, maxY + 1, maxZ + 1);
+        for (Entity e : w.getNearbyEntities(box)) {
+            if (!(e instanceof Player) && !e.getPersistentDataContainer().getKeys().stream()
                 .anyMatch(k -> k.getNamespace().equals("meteus"))) e.remove();
         }
         mobs = 0;

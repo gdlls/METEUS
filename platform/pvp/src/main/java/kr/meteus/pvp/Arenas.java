@@ -55,7 +55,7 @@ final class Arenas {
             // Anyone still inside (spectators, late respawns) goes back to the hub first.
             MeteusPvp.get().hub().send(player);
         }
-        core.worlds().release(world);
+        core.worlds().releaseQuietly(world);
     }
 
     /** Below this height a sumo fighter has fallen off. */

@@ -78,6 +78,7 @@ final class Game {
     private final BossBar bar;
     private final BukkitTask task;
     private int waitingNotice;
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
 
     Game(MeteusBridge plugin, Content.Arena arena, World world) {
         this.plugin = plugin;
@@ -167,6 +168,10 @@ final class Game {
         hits.values().removeIf(uuid::equals);
         broadcast(plugin.msg("game.left", Messages.arg("name", player.getName()), Messages.arg("count", players()),
             Messages.arg("max", arena.slots())));
+        if (everyone.isEmpty()) {
+            close();
+            return;
+        }
         if (state == State.PLAYING) {
             // A base nobody is left in cannot be scored on: the other base wins by forfeit.
             List<Integer> withPlayers = new ArrayList<>();
@@ -409,10 +414,19 @@ final class Game {
      */
     private void clearPlaced() {
         if (placed.isEmpty()) return;
-        long[] positions = new long[placed.size()];
-        int i = 0;
-        for (long key : placed) positions[i++] = key;
-        MeteusEngineBukkit.setBlocksFast(world, positions, Material.AIR.createBlockData(), true);
+        if (MeteusEngineBukkit.supported()) {
+            long[] positions = new long[placed.size()];
+            int i = 0;
+            for (long key : placed) positions[i++] = key;
+            MeteusEngineBukkit.setBlocksFast(world, positions, Material.AIR.createBlockData(), true);
+        } else {
+            for (long key : placed) {
+                int x = (int) (key >> 38);
+                int y = (int) (key << 52 >> 52);
+                int z = (int) (key << 26 >> 38);
+                world.getBlockAt(x, y, z).setType(Material.AIR, false);
+            }
+        }
         placed.clear();
     }
 
@@ -429,6 +443,7 @@ final class Game {
         for (Player p : online()) {
             int b = baseOf(p.getUniqueId());
             if (b < 0) continue;
+            plugin.listener().clearCooldowns(p.getUniqueId());
             p.teleport(base(b).spawn().at(world));
             equip(p);
             p.sendMessage(plugin.msg("game.reset"));
@@ -439,6 +454,7 @@ final class Game {
     /** Back to the base after a death, re-equipped; the last hitter gets the kill. */
     void died(Player p) {
         UUID uuid = p.getUniqueId();
+        plugin.listener().clearCooldowns(uuid);
         deaths.merge(uuid, 1, Integer::sum);
         UUID by = hits.remove(uuid);
         Player killer = by == null ? null : Bukkit.getPlayer(by);
@@ -582,7 +598,9 @@ final class Game {
     }
 
     void close() {
-        task.cancel();
+        if (!closed.compareAndSet(false, true)) return;
+        if (task != null) task.cancel();
+        plugin.games().closed(this);
         for (UUID u : new ArrayList<>(everyone)) {
             Player p = Bukkit.getPlayer(u);
             plugin.games().untrack(u);
@@ -593,7 +611,10 @@ final class Game {
         }
         everyone.clear();
         for (Player p : world.getPlayers()) plugin.lobby().send(p);
-        plugin.games().closed(this);
-        MeteusCore.get().worlds().release(world);
+        try {
+            MeteusCore.get().worlds().releaseQuietly(world);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to release world " + world.getName() + ": " + t);
+        }
     }
 }

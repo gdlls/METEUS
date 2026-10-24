@@ -63,6 +63,7 @@ final class PvpListener implements Listener {
         pvp.ffa().left(player);
         pvp.duels().left(player);
         pvp.partyFights().left(player);
+        pvp.duels().stopSpectating(player);
         pvp.vanillaEditor().quit(player);
         lastAttacker.remove(player.getUniqueId());
     }
@@ -78,7 +79,11 @@ final class PvpListener implements Listener {
         if (!(event.getEntity() instanceof Player victim)) return;
         Player attacker = event.getDamager() instanceof Player p ? p
             : event.getDamager() instanceof Projectile proj && proj.getShooter() instanceof Player s ? s : null;
-        if (attacker == null || attacker.equals(victim)) return;
+        if (attacker == null) return;
+        if (attacker.equals(victim)) {
+            if (!isLive(victim)) event.setCancelled(true);
+            return;
+        }
         if (Countdown.active(attacker) || Countdown.active(victim)) {
             event.setCancelled(true);
             attacker.sendMessage(pvp.msg("combat.countdown"));
@@ -128,15 +133,14 @@ final class PvpListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        if (event instanceof EntityDamageByEntityEvent byEntity && (byEntity.getDamager() instanceof Player
-            || (byEntity.getDamager() instanceof Projectile proj && proj.getShooter() instanceof Player))) {
-            return; // player attacks follow onPlayerHit (FFA challenges are hits on not-yet-fighting players)
+        if (event instanceof EntityDamageByEntityEvent byEntity) {
+            Player attacker = byEntity.getDamager() instanceof Player p ? p
+                : byEntity.getDamager() instanceof Projectile proj && proj.getShooter() instanceof Player s ? s : null;
+            if (attacker != null && !attacker.equals(player)) {
+                return; // player-vs-other-player attacks follow onPlayerHit (FFA challenges are hits on not-yet-fighting players)
+            }
         }
-        PvpPlayers.State s = state(player);
-        boolean fighting = (s == PvpPlayers.State.DUEL && pvp.duels().duel(player) != null && pvp.duels().duel(player).live)
-            || (s == PvpPlayers.State.FFA && pvp.ffa().fight(player) != null && pvp.ffa().fight(player).live)
-            || (s == PvpPlayers.State.PARTY && isLive(player));
-        if (!fighting) event.setCancelled(true);
+        if (!isLive(player)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)

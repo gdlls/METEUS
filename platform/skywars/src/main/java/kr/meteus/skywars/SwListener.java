@@ -9,6 +9,7 @@ import kr.meteus.core.display.Sounds;
 import kr.meteus.core.profile.ProfileChangeEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.entity.Egg;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -233,7 +234,10 @@ final class SwListener implements Listener {
         if (g == null || event.getTo().getY() >= plugin.content().settings.quickDeathY()) return;
         if (g.isAlive(p) && g.state == Game.State.PLAYING) {
             p.setHealth(0);
-        } else if (g.spectating(p) || g.state != Game.State.PLAYING) {
+        } else if (g.state == Game.State.WAITING || g.state == Game.State.STARTING) {
+            Location cage = g.cageOf(p.getUniqueId());
+            p.teleport(cage != null ? cage.clone().add(0.5, 0.5, 0.5) : g.spectateLocation());
+        } else if (g.spectating(p)) {
             p.teleport(g.spectateLocation());
         }
     }

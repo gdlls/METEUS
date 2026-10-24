@@ -78,6 +78,7 @@ public final class MeteusTntRun extends JavaPlugin {
 
         /** An arena (a waiting match of it, or a new clone); null = the fullest waiting match or a random arena. */
         boolean join(Player p, String arenaId) {
+            MeteusCore.get().leaveActiveGames(p);
             if (of(p).isPresent()) {
                 p.sendMessage(msg("join.already"));
                 Sounds.deny(p);
@@ -112,7 +113,10 @@ public final class MeteusTntRun extends JavaPlugin {
             if (party != null && party.isLeader(p.getUniqueId())) {
                 for (UUID member : party.members()) {
                     Player m = Bukkit.getPlayer(member);
-                    if (m != null && !m.equals(p) && of(m).isEmpty() && inLobby(m) && !game.join(m)) m.sendMessage(msg("join.party-full"));
+                    if (m != null && !m.equals(p) && of(m).isEmpty() && inLobby(m)) {
+                        MeteusCore.get().leaveActiveGames(m);
+                        if (!game.join(m)) m.sendMessage(msg("join.party-full"));
+                    }
                 }
             }
             return true;
@@ -254,6 +258,7 @@ public final class MeteusTntRun extends JavaPlugin {
         lobby = new Lobby(lobbyWorld);
         lobby.start();
         getServer().getPluginManager().registerEvents(new TntListener(this), this);
+        core.registerGameLeaveHook(games::leave);
         core.sidebars().provider(this::owns, new TntBoard(this));
         core.chat().scope(this::owns, new ChatService.Scope() {
             @Override

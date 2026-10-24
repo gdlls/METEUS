@@ -72,7 +72,10 @@ fun pluginDescriptor(jar: File): Pair<String, String> = ZipFile(jar).use { zip -
 val assembleModules by tasks.registering {
     group = "build"
     description = "Collects module jars, vendor jars and the role catalog into build/modules."
-    moduleProjects.forEach { dependsOn(":$it:shadowJar") }
+    moduleProjects.forEach {
+        dependsOn(":$it:jar")
+        dependsOn(":$it:shadowJar")
+    }
     // The module jars themselves are inputs; without this a changed module leaves the task UP-TO-DATE.
     inputs.files(moduleProjects.map { id -> project(":$id").tasks.named("shadowJar") })
     inputs.file("roles.properties")

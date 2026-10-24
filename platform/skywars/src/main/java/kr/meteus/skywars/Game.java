@@ -83,6 +83,7 @@ final class Game {
     final Set<UUID> everyone = ConcurrentHashMap.newKeySet();
     /** Each waiting player's cage (spawn point). */
     private final Map<UUID, Location> cages = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
     volatile State state = State.WAITING;
     volatile int timer;
     volatile boolean damageOff = true;
@@ -104,6 +105,10 @@ final class Game {
         eventStart.putIfAbsent("BreezeSupplyEvent", 270);
         world.setDifficulty(org.bukkit.Difficulty.NORMAL);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+    }
+
+    Location cageOf(UUID uuid) {
+        return cages.get(uuid);
     }
 
     int players() {
@@ -203,6 +208,9 @@ final class Game {
             everyone.remove(uuid);
             broadcast(plugin.msg("game.left", Messages.arg("name", player.getName()), Messages.arg("count", players()),
                 Messages.arg("max", map.slots())));
+            if (everyone.isEmpty()) {
+                close();
+            }
             return;
         }
         if (alive.contains(uuid)) out(player, null, true);
@@ -500,8 +508,10 @@ final class Game {
             // SkyWarsReloaded made it snow by turning the map's biome cold: the clone's chunks get a snowy
             // biome (every 4x4x4 biome cell) and are sent again so clients see snow instead of rain.
             for (var chunk : world.getLoadedChunks()) {
+                int cx = chunk.getX() << 4;
+                int cz = chunk.getZ() << 4;
                 for (int x = 0; x < 16; x += 4) for (int z = 0; z < 16; z += 4) for (int y = world.getMinHeight(); y < world.getMaxHeight(); y += 4) {
-                    chunk.getBlock(x, y, z).setBiome(org.bukkit.block.Biome.SNOWY_PLAINS);
+                    world.setBiome(cx + x, y, cz + z, org.bukkit.block.Biome.SNOWY_PLAINS);
                 }
                 world.refreshChunk(chunk.getX(), chunk.getZ());
             }
@@ -712,7 +722,9 @@ final class Game {
 
     /** Everyone back to the SkyWars lobby; the clone is thrown away. */
     void close() {
+        if (!closed.compareAndSet(false, true)) return;
         if (task != null) task.cancel();
+        plugin.games().closed(this);
         for (UUID u : new ArrayList<>(everyone)) {
             Player p = Bukkit.getPlayer(u);
             plugin.games().untrack(u);
@@ -721,8 +733,11 @@ final class Game {
             plugin.lobby().send(p);
         }
         for (Player p : world.getPlayers()) plugin.lobby().send(p);
-        plugin.games().closed(this);
-        MeteusCore.get().worlds().release(world);
+        try {
+            MeteusCore.get().worlds().releaseQuietly(world);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("Failed to release world " + world.getName() + ": " + t);
+        }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------

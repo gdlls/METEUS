@@ -55,10 +55,15 @@ public final class MeteusBuildBattle extends JavaPlugin {
     final class Games {
         private final List<Game> games = new CopyOnWriteArrayList<>();
         private final Map<UUID, Game> byPlayer = new ConcurrentHashMap<>();
+        private final Map<World, Game> byWorld = new ConcurrentHashMap<>();
         private final AtomicInteger counter = new AtomicInteger();
 
         Optional<Game> of(Player p) {
             return Optional.ofNullable(byPlayer.get(p.getUniqueId()));
+        }
+
+        Game game(World w) {
+            return byWorld.get(w);
         }
 
         void track(Player p, Game g) {
@@ -71,6 +76,7 @@ public final class MeteusBuildBattle extends JavaPlugin {
 
         void closed(Game g) {
             games.remove(g);
+            byWorld.remove(g.world);
             byPlayer.values().removeIf(x -> x == g);
         }
 
@@ -114,6 +120,7 @@ public final class MeteusBuildBattle extends JavaPlugin {
                 }
                 game = new Game(MeteusBuildBattle.this, arena, world);
                 games.add(game);
+                byWorld.put(world, game);
             }
             return join(p, game);
         }
@@ -123,6 +130,7 @@ public final class MeteusBuildBattle extends JavaPlugin {
                 p.sendMessage(msg("join.already"));
                 return false;
             }
+            MeteusCore.get().leaveActiveGames(p);
             if (!game.join(p)) {
                 p.sendMessage(msg("join.full"));
                 return false;
@@ -131,7 +139,10 @@ public final class MeteusBuildBattle extends JavaPlugin {
             if (party != null && party.isLeader(p.getUniqueId())) {
                 for (UUID member : party.members()) {
                     Player m = Bukkit.getPlayer(member);
-                    if (m != null && !m.equals(p) && of(m).isEmpty() && inLobby(m) && !game.join(m)) m.sendMessage(msg("join.party-full"));
+                    if (m != null && !m.equals(p) && of(m).isEmpty() && inLobby(m)) {
+                        MeteusCore.get().leaveActiveGames(m);
+                        if (!game.join(m)) m.sendMessage(msg("join.party-full"));
+                    }
                 }
             }
             return true;
@@ -279,6 +290,7 @@ public final class MeteusBuildBattle extends JavaPlugin {
             }
         });
         getServer().getPluginManager().registerEvents(new BbListener(this), this);
+        core.registerGameLeaveHook(games::leave);
         core.sidebars().provider(this::owns, new BbBoard(this));
         core.chat().scope(this::owns, new ChatService.Scope() {
             @Override

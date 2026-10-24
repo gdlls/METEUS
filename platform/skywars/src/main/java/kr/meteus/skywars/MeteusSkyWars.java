@@ -60,6 +60,7 @@ public final class MeteusSkyWars extends JavaPlugin {
         core.leaderboards().home("skywars");
         Predicate<Player> inMatch = p -> games.of(p).map(g -> g.isAlive(p)).orElse(false);
         core.cosmetics().taunts(inMatch, content.settings.tauntCooldown());
+        core.registerGameLeaveHook(games::leave);
         if (content.settings.showHealth()) showHealth();
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             var registrar = event.registrar();

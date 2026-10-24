@@ -118,6 +118,7 @@ final class Games {
             p.sendMessage(plugin.msg("join.failed"));
             return false;
         }
+        MeteusCore.get().leaveActiveGames(p);
         if (!game.join(p)) {
             p.sendMessage(plugin.msg("join.full"));
             return false;
@@ -127,6 +128,7 @@ final class Games {
             for (UUID member : party.members()) {
                 Player m = Bukkit.getPlayer(member);
                 if (m == null || m.equals(p) || of(m).isPresent() || !plugin.inLobby(m)) continue;
+                MeteusCore.get().leaveActiveGames(m);
                 if (!game.join(m)) m.sendMessage(plugin.msg("join.party-full"));
             }
         }
