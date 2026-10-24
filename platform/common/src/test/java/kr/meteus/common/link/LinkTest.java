@@ -95,4 +95,29 @@ class LinkTest {
             }
         }
     }
+
+    @Test
+    void abruptDisconnectCleansUpAndAllowsReconnect() throws Exception {
+        List<String> events = new CopyOnWriteArrayList<>();
+        List<Throwable> errors = new CopyOnWriteArrayList<>();
+        try (LinkServer server = server(0, events, errors)) {
+            LinkClient client = client(server.port(), SECRET, new CopyOnWriteArrayList<>());
+            await(client::isConnected);
+            await(() -> events.contains("+lobby-1"));
+            LinkConnection conn1 = server.connection("lobby-1");
+            client.close();
+            await(() -> !client.isConnected());
+            await(() -> events.contains("-lobby-1"));
+            long disconnectCount = events.stream().filter(e -> e.equals("-lobby-1")).count();
+            assertEquals(1, disconnectCount);
+            assertEquals(null, server.connection("lobby-1"));
+
+            try (LinkClient client2 = client(server.port(), SECRET, new CopyOnWriteArrayList<>())) {
+                await(client2::isConnected);
+                await(() -> events.stream().filter(e -> e.equals("+lobby-1")).count() == 2);
+                LinkConnection conn2 = server.connection("lobby-1");
+                assertTrue(conn2 != null && conn2 != conn1);
+            }
+        }
+    }
 }

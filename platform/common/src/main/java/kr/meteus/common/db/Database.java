@@ -96,9 +96,16 @@ public final class Database implements AutoCloseable {
             T result = work.apply(connection);
             connection.commit();
             return result;
-        } catch (SQLException | RuntimeException e) {
-            connection.rollback();
-            throw e;
+        } catch (Throwable e) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackEx) {
+                e.addSuppressed(rollbackEx);
+            }
+            if (e instanceof SQLException sqlEx) throw sqlEx;
+            if (e instanceof RuntimeException runEx) throw runEx;
+            if (e instanceof Error err) throw err;
+            throw new CompletionException(e);
         } finally {
             connection.setAutoCommit(auto);
         }

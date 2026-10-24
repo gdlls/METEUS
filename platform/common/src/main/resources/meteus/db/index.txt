@@ -2,3 +2,4 @@
 V001__init.sql
 V002__bedwars.sql
 V003__boards.sql
+V004__indexes.sql

@@ -5,9 +5,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import kr.meteus.common.db.Database;
@@ -88,12 +90,23 @@ public final class QuestRepository {
      * (false) when the day's challenges are used up. {@code ref} identifies the game (one payment each).
      */
     public CompletableFuture<Boolean> challenge(UUID uuid, String challenge, String day, String ref, int dailyLimit, long coins) {
+        if (dailyLimit <= 0) return CompletableFuture.completedFuture(false);
         return db.transaction(c -> {
-            Result r = add(c, uuid, "challenges", day, 1, dailyLimit + 1, 0);
-            if (r.progress() > dailyLimit) {
-                // Over the limit: undo the count (the transaction rolls back on this path).
-                c.rollback();
-                return false;
+            try (PreparedStatement ps = c.prepareStatement("""
+                    INSERT INTO quest_progress (uuid, quest, period, progress)
+                    SELECT ?, 'challenges', ?, 1
+                    WHERE 1 <= ?
+                    ON CONFLICT (uuid, quest, period) DO UPDATE
+                    SET progress = quest_progress.progress + 1
+                    WHERE quest_progress.progress < ?
+                    RETURNING progress""")) {
+                ps.setObject(1, uuid);
+                ps.setString(2, day);
+                ps.setInt(3, dailyLimit);
+                ps.setInt(4, dailyLimit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return false;
+                }
             }
             if (coins > 0) Wallets.change(c, uuid, coins, "challenge", challenge + ":" + ref);
             return true;
@@ -107,6 +120,18 @@ public final class QuestRepository {
     /** One queued progress increase; {@code coins} is paid once, when this flush reaches the goal. */
     public record Delta(UUID uuid, String quest, String period, int delta, int goal, long coins) {}
 
+    private record FlushKey(UUID uuid, String quest, String period) implements Comparable<FlushKey> {
+        private static final Comparator<FlushKey> COMPARATOR = Comparator
+                .comparing(FlushKey::uuid)
+                .thenComparing(FlushKey::quest)
+                .thenComparing(FlushKey::period);
+
+        @Override
+        public int compareTo(FlushKey o) {
+            return COMPARATOR.compare(this, o);
+        }
+    }
+
     /** A quest this flush completed (its coins were paid in the same transaction). */
     public record Completed(UUID uuid, String quest) {}
 
@@ -119,10 +144,18 @@ public final class QuestRepository {
     public CompletableFuture<List<Completed>> flush(List<Delta> deltas) {
         if (deltas.isEmpty()) return CompletableFuture.completedFuture(List.of());
         return db.transaction(c -> {
+            Map<FlushKey, Delta> merged = new TreeMap<>();
+            for (Delta d : deltas) {
+                FlushKey key = new FlushKey(d.uuid(), d.quest(), d.period());
+                merged.compute(key, (k, existing) -> existing == null ? d :
+                    new Delta(d.uuid(), d.quest(), d.period(), existing.delta() + d.delta(), d.goal(), d.coins()));
+            }
+            List<Delta> uniqueDeltas = new ArrayList<>(merged.values());
+
             try (PreparedStatement ps = c.prepareStatement("""
                     INSERT INTO quest_progress (uuid, quest, period, progress) VALUES (?, ?, ?, LEAST(?, ?))
                     ON CONFLICT (uuid, quest, period) DO UPDATE SET progress = LEAST(quest_progress.progress + excluded.progress, ?)""")) {
-                for (Delta d : deltas) {
+                for (Delta d : uniqueDeltas) {
                     ps.setObject(1, d.uuid());
                     ps.setString(2, d.quest());
                     ps.setString(3, d.period());
@@ -137,7 +170,7 @@ public final class QuestRepository {
             try (PreparedStatement ps = c.prepareStatement("""
                     UPDATE quest_progress SET completed_at = now()
                     WHERE uuid = ? AND quest = ? AND period = ? AND completed_at IS NULL AND progress >= ?""")) {
-                for (Delta d : deltas) {
+                for (Delta d : uniqueDeltas) {
                     ps.setObject(1, d.uuid());
                     ps.setString(2, d.quest());
                     ps.setString(3, d.period());
@@ -147,8 +180,8 @@ public final class QuestRepository {
                 completed = ps.executeBatch();
             }
             List<Completed> result = new ArrayList<>();
-            for (int i = 0; i < deltas.size(); i++) {
-                Delta d = deltas.get(i);
+            for (int i = 0; i < uniqueDeltas.size(); i++) {
+                Delta d = uniqueDeltas.get(i);
                 if (i >= completed.length || completed[i] == 0) continue; // not reached, or already completed
                 result.add(new Completed(d.uuid(), d.quest()));
                 if (d.coins() > 0) Wallets.change(c, d.uuid(), d.coins(), "quest", d.quest() + ":" + d.period());

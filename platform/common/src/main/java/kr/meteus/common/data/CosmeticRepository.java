@@ -46,18 +46,23 @@ public final class CosmeticRepository {
     /** Buys and equips; the ledger entry is keyed by the cosmetic, so a cosmetic is never paid twice. */
     public CompletableFuture<Purchase> buy(UUID uuid, String type, String cosmetic, long price) {
         return db.transaction(c -> {
+            try (PreparedStatement check = c.prepareStatement(
+                    "SELECT 1 FROM cosmetic_owned WHERE uuid = ? AND cosmetic = ?")) {
+                check.setObject(1, uuid);
+                check.setString(2, cosmetic);
+                try (ResultSet rs = check.executeQuery()) {
+                    if (rs.next()) return Purchase.ALREADY_OWNED;
+                }
+            }
+            if (price > 0) {
+                OptionalLong balance = Wallets.change(c, uuid, -price, "cosmetic", cosmetic);
+                if (balance.isEmpty()) return Purchase.NOT_ENOUGH_COINS;
+            }
             try (PreparedStatement ps = c.prepareStatement("""
                     INSERT INTO cosmetic_owned (uuid, cosmetic, source) VALUES (?, ?, 'purchase') ON CONFLICT DO NOTHING""")) {
                 ps.setObject(1, uuid);
                 ps.setString(2, cosmetic);
                 if (ps.executeUpdate() == 0) return Purchase.ALREADY_OWNED;
-            }
-            if (price > 0) {
-                OptionalLong balance = Wallets.change(c, uuid, -price, "cosmetic", cosmetic);
-                if (balance.isEmpty()) {
-                    c.rollback();
-                    return Purchase.NOT_ENOUGH_COINS;
-                }
             }
             equip(c, uuid, type, cosmetic);
             return Purchase.OK;

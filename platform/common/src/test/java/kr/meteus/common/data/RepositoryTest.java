@@ -51,6 +51,20 @@ class RepositoryTest {
         return uuid;
     }
 
+    private static UUID playerWithoutWallet(String name) throws Exception {
+        UUID uuid = UUID.randomUUID();
+        db.blocking(c -> {
+            try (java.sql.PreparedStatement ps = c.prepareStatement(
+                    "INSERT INTO player (uuid, name) VALUES (?, ?)")) {
+                ps.setObject(1, uuid);
+                ps.setString(2, name);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+        return uuid;
+    }
+
     @Test
     void loginRanksAndSettings() throws Exception {
         assumeFalse(URL.isBlank(), "no test database");
@@ -286,5 +300,78 @@ class RepositoryTest {
         assertTrue(quests.flush(List.of(new QuestRepository.Delta(a, "bw_beds", "2026-10-24", 9, 2, 500))).get().isEmpty());
         assertEquals(500L, wallets.balance(a).get());
         assertEquals(2, quests.load(a, List.<String[]>of(new String[] {"bw_beds", "2026-10-24"})).get().get("bw_beds").progress());
+    }
+
+    @Test
+    void spendingFailsWithoutWalletRowOrBalance() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        Wallets wallets = new Wallets(db);
+        UUID ghost = playerWithoutWallet("Ghost"); // exists in player, but no wallet row
+        assertTrue(wallets.change(ghost, -50, "test", "r_ghost").get().isEmpty());
+        assertEquals(0L, wallets.balance(ghost).get());
+
+        assertEquals(10L, wallets.change(ghost, 10, "test", "earn").get().getAsLong());
+        assertEquals(0L, wallets.change(ghost, -10, "test", "spend").get().getAsLong());
+        assertTrue(wallets.change(ghost, -1, "test", "overspend").get().isEmpty());
+    }
+
+    @Test
+    void changeAllHandlesSixteenUsersAndMissingRowsAndDuplicates() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        Wallets wallets = new Wallets(db);
+        java.util.List<UUID> users = new java.util.ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            users.add(i % 2 == 0 ? player("P_" + i) : playerWithoutWallet("P_nowallet_" + i));
+        }
+        java.util.List<Wallets.Change> changes = new java.util.ArrayList<>();
+        for (UUID u : users) {
+            changes.add(new Wallets.Change(u, 100, "match:reward", "m1"));
+        }
+        wallets.changeAll(changes).get();
+        for (UUID u : users) {
+            assertEquals(100L, wallets.balance(u).get());
+        }
+        // Repeat identical reward -> no-op because of unique (uuid, reason, ref)
+        wallets.changeAll(changes).get();
+        for (UUID u : users) {
+            assertEquals(100L, wallets.balance(u).get());
+        }
+    }
+
+    @Test
+    void duplicateCountersInBatchMergeCorrectly() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        StatsRepository stats = new StatsRepository(db);
+        UUID u = player("MultiCounter");
+        stats.apply(u, List.of(
+            new StatsRepository.Counter("pvp_dup", "kills", StatsRepository.Op.ADD, 1),
+            new StatsRepository.Counter("pvp_dup", "kills", StatsRepository.Op.ADD, 2),
+            new StatsRepository.Counter("pvp_dup", "best_streak", StatsRepository.Op.MAX, 3),
+            new StatsRepository.Counter("pvp_dup", "best_streak", StatsRepository.Op.MAX, 5)
+        )).get();
+        assertEquals(3L, stats.counters(u, "pvp_dup").get().get("kills"));
+        assertEquals(5L, stats.counters(u, "pvp_dup").get().get("best_streak"));
+    }
+
+    @Test
+    void duplicateDeltasInFlushMergeCorrectly() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        QuestRepository quests = new QuestRepository(db);
+        Wallets wallets = new Wallets(db);
+        UUID u = player("MultiDelta");
+        var completed = quests.flush(List.of(
+            new QuestRepository.Delta(u, "daily_kills", "2026-10-25", 2, 5, 200),
+            new QuestRepository.Delta(u, "daily_kills", "2026-10-25", 3, 5, 200)
+        )).get();
+        assertEquals(List.of(new QuestRepository.Completed(u, "daily_kills")), completed);
+        assertEquals(200L, wallets.balance(u).get());
+    }
+
+    @Test
+    void ratingPlaceAndTopRatingsWork() throws Exception {
+        assumeFalse(URL.isBlank(), "no test database");
+        StatsRepository stats = new StatsRepository(db);
+        UUID u = player("RankedPlayer");
+        assertEquals(0, stats.ratingPlace(u, "pvp:sword").get());
     }
 }

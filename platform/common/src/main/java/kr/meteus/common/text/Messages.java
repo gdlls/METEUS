@@ -32,6 +32,7 @@ public final class Messages {
     private final Map<String, String> templates;
     private final TagResolver shared;
     private final Set<String> reportedMissing = ConcurrentHashMap.newKeySet();
+    private final Map<String, Component> zeroArgCache = new ConcurrentHashMap<>();
     private final Consumer<String> warn;
 
     private Messages(Map<String, String> templates, Consumer<String> warn) {
@@ -85,12 +86,20 @@ public final class Messages {
 
     /** The message for {@code key} with its {@code <name>} placeholders filled from {@code args}. */
     public Component get(String key, TagResolver... args) {
+        if (args.length == 0) {
+            Component cached = zeroArgCache.get(key);
+            if (cached != null) return cached;
+        }
         String template = templates.get(key);
         if (template == null) {
             if (reportedMissing.add(key)) warn.accept("missing message key " + key);
             return Component.text(key);
         }
-        return MINI.deserialize(template, TagResolver.resolver(shared, TagResolver.resolver(args)));
+        Component component = MINI.deserialize(template, TagResolver.resolver(shared, TagResolver.resolver(args)));
+        if (args.length == 0) {
+            zeroArgCache.put(key, component);
+        }
+        return component;
     }
 
     /** Parses ad-hoc MiniMessage (menu labels from content files) with the shared tags. */

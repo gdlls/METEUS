@@ -7,11 +7,13 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import kr.meteus.common.db.Database;
@@ -32,6 +34,28 @@ public final class StatsRepository {
     public enum Op { ADD, MAX, MIN, SET }
 
     public record Counter(String mode, String stat, Op op, long value) {}
+
+    public record CounterKey(UUID uuid, String mode, String stat, Op op) implements Comparable<CounterKey> {
+        private static final Comparator<CounterKey> COMPARATOR = Comparator
+                .comparing(CounterKey::uuid)
+                .thenComparing(CounterKey::mode)
+                .thenComparing(CounterKey::stat)
+                .thenComparing(CounterKey::op);
+
+        @Override
+        public int compareTo(CounterKey o) {
+            return COMPARATOR.compare(this, o);
+        }
+    }
+
+    private static long mergeValues(Op op, long v1, long v2) {
+        return switch (op) {
+            case ADD -> v1 + v2;
+            case MAX -> Math.max(v1, v2);
+            case MIN -> Math.min(v1, v2);
+            case SET -> v2;
+        };
+    }
 
     /**
      * One player's part of a match. {@code ratingMode} null = no rating change; {@code coins} 0 =
@@ -86,12 +110,19 @@ public final class StatsRepository {
 
     /** Applies counters outside a match (killstreak milestones, playtime ...). */
     public CompletableFuture<Void> apply(UUID uuid, List<Counter> counters) {
+        if (counters.isEmpty()) return CompletableFuture.completedFuture(null);
         return db.transaction(c -> {
+            Map<CounterKey, Long> merged = new TreeMap<>();
+            for (Counter counter : counters) {
+                CounterKey key = new CounterKey(uuid, counter.mode(), counter.stat(), counter.op());
+                merged.merge(key, counter.value(), (v1, v2) -> mergeValues(key.op(), v1, v2));
+            }
             Map<Op, PreparedStatement> statements = new EnumMap<>(Op.class);
             try {
-                for (Counter counter : counters) {
-                    PreparedStatement ps = counterStatement(c, statements, counter.op());
-                    bindCounter(ps, uuid, counter);
+                for (Map.Entry<CounterKey, Long> entry : merged.entrySet()) {
+                    CounterKey k = entry.getKey();
+                    PreparedStatement ps = counterStatement(c, statements, k.op());
+                    bindCounter(ps, k.uuid(), k.mode(), k.stat(), entry.getValue());
                     ps.addBatch();
                 }
                 for (PreparedStatement ps : statements.values()) ps.executeBatch();
@@ -155,14 +186,20 @@ public final class StatsRepository {
                 }
                 if (any) ps.executeBatch();
             }
+            Map<CounterKey, Long> mergedCounters = new TreeMap<>();
+            for (Participant p : participants) {
+                for (Counter counter : p.counters()) {
+                    CounterKey key = new CounterKey(p.uuid(), counter.mode(), counter.stat(), counter.op());
+                    mergedCounters.merge(key, counter.value(), (v1, v2) -> mergeValues(key.op(), v1, v2));
+                }
+            }
             Map<Op, PreparedStatement> counters = new EnumMap<>(Op.class);
             try {
-                for (Participant p : participants) {
-                    for (Counter counter : p.counters()) {
-                        PreparedStatement ps = counterStatement(c, counters, counter.op());
-                        bindCounter(ps, p.uuid(), counter);
-                        ps.addBatch();
-                    }
+                for (Map.Entry<CounterKey, Long> entry : mergedCounters.entrySet()) {
+                    CounterKey k = entry.getKey();
+                    PreparedStatement ps = counterStatement(c, counters, k.op());
+                    bindCounter(ps, k.uuid(), k.mode(), k.stat(), entry.getValue());
+                    ps.addBatch();
                 }
                 for (PreparedStatement ps : counters.values()) ps.executeBatch();
             } finally {
@@ -196,11 +233,11 @@ public final class StatsRepository {
         return ps;
     }
 
-    private static void bindCounter(PreparedStatement ps, UUID uuid, Counter counter) throws SQLException {
+    private static void bindCounter(PreparedStatement ps, UUID uuid, String mode, String stat, long value) throws SQLException {
         ps.setObject(1, uuid);
-        ps.setString(2, counter.mode());
-        ps.setString(3, counter.stat());
-        ps.setLong(4, counter.value());
+        ps.setString(2, mode);
+        ps.setString(3, stat);
+        ps.setLong(4, value);
     }
 
     private static void closeAll(Map<Op, PreparedStatement> statements) {
@@ -217,7 +254,8 @@ public final class StatsRepository {
     public CompletableFuture<List<Entry>> topRatings(String mode, int limit) {
         return db.query(c -> entries(c, """
                 SELECT r.uuid, p.name, r.elo FROM rating r JOIN player p ON p.uuid = r.uuid
-                WHERE r.mode = ? AND r.games >= ? ORDER BY r.elo DESC, p.name_lower LIMIT ?""", mode, Elo.PLACEMENT_GAMES, limit));
+                WHERE r.mode = ? AND r.games >= """ + Elo.PLACEMENT_GAMES + """
+                 ORDER BY r.elo DESC, p.name_lower LIMIT ?""", mode, limit));
     }
 
     public CompletableFuture<List<Entry>> topCounters(String mode, String stat, int limit) {
@@ -237,20 +275,17 @@ public final class StatsRepository {
         String who = uuid != null ? "me.uuid = ?" : "p.name_lower = ?";
         Object key = uuid != null ? uuid : name.toLowerCase(java.util.Locale.ROOT);
         String sql = stat == null ? """
-                SELECT me.uuid, p.name, me.elo, 1 + (SELECT count(*) FROM rating o WHERE o.mode = me.mode AND o.games >= ? AND o.elo > me.elo)
-                FROM rating me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.games >= ?""" + " AND " + who
+                SELECT me.uuid, p.name, me.elo, 1 + (SELECT count(*) FROM rating o WHERE o.mode = me.mode AND o.games >= """ + Elo.PLACEMENT_GAMES + """
+                 AND o.elo > me.elo)
+                FROM rating me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.games >= """ + Elo.PLACEMENT_GAMES + " AND " + who
             : """
                 SELECT me.uuid, p.name, me.value, 1 + (SELECT count(*) FROM stat_counter o WHERE o.mode = me.mode AND o.stat = me.stat AND o.value > me.value)
                 FROM stat_counter me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.stat = ?""" + " AND " + who;
         return db.query(c -> {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 int i = 1;
-                if (stat == null) {
-                    ps.setInt(i++, Elo.PLACEMENT_GAMES);
-                    ps.setString(i++, mode);
-                    ps.setInt(i++, Elo.PLACEMENT_GAMES);
-                } else {
-                    ps.setString(i++, mode);
+                ps.setString(i++, mode);
+                if (stat != null) {
                     ps.setString(i++, stat);
                 }
                 ps.setObject(i, key);
@@ -264,30 +299,7 @@ public final class StatsRepository {
 
     /** 1-based place of a player on a rating board, or 0 when not ranked. */
     public CompletableFuture<Integer> ratingPlace(UUID uuid, String mode) {
-        return db.query(c -> {
-            try (PreparedStatement ps = c.prepareStatement("""
-                    SELECT 1 + count(*) FROM rating o, rating me WHERE me.uuid = ? AND me.mode = ? AND me.games >= ?
-                      AND o.mode = me.mode AND o.games >= ? AND o.elo > me.elo""")) {
-                ps.setObject(1, uuid);
-                ps.setString(2, mode);
-                ps.setInt(3, Elo.PLACEMENT_GAMES);
-                ps.setInt(4, Elo.PLACEMENT_GAMES);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() && hasRating(c, uuid, mode) ? rs.getInt(1) : 0;
-                }
-            }
-        });
-    }
-
-    private static boolean hasRating(Connection c, UUID uuid, String mode) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM rating WHERE uuid = ? AND mode = ? AND games >= ?")) {
-            ps.setObject(1, uuid);
-            ps.setString(2, mode);
-            ps.setInt(3, Elo.PLACEMENT_GAMES);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        }
+        return standing(uuid, null, mode, null).thenApply(opt -> opt.map(Standing::place).orElse(0));
     }
 
     private static List<Entry> entries(Connection c, String sql, Object... args) throws SQLException {

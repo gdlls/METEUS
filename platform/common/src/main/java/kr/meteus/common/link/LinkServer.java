@@ -129,14 +129,17 @@ public final class LinkServer implements AutoCloseable {
             if (!(e instanceof SocketTimeoutException)) onError.accept(e);
             return;
         }
+        peers.put(connection, peer);
         LinkConnection previous = connections.put(peer.instance(), connection);
         if (previous != null) previous.close();
-        peers.put(connection, peer);
         listener.connected(peer, connection);
-        connection.readLoop(handlers, onError);
-        peers.remove(connection);
-        connections.remove(peer.instance(), connection);
-        listener.disconnected(peer, connection);
+        try {
+            connection.readLoop(handlers, onError);
+        } finally {
+            peers.remove(connection);
+            connections.remove(peer.instance(), connection);
+            listener.disconnected(peer, connection);
+        }
     }
 
     static byte[] mac(byte[] secret, byte[] nonce, String instance) {

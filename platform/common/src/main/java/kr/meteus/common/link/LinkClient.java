@@ -101,9 +101,12 @@ public final class LinkClient implements AutoCloseable {
                 backoff = 1_000;
                 reported = false;
                 listener.connected(connection);
-                connection.readLoop(handlers, onError);
-                current.set(null);
-                listener.disconnected();
+                try {
+                    connection.readLoop(handlers, onError);
+                } finally {
+                    current.compareAndSet(connection, null);
+                    listener.disconnected();
+                }
             } catch (IOException | RuntimeException e) {
                 // The proxy may simply not be up yet; report the first failure of a streak only.
                 if (!reported && !closed) onError.accept(e);
