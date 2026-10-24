@@ -169,6 +169,23 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
 - 봇 전체 스위트(`tests/run_all.py --skip-unit`): Phase A(lobby·pvp·duel·FFA·콤보·대결·킷·바닐라·클라 6버전·S21 50아레나·소셜·라우팅·DB 장애 복구) **전부 PASS**, Phase B(BedWars·bwlobby) **PASS**, Phase C(SkyWars·팀) **PASS**, Phase D(Bridge·TNTRun·BuildBattle) **74 PASS**, Phase E(build 역할 WorldEdit) **PASS**.
 - 발견·수정: ① `-XX:G1NewSizePercent`는 실험 옵션이라 `-XX:+UnlockExperimentalVMOptions`가 앞에 필요 — 그 없이 넣어 Phase B 부팅이 실패했고, 플래그를 고쳐 재검증했다. ② `bridge.js`의 "Archer(레벨 2) 잠김" 검사는 같은 DB로 재실행하면 봇이 이미 레벨 2가 되어 실패한다(테스트가 신규 DB를 전제). 레벨 100이 필요한 Hardcore 잠금 검사로 바꿔 재실행에 강하게 만들었다 — 게임 코드 변경 아님.
+### P8-14 계획 대조 감사 (7라운드, 코드 기준 확인)
+
+계획서 항목을 코드에서 직접 대조한 결과(근거: 파일 내 실제 심볼 grep):
+
+| 계획 항목 | 확인 결과 |
+|---|---|
+| MeteusRoleProfile 역할 분기 | 있음 (MeteusRoleProfile.gameEvents() 등) |
+| 스컬크 진동 절단 | 있음 — GameEventDispatcher.post 첫 줄이 if (!MeteusRoleProfile.gameEvents()) return; |
+| MeteusEngine 직결 프리미티브 | markStaticInert·setBlocksFast·countItemEntitiesInAABB 구현·사용 중. **esetDirtySectionsInPlace·stampSectionGrid·egisterMovementRules 미구현** |
+| StatsRepository JDBC 배칭 | 있음 (ddBatch/executeBatch) |
+| 프록시 로그인 CTE | 있음 (WITH … 단일 쿼리) |
+| **Backends 델타 브로드캐스트** | **없음** — 매초 전량 브로드캐스트 그대로 |
+| Quests 이벤트 인덱싱 | 있음 (questsByEvent) |
+| 로비 NMS 이동 훅 | **없음** (egisterMovementRules 호출 0) |
+
+즉 남은 실질 항목은 ① Backends 델타 브로드캐스트(프록시) ② egisterMovementRules(로비 이동 훅) ③ esetDirtySectionsInPlace/stampSectionGrid(PvP 셀 아레나·bedwars/skywars in-place 리셋) 세 가지다. 나머지는 모두 코드에 반영되어 있고 전체 봇 스위트로 검증됐다.
+
 ### P8-13 유체 스캔 무할당화 (6라운드)
 
 Entity.updateFluidHeightAndDoFluidPushing은 **엔티티마다 틱당 2회**(용암·물 각 1회) 호출되고, 그때마다 LevelChunkSection[][](이동 거리에 따라 행이 늘어남)을 새로 할당했다. 이 배열을 **스레드 로컬 재사용 버퍼**로 바꿨다 — 초기화 루프가 읽을 행을 전부 채운 뒤에만 읽으므로 값은 100% 동일하고, 호출당 배열 1개 할당이 사라진다(수영·물웅덩이 위 전투가 많은 아레나에서 GC 압력 감소). 검증: ridge+	ntrun 봇 43 PASS.
