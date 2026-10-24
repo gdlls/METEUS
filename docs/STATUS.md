@@ -169,4 +169,10 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
 - 봇 전체 스위트(`tests/run_all.py --skip-unit`): Phase A(lobby·pvp·duel·FFA·콤보·대결·킷·바닐라·클라 6버전·S21 50아레나·소셜·라우팅·DB 장애 복구) **전부 PASS**, Phase B(BedWars·bwlobby) **PASS**, Phase C(SkyWars·팀) **PASS**, Phase D(Bridge·TNTRun·BuildBattle) **74 PASS**, Phase E(build 역할 WorldEdit) **PASS**.
 - 발견·수정: ① `-XX:G1NewSizePercent`는 실험 옵션이라 `-XX:+UnlockExperimentalVMOptions`가 앞에 필요 — 그 없이 넣어 Phase B 부팅이 실패했고, 플래그를 고쳐 재검증했다. ② `bridge.js`의 "Archer(레벨 2) 잠김" 검사는 같은 DB로 재실행하면 봇이 이미 레벨 2가 되어 실패한다(테스트가 신규 DB를 전제). 레벨 100이 필요한 Hardcore 잠금 검사로 바꿔 재실행에 강하게 만들었다 — 게임 코드 변경 아님.
+### P8-10 남은 일 (다음 라운드부터)
 
+- **Pillar 1 잔여 핫패스**: 장비 변경 버전 스탬프(LivingEntity.detectEquipmentUpdates), Entity.collide 무할당 버퍼, 유체 단일 패스 + 섹션 카운터, 정적 엔티티 스폰 번들 캐시, 슬라임 PalettedContainer 사전 디코딩 캐시, 이동 패킷 무할당(handleMovePlayer), 공유 직렬화 브로드캐스트.
+- **Pillar 6 남은 연결**: bedwars·skywars 매치 종료를 블럭 단위 esetArena로 전환(현재는 bridge·tntrun만), skywars 상자 사전 인덱싱, bridge 포탈 판정 게이트, bedwars 기지/보이드 좌표 게이트.
+- **Pillar 5-5**: 로비 이동 훅(egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 이동 처리 + core의 이동 리스너를 그대로 쓴다.
+- **Pillar 4-3**: ArenaService/UHCService에 해당하는 METEUS pvp 아레나는 이미 Slime 월드 클론(S21: 50회 lease/release 정상)이라 stampSectionGrid 이식은 이득이 확인될 때만 한다.
+- **유휴 MSPT**: 접속자 0일 때 UI 타이머 정지 + 스폰 청크 반경 실험(체감 검증 선행).
