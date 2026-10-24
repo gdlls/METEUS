@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/gameevent/GameEventDispatcher.java
++++ b/net/minecraft/world/level/gameevent/GameEventDispatcher.java
+@@ -20,6 +_,11 @@
+     }
+ 
+     public void post(Holder<GameEvent> gameEvent, Vec3 pos, GameEvent.Context context) {
++        // METEUS: no METEUS role has a sculk sensor, an allay or a warden. Vanilla walks every
++        // listener section in a 3x3x3 chunk box on each step, jump, hit, block change and projectile
++        // launch, which is pure cost here. Games that do want game events (none do) keep the vanilla
++        // path in the dev role.
++        if (!kr.meteus.engine.MeteusRoleProfile.gameEvents()) return;
+         int notificationRadius = gameEvent.value().notificationRadius();
+         BlockPos blockPos = BlockPos.containing(pos);
+         // CraftBukkit start

@@ -48,7 +48,7 @@ public final class MeteusEngine {
         for (int y = 0; y < 16; y++) {
             for (int z = 0; z < 16; z++) {
                 for (int x = 0; x < 16; x++) {
-                    positions.add((short) (y << 8 | z << 4 | x));
+                    positions.add((short) (x << 8 | z << 4 | y));
                 }
             }
         }

@@ -68,6 +68,56 @@
      public void setWeatherParameters(int clearTime, int weatherTime, boolean isRaining, boolean isThundering) {
          this.serverLevelData.setClearWeatherTime(clearTime);
          this.serverLevelData.setRainTime(weatherTime);
+@@ -791,7 +_,7 @@
+         }
+ 
+         profilerFiller.push("tickPending");
+-        if (!this.isDebug() && runsNormally) {
++        if (!this.isDebug() && runsNormally && kr.meteus.engine.MeteusRoleProfile.blockTicks()) { // METEUS: read-only maps and static plots schedule nothing
+             long l = this.getGameTime();
+             profilerFiller.push("blockTicks");
+             this.blockTicks.tick(l, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks
+@@ -801,7 +_,7 @@
+         }
+ 
+         profilerFiller.popPush("raid");
+-        if (runsNormally) {
++        if (runsNormally && kr.meteus.engine.MeteusRoleProfile.naturalSpawning()) { // METEUS: no villages or raids in a game
+             this.raids.tick(this);
+         }
+ 
+@@ -859,7 +_,11 @@
+                     }
+                 );
+             profilerFiller.popPush("blockEntities");
+-            this.tickBlockEntities();
++            // METEUS: none of the six roles carries a ticking block entity (furnace, hopper,
++            // spawner, brewing stand, campfire); chests, signs and beds are not ticked either way.
++            if (kr.meteus.engine.MeteusRoleProfile.blockEntityTicks()) {
++                this.tickBlockEntities();
++            }
+             profilerFiller.pop();
+         }
+ 
+@@ -972,6 +_,8 @@
+     // Paper end - optimise random ticking
+ 
+     public void tickChunk(LevelChunk chunk, int randomTickSpeed) {
++        // METEUS: no METEUS role has a crop, ice, snow, fire or leaf-decay system to advance.
++        if (!kr.meteus.engine.MeteusRoleProfile.randomTicks()) return;
+         final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = this.simpleRandom; // Paper - optimise random ticking
+         ChunkPos pos = chunk.getPos();
+         int minBlockX = pos.getMinBlockX();
+@@ -1336,6 +_,9 @@
+     // Paper end - log detailed entity tick information
+ 
+     public void tickNonPassenger(Entity entity) {
++        // METEUS: a static display/NPC never moves, has no AI and cannot be pushed; its tick is pure
++        // overhead. Passengers (if any) still tick through tickPassenger below.
++        if (entity.meteusStaticInert && !entity.isVehicle()) return;
+         // Paper start - log detailed entity tick information
+         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread("Cannot tick an entity off-main");
+         try {
 @@ -1701,18 +_,22 @@
                  .callEvent();
          }
@@ -185,3 +235,13 @@
  
      @Override
      public RecipeManager recipeAccess() {
+@@ -2312,6 +_,9 @@
+ 
+     @Override
+     public void updatePOIOnBlockStateChange(BlockPos pos, BlockState oldState, BlockState newState) {
++        // METEUS: points of interest exist for villagers, nether portals and AI that no METEUS role
++        // runs. Every block change otherwise schedules a main-thread POI task pair.
++        if (!kr.meteus.engine.MeteusRoleProfile.naturalSpawning()) return;
+         Optional<Holder<PoiType>> optional = PoiTypes.forState(oldState);
+         Optional<Holder<PoiType>> optional1 = PoiTypes.forState(newState);
+         if (!Objects.equals(optional, optional1)) {

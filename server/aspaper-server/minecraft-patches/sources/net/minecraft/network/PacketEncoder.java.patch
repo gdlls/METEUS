@@ -1,0 +1,15 @@
+--- a/net/minecraft/network/PacketEncoder.java
++++ b/net/minecraft/network/PacketEncoder.java
+@@ -23,7 +_,11 @@
+         PacketType<? extends Packet<? super T>> packetType = packet.type();
+ 
+         try {
+-            ADVENTURE_LOCALE.set(channelHandlerContext.channel().attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get()); // Paper - adventure; set player's locale
++            // METEUS: this runs for every outbound packet of every player. Setting the thread local
++            // writes a map entry per packet; the locale only changes when a client changes its
++            // language, so skip the write when the value is already the one we want.
++            final java.util.Locale locale = channelHandlerContext.channel().attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get();
++            if (ADVENTURE_LOCALE.get() != locale) ADVENTURE_LOCALE.set(locale); // Paper - adventure; set player's locale
+             this.protocolInfo.codec().encode(byteBuf, packet);
+             int i = byteBuf.readableBytes();
+             if (LOGGER.isDebugEnabled()) {

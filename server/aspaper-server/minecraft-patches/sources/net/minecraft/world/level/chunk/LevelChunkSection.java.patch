@@ -1,0 +1,18 @@
+--- a/net/minecraft/world/level/chunk/LevelChunkSection.java
++++ b/net/minecraft/world/level/chunk/LevelChunkSection.java
+@@ -52,6 +_,15 @@
+         this.biomes = section.biomes.copy();
+     }
+ 
++    /**
++     * METEUS: an independent copy of this section. An arena template is stored as copies and a match
++     * reset replaces the sections a game changed with a copy of the template, which is a palette copy
++     * instead of re-placing thousands of blocks.
++     */
++    public LevelChunkSection meteusCopy() {
++        return new LevelChunkSection(this);
++    }
++
+     public LevelChunkSection(PalettedContainer<BlockState> states, PalettedContainer<Holder<Biome>> biomes) { // CraftBukkit - read/write
+         this.states = states;
+         this.biomes = biomes;

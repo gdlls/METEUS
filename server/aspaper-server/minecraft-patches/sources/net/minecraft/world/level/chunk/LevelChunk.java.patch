@@ -1,0 +1,153 @@
+--- a/net/minecraft/world/level/chunk/LevelChunk.java
++++ b/net/minecraft/world/level/chunk/LevelChunk.java
+@@ -105,6 +_,130 @@
+     // Paper start - rewrite chunk system
+     private boolean postProcessingDone;
+     private ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkAndHolder;
++    // METEUS start - arena templates and in-place match reset
++    /** One bit per section touched by {@link #setBlockState} since the template was captured. */
++    private long meteusDirtySections;
++    /** Section copies taken when the game armed this chunk as an arena template, or null. */
++    private LevelChunkSection @Nullable [] meteusTemplate;
++    /**
++     * For a template chunk: the block positions changed inside each dirty section, so the reset can
++     * send those blocks instead of the whole 4096-block section. A section that was changed through
++     * the bulk path (which knows its own positions) has no entry and the caller sends all of it.
++     */
++    private it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet> meteusDirtyBlocks;
++
++    /**
++     * Remembers the sections a game changed so a match reset can restore exactly those. Called from
++     * every successful block change; a single bit set, no allocation.
++     */
++    public long meteusDirtySections() {
++        return this.meteusDirtySections;
++    }
++
++    /** Stores a palette copy of every section; the memory cost is one palette per section. */
++    public void meteusCaptureTemplate() {
++        LevelChunkSection[] copy = new LevelChunkSection[this.sections.length];
++        for (int i = 0; i < copy.length; i++) {
++            LevelChunkSection section = this.sections[i];
++            copy[i] = section == null ? null : section.meteusCopy();
++        }
++        this.meteusTemplate = copy;
++        this.meteusDirtySections = 0L;
++        this.meteusDirtyBlocks = null;
++    }
++
++    public boolean meteusHasTemplate() {
++        return this.meteusTemplate != null;
++    }
++
++    /** Marks a section as changed for the arena template reset (used by the fast block path). */
++    public void meteusMarkSectionDirty(int sectionIndex) {
++        this.meteusDirtySections |= 1L << sectionIndex;
++    }
++
++    /** Records one changed block of a template chunk; called from {@link #setBlockState}. */
++    private void meteusMarkBlockDirty(int sectionIndex, int localX, int localY, int localZ) {
++        if (this.meteusTemplate == null) {
++            return;
++        }
++        this.meteusDirtySections |= 1L << sectionIndex;
++        if (this.meteusDirtyBlocks == null) {
++            this.meteusDirtyBlocks = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
++        }
++        this.meteusDirtyBlocks.computeIfAbsent(sectionIndex, ignored -> new it.unimi.dsi.fastutil.shorts.ShortOpenHashSet())
++            .add((short) (localX << 8 | localZ << 4 | localY));
++    }
++
++    /**
++     * Replaces every changed section with a fresh copy of its template section and clears the dirty
++     * bits. Returns, per restored section index, the block positions that had changed (empty when the
++     * whole section has to be sent), so the caller can send only what a player can see different.
++     */
++    public it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet> meteusRestoreDirtySections() {
++        it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet> restored =
++            new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
++        if (this.meteusTemplate == null || this.meteusDirtySections == 0L) {
++            return restored;
++        }
++        long dirty = this.meteusDirtySections;
++        this.meteusDirtySections = 0L;
++        var blocks = this.meteusDirtyBlocks;
++        this.meteusDirtyBlocks = null;
++        Heightmap heightmap = this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING);
++        for (int i = 0; i < this.sections.length; i++) {
++            if ((dirty & (1L << i)) == 0L) continue;
++            LevelChunkSection template = this.meteusTemplate[i];
++            if (template == null) continue;
++            var positions = blocks == null ? null : blocks.get(i);
++            LevelChunkSection section = this.sections[i];
++            if (positions == null || positions.isEmpty() || positions.size() > 1024) {
++                // Bulk path (or a section the match rewrote almost completely): a palette copy of the
++                // whole section is cheaper than a thousand single-block writes.
++                section = template.meteusCopy();
++                this.sections[i] = section;
++                for (int y = 0; y < 16; y++) {
++                    for (int z = 0; z < 16; z++) {
++                        for (int x = 0; x < 16; x++) {
++                            heightmap.update(x, SectionPos.sectionToBlockCoord(this.getSectionYFromSectionIndex(i)) + y, z,
++                                section.getBlockState(x, y, z));
++                        }
++                    }
++                }
++                restored.put(i, new it.unimi.dsi.fastutil.shorts.ShortOpenHashSet());
++            } else {
++                // Only the blocks the match actually changed go back: reading the template state of
++                // a handful of positions costs a fraction of copying the whole 4096-block section.
++                for (var iterator = positions.iterator(); iterator.hasNext(); ) {
++                    short position = iterator.nextShort();
++                    int x = position >> 8 & 15;
++                    int z = position >> 4 & 15;
++                    int y = position & 15;
++                    BlockState original = template.getBlockState(x, y, z);
++                    if (section.getBlockState(x, y, z) == original) {
++                        iterator.remove();
++                        continue;
++                    }
++                    section.setBlockState(x, y, z, original);
++                    heightmap.update(x, SectionPos.sectionToBlockCoord(this.getSectionYFromSectionIndex(i)) + y, z, original);
++                }
++                if (positions.isEmpty()) {
++                    continue;
++                }
++                restored.put(i, positions);
++            }
++            int sectionY = this.getSectionYFromSectionIndex(i);
++            boolean empty = this.sections[i].hasOnlyAir();
++            this.level.getChunkSource().getLightEngine().updateSectionStatus(
++                new BlockPos(this.chunkPos.getMinBlockX(), SectionPos.sectionToBlockCoord(sectionY), this.chunkPos.getMinBlockZ()), empty);
++            this.level.getChunkSource().onSectionEmptinessChanged(this.chunkPos.x, sectionY, this.chunkPos.z, empty);
++        }
++        return restored;
++    }
++
++    public net.minecraft.core.SectionPos meteusSectionPos(int sectionIndex) {
++        return net.minecraft.core.SectionPos.of(this.chunkPos.x, this.getSectionYFromSectionIndex(sectionIndex), this.chunkPos.z);
++    }
++    // METEUS end
+ 
+     @Override
+     public final boolean moonrise$isPostProcessingDone() {
+@@ -379,10 +_,16 @@
+                 return null;
+             } else {
+                 Block block = state.getBlock();
++                // METEUS: the heightmaps a player can feel (collision, placement, projectiles) is
++                // MOTION_BLOCKING. The other three exist for mob spawning, structure placement and
++                // map items, none of which a METEUS role runs; the dev role keeps all four.
+                 this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
+-                this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
+-                this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR).update(i, y, i2, state);
+-                this.heightmaps.get(Heightmap.Types.WORLD_SURFACE).update(i, y, i2, state);
++                if (kr.meteus.engine.MeteusRoleProfile.fullHeightmaps()) {
++                    this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
++                    this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR).update(i, y, i2, state);
++                    this.heightmaps.get(Heightmap.Types.WORLD_SURFACE).update(i, y, i2, state);
++                }
++                this.meteusMarkBlockDirty(this.getSectionIndex(y), i, i1, i2); // METEUS: arena reset tracking
+                 boolean hasOnlyAir1 = section.hasOnlyAir();
+                 if (hasOnlyAir != hasOnlyAir1) {
+                     this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, hasOnlyAir1);

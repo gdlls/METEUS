@@ -1,0 +1,42 @@
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -283,6 +_,12 @@
+     public double yOld;
+     public double zOld;
+     public boolean noPhysics;
++    /**
++     * METEUS: a display, NPC or hologram that never moves. The server still tracks it, sends it to
++     * players and applies its data, but its tick is skipped and its spawn packet is sent from a
++     * cached bundle instead of being rebuilt.
++     */
++    public boolean meteusStaticInert;
+     public final RandomSource random = SHARED_RANDOM; // Paper - Share random for entities to make them more random
+     public int tickCount;
+     private int remainingFireTicks;
+@@ -4740,6 +_,10 @@
+     }
+ 
+     // Paper start - optimise collisions
++    /** Per-thread reusable row buffer for {@link #updateFluidHeightAndDoFluidPushing}. */
++    private static final ThreadLocal<net.minecraft.world.level.chunk.LevelChunkSection[][]> meteusFluidSections =
++        ThreadLocal.withInitial(() -> new net.minecraft.world.level.chunk.LevelChunkSection[4][]);
++
+     public boolean updateFluidHeightAndDoFluidPushing(final TagKey<Fluid> fluid, final double flowScale) {
+         if (this.touchingUnloadedChunk()) {
+             return false;
+@@ -4780,7 +_,14 @@
+         //             = x + (maxX-minX+1)*z - (minX + (maxX-minX+1)*minZ)
+         final int chunkOffset = -(minChunkX + chunkLenX*minChunkZ);
+         //             = x + (maxX-minX+1)*z + chunkOffset
+-        final net.minecraft.world.level.chunk.LevelChunkSection[][] sections = new net.minecraft.world.level.chunk.LevelChunkSection[chunkLenX * (maxChunkZ - minChunkZ + 1)][];
++        // METEUS: called twice per entity per tick (lava + water); reuse the row array instead of allocating
++        // one per call. The init loop below fills every row it will read, so stale rows are never used.
++        net.minecraft.world.level.chunk.LevelChunkSection[][] sections = meteusFluidSections.get();
++        final int rows = chunkLenX * (maxChunkZ - minChunkZ + 1);
++        if (sections.length < rows) {
++            sections = new net.minecraft.world.level.chunk.LevelChunkSection[rows][];
++            meteusFluidSections.set(sections);
++        }
+ 
+         // init chunks
+         for (int currChunkZ = minChunkZ; currChunkZ <= maxChunkZ; ++currChunkZ) {

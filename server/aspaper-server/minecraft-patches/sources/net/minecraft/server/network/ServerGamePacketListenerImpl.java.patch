@@ -1,0 +1,19 @@
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -1687,6 +_,16 @@
+                                             return;
+                                         }
+ 
++                                        // METEUS start - per-dimension movement rules (void floor, launchpads) on the
++                                        // same tick, the same event gate and the same accepted destination as the
++                                        // PlayerMoveEvent above, without a listener. A callback that teleports is caught
++                                        // by the "location changed during the event" return right below.
++                                        kr.meteus.engine.MeteusEngine.Rules meteusRules = kr.meteus.engine.MeteusEngine.movementRules(serverLevel);
++                                        if (meteusRules != null) {
++                                            meteusRules.test(this.player, to.getX(), to.getY(), to.getZ());
++                                        }
++                                        // METEUS end
++
+                                         // Check to see if the Players Location has some how changed during the call of the event.
+                                         // This can happen due to a plugin teleporting the player instead of using .setTo()
+                                         if (!from.equals(this.getCraftPlayer().getLocation()) && this.justTeleported) {

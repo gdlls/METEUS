@@ -1,0 +1,25 @@
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1625,12 +_,16 @@
+         final boolean fullSave = autosavePeriod > 0 && this.tickCount % autosavePeriod == 0;
+         try {
+             this.isSaving = true;
+-            if (playerSaveInterval > 0) {
+-                this.playerList.saveAll(playerSaveInterval);
+-            }
+-            for (final ServerLevel level : this.getAllLevels()) {
+-                if (level.paperConfig().chunks.autoSaveInterval.value() > 0) {
+-                    level.saveIncrementally(fullSave);
++            // METEUS: METEUS worlds are clones or fixed maps and player data lives in PostgreSQL, so
++            // a role server does not write chunk or player .dat files. The dev role keeps saving.
++            if (kr.meteus.engine.MeteusRoleProfile.diskSaves()) {
++                if (playerSaveInterval > 0) {
++                    this.playerList.saveAll(playerSaveInterval);
++                }
++                for (final ServerLevel level : this.getAllLevels()) {
++                    if (level.paperConfig().chunks.autoSaveInterval.value() > 0) {
++                        level.saveIncrementally(fullSave);
++                    }
+                 }
+             }
+         } finally {

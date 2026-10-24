@@ -1,0 +1,150 @@
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -704,7 +_,7 @@
+ 
+     @Override
+     public void onInsideBlock(BlockState state) {
+-        CriteriaTriggers.ENTER_BLOCK.trigger(this, state);
++        if (kr.meteus.engine.MeteusRoleProfile.advancements()) CriteriaTriggers.ENTER_BLOCK.trigger(this, state); // METEUS: no advancement criteria
+     }
+ 
+     @Override
+@@ -721,7 +_,7 @@
+         // CraftBukkit end
+         this.connection.tickClientLoadTimeout();
+         this.gameMode.tick();
+-        this.wardenSpawnTracker.tick();
++        if (kr.meteus.engine.MeteusRoleProfile.wardenTracker()) this.wardenSpawnTracker.tick(); // METEUS: no deep dark in a game
+         if (this.invulnerableTime > 0) {
+             this.invulnerableTime--;
+         }
+@@ -754,15 +_,18 @@
+             }
+         }
+ 
+-        CriteriaTriggers.TICK.trigger(this);
+-        if (this.levitationStartPos != null) {
+-            CriteriaTriggers.LEVITATION.trigger(this, this.levitationStartPos, this.tickCount - this.levitationStartTime);
++        // METEUS: no advancement criteria run in a game; the tick counter itself is untouched.
++        if (kr.meteus.engine.MeteusRoleProfile.advancements()) {
++            CriteriaTriggers.TICK.trigger(this);
++            if (this.levitationStartPos != null) {
++                CriteriaTriggers.LEVITATION.trigger(this, this.levitationStartPos, this.tickCount - this.levitationStartTime);
++            }
+         }
+ 
+         this.trackStartFallingPosition();
+         this.trackEnteredOrExitedLavaOnVehicle();
+         this.updatePlayerAttributes();
+-        this.advancements.flushDirty(this, true);
++        if (kr.meteus.engine.MeteusRoleProfile.advancements()) this.advancements.flushDirty(this, true);
+     }
+ 
+     private void updatePlayerAttributes() {
+@@ -784,12 +_,17 @@
+             }
+         }
+ 
+-        AttributeInstance attribute2 = this.getAttribute(Attributes.WAYPOINT_TRANSMIT_RANGE);
+-        if (attribute2 != null) {
+-            if (this.isCrouching()) {
+-                attribute2.addOrUpdateTransientModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
+-            } else {
+-                attribute2.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
++        // METEUS: the locator-bar waypoint attribute is a survival feature. Crouching itself (pose,
++        // hitbox, name tag transparency) is SynchedEntityData and is not touched. Re-evaluating it
++        // every tick also broadcast an attribute packet to every tracking player while shift-walking.
++        if (kr.meteus.engine.MeteusRoleProfile.waypointAttribute()) {
++            AttributeInstance attribute2 = this.getAttribute(Attributes.WAYPOINT_TRANSMIT_RANGE);
++            if (attribute2 != null) {
++                if (this.isCrouching()) {
++                    attribute2.addOrUpdateTransientModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
++                } else {
++                    attribute2.removeModifier(WAYPOINT_TRANSMIT_RANGE_CROUCH_MODIFIER);
++                }
+             }
+         }
+     }
+@@ -804,25 +_,31 @@
+                 }
+ 
+                 this.foodData.tick(this);
+-                this.awardStat(Stats.PLAY_TIME);
+-                this.awardStat(Stats.TOTAL_WORLD_TIME);
+-                if (this.isAlive()) {
+-                    this.awardStat(Stats.TIME_SINCE_DEATH);
+-                }
+-
+-                if (this.isDiscrete()) {
+-                    this.awardStat(Stats.CROUCH_TIME);
+-                }
+-
+-                if (!this.isSleeping()) {
+-                    this.awardStat(Stats.TIME_SINCE_REST);
++                // METEUS: no vanilla statistic is read by any game; the whole block is bookkeeping.
++                if (kr.meteus.engine.MeteusRoleProfile.statistics()) {
++                    this.awardStat(Stats.PLAY_TIME);
++                    this.awardStat(Stats.TOTAL_WORLD_TIME);
++                    if (this.isAlive()) {
++                        this.awardStat(Stats.TIME_SINCE_DEATH);
++                    }
++
++                    if (this.isDiscrete()) {
++                        this.awardStat(Stats.CROUCH_TIME);
++                    }
++
++                    if (!this.isSleeping()) {
++                        this.awardStat(Stats.TIME_SINCE_REST);
++                    }
+                 }
+             }
+ 
+-            for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
+-                ItemStack item = this.getInventory().getItem(i);
+-                if (!item.isEmpty()) {
+-                    this.synchronizeSpecialItemUpdates(item);
++            // METEUS: refreshing every held map item of all 41 slots each tick is a survival feature.
++            if (kr.meteus.engine.MeteusRoleProfile.mapItemUpdates()) {
++                for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
++                    ItemStack item = this.getInventory().getItem(i);
++                    if (!item.isEmpty()) {
++                        this.synchronizeSpecialItemUpdates(item);
++                    }
+                 }
+             }
+ 
+@@ -876,7 +_,7 @@
+                 this.connection.send(new ClientboundSetExperiencePacket(this.experienceProgress, this.totalExperience, this.experienceLevel));
+             }
+ 
+-            if (this.tickCount % 20 == 0) {
++            if (this.tickCount % 20 == 0 && kr.meteus.engine.MeteusRoleProfile.advancements()) { // METEUS: no advancement criteria
+                 CriteriaTriggers.LOCATION.trigger(this);
+             }
+ 
+@@ -935,6 +_,10 @@
+ 
+     @Override
+     public void handleShoulderEntities() {
++        // METEUS: no parrot rides on a shoulder in a game, so there is nothing to re-check each tick.
++        if (!kr.meteus.engine.MeteusRoleProfile.gameEvents()) {
++            if (this.getShoulderEntityLeft().isEmpty() && this.getShoulderEntityRight().isEmpty()) return;
++        }
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
+         this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
+         if (this.fallDistance > 0.5 || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
+@@ -2045,12 +_,14 @@
+ 
+     @Override
+     public void awardStat(Stat<?> stat, int amount) {
++        if (!kr.meteus.engine.MeteusRoleProfile.statistics()) return; // METEUS: no survival statistics
+         this.stats.increment(this, stat, amount);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, scoreAccess -> scoreAccess.add(amount)); // CraftBukkit - Get our scores instead
+     }
+ 
+     @Override
+     public void resetStat(Stat<?> stat) {
++        if (!kr.meteus.engine.MeteusRoleProfile.statistics()) return; // METEUS: no survival statistics
+         this.stats.setValue(this, stat, 0);
+         this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset); // CraftBukkit - Get our scores instead
+     }

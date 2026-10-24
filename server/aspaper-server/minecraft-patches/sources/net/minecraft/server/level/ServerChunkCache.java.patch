@@ -1,0 +1,13 @@
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -528,6 +_,10 @@
+     }
+ 
+     private void tickChunks(ProfilerFiller profiler, long timeInhabited) {
++        // METEUS: a game role spawns no natural mobs, advances no random block tick and has no
++        // thunderstorm to strike. Games spawn the mobs they want through their own API, which does
++        // not go through this path. The dev role keeps the vanilla loop.
++        if (!kr.meteus.engine.MeteusRoleProfile.naturalSpawning()) return;
+         profiler.push("naturalSpawnCount");
+         int naturalSpawnChunkCount = this.distanceManager.getNaturalSpawnChunkCount();
+         // Paper start - Optional per player mob spawns
