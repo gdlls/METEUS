@@ -89,6 +89,52 @@ public final class CommandOwnership implements Listener {
                     org.bukkit.Bukkit.getWorlds().stream().mapToInt(w -> w.getEntities().size()).sum()));
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             }))
+            // Arena engine: snapshot / reset / benchmark of the in-place dirty-section reset.
+            //   meteuscore engine bench <world> <radiusChunks> <changedBlocks>
+            .then(io.papermc.paper.command.brigadier.Commands.literal("engine")
+                .then(io.papermc.paper.command.brigadier.Commands.literal("bench")
+                    .then(io.papermc.paper.command.brigadier.Commands.argument("world", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .then(io.papermc.paper.command.brigadier.Commands.argument("radius", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 32))
+                            .then(io.papermc.paper.command.brigadier.Commands.argument("blocks", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 200000))
+                                .executes(ctx -> {
+                                    var world = org.bukkit.Bukkit.getWorld(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "world"));
+                                    if (world == null) {
+                                        ctx.getSource().getSender().sendMessage("no such world");
+                                        return 0;
+                                    }
+                                    int radius = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "radius");
+                                    int blocks = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "blocks");
+                                    var center = world.getSpawnLocation();
+                                    int cx = center.getBlockX() >> 4;
+                                    int cz = center.getBlockZ() >> 4;
+                                    long snapshotStart = System.nanoTime();
+                                    int chunks = kr.meteus.engine.MeteusEngineBukkit.snapshotArena(world, cx - radius, cz - radius, cx + radius, cz + radius);
+                                    long snapshotNanos = System.nanoTime() - snapshotStart;
+                                    // Change the blocks a match would change (the normal block API, the
+                                    // path a player's block break takes), then reset, three times: the
+                                    // first pass warms the JIT, the later ones are the in-game cost.
+                                    int minX = (cx - radius) * 16;
+                                    int minZ = (cz - radius) * 16;
+                                    int span = (radius * 2 + 1) * 16;
+                                    for (int pass = 1; pass <= 3; pass++) {
+                                        int changed = 0;
+                                        for (int y = center.getBlockY() + 8; y > center.getBlockY() - 12 && changed < blocks; y--) {
+                                            for (int x = minX; x < minX + span && changed < blocks; x++) {
+                                                for (int z = minZ; z < minZ + span && changed < blocks; z++) {
+                                                    var block = world.getBlockAt(x, y, z);
+                                                    if (block.getType().isAir()) continue;
+                                                    block.setType(org.bukkit.Material.AIR, false);
+                                                    changed++;
+                                                }
+                                            }
+                                        }
+                                        long resetNanos = kr.meteus.engine.MeteusEngineBukkit.resetArena(world, cx - radius, cz - radius, cx + radius, cz + radius);
+                                        ctx.getSource().getSender().sendMessage(String.format(java.util.Locale.ROOT,
+                                            "engine pass=%d chunks=%d snapshot=%.3fms changed=%d reset=%.3fms",
+                                            pass, chunks, snapshotNanos / 1e6, changed, resetNanos / 1e6));
+                                    }
+                                    return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+                                }))))))
             // Who is exempt from which anticheat checks right now, and the combat attributes games change.
             .then(io.papermc.paper.command.brigadier.Commands.literal("anticheat")
                 .then(io.papermc.paper.command.brigadier.Commands.argument("player", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(ctx -> {

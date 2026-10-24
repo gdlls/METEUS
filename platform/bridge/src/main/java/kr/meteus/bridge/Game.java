@@ -34,6 +34,7 @@ import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
+import kr.meteus.engine.MeteusEngineBukkit;
 
 /**
  * One The Bridge match on a fresh clone (TheBridge 1.1.4-dev6 flow): players wait on the map, choose a
@@ -401,13 +402,26 @@ final class Game {
         resetRound();
     }
 
+    /**
+     * Every block the players placed goes back to air. One engine call writes all of them and sends
+     * one section update per section, instead of a block lookup and a block write per placed block
+     * (The Bridge keeps every placed block until the arena's reset round).
+     */
+    private void clearPlaced() {
+        if (placed.isEmpty()) return;
+        long[] positions = new long[placed.size()];
+        int i = 0;
+        for (long key : placed) positions[i++] = key;
+        MeteusEngineBukkit.setBlocksFast(world, positions, Material.AIR.createBlockData(), true);
+        placed.clear();
+    }
+
     private void resetRound() {
         for (int i = 0; i < bases.size(); i++) closeCage(i);
         resetCountdown = arena.resetTime();
         round++;
         if (arena.resetBlocks() != 0 && round >= arena.resetBlocks()) {
-            for (long key : placed) world.getBlockAt(Block.getBlockKeyX(key), Block.getBlockKeyY(key), Block.getBlockKeyZ(key)).setType(Material.AIR, false);
-            placed.clear();
+            clearPlaced();
             round = 0;
             broadcast(plugin.msg("game.blocks-reset"));
         }

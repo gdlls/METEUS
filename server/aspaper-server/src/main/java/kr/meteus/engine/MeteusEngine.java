@@ -1,7 +1,8 @@
 package kr.meteus.engine;
 
-import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.shorts.ShortArrayList;
 import it.unimi.dsi.fastutil.shorts.ShortOpenHashSet;
 import net.minecraft.core.BlockPos;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -29,6 +31,21 @@ import net.minecraft.world.phys.AABB;
  * cannot move).
  */
 public final class MeteusEngine {
+    /** Every position of a section, built once: the "send the whole section" packet payload. */
+    private static final ShortOpenHashSet ALL_SECTION_POSITIONS = allSectionPositions();
+
+    private static ShortOpenHashSet allSectionPositions() {
+        ShortOpenHashSet positions = new ShortOpenHashSet(4096);
+        for (int y = 0; y < 16; y++) {
+            for (int z = 0; z < 16; z++) {
+                for (int x = 0; x < 16; x++) {
+                    positions.add((short) (y << 8 | z << 4 | x));
+                }
+            }
+        }
+        return positions;
+    }
+
     private MeteusEngine() {
     }
 
@@ -79,31 +96,57 @@ public final class MeteusEngine {
      */
     public static int resetArenaInPlace(ServerLevel level, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {
         int sections = 0;
+        LongOpenHashSet lightChunks = new LongOpenHashSet();
         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
                 LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX, chunkZ);
                 if (chunk == null || !chunk.meteusHasTemplate()) {
                     continue;
                 }
-                IntList restored = chunk.meteusRestoreDirtySections();
-                for (int i = 0; i < restored.size(); i++) {
-                    int index = restored.getInt(i);
+                Int2ObjectOpenHashMap<ShortOpenHashSet> restored = chunk.meteusRestoreDirtySections();
+                if (restored.isEmpty()) {
+                    continue;
+                }
+                lightChunks.add(ChunkPos.asLong(chunkX, chunkZ));
+                for (Int2ObjectOpenHashMap.Entry<ShortOpenHashSet> entry : restored.int2ObjectEntrySet()) {
+                    int index = entry.getIntKey();
                     LevelChunkSection section = chunk.getSection(index);
                     SectionPos sectionPos = SectionPos.of(chunkX, chunk.getSectionYFromSectionIndex(index), chunkZ);
-                    ShortOpenHashSet positions = new ShortOpenHashSet(4096);
-                    for (int y = 0; y < 16; y++) {
-                        for (int z = 0; z < 16; z++) {
-                            for (int x = 0; x < 16; x++) {
-                                positions.add((short) (y << 8 | z << 4 | x));
-                            }
-                        }
+                    ShortOpenHashSet positions = entry.getValue();
+                    if (positions.isEmpty()) {
+                        // Bulk path: every block of the section may have changed, send all of it.
+                        positions = ALL_SECTION_POSITIONS;
                     }
                     send(level, chunkX, chunkZ, new ClientboundSectionBlocksUpdatePacket(sectionPos, positions, section));
                     sections++;
                 }
             }
         }
+        if (!lightChunks.isEmpty()) {
+            relight(level, lightChunks);
+        }
         return sections;
+    }
+
+    /**
+     * Recomputes light for the chunks whose sections went back to their template. The palette copy
+     * above writes blocks straight into the sections, so the light engine has to be told; it runs
+     * off-thread and sends the light packets itself, exactly like a normal block change would.
+     */
+    private static void relight(ServerLevel level, LongOpenHashSet chunks) {
+        java.util.List<ChunkPos> positions = new java.util.ArrayList<>(chunks.size());
+        for (long key : chunks) {
+            positions.add(new ChunkPos(key));
+        }
+        try {
+            ((ca.spottedleaf.moonrise.patches.starlight.light.StarLightLightingProvider) level.getLightEngine())
+                .starlight$serverRelightChunks(positions, pos -> { }, count -> { });
+        } catch (UnsupportedOperationException | ClassCastException ignored) {
+            // No threaded starlight engine (test harness): the queue below still fixes the light.
+            for (ChunkPos pos : positions) {
+                level.getChunkSource().getLightEngine().retainData(pos, true);
+            }
+        }
     }
 
     /**

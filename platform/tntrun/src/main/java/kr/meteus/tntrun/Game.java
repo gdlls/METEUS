@@ -18,6 +18,7 @@ import kr.meteus.common.text.Messages;
 import kr.meteus.core.MeteusCore;
 import kr.meteus.core.display.Effects;
 import kr.meteus.core.display.Sounds;
+import kr.meteus.engine.MeteusEngineBukkit;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -63,6 +64,18 @@ final class Game {
     Instant started;
     private final BossBar bar;
     private final BukkitTask task;
+    // The plates that are on their way down, keyed by the plate's block key. One entry per stepped
+    // block instead of one scheduler task per stepped block: a player running over a field makes
+    // several plates a second, so the old runTaskLater-per-plate storm allocated (and kept alive)
+    // hundreds of tasks a match. The queue is drained on the tick after a plate is due.
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Plate> decay = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+    private final List<Plate> duePlates = new ArrayList<>();
+    private final BukkitTask decayTask;
+
+    /** A plate, the sand under it and the TNT under that, all scheduled to fall at {@code dueTick}. */
+    private record Plate(long dueTick, Block plate, Block sand, Block tnt, long plateKey, long sandKey, long tntKey,
+                         BlockData data, Location drop) {
+    }
 
     Game(MeteusTntRun plugin, Content.Arena arena, World world) {
         this.plugin = plugin;
@@ -70,6 +83,7 @@ final class Game {
         this.world = world;
         bar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.BLUE, BossBar.Overlay.PROGRESS);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        decayTask = Bukkit.getScheduler().runTaskTimer(plugin, this::drainDecay, 1L, 1L);
     }
 
     int players() {
@@ -252,21 +266,64 @@ final class Game {
         Block sand = plate.getRelative(0, -1, 0);
         Block tnt = plate.getRelative(0, -2, 0);
         if (sand.getType().isAir() || tnt.getType() != Material.TNT) return;
-        if (!falling.add(plate.getBlockKey())) return;
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (state != State.PLAYING && state != State.ENDING) return;
-            BlockData data = sand.getBlockData();
-            plate.setType(Material.AIR, false);
-            sand.setType(Material.AIR, false);
-            tnt.setType(Material.AIR, false);
-            FallingBlock fb = world.spawn(sand.getLocation().add(0.5, 0, 0.5), FallingBlock.class, f -> {
-                f.setBlockData(data);
+        long key = plate.getBlockKey();
+        if (!falling.add(key)) return;
+        decay.put(key, new Plate(Bukkit.getCurrentTick() + plugin.content().settings.blockFallDelay(),
+            plate, sand, tnt, key, sand.getBlockKey(), tnt.getBlockKey(), sand.getBlockData(),
+            sand.getLocation().add(0.5, 0, 0.5)));
+    }
+
+    /**
+     * Removes every plate that is due this tick. The three blocks of each plate go at once in one
+     * engine call (same states, same packets, no neighbour chains - they were already written with
+     * physics off), so a field collapsing under several runners is one section update per section
+     * instead of a task and three block writes per plate.
+     */
+    private void drainDecay() {
+        if (decay.isEmpty()) return;
+        if (state != State.PLAYING && state != State.ENDING) {
+            // The match was closed before these fell: the plates stay as they are (same as before,
+            // when every pending task simply found a game that was no longer running).
+            decay.clear();
+            return;
+        }
+        long now = Bukkit.getCurrentTick();
+        duePlates.clear();
+        var entries = decay.long2ObjectEntrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            Plate plate = entry.getValue();
+            if (plate.dueTick() > now) continue;
+            entries.remove();
+            duePlates.add(plate);
+        }
+        if (duePlates.isEmpty()) return;
+        boolean engine = MeteusEngineBukkit.supported();
+        long[] positions = engine ? new long[duePlates.size() * 3] : null;
+        for (int i = 0; i < duePlates.size(); i++) {
+            Plate plate = duePlates.get(i);
+            if (engine) {
+                positions[i * 3] = plate.plateKey();
+                positions[i * 3 + 1] = plate.sandKey();
+                positions[i * 3 + 2] = plate.tntKey();
+            }
+            FallingBlock fb = world.spawn(plate.drop(), FallingBlock.class, f -> {
+                f.setBlockData(plate.data());
                 f.setDropItem(false);
                 f.setCancelDrop(true);
                 f.setHurtEntities(false);
             });
             Bukkit.getScheduler().runTaskLater(plugin, fb::remove, 10L);
-        }, plugin.content().settings.blockFallDelay());
+        }
+        if (engine) {
+            MeteusEngineBukkit.setBlocksFast(world, positions, Material.AIR.createBlockData(), true);
+        } else {
+            for (Plate plate : duePlates) {
+                plate.plate().setType(Material.AIR, false);
+                plate.sand().setType(Material.AIR, false);
+                plate.tnt().setType(Material.AIR, false);
+            }
+        }
     }
 
     /** ajTNTRun: over air (two blocks) a second at a time — warned at half the limit, out at the limit. */
@@ -383,6 +440,8 @@ final class Game {
 
     void close() {
         task.cancel();
+        decayTask.cancel();
+        decay.clear();
         for (UUID u : new ArrayList<>(everyone)) {
             Player p = Bukkit.getPlayer(u);
             plugin.games().untrack(u);

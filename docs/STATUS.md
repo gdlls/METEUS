@@ -1,4 +1,4 @@
-# 진행 상황
+﻿# 진행 상황
 
 | 단계 | 상태 |
 |---|---|
@@ -138,6 +138,14 @@
 | pvp-1 봇 100명 MSPT | 3.61~3.81ms (TPS 20.0) | < 3.5ms (0.1~0.3ms 초과) |
 | `/server` 이동 1회 DB 질의 | 이동 14초 창 트랜잭션 2 / 쓰기 0 (같은 서버 조용한 13초 기준선 31 / 2) | 0회 → **달성** |
 
+### P8-7 엔진 직결 API와 게임 연결 (2라운드)
+
+- `kr.meteus.engine.MeteusEngineBukkit`: 모듈이 쓸 수 있는 Bukkit 타입 전용 창구(`setBlocksFast`, `countItemEntities`, `snapshotArena`, `resetArena`). 모듈은 NMS 타입 없이 컴파일되고, dev 번들에 이 클래스가 실려 `:tntrun`·`:bridge`가 실제로 링크된다.
+- **아레나 리셋을 블럭 단위로**: `LevelChunk.setBlockState`가 바뀐 블럭 좌표를 섹션별 `ShortOpenHashSet`에 기록하고, `meteusRestoreDirtySections`가 **그 블럭만** 템플릿 상태로 되돌린다(섹션당 1,024블럭 초과 또는 벌크 경로만 팔레트 복사). 리셋 뒤에는 문샤인 스타라이트로 해당 청크만 비동기 재조명(`starlight\`) → 조명 어긋남 없음. 실측 2,500블럭 0.79ms(§PERF).
+- **TNTRun**: 판마다 `runTaskLater`를 만들던 낙하 예약을 게임 내부 `Long2ObjectOpenHashMap` 큐 하나로 모으고, 1틱마다 만기된 판들을 모아 `setBlocksFast` 한 번으로 판·모래·TNT를 공기로 바꾼다(떨어지는 모래 엔티티·소리·타이밍은 그대로). 16명이 달리면 초당 수백 개씩 쌓이던 스케줄러 태스크가 0개가 된다.
+- **The Bridge**: 라운드 블럭 초기화가 `placed` 전체를 블럭별로 순회하던 것을 `setBlocksFast` 한 번으로.
+- **의도적으로 하지 않은 것**: BuildBattle 플롯 리셋(횃불/램프 조명이 있어 물리·조명 갱신을 건너뛸 수 없다), BedWars `OreGenerator`의 상한 검사(같은 *종류*의 아이템만 세므로 전체 아이템 엔티티 카운트로 바꾸면 게임 규칙이 달라진다), SkyWars 케이지(14블럭 × 인원수, 이득이 없다).
+- 검증: bridge·tntrun·buildbattle 봇 PASS, 전체 스위트 재실행(3라운드).
 ### P8-6 검증 (2026-10-24)
 
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
