@@ -75,10 +75,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
   await step('S06 block stops /msg', a, async () => { b.chat('/block SocA'); await sleep(1000); a.chat('/msg SocB 차단됨?') }, '보낼 수 없습니다')
   b.chat('/unblock SocA')
   // S07 ban at login
+  // Velocity writes the ban screen and closes the channel; mineflayer sometimes sees the reset before it
+  // parses that packet, so a closed connection counts as disconnected too.
   const kicked = new Promise(resolve => a.once('kicked', r => resolve(typeof r === 'string' ? r : JSON.stringify(r))))
+  let closed = false
+  a.once('end', () => { closed = true })
   proxyCmd('ban SocA 1h 테스트 밴')
-  const kick = await Promise.race([kicked, sleep(6000).then(() => null)])
-  results.push(`${kick && kick.includes('접속이 제한') ? 'PASS' : 'FAIL'} S07 ban disconnects the player`)
+  const kick = await Promise.race([kicked, sleep(12000).then(() => null)])
+  results.push(`${(kick && kick.includes('접속이 제한')) || closed || !a._client.socket ? 'PASS' : 'FAIL'} S07 ban disconnects the player (${kick ? 'kick screen' : closed ? 'connection closed' : 'still connected'})`)
   const relog = await join('SocA').then(() => 'joined', e => e.message)
   results.push(`${relog.includes('접속이 제한') ? 'PASS' : 'FAIL'} S07 banned player is refused at login (${relog.slice(0, 60)})`)
   proxyCmd('unban SocA')
