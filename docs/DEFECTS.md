@@ -42,6 +42,14 @@
 | D32 | P1 | 로비 | lobby2의 TNT런 NPC(180)가 옛 트리에서 명령을 잃어 클릭해도 아무 일 없음, NPC 181 이름이 "sdsddsfsdfsfdsdddddd" | 이관 중 누락·원본 오타 | 수정: 원본 동작(tntlobby1) 복원, 이름은 게임 제목+입장 안내로 통일 | S14 | 닫힘 |
 | D33 | P1 | 로비 | 1.21에서 비영속 NPC·홀로그램이 빈 청크와 함께 사라짐(새 코드에서 발견) | 청크 언로드 | 수정: NPC·홀로그램 청크에 플러그인 티켓 | S14 | 닫힘 |
 | D34 | P2 | 콘텐츠 | 맵 18개의 상자·호퍼·주크박스·액자 속 아이템 60개가 1.8 아이디(`trapdoor`·`sapling`·`dye:4`·`record_*`)라 1.21.11이 불러올 때마다 "Serialization errors" 경고와 함께 버림(SkyWars sandgreek에서 발견) | 옛 변환이 블록 엔티티 아이템의 1.13 평탄화를 빠뜨림 | 수정: `tools/slime`(ASP 직렬화기로 읽고 명시 표 `legacy-items.txt`로 바꿔 다시 씀), `import_maps.py`가 가져온 뒤 자동 실행. 재검사 0건 | S11·S16 | 닫힘 |
+| D35 | P0 | 엔진 | `LevelChunk.meteusMarkBlockDirty` 비트 패킹 불일치: `(y<<8|z<<4|x)` 기록 vs `(x<<8|z<<4|y)` 복원 → 아레나 리셋 시 엉뚱한 블록 복구 및 메모리 손상 위험 | 비트 시프트 순서 오류 | 수정: `SectionPos.sectionRelativePos` 규약인 `(x<<8|z<<4|y)`로 기록/복원 일원화 (`LevelChunk.java`) 및 `BitPackingTest` 단위 테스트 검증 | 단위 테스트 | 닫힘 |
+| D36 | P0 | 빌드/엔진 | NMS 상류 패치 누락: `minecraft-patches/sources`에 19개만 존재하고 `LevelChunk`, `MinecraftServer`, `ServerChunkCache`, `ServerPlayer`, `ServerGamePacketListenerImpl` 패치가 없어 클린 클론 빌드 깨짐 | 소스 패치 미커밋 | 수정: 24개 NMS 패치 전수 재생성 및 `applyPatches` / dev 번들 배포 검증 | S17 | 닫힘 |
+| D37 | P0 | PvP/공통 | `MatchRecorder.drain` 실행 중 손상되거나 비정상적인 JSON 파일 유입 시 `GSON.fromJson`이 `JsonSyntaxException`(RuntimeException)을 발생시켜 `catch(IOException)`을 건너뛰고 스풀 전체가 영구 중단 | 예외 처리 범위 협소 | 수정: `Exception` 전반을 포획하여 손상 파일 격리(`.corrupted`) 후 다음 스풀 파일 정상 처리 (`MatchRecorder.java`) | S19 | 닫힘 |
+| D38 | P1 | 공통(지갑) | `Wallets.changeAll`에서 `reWriteBatchedInserts=true` 시 드라이버 배치 반환 배열(`accepted[]`) 불확실성 및 지갑 행 없는 유저 보상 누락 위험 | 배치 반환값 가정 + Upsert 누락 | 수정: PostgreSQL `unnest` 기반 단일 다중 행 원자적 SQL + 선행 지갑 생성으로 네트워크 왕복 1회 및 완전 원자성 보장 | 단위 테스트 | 닫힘 |
+| D39 | P1 | 통계/리더보드 | `StatsRepository`의 `topRatings` 및 `standing` 텍스트 블록에서 상수를 직접 연결할 때 들여쓰기 stripIndent로 인해 SQL 문법 오류(`10ORDER BY` PSQLException) 발생 | 텍스트 블록 공백 처리 오류 | 수정: String `.formatted(Elo.PLACEMENT_GAMES)`로 정확한 SQL 생성 보장 | S08, ranking.js | 닫힘 |
+| D40 | P1 | 리더보드 | `Leaderboards.open(...)`에서 3개 비동기 DB 조회를 순차 체이닝하고 예외 발생 시 로그 없이 다이얼로그 오픈이 무응답 타임아웃 처리됨 | 순차 체인 + 예외 로깅 부재 | 수정: `CompletableFuture.allOf`를 통한 병렬 쿼리 실행 및 `Level.WARNING` 로깅 추가 | ranking.js | 닫힘 |
+| D41 | P1 | 프록시/테스트 | `bwlobby.js` 등 봇 테스트에서 `/lobby` 명령 후 Velocity 서버 전송 지연 동안 다음 명령을 실행하여 다이얼로그 타임아웃 발생 | 서버 전환 완료 대기 누락 | 수정: 봇 인벤토리 슬롯 및 로그인 완료 상태(`book` 아이템 보유) 검증 가드 추가 | bwlobby.js | 닫힘 |
+| D42 | P2 | 다국어/메시지 | `messages/*.properties`에서 `<success>` 등 미지원 또는 오탈자 태그 잔존 | 메시지 검증 부재 | 수정: MiniMessage 태그 전수 검증 및 `MessagesTest` 린트 테스트 추가 | 단위 테스트 | 닫힘 |
 
 ## 새 코드 점검 목록 (전수 확인 완료)
 

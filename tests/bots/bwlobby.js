@@ -71,8 +71,19 @@ async function until (fn, ms) {
   }
   return false
 }
+async function goLobby (bot) {
+  if (bot.inventory.slots[36]?.name === 'book') return
+  const logins = bot.logins
+  bot.chat('/lobby')
+  await until(() => bot.logins > logins && bot.inventory.slots[36]?.name === 'book', 20000)
+  await sleep(1500)
+}
+
 /** lobby /games -> BedWars -> mode button (0 = hub, 1 solo, 2 doubles ...). */
 async function toBedWars (bot, mode) {
+  if (bot.inventory.slots[36]?.name !== 'book') {
+    await goLobby(bot)
+  }
   let d = nextDialog(bot)
   bot.chat('/games')
   d = await d
@@ -123,8 +134,7 @@ const labels = d => (d.raw.actions || []).map(a => JSON.stringify(a.label))
   // Doubles: team selector.
   const y = await join('BwLobY')
   await sleep(1000)
-  x.chat('/lobby')
-  await sleep(3000)
+  await goLobby(x)
   await toBedWars(x, 2)
   await toBedWars(y, 2)
   check(x.inventory.slots[40]?.name?.endsWith('_wool'), `team selector wool in slot 4 (${x.inventory.slots[40]?.name})`)
@@ -146,8 +156,7 @@ const labels = d => (d.raw.actions || []).map(a => JSON.stringify(a.label))
   check(await until(() => y.lines.slice(from).some(l => l.includes('다른 팀을 골라')), 4000), 'Y cannot pile onto the same team (balance)')
 
   // Compass: Doubles needs 4 players to start (original setting), so a 2-player Solo match.
-  for (const bot of [x, y]) bot.chat('/lobby')
-  await sleep(3000)
+  await Promise.all([goLobby(x), goLobby(y)])
   await toBedWars(x, 1)
   await toBedWars(y, 1)
   const started = await until(() => x.inventory.slots[44]?.name === 'compass', 70000)

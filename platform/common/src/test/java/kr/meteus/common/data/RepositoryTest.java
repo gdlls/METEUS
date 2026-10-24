@@ -373,5 +373,33 @@ class RepositoryTest {
         StatsRepository stats = new StatsRepository(db);
         UUID u = player("RankedPlayer");
         assertEquals(0, stats.ratingPlace(u, "pvp:sword").get());
+        assertTrue(stats.standing(u, null, "pvp:sword", null).get().isEmpty());
+        assertTrue(stats.standing(null, "RankedPlayer", "pvp:sword", null).get().isEmpty());
+        assertTrue(stats.topRatings("pvp:sword", 10).get().isEmpty());
+
+        // Insert rating with games >= 10
+        db.blocking(c -> {
+            try (java.sql.PreparedStatement ps = c.prepareStatement(
+                    "INSERT INTO rating (uuid, mode, elo, peak, games, wins) VALUES (?, 'pvp:sword', 1500, 1500, 12, 10)")) {
+                ps.setObject(1, u);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+
+        var top = stats.topRatings("pvp:sword", 10).get();
+        assertEquals(1, top.size());
+        assertEquals("RankedPlayer", top.getFirst().name());
+        assertEquals(1500L, top.getFirst().value());
+
+        var standing = stats.standing(u, null, "pvp:sword", null).get();
+        assertTrue(standing.isPresent());
+        assertEquals(1, standing.get().place());
+        assertEquals("RankedPlayer", standing.get().name());
+        assertEquals(1500L, standing.get().value());
+
+        var standingByName = stats.standing(null, "rankedplayer", "pvp:sword", null).get();
+        assertTrue(standingByName.isPresent());
+        assertEquals(1, standingByName.get().place());
     }
 }

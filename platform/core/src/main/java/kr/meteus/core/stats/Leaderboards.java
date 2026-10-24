@@ -106,12 +106,19 @@ public final class Leaderboards {
     public void open(Player player, List<Board> list, int index, String search) {
         if (list.isEmpty()) return;
         Board board = list.get(Math.floorMod(index, list.size()));
-        CompletableFuture<Optional<StatsRepository.Standing>> mine = standing(board, player.getUniqueId(), null);
-        CompletableFuture<Optional<StatsRepository.Standing>> found = search == null || search.isBlank()
+        CompletableFuture<List<StatsRepository.Entry>> topFuture = top(board);
+        CompletableFuture<Optional<StatsRepository.Standing>> mineFuture = standing(board, player.getUniqueId(), null);
+        CompletableFuture<Optional<StatsRepository.Standing>> foundFuture = search == null || search.isBlank()
             ? CompletableFuture.completedFuture(Optional.empty()) : standing(board, null, search.strip());
-        top(board).thenCompose(top -> mine.thenCompose(me -> found.thenAccept(other -> Bukkit.getScheduler().runTask(core, () -> {
-            if (player.isOnline()) show(player, list, Math.floorMod(index, list.size()), board, top, me, search, other);
-        })))).exceptionally(error -> {
+        CompletableFuture.allOf(topFuture, mineFuture, foundFuture).thenAccept(v -> {
+            List<StatsRepository.Entry> top = topFuture.join();
+            Optional<StatsRepository.Standing> me = mineFuture.join();
+            Optional<StatsRepository.Standing> other = foundFuture.join();
+            Bukkit.getScheduler().runTask(core, () -> {
+                if (player.isOnline()) show(player, list, Math.floorMod(index, list.size()), board, top, me, search, other);
+            });
+        }).exceptionally(error -> {
+            core.getLogger().log(java.util.logging.Level.WARNING, "Failed to load leaderboard " + board.id() + " for " + player.getName(), error);
             player.sendMessage(core.text().get("common.storage-unavailable"));
             return null;
         });

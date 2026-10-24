@@ -254,8 +254,8 @@ public final class StatsRepository {
     public CompletableFuture<List<Entry>> topRatings(String mode, int limit) {
         return db.query(c -> entries(c, """
                 SELECT r.uuid, p.name, r.elo FROM rating r JOIN player p ON p.uuid = r.uuid
-                WHERE r.mode = ? AND r.games >= """ + Elo.PLACEMENT_GAMES + """
-                 ORDER BY r.elo DESC, p.name_lower LIMIT ?""", mode, limit));
+                WHERE r.mode = ? AND r.games >= %d
+                ORDER BY r.elo DESC, p.name_lower LIMIT ?""".formatted(Elo.PLACEMENT_GAMES), mode, limit));
     }
 
     public CompletableFuture<List<Entry>> topCounters(String mode, String stat, int limit) {
@@ -275,12 +275,11 @@ public final class StatsRepository {
         String who = uuid != null ? "me.uuid = ?" : "p.name_lower = ?";
         Object key = uuid != null ? uuid : name.toLowerCase(java.util.Locale.ROOT);
         String sql = stat == null ? """
-                SELECT me.uuid, p.name, me.elo, 1 + (SELECT count(*) FROM rating o WHERE o.mode = me.mode AND o.games >= """ + Elo.PLACEMENT_GAMES + """
-                 AND o.elo > me.elo)
-                FROM rating me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.games >= """ + Elo.PLACEMENT_GAMES + " AND " + who
+                SELECT me.uuid, p.name, me.elo, 1 + (SELECT count(*) FROM rating o WHERE o.mode = me.mode AND o.games >= %d AND o.elo > me.elo)
+                FROM rating me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.games >= %d AND %s""".formatted(Elo.PLACEMENT_GAMES, Elo.PLACEMENT_GAMES, who)
             : """
                 SELECT me.uuid, p.name, me.value, 1 + (SELECT count(*) FROM stat_counter o WHERE o.mode = me.mode AND o.stat = me.stat AND o.value > me.value)
-                FROM stat_counter me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.stat = ?""" + " AND " + who;
+                FROM stat_counter me JOIN player p ON p.uuid = me.uuid WHERE me.mode = ? AND me.stat = ? AND %s""".formatted(who);
         return db.query(c -> {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 int i = 1;
