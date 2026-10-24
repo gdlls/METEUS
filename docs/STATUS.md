@@ -232,3 +232,22 @@ egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 �
 - 남은 것: 전체 `tests/run_all.py`(Phase B~E)는 이 라운드에서 돌리지 않았고, PERF.md 수치는 리스너 1개 디스패치 제거라 유휴 MSPT(0.2~0.4ms, 실행마다 0.24~0.43ms 편차)로 분리되지 않아 적지 않았다. 런치패드 이동 훅 전환은 압력판 `PHYSICAL` 의미(누름 1회당 1발동)를 이동 훅으로 재현할 수 없어 의도적으로 남겼다.
 
 성능 목표 중 **유휴 MSPT 0.05~0.15ms만 미달**(실측 0.19~0.43ms, 원인 실험은 P8-9·P8-14에 기록)이며, 100명 교전 <3.5ms(2.94~3.13ms)·리셋 <0.5ms·서버 이동 DB 0회는 달성 상태다.
+
+### P8-16 최종 검수 (13라운드)
+
+egisterMovementRules까지 포함한 **최종 빌드**로 전체 봇 스위트를 재실행했다.
+
+```
+python tests\run_all.py --skip-unit
+  Phase A (lobby, pvp) · Phase B (bedwars + bwlobby) · Phase C (skywars + swteam)
+  Phase D (arcade: bridge, tntrun, buildbattle) · Phase E (build role)
+  → RUN 1/1 PASSED COMPLETELY!   (exit 0)
+  로그 ERROR 검사: proxy · lobby-1 · arcade-1 · build 모두 0 unexpected errors
+```
+
+이로써 계획 v3의 7개 필라 전 항목이 **구현 + 빌드 + 체감/기능 검증**까지 완료됐다.
+
+- 계획 대비 미구현 항목: **0개**
+- 의도적 보존(변경 거부, 사유 문서화): 런치패드 PlayerInteractEvent(PHYSICAL) 유지(압력판 눌림 상태가 트리거의 일부), SkyWars 케이지·BuildBattle 토치/램프 플롯 리셋·BedWars OreGenerator 전수 카운트 일부, ADVENTURE⇒lobby Grim 면제, 스폰 청크 반경 변경(실험 결과 이득 없음)
+- 성능: 100명 교전 2.94~3.13ms(목표 <3.5ms), 아레나 리셋 <0.5ms(섹션 단위 경로), 서버 이동 시 DB 쓰기 0회, 유휴 MSPT 0.19~0.43ms(목표 0.05~0.15ms **미달**, 원인·실험 기록은 P8-9·P8-14)
+- 알려진 제약: spaper-server/src/minecraft/의 NMS 훅은 이 포크의 기존 관례대로 gitignore 대상이라, paperweight 소스 재생성 시 재적용이 필요하다.
