@@ -169,6 +169,10 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
 - 봇 전체 스위트(`tests/run_all.py --skip-unit`): Phase A(lobby·pvp·duel·FFA·콤보·대결·킷·바닐라·클라 6버전·S21 50아레나·소셜·라우팅·DB 장애 복구) **전부 PASS**, Phase B(BedWars·bwlobby) **PASS**, Phase C(SkyWars·팀) **PASS**, Phase D(Bridge·TNTRun·BuildBattle) **74 PASS**, Phase E(build 역할 WorldEdit) **PASS**.
 - 발견·수정: ① `-XX:G1NewSizePercent`는 실험 옵션이라 `-XX:+UnlockExperimentalVMOptions`가 앞에 필요 — 그 없이 넣어 Phase B 부팅이 실패했고, 플래그를 고쳐 재검증했다. ② `bridge.js`의 "Archer(레벨 2) 잠김" 검사는 같은 DB로 재실행하면 봇이 이미 레벨 2가 되어 실패한다(테스트가 신규 DB를 전제). 레벨 100이 필요한 Hardcore 잠금 검사로 바꿔 재실행에 강하게 만들었다 — 게임 코드 변경 아님.
+### P8-13 유체 스캔 무할당화 (6라운드)
+
+Entity.updateFluidHeightAndDoFluidPushing은 **엔티티마다 틱당 2회**(용암·물 각 1회) 호출되고, 그때마다 LevelChunkSection[][](이동 거리에 따라 행이 늘어남)을 새로 할당했다. 이 배열을 **스레드 로컬 재사용 버퍼**로 바꿨다 — 초기화 루프가 읽을 행을 전부 채운 뒤에만 읽으므로 값은 100% 동일하고, 호출당 배열 1개 할당이 사라진다(수영·물웅덩이 위 전투가 많은 아레나에서 GC 압력 감소). 검증: ridge+	ntrun 봇 43 PASS.
+
 ### P8-12 5라운드 전체 스위트 (최종 통과)
 
 	ests/run_all.py --skip-unit **RUN 1/1 PASSED COMPLETELY** (Phase A·B·C·D·E). 이 과정에서 social.js의 S07(밴 즉시 접속 종료)이 전체 스위트에서만 실패했다 — 프록시는 밴 화면을 보내고 채널을 닫는데, 봇이 그 패킷을 파싱하기 전에 소켓 리셋을 먼저 보는 경우가 있어(단독 실행 시 통과) **연결 종료도 통과로 인정**하도록 검사를 넓혔다(밴 자체는 다음 검사 "재접속 거부"로 계속 확인한다).
