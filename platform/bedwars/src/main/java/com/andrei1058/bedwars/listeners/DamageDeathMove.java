@@ -583,6 +583,20 @@ public class DamageDeathMove implements Listener {
         // A single map lookup is enough; containsKey followed by get used to
         // probe the same hot-path map twice for every movement event.
         IArena a = Arena.getArenaByPlayer(player);
+        // METEUS: a mouse move sends a position packet too, and everything below only reacts to a block
+        // the player entered (void height, bed hologram radius, chunk change). Head rotation alone keeps
+        // the player "active" for the AFK check and skips the rest instead of walking the team list.
+        Location from = e.getFrom();
+        Location to = e.getTo();
+        boolean movedBlock = from.getBlockX() != to.getBlockX() || from.getBlockY() != to.getBlockY()
+            || from.getBlockZ() != to.getBlockZ();
+        if (!movedBlock) {
+            if (a != null && a.getStatus() == GameState.playing) {
+                Arena.afkCheck.remove(player.getUniqueId());
+                BedWars.getAPI().getAFKUtil().setPlayerAFK(player, false);
+            }
+            return;
+        }
         if (a != null) {
 
             // todo check on x y z change... not head rotation because this is really spammy
@@ -638,7 +652,7 @@ public class DamageDeathMove implements Listener {
                 }
             } else {
                 if (a.getStatus() == GameState.playing) {
-                    Location currentLocation = player.getLocation();
+                    Location currentLocation = to;
                     if (currentLocation.getBlockY() <= a.getYKillHeight()) {
                         nms.voidKill(player);
                     }

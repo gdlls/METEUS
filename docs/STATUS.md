@@ -169,6 +169,14 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.
 - 봇 전체 스위트(`tests/run_all.py --skip-unit`): Phase A(lobby·pvp·duel·FFA·콤보·대결·킷·바닐라·클라 6버전·S21 50아레나·소셜·라우팅·DB 장애 복구) **전부 PASS**, Phase B(BedWars·bwlobby) **PASS**, Phase C(SkyWars·팀) **PASS**, Phase D(Bridge·TNTRun·BuildBattle) **74 PASS**, Phase E(build 역할 WorldEdit) **PASS**.
 - 발견·수정: ① `-XX:G1NewSizePercent`는 실험 옵션이라 `-XX:+UnlockExperimentalVMOptions`가 앞에 필요 — 그 없이 넣어 Phase B 부팅이 실패했고, 플래그를 고쳐 재검증했다. ② `bridge.js`의 "Archer(레벨 2) 잠김" 검사는 같은 DB로 재실행하면 봇이 이미 레벨 2가 되어 실패한다(테스트가 신규 DB를 전제). 레벨 100이 필요한 Hardcore 잠금 검사로 바꿔 재실행에 강하게 만들었다 — 게임 코드 변경 아님.
+### P8-11 BedWars 이동 경로 게이트와 테스트 강화 (5라운드)
+
+- DamageDeathMove.onMove: 마우스 회전만 있는 이동 패킷(PlayerMoveEvent는 시선 회전에도 온다)에서는 아래 블럭 의존 로직(청크 홀로그램 갱신, 팀 침대 홀로그램 반경, 보이드 킬)을 전부 건너뛰고 **AFK 갱신만** 수행한다. 보행 시에도 player.getLocation() 복제 대신 이벤트가 이미 들고 있는 getTo()를 쓴다 → 이동 1회당 Location 1개·팀 목록 순회·거리 계산이 사라진다.
+- BaseListener.checkEvents: 같은 이유로 이동 이벤트에서는 getTo()를 넘겨 위치 복제를 없앴다(판정 반경은 그대로라 규칙 변화 없음).
+- **검증**: Phase B 봇(wlobby 9 PASS, edwars 18 PASS) 2회 연속 PASS.
+- **테스트 취약점 발견·수정**: edwars.js가 "1v1 시작" 신호 직후 봇 위치로 팀을 판정했는데, 팀 스폰으로의 텔레포트가 아직 도착하지 않은 순간에 읽으면 두 봇이 같은 팀으로 보여 **이후 검사(승리·전적·아레나 반납)까지 연쇄 실패**했다. 서버 로그로 실제 배정(Red/Blue, maxInTeam=1)을 확인한 뒤, 위치가 다를 때까지 최대 8초 재시도하도록 고쳤다. 게임 코드 문제가 아니었다.
+- 유휴 MSPT 원인 실험(스폰 청크 A/B)은 docs/PERF.md에 기록 — 차이 없음, 설정 되돌림.
+
 ### P8-10 남은 일 (다음 라운드부터)
 
 - **Pillar 1 잔여 핫패스**: 장비 변경 버전 스탬프(LivingEntity.detectEquipmentUpdates), Entity.collide 무할당 버퍼, 유체 단일 패스 + 섹션 카운터, 정적 엔티티 스폰 번들 캐시, 슬라임 PalettedContainer 사전 디코딩 캐시, 이동 패킷 무할당(handleMovePlayer), 공유 직렬화 브로드캐스트.

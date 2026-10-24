@@ -116,6 +116,9 @@ async function toBedWars (bot, mode = 5) {
     const d = bot.entity.position.distanceTo(new Vec3(t.spawn[0], t.spawn[1], t.spawn[2]))
     return d < best.d ? { t, d } : best
   }, { d: 1e9 }).t
+  // The team spawn teleport lands a moment after the match start packet; retry until both bots are
+  // standing at different spawns instead of reading a stale position once.
+  await until(() => near(a).name !== near(b).name, 8000)
   const teamA = near(a), teamB = near(b)
   check(teamA && teamB && teamA.name !== teamB.name, `bots in different teams (${teamA?.name}, ${teamB?.name})`)
 

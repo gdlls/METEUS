@@ -59,7 +59,7 @@ public class BaseListener implements Listener {
         if (a == null) return;
         if (a.getStatus() != GameState.playing) return;
         Player p = e.getPlayer();
-        checkEvents(p, a);
+        checkEvents(p, a, e.getTo());
     }
 
     @EventHandler
@@ -86,11 +86,15 @@ public class BaseListener implements Listener {
      * Check the Enter/ Leave events and call them
      */
     private static void checkEvents(Player p, IArena a) {
+        checkEvents(p, a, p == null ? null : p.getLocation());
+    }
+
+    /** As {@link #checkEvents(Player, IArena)}, using the position the event already carries (no clone). */
+    private static void checkEvents(Player p, IArena a, Location playerLocation) {
         if (p == null || a == null) return;
         if (a.isSpectator(p)) return;
         if (a.isReSpawning(p)) return;
         boolean notOnBase = true;
-        Location playerLocation = p.getLocation();
         int islandRadius = a.getIslandRadius();
         double islandRadiusSquared = (double) islandRadius * islandRadius;
         ITeam currentBase = isOnABase.get(p);
