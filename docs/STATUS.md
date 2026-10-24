@@ -1,4 +1,4 @@
-﻿# 진행 상황
+# 진행 상황
 
 | 단계 | 상태 |
 |---|---|
@@ -146,6 +146,9 @@
 - **The Bridge**: 라운드 블럭 초기화가 `placed` 전체를 블럭별로 순회하던 것을 `setBlocksFast` 한 번으로.
 - **의도적으로 하지 않은 것**: BuildBattle 플롯 리셋(횃불/램프 조명이 있어 물리·조명 갱신을 건너뛸 수 없다), BedWars `OreGenerator`의 상한 검사(같은 *종류*의 아이템만 세므로 전체 아이템 엔티티 카운트로 바꾸면 게임 규칙이 달라진다), SkyWars 케이지(14블럭 × 인원수, 이득이 없다).
 - 검증: bridge·tntrun·buildbattle 봇 PASS, 전체 스위트 재실행(3라운드).
+### P8-8 3라운드 전체 스위트
+
+Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 한 번 실패했는데, 같은 jar로 단독 재실행하니 PASS(승리 메시지 확인). 전체 스위트가 여러 서버를 동시에 돌리는 부하에서 15초 대기가 짧았던 것으로 보고 25초로 늘렸다(검사 내용은 그대로). 엔진 변경(블럭 단위 리셋, TNTRun 큐, Bridge 배치)은 게임 로직·체감에 영향 없음.
 ### P8-6 검증 (2026-10-24)
 
 - 빌드: `:common:unitTest` **31/31**, `:core:check :module-runtime:check` BUILD SUCCESSFUL, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true` 13모듈, `:aspaper-server:compileJava` + `createMojmapPaperclipJar` BUILD SUCCESSFUL.

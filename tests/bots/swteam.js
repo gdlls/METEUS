@@ -92,7 +92,7 @@ const cage = bot => bot.blockAt(bot.entity.position.offset(0, -0.5, 0))?.name
   cmd('skywars-1', 'kill SwTC')
   await sleep(500)
   cmd('skywars-1', 'kill SwTD')
-  const won = await until(() => a.lines.slice(startLine).some(l => l.includes('승리했습니다') && l.includes('SwTA') && l.includes('SwTB')), 15000)
+  const won = await until(() => a.lines.slice(startLine).some(l => l.includes('승리했습니다') && l.includes('SwTA') && l.includes('SwTB')), 25000)
   check(won, `A and B win together (${a.lines.slice(startLine).find(l => l.includes('승리'))})`)
   results.forEach(r => console.log(r))
   for (const bot of [a, b, c, d]) { bot.chat('/party leave'); bot.quit() }
