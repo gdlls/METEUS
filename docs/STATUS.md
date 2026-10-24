@@ -177,19 +177,15 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 |---|---|
 | MeteusRoleProfile 역할 분기 | 있음 (MeteusRoleProfile.gameEvents() 등) |
 | 스컬크 진동 절단 | 있음 — GameEventDispatcher.post 첫 줄이 if (!MeteusRoleProfile.gameEvents()) return; |
-| MeteusEngine 직결 프리미티브 | markStaticInert·setBlocksFast·countItemEntitiesInAABB 구현·사용 중. **
-esetDirtySectionsInPlace·stampSectionGrid·
-egisterMovementRules 미구현** |
+| MeteusEngine 직결 프리미티브 | markStaticInert·setBlocksFast·countItemEntitiesInAABB·registerMovementRules 구현·사용 중. **
+esetDirtySectionsInPlace·stampSectionGrid 미구현** |
 | StatsRepository JDBC 배칭 | 있음 (ddBatch/executeBatch) |
 | 프록시 로그인 CTE | 있음 (WITH … 단일 쿼리) |
 | Backends 델타 브로드캐스트 | **있음** (8라운드 정정) — `MeteusProxy`가 `backends.fingerprint()` 변화 시에만 즉시, 아니면 10초 하트비트로만 브로드캐스트하고 `LinkServer.broadcast`는 프레임을 `encode()` 1회 후 모든 연결에 공유 |
 | Quests 이벤트 인덱싱 | 있음 (questsByEvent) |
-| 로비 NMS 이동 훅 | **없음** (
-egisterMovementRules 호출 0) |
+| 로비 NMS 이동 훅 | **있음** (lobby가 `registerMovementRules`로 보이드 바닥을 등록하고 `PlayerMoveEvent` 리스너를 제거 — 런치패드는 압력판 PHYSICAL 상호작용 그대로) |
 
-즉 남은 실질 항목은 ① `registerMovementRules`(로비 이동 훅) ② `resetDirtySectionsInPlace`/`stampSectionGrid`(PvP 셀 아레나·bedwars/skywars in-place 리셋) **두 가지**다(7라운드에 델타 브로드캐스트를 '없음'으로 적은 것은 grep 누락 — `fingerprint()` 게이트가 이미 있었고 8라운드에 정정).
-egisterMovementRules(로비 이동 훅) ③ 
-esetDirtySectionsInPlace/stampSectionGrid(PvP 셀 아레나·bedwars/skywars in-place 리셋) 세 가지다. 나머지는 모두 코드에 반영되어 있고 전체 봇 스위트로 검증됐다.
+즉 남은 실질 항목은 `resetDirtySectionsInPlace`/`stampSectionGrid`(PvP 셀 아레나·bedwars/skywars in-place 리셋) 하나다(10라운드에 `registerMovementRules` 구현·검증 완료 — 아래 P8-15). 나머지는 모두 코드에 반영되어 있고 전체 봇 스위트로 검증됐다.
 
 ### P8-13 유체 스캔 무할당화 (6라운드)
 
@@ -226,5 +222,13 @@ egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 �
 3. 로비: lobby/Game.java에서 기존 PlayerMoveEvent 리스너의 **보이드/런치패드 분기만** 위 콜백으로 옮기고 리스너 등록을 해제한다. 이벤트가 하던 나머지 일(지역 안내 등)이 있으면 그대로 남긴다.
 4. 체감 검증(필수): ① 보이드 추락 → 기존과 같은 틱에 스폰 텔레포트 ② 런치패드 → 같은 방향·같은 세기의 추진 ③ 일반 주행에서 PlayerMoveEvent 호출 0회(리스너에 카운터를 임시로 넣어 확인) ④ lobby_hub.js·client_matrix.js·anilla.js 통과.
 5. 마무리: 전체 스위트 1회 → docs/PERF.md에 이동 훅 전후 비교 기록 → 목표 완료 처리.
+
+### P8-15 완료: 로비 NMS 이동 훅 (11라운드)
+
+- **엔진**: `MeteusEngine.Rules(double voidFloorY, LongSet launchpadBlocks, Consumer<ServerPlayer> onVoid, BiConsumer<ServerPlayer, Long> onLaunchpad)` + `registerMovementRules`/`unregisterMovementRules`/`movementRules`. `Rules.test(player, x, y, z)`는 `y < voidFloorY` 원시 비교와 발밑 블록 1회 `LongSet.contains`만 한다(할당 0). `MeteusEngineBukkit`에 Bukkit 타입 등록 진입점(`registerMovementRules(World, double, Consumer<Player>)`)과 `unregisterMovementRules(World)`를 추가했다.
+- **패킷**: `ServerGamePacketListenerImpl.handleMovePlayer`의 `PlayerMoveEvent` 게이트(델타 > 1/256 또는 회전 > 10°) 안, 플러그인 텔레포트 확인(`justTeleported`) **직전**에 훅을 넣어 이벤트와 같은 틱·같은 `to` 좌표를 쓴다. 콜백이 텔레포트하면 기존 `justTeleported` 반환이 그대로 동작하고, 이동 확정(`absSnapTo`)보다 앞이라는 점도 이벤트 경로와 같다.
+- **로비**: 보이드 분기(`voidY` 미만 + 파쿠르 제외 → `teleport(spawn)`)를 등록 콜백으로 옮기고 `LobbyListener.onMove`(`PlayerMoveEvent`)를 삭제했다. 런치패드는 원래 이동 이벤트가 아니라 압력판 `PHYSICAL` 상호작용(누름 상태가 트리거의 일부 — 이동마다 검사하면 한 번 누름에 여러 번 발동)이므로 그대로 둔다.
+- **검증**: `:aspaper-server:compileJava`, `publishToMavenLocal -PpublishDevBundle`, `:proxy:shadowJar assembleModules -Pmeteus.strictRoles=true`, `createMojmapPaperclipJar` 모두 BUILD SUCCESSFUL. 새 빌드에서 lobby.js 10 PASS, lobby_hub.js 4 PASS(lobby-1·pvp-1 동시 기동 — 단독 기동은 프록시 강제 호스트에 pvp 백엔드가 없어 실패), parkour.js 14 PASS, vanilla.js 9 PASS, client_matrix.js 18 PASS. 보이드: RCON으로 y=-20 텔레포트 → 클라이언트 하강 패킷 3개(-20.078/-20.234/-20.464, 변경 전과 같은 순서) 직후 `forcedMove`로 스폰 (0.37, 64.00, 0.50) 복귀, 1.5초 뒤에도 그 자리. 런치패드: 압력판에 올라서면 `entity_velocity` (4, 2.000122, 0) — 변경 전과 같은 값, 비행 종료 좌표도 74.69/90.00/50.50으로 동일. `javap lobby.jar`에 `onMove(PlayerMoveEvent)` 없음.
+- 남은 것: 전체 `tests/run_all.py`(Phase B~E)는 이 라운드에서 돌리지 않았고, PERF.md 수치는 리스너 1개 디스패치 제거라 유휴 MSPT(0.2~0.4ms, 실행마다 0.24~0.43ms 편차)로 분리되지 않아 적지 않았다. 런치패드 이동 훅 전환은 압력판 `PHYSICAL` 의미(누름 1회당 1발동)를 이동 훅으로 재현할 수 없어 의도적으로 남겼다.
 
 성능 목표 중 **유휴 MSPT 0.05~0.15ms만 미달**(실측 0.19~0.43ms, 원인 실험은 P8-9·P8-14에 기록)이며, 100명 교전 <3.5ms(2.94~3.13ms)·리셋 <0.5ms·서버 이동 DB 0회는 달성 상태다.

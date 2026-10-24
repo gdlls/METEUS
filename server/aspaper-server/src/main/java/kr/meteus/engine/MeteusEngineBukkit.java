@@ -1,9 +1,13 @@
 package kr.meteus.engine;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.block.data.CraftBlockData;
+import org.bukkit.entity.Player;
 
 /**
  * The Bukkit-typed face of {@link MeteusEngine} for the platform modules.
@@ -69,5 +73,36 @@ public final class MeteusEngineBukkit {
         long start = System.nanoTime();
         MeteusEngine.resetArenaInPlace(((CraftWorld) world).getHandle(), minChunkX, minChunkZ, maxChunkX, maxChunkZ);
         return System.nanoTime() - start;
+    }
+
+    /**
+     * Installs the movement rules of one world: a void floor and, when given, the fixed blocks of its
+     * launch pads. They are checked inside the move packet, on the same tick the event path ran on,
+     * so a module can drop its {@code PlayerMoveEvent} listener. The callbacks run on the server
+     * thread and receive the Bukkit player, exactly like the listener they replace.
+     *
+     * @param launchpadBlocks {@code Block#getBlockKey()} of every pad, i.e. the block the player's
+     *                        feet occupy (for a pressure plate pad, the plate block itself)
+     */
+    public static void registerMovementRules(World world, double voidFloorY, long[] launchpadBlocks,
+                                             Consumer<Player> onVoid, BiConsumer<Player, Long> onLaunchpad) {
+        LongOpenHashSet pads = new LongOpenHashSet(launchpadBlocks.length);
+        for (long packed : launchpadBlocks) {
+            pads.add(packed);
+        }
+        MeteusEngine.registerMovementRules(((CraftWorld) world).getHandle().dimension(),
+            new MeteusEngine.Rules(voidFloorY, pads,
+                player -> onVoid.accept(player.getBukkitEntity()),
+                (player, packed) -> onLaunchpad.accept(player.getBukkitEntity(), packed)));
+    }
+
+    /** The void floor alone; the world has no launch pad blocks. */
+    public static void registerMovementRules(World world, double voidFloorY, Consumer<Player> onVoid) {
+        registerMovementRules(world, voidFloorY, new long[0], onVoid, (player, packed) -> { });
+    }
+
+    /** Removes the rules of one world (module disable), so nothing of it stays referenced. */
+    public static void unregisterMovementRules(World world) {
+        MeteusEngine.unregisterMovementRules(((CraftWorld) world).getHandle().dimension());
     }
 }

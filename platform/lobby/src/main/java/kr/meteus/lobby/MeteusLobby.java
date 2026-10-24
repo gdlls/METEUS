@@ -10,6 +10,7 @@ import kr.meteus.common.text.Messages;
 import kr.meteus.core.MeteusCore;
 import kr.meteus.core.world.Npcs;
 import kr.meteus.core.world.Worlds;
+import kr.meteus.engine.MeteusEngineBukkit;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -45,6 +46,13 @@ public final class MeteusLobby extends JavaPlugin {
         LobbyConfig.Point s = config.spawn();
         spawn = new Location(world, s.x(), s.y(), s.z(), s.yaw(), s.pitch());
         world.setSpawnLocation(spawn);
+        // Falling below the void floor is now checked inside the move packet (same tick, same
+        // destination the PlayerMoveEvent exposed), so the lobby has no PlayerMoveEvent listener.
+        // Parkour runs keep their own fall handling, so they are still excluded here.
+        MeteusEngineBukkit.registerMovementRules(world, config.voidY(),
+            player -> {
+                if (!core.parkours().active(player)) player.teleport(spawn);
+            });
 
         menus = new LobbyMenus(this);
         LobbyListener listener = new LobbyListener(this);
@@ -82,6 +90,7 @@ public final class MeteusLobby extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (world != null) MeteusEngineBukkit.unregisterMovementRules(world);
         if (core != null && config != null) {
             config.npcs().forEach(n -> core.npcs().remove("lobby:" + n.id()));
             config.holograms().forEach(h -> core.holograms().remove("lobby:" + h.id()));

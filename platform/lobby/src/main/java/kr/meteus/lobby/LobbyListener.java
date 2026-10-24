@@ -44,7 +44,6 @@ import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerToggleFlightEvent;
@@ -241,6 +240,12 @@ final class LobbyListener implements Listener {
 
     // ---- movement ----------------------------------------------------------------------------------
 
+    /**
+     * Stays on the physical interact: a pad is a pressure plate whose own pressed state (one event
+     * per press cycle, shared by everyone standing on it) is part of the trigger, so a per-move
+     * block check would fire repeatedly instead of once. The void floor moved to
+     * {@code MeteusEngineBukkit.registerMovementRules}, which checks the move packet directly.
+     */
     private void launchpad(Player player, Block plate) {
         LobbyConfig.Launchpad pad = lobby.config().launchpad();
         if (plate == null || plate.getType() != Material.valueOf(pad.top())) return;
@@ -269,11 +274,6 @@ final class LobbyListener implements Listener {
         lobby.core().anticheat().exemptForTicks(player, 60);
         player.setVelocity(player.getLocation().getDirection().multiply(jump.power()).setY(jump.powerY()));
         player.playSound(Sound.sound(org.bukkit.Sound.ENTITY_BAT_TAKEOFF, Sound.Source.PLAYER, 1f, 1f));
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onMove(PlayerMoveEvent event) {
-        if (event.getTo().getY() < lobby.config().voidY() && !lobby.core().parkours().active(event.getPlayer())) event.getPlayer().teleport(lobby.spawn());
     }
 
     // ---- protection (DeluxeHub world_settings) -----------------------------------------------------
