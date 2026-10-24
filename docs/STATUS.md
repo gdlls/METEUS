@@ -177,14 +177,19 @@ Phase A·B·D·E PASS. Phase C의 `swteam.js`가 "A and B win together"에서 �
 |---|---|
 | MeteusRoleProfile 역할 분기 | 있음 (MeteusRoleProfile.gameEvents() 등) |
 | 스컬크 진동 절단 | 있음 — GameEventDispatcher.post 첫 줄이 if (!MeteusRoleProfile.gameEvents()) return; |
-| MeteusEngine 직결 프리미티브 | markStaticInert·setBlocksFast·countItemEntitiesInAABB 구현·사용 중. **esetDirtySectionsInPlace·stampSectionGrid·egisterMovementRules 미구현** |
+| MeteusEngine 직결 프리미티브 | markStaticInert·setBlocksFast·countItemEntitiesInAABB 구현·사용 중. **
+esetDirtySectionsInPlace·stampSectionGrid·
+egisterMovementRules 미구현** |
 | StatsRepository JDBC 배칭 | 있음 (ddBatch/executeBatch) |
 | 프록시 로그인 CTE | 있음 (WITH … 단일 쿼리) |
-| **Backends 델타 브로드캐스트** | **없음** — 매초 전량 브로드캐스트 그대로 |
+| Backends 델타 브로드캐스트 | **있음** (8라운드 정정) — `MeteusProxy`가 `backends.fingerprint()` 변화 시에만 즉시, 아니면 10초 하트비트로만 브로드캐스트하고 `LinkServer.broadcast`는 프레임을 `encode()` 1회 후 모든 연결에 공유 |
 | Quests 이벤트 인덱싱 | 있음 (questsByEvent) |
-| 로비 NMS 이동 훅 | **없음** (egisterMovementRules 호출 0) |
+| 로비 NMS 이동 훅 | **없음** (
+egisterMovementRules 호출 0) |
 
-즉 남은 실질 항목은 ① Backends 델타 브로드캐스트(프록시) ② egisterMovementRules(로비 이동 훅) ③ esetDirtySectionsInPlace/stampSectionGrid(PvP 셀 아레나·bedwars/skywars in-place 리셋) 세 가지다. 나머지는 모두 코드에 반영되어 있고 전체 봇 스위트로 검증됐다.
+즉 남은 실질 항목은 ① `registerMovementRules`(로비 이동 훅) ② `resetDirtySectionsInPlace`/`stampSectionGrid`(PvP 셀 아레나·bedwars/skywars in-place 리셋) **두 가지**다(7라운드에 델타 브로드캐스트를 '없음'으로 적은 것은 grep 누락 — `fingerprint()` 게이트가 이미 있었고 8라운드에 정정).
+egisterMovementRules(로비 이동 훅) ③ 
+esetDirtySectionsInPlace/stampSectionGrid(PvP 셀 아레나·bedwars/skywars in-place 리셋) 세 가지다. 나머지는 모두 코드에 반영되어 있고 전체 봇 스위트로 검증됐다.
 
 ### P8-13 유체 스캔 무할당화 (6라운드)
 
@@ -205,7 +210,9 @@ Entity.updateFluidHeightAndDoFluidPushing은 **엔티티마다 틱당 2회**(용
 ### P8-10 남은 일 (다음 라운드부터)
 
 - **Pillar 1 잔여 핫패스**: 장비 변경 버전 스탬프(LivingEntity.detectEquipmentUpdates), Entity.collide 무할당 버퍼, 유체 단일 패스 + 섹션 카운터, 정적 엔티티 스폰 번들 캐시, 슬라임 PalettedContainer 사전 디코딩 캐시, 이동 패킷 무할당(handleMovePlayer), 공유 직렬화 브로드캐스트.
-- **Pillar 6 남은 연결**: bedwars·skywars 매치 종료를 블럭 단위 esetArena로 전환(현재는 bridge·tntrun만), skywars 상자 사전 인덱싱, bridge 포탈 판정 게이트, bedwars 기지/보이드 좌표 게이트.
-- **Pillar 5-5**: 로비 이동 훅(egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 이동 처리 + core의 이동 리스너를 그대로 쓴다.
+- **Pillar 6 남은 연결**: bedwars·skywars 매치 종료를 블럭 단위 
+esetArena로 전환(현재는 bridge·tntrun만), skywars 상자 사전 인덱싱, bridge 포탈 판정 게이트, bedwars 기지/보이드 좌표 게이트.
+- **Pillar 5-5**: 로비 이동 훅(
+egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 이동 처리 + core의 이동 리스너를 그대로 쓴다.
 - **Pillar 4-3**: ArenaService/UHCService에 해당하는 METEUS pvp 아레나는 이미 Slime 월드 클론(S21: 50회 lease/release 정상)이라 stampSectionGrid 이식은 이득이 확인될 때만 한다.
 - **유휴 MSPT**: 접속자 0일 때 UI 타이머 정지 + 스폰 청크 반경 실험(체감 검증 선행).
