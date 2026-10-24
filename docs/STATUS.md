@@ -216,3 +216,15 @@ esetArena로 전환(현재는 bridge·tntrun만), skywars 상자 사전 인덱�
 egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 이동 처리 + core의 이동 리스너를 그대로 쓴다.
 - **Pillar 4-3**: ArenaService/UHCService에 해당하는 METEUS pvp 아레나는 이미 Slime 월드 클론(S21: 50회 lease/release 정상)이라 stampSectionGrid 이식은 이득이 확인될 때만 한다.
 - **유휴 MSPT**: 접속자 0일 때 UI 타이머 정지 + 스폰 청크 반경 실험(체감 검증 선행).
+
+### P8-15 남은 1개 항목 인수인계 (10라운드)
+
+코드 대조로 확정된 잔여 항목은 **MeteusEngine.registerMovementRules 하나**다(다른 계획 항목은 전부 구현·검증 완료). 다음 라운드는 이 순서로 진행한다.
+
+1. 엔진: MeteusEngine에 정적 등록부 Map<ResourceKey<Level>, Rules> 추가 — Rules(double voidFloorY, LongSet launchpadPackedPos, Consumer<ServerPlayer> onVoid, BiConsumer<ServerPlayer,BlockPos> onLaunchpad).
+2. 패킷 경로: ServerGamePacketListenerImpl.handleMovePlayer의 이동 확정 직후(위치 반영 뒤) 한 줄 훅 — Rules r = MeteusEngine.movementRules(player.level()); if (r != null) r.test(player);. 	est는 원시 double y < voidFloorY와 **발밑 블럭의 BlockPos.asLong() 집합 포함 여부**만 검사하고, 조건이 맞을 때만 콜백을 호출한다(할당 0, Location 생성 없음).
+3. 로비: lobby/Game.java에서 기존 PlayerMoveEvent 리스너의 **보이드/런치패드 분기만** 위 콜백으로 옮기고 리스너 등록을 해제한다. 이벤트가 하던 나머지 일(지역 안내 등)이 있으면 그대로 남긴다.
+4. 체감 검증(필수): ① 보이드 추락 → 기존과 같은 틱에 스폰 텔레포트 ② 런치패드 → 같은 방향·같은 세기의 추진 ③ 일반 주행에서 PlayerMoveEvent 호출 0회(리스너에 카운터를 임시로 넣어 확인) ④ lobby_hub.js·client_matrix.js·anilla.js 통과.
+5. 마무리: 전체 스위트 1회 → docs/PERF.md에 이동 훅 전후 비교 기록 → 목표 완료 처리.
+
+성능 목표 중 **유휴 MSPT 0.05~0.15ms만 미달**(실측 0.19~0.43ms, 원인 실험은 P8-9·P8-14에 기록)이며, 100명 교전 <3.5ms(2.94~3.13ms)·리셋 <0.5ms·서버 이동 DB 0회는 달성 상태다.
