@@ -77,8 +77,13 @@ public final class FriendCommands {
                     plugin.send(me, "block.self");
                     return;
                 }
-                plugin.social().block(me.getUniqueId(), target.uuid()).thenAccept(done ->
-                    plugin.send(me, done ? "block.done" : "block.already", Messages.arg("name", target.name()))).exceptionally(fail(me));
+                plugin.social().block(me.getUniqueId(), target.uuid()).thenAccept(done -> {
+                    if (done) {
+                        plugin.profiles().load(me.getUniqueId());
+                        plugin.invalidate("block", me.getUniqueId());
+                    }
+                    plugin.send(me, done ? "block.done" : "block.already", Messages.arg("name", target.name()));
+                }).exceptionally(fail(me));
             });
         };
     }
@@ -91,8 +96,13 @@ public final class FriendCommands {
                 return;
             }
             withTarget(player, invocation.arguments()[0], (me, target) ->
-                plugin.social().unblock(me.getUniqueId(), target.uuid()).thenAccept(done ->
-                    plugin.send(me, done ? "block.undone" : "block.not-blocked", Messages.arg("name", target.name()))).exceptionally(fail(me)));
+                plugin.social().unblock(me.getUniqueId(), target.uuid()).thenAccept(done -> {
+                    if (done) {
+                        plugin.profiles().load(me.getUniqueId());
+                        plugin.invalidate("block", me.getUniqueId());
+                    }
+                    plugin.send(me, done ? "block.undone" : "block.not-blocked", Messages.arg("name", target.name()));
+                }).exceptionally(fail(me)));
         };
     }
 

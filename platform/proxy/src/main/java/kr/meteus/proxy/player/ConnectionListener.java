@@ -151,6 +151,9 @@ public final class ConnectionListener {
         }
         plugin.partyCommand().disconnected(player);
         plugin.profiles().forget(uuid);
+        plugin.parties().removePlayer(uuid);
+        if (plugin.messageCommands() != null) plugin.messageCommands().disconnected(uuid);
+        plugin.rejoin().sweep();
     }
 
     /** Members waiting in a lobby follow their party leader onto a game server. */

@@ -61,6 +61,7 @@ public final class MeteusProxy {
     private kr.meteus.proxy.party.Parties parties;
     private kr.meteus.proxy.command.PartyCommand partyCommand;
     private kr.meteus.proxy.command.RejoinCommand rejoin;
+    private kr.meteus.proxy.command.MessageCommands messageCommands;
 
     @Inject
     public MeteusProxy(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -95,7 +96,7 @@ public final class MeteusProxy {
         proxy.getEventManager().register(this, new ConnectionListener(this, config.hostRoles()));
         CommandManager commands = proxy.getCommandManager();
         register(commands, new LobbyCommand(this), "lobby", "hub", "l", "로비");
-        MessageCommands messageCommands = new MessageCommands(this);
+        messageCommands = new MessageCommands(this);
         register(commands, messageCommands.msg(), "msg", "w", "tell", "whisper", "m", "귓");
         register(commands, messageCommands.reply(), "r", "reply", "답장");
         FriendCommands friendCommands = new FriendCommands(this);
@@ -183,6 +184,8 @@ public final class MeteusProxy {
     public kr.meteus.proxy.command.PartyCommand partyCommand() { return partyCommand; }
 
     public kr.meteus.proxy.command.RejoinCommand rejoin() { return rejoin; }
+
+    public kr.meteus.proxy.command.MessageCommands messageCommands() { return messageCommands; }
 
     /** Asks the player's server to open one of its screens ("party", "friends", ...). */
     public void openScreen(Player player, String screen) {

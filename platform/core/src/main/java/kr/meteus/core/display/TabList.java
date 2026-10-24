@@ -35,6 +35,7 @@ public final class TabList implements Listener {
     }
 
     private void tick() {
+        if (Bukkit.getOnlinePlayers().isEmpty()) return;
         int total = Math.max(core.network().total(), Bukkit.getOnlinePlayers().size());
         if (total == lastTotal && header != null) return;
         lastTotal = total;

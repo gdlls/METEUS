@@ -67,7 +67,8 @@ public final class ReportCommands {
                             for (Player staff : plugin.proxy().getAllPlayers()) {
                                 if (!plugin.profiles().rank(staff.getUniqueId()).isStaff()) continue;
                                 plugin.send(staff, "report.staff", Messages.arg("id", id), Messages.arg("reporter", reporter.getUsername()),
-                                    Messages.arg("target", target.name()), Messages.arg("reason", why), Messages.arg("server", server));
+                                    Messages.arg("target", target.name()), Messages.arg("reason", why), Messages.arg("server", server),
+                                    Messages.click("accept", "/reports accept " + id), Messages.click("reject", "/reports reject " + id));
                             }
                         });
                     });

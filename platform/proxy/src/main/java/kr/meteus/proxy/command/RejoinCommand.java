@@ -31,6 +31,11 @@ public final class RejoinCommand implements SimpleCommand {
         else seats.put(uuid, new Seat(instance, System.currentTimeMillis() + seconds * 1000L));
     }
 
+    public void sweep() {
+        long now = System.currentTimeMillis();
+        seats.values().removeIf(seat -> now > seat.until());
+    }
+
     /** The server holding the player's seat, if it is kept and that server is up. */
     public Optional<Backends.Backend> seatOf(UUID uuid) {
         Seat seat = seats.get(uuid);

@@ -164,6 +164,10 @@ public final class BackendLink implements AutoCloseable {
         return java.util.Optional.of(arrival.hint());
     }
 
+    public void forget(UUID uuid) {
+        arrivals.remove(uuid);
+    }
+
     @Override
     public void close() {
         client.close();

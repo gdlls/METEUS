@@ -48,8 +48,9 @@ public final class NameTags implements Listener {
             Scoreboard board = board();
             String name = teamName(player, rank);
             // A rank change moves the player to a team with another sort key.
-            for (Team team : board.getTeams()) {
-                if (team.getName().startsWith("m") && team.hasEntry(player.getName()) && !team.getName().equals(name)) team.unregister();
+            Team current = board.getEntryTeam(player.getName());
+            if (current != null && current.getName().startsWith("m") && !current.getName().equals(name)) {
+                current.unregister();
             }
             Team team = board.getTeam(name);
             if (team == null) team = board.registerNewTeam(name);
@@ -89,8 +90,9 @@ public final class NameTags implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         gameTags.remove(player.getUniqueId());
-        for (Team team : board().getTeams()) {
-            if (team.getName().startsWith("m") && team.hasEntry(player.getName())) team.unregister();
+        Team current = board().getEntryTeam(player.getName());
+        if (current != null && current.getName().startsWith("m")) {
+            current.unregister();
         }
     }
 }

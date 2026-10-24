@@ -156,9 +156,13 @@ public final class Quests implements Listener {
                 counts.put(key, now);
                 if (now < quest.goal()) continue;
                 repository.challenge(uuid, quest.id(), today(), game, content.dailyChallenges(), quest.coins())
-                    .thenAccept(paid -> Bukkit.getScheduler().runTask(core, () -> {
-                        if (paid) completed(player, quest);
-                    }))
+                    .thenAccept(paid -> {
+                        if (core.isEnabled()) {
+                            Bukkit.getScheduler().runTask(core, () -> {
+                                if (paid) completed(player, quest);
+                            });
+                        }
+                    })
                     .exceptionally(error -> {
                         core.getLogger().warning("challenge " + quest.id() + " of " + player.getName() + " not saved: " + error);
                         return null;
@@ -196,26 +200,45 @@ public final class Quests implements Listener {
                 drained.add(key);
                 counts.add(count);
             }
-            if (deltas.isEmpty()) return;
-            repository.flush(deltas).thenAccept(completed -> {
-                if (completed.isEmpty()) return;
-                Bukkit.getScheduler().runTask(core, () -> {
-                    for (QuestRepository.Completed done : completed) {
-                        Player player = Bukkit.getPlayer(done.uuid());
-                        Quest quest = questsById.get(done.quest());
-                        if (player != null && quest != null && player.isOnline()) completed(player, quest);
+            if (deltas.isEmpty()) {
+                flushing.set(false);
+                return;
+            }
+            repository.flush(deltas).whenComplete((completed, error) -> {
+                flushing.set(false);
+                if (error != null) {
+                    // The database is down: keep the progress and try again on the next flush.
+                    for (int i = 0; i < drained.size(); i++) {
+                        pending.computeIfAbsent(drained.get(i), k -> new AtomicInteger()).addAndGet(counts.get(i));
                     }
-                });
-            }).exceptionally(error -> {
-                // The database is down: keep the progress and try again on the next flush.
-                for (int i = 0; i < drained.size(); i++) {
-                    pending.computeIfAbsent(drained.get(i), k -> new AtomicInteger()).addAndGet(counts.get(i));
+                    core.getLogger().warning("quest progress not saved yet: " + error);
+                    return;
                 }
-                core.getLogger().warning("quest progress not saved yet: " + error);
-                return null;
+                if (completed != null && !completed.isEmpty() && core.isEnabled()) {
+                    Bukkit.getScheduler().runTask(core, () -> {
+                        for (QuestRepository.Completed done : completed) {
+                            Player player = Bukkit.getPlayer(done.uuid());
+                            Quest quest = questsById.get(done.quest());
+                            if (player != null && quest != null && player.isOnline()) completed(player, quest);
+                        }
+                    });
+                }
             });
-        } finally {
+        } catch (Throwable t) {
             flushing.set(false);
+            throw t;
+        }
+    }
+
+    public void close() {
+        flush();
+        long deadline = System.currentTimeMillis() + 3_000;
+        while (flushing.get() && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ignored) {
+                break;
+            }
         }
     }
 

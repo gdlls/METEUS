@@ -49,18 +49,29 @@ public final class Parties {
         synchronized boolean full() { return members.size() >= maxSize; }
 
         /** What every backend is told about the party. */
-        public synchronized JsonObject toJson() {
+        public synchronized JsonObject toJson(java.util.function.Function<UUID, String> nameLookup) {
             JsonObject json = new JsonObject();
             json.addProperty("id", id.toString());
             json.addProperty("leader", leader.toString());
             JsonArray list = new JsonArray();
-            members.forEach(m -> list.add(m.toString()));
+            JsonObject names = new JsonObject();
+            for (UUID m : members) {
+                list.add(m.toString());
+                if (nameLookup != null) {
+                    names.addProperty(m.toString(), nameLookup.apply(m));
+                }
+            }
             json.add("members", list);
+            json.add("names", names);
             json.addProperty("max", maxSize);
             json.addProperty("open", open);
             json.addProperty("ff", friendlyFire);
             json.addProperty("password", hasPassword());
             return json;
+        }
+
+        public synchronized JsonObject toJson() {
+            return toJson(null);
         }
     }
 
@@ -210,5 +221,10 @@ public final class Parties {
         if (mine == null) return List.of();
         mine.values().removeIf(i -> System.currentTimeMillis() - i.at() > INVITE_MS);
         return mine.values().stream().sorted((a, b) -> Long.compare(b.at(), a.at())).map(Invite::inviter).toList();
+    }
+
+    public synchronized void removePlayer(UUID player) {
+        invites.remove(player);
+        invites.values().forEach(m -> m.remove(player));
     }
 }

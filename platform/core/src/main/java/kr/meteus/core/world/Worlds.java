@@ -126,6 +126,35 @@ public final class Worlds {
         released.add(new java.lang.ref.WeakReference<>(world));
     }
 
+    /**
+     * Safely evicts any remaining players (respawns dead ones, teleports to fallback spawn)
+     * before unloading the leased world.
+     */
+    public void releaseQuietly(World world) {
+        if (world == null) return;
+        World fallback = Bukkit.getWorlds().stream()
+                .filter(w -> !w.equals(world))
+                .findFirst()
+                .orElse(null);
+        for (org.bukkit.entity.Player p : world.getPlayers()) {
+            try {
+                if (p.isDead()) {
+                    p.spigot().respawn();
+                }
+                if (fallback != null) {
+                    p.teleport(fallback.getSpawnLocation());
+                }
+            } catch (Exception e) {
+                core.getLogger().warning("Failed to evict player " + p.getName() + " from " + world.getName() + ": " + e);
+            }
+        }
+        if (!Bukkit.unloadWorld(world, false)) {
+            core.getLogger().warning("could not unload " + world.getName());
+            return;
+        }
+        released.add(new java.lang.ref.WeakReference<>(world));
+    }
+
     /** Leases made since start, and released clones that are still in memory (after a full GC). */
     public record LeakReport(long leased, int released, long uncollected) {}
 

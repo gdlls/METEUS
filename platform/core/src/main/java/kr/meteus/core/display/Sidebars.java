@@ -74,7 +74,9 @@ public final class Sidebars implements Listener {
     }
 
     private void refreshAll() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
+        var online = Bukkit.getOnlinePlayers();
+        if (online.isEmpty()) return;
+        for (Player player : online) {
             boolean wants = core.profiles().find(player.getUniqueId())
                 .map(p -> p.settings().flag(PlayerSettings.Key.SCOREBOARD)).orElse(false);
             if (!wants) {

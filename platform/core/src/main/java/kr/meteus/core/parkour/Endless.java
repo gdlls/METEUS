@@ -301,6 +301,10 @@ public final class Endless implements Listener {
 
     /** The run ends: blocks gone, score saved (best only), back to the fall point with the inventory. */
     public void end(Player p, String reasonKey) {
+        end(p, reasonKey, true);
+    }
+
+    public void end(Player p, String reasonKey, boolean teleportToFall) {
         Run run = runs.remove(p.getUniqueId());
         if (run == null) return;
         for (Block b : run.jumps) b.setType(Material.AIR, false);
@@ -316,11 +320,18 @@ public final class Endless implements Listener {
                 new StatsRepository.Counter("parkour", "endless_games", StatsRepository.Op.ADD, 1))).thenRun(this::refreshServerBest);
         }
         p.setFallDistance(0);
-        Map<String, Double> f = run.area.fall();
-        if (p.isOnline() && !p.isDead()) {
+        if (teleportToFall && p.isOnline() && !p.isDead()) {
+            Map<String, Double> f = run.area.fall();
             p.teleport(new Location(run.world, f.get("x") + 0.5, f.get("y"), f.get("z") + 0.5, f.get("yaw").floatValue(), f.get("pitch").floatValue()));
         }
         restore(p, run);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        if (runs.containsKey(event.getPlayer().getUniqueId())) {
+            end(event.getPlayer(), null, false);
+        }
     }
 
     private static void restore(Player p, Run run) {

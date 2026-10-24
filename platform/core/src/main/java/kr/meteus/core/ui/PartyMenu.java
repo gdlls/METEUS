@@ -48,7 +48,8 @@ public final class PartyMenu {
         StringBuilder members = new StringBuilder();
         for (UUID m : party.members()) {
             OfflinePlayer op = Bukkit.getOfflinePlayer(m);
-            String name = op.getName() == null ? "?" : op.getName();
+            String name = party.name(m);
+            if ("?".equals(name) && op.getName() != null) name = op.getName();
             members.append(party.isLeader(m) ? "<gold>★ </gold>" : "<gray>• </gray>").append("<white>").append(name).append("</white>\n");
         }
         var dialog = core.menus().dialog(text.get("party.menu.title"))

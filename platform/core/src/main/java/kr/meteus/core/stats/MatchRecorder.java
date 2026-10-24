@@ -70,7 +70,16 @@ public final class MatchRecorder {
         if (!Files.isDirectory(spool) || !draining.compareAndSet(false, true)) return;
         try (DirectoryStream<Path> files = Files.newDirectoryStream(spool, "*.json")) {
             for (Path file : files) {
-                Match match = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), Match.class);
+                Match match;
+                try {
+                    match = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), Match.class);
+                } catch (Exception e) {
+                    core.getLogger().severe("Corrupted match spool file " + file.getFileName() + ", renaming to .corrupt: " + e);
+                    try {
+                        Files.move(file, spool.resolve(file.getFileName().toString() + ".corrupt"), StandardCopyOption.REPLACE_EXISTING);
+                    } catch (IOException ignored) {}
+                    continue;
+                }
                 try {
                     stats.record(match).join();
                     Files.delete(file);

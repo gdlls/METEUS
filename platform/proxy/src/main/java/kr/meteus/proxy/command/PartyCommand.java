@@ -117,13 +117,23 @@ public final class PartyCommand {
             plugin.send(player, "party.invites-off", Messages.arg("name", online.get().getUsername()));
             return;
         }
-        if (audience == PlayerSettings.Audience.FRIENDS && !plugin.social().areFriends(player.getUniqueId(), target).join()) {
-            plugin.send(player, "party.invites-friends", Messages.arg("name", online.get().getUsername()));
+        if (audience == PlayerSettings.Audience.FRIENDS) {
+            plugin.social().areFriends(player.getUniqueId(), target).thenAccept(friends -> {
+                if (!friends) {
+                    plugin.send(player, "party.invites-friends", Messages.arg("name", online.get().getUsername()));
+                    return;
+                }
+                doInvite(player, target, online.get());
+            });
             return;
         }
+        doInvite(player, target, online.get());
+    }
+
+    private void doInvite(Player player, UUID target, Player onlineTarget) {
         result(player, parties().invite(player.getUniqueId(), target), () -> {
-            plugin.send(player, "party.invited", Messages.arg("name", online.get().getUsername()));
-            plugin.send(online.get(), "party.invite", Messages.arg("name", player.getUsername()),
+            plugin.send(player, "party.invited", Messages.arg("name", onlineTarget.getUsername()));
+            plugin.send(onlineTarget, "party.invite", Messages.arg("name", player.getUsername()),
                 Messages.click("accept", "/party accept " + player.getUsername()), Messages.click("deny", "/party deny " + player.getUsername()));
         });
     }
@@ -167,6 +177,7 @@ public final class PartyCommand {
     /** A disconnecting player leaves their party (the leader role moves on). */
     public void disconnected(Player player) {
         var party = parties().leave(player.getUniqueId());
+        cleared(List.of(player.getUniqueId()));
         if (party == null || party.members().isEmpty()) return;
         notifyParty(party.leader(), "party.member-left", Messages.arg("name", player.getUsername()));
         changed(party);
@@ -244,7 +255,7 @@ public final class PartyCommand {
 
     /** Tells every server the party's new state. */
     void changed(Parties.Party party) {
-        plugin.link().broadcast("party", party.toJson());
+        plugin.link().broadcast("party", party.toJson(this::name));
     }
 
     private void cleared(List<UUID> players) {

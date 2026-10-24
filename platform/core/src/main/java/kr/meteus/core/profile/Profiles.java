@@ -114,8 +114,11 @@ public final class Profiles implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        online.remove(event.getPlayer().getUniqueId());
-        pending.remove(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        online.remove(uuid);
+        pending.remove(uuid);
+        pushed.remove(uuid);
+        if (core.link() != null) core.link().forget(uuid);
     }
 
     /** Reloads an online player's profile (after the proxy said it changed) and fires the change event. */

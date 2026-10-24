@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import kr.meteus.common.data.PlayerRepository;
 import kr.meteus.common.data.PunishmentRepository.Kind;
 import kr.meteus.common.rank.Rank;
@@ -70,8 +71,21 @@ public final class ModerationCommands {
     }
 
     /** Staff may not punish staff; the console and admins may punish anyone below admin. */
-    private boolean protectedTarget(CommandSource source, UUID target) {
-        Rank targetRank = plugin.profiles().get(target).map(r -> r.rank(Instant.now())).orElse(Rank.DEFAULT);
+    private CompletableFuture<Boolean> isProtectedTarget(CommandSource source, UUID target) {
+        if (Commands.isConsole(source)) return CompletableFuture.completedFuture(false);
+        var online = plugin.profiles().get(target);
+        if (online.isPresent()) {
+            Rank targetRank = online.get().rank(Instant.now());
+            return CompletableFuture.completedFuture(isProtected(source, targetRank));
+        }
+        return plugin.players().load(target).handle((recordOpt, err) -> {
+            if (err != null || recordOpt == null || recordOpt.isEmpty()) return false;
+            Rank targetRank = recordOpt.get().rank(Instant.now());
+            return isProtected(source, targetRank);
+        });
+    }
+
+    private boolean isProtected(CommandSource source, Rank targetRank) {
         if (!targetRank.isStaff()) return false;
         Rank actorRank = Commands.rank(plugin, source);
         return !(actorRank.isAtLeast(Rank.ADMIN) && !targetRank.isAtLeast(Rank.ADMIN)) && !Commands.isConsole(source);
@@ -101,19 +115,21 @@ public final class ModerationCommands {
         return new StaffCommand(3, "/ban <플레이어> <기간|perm> <사유>") {
             @Override
             void run(CommandSource source, PlayerRepository.NameEntry target, String[] args) {
-                if (protectedTarget(source, target.uuid())) {
-                    plugin.send(source, "punish.staff-target");
-                    return;
-                }
                 expiry(source, args[1]).ifPresent(expires -> {
-                    String reason = Commands.join(args, 2);
-                    plugin.punishments().issue(target.uuid(), null, Kind.BAN, reason, actor(source), expires.orElse(null)).thenAccept(p -> {
-                        String remaining = MeteusProxy.remaining(p.expiresAt());
-                        plugin.send(source, "punish.banned", Messages.arg("name", target.name()), Messages.arg("remaining", remaining),
-                            Messages.arg("reason", reason));
-                        plugin.proxy().getPlayer(target.uuid()).ifPresent(online -> online.disconnect(plugin.msg("login.banned",
-                            Messages.arg("reason", reason), Messages.arg("remaining", remaining))));
-                        staffBroadcast(source, target.name(), "접속 금지(" + remaining + ")", reason);
+                    isProtectedTarget(source, target.uuid()).thenAccept(isProtected -> {
+                        if (isProtected) {
+                            plugin.send(source, "punish.staff-target");
+                            return;
+                        }
+                        String reason = Commands.join(args, 2);
+                        plugin.punishments().issue(target.uuid(), null, Kind.BAN, reason, actor(source), expires.orElse(null)).thenAccept(p -> {
+                            String remaining = MeteusProxy.remaining(p.expiresAt());
+                            plugin.send(source, "punish.banned", Messages.arg("name", target.name()), Messages.arg("remaining", remaining),
+                                Messages.arg("reason", reason));
+                            plugin.proxy().getPlayer(target.uuid()).ifPresent(online -> online.disconnect(plugin.msg("login.banned",
+                                Messages.arg("reason", reason), Messages.arg("remaining", remaining))));
+                            staffBroadcast(source, target.name(), "접속 금지(" + remaining + ")", reason);
+                        });
                     });
                 });
             }
@@ -134,21 +150,23 @@ public final class ModerationCommands {
         return new StaffCommand(3, "/mute <플레이어> <기간|perm> <사유>") {
             @Override
             void run(CommandSource source, PlayerRepository.NameEntry target, String[] args) {
-                if (protectedTarget(source, target.uuid())) {
-                    plugin.send(source, "punish.staff-target");
-                    return;
-                }
                 expiry(source, args[1]).ifPresent(expires -> {
-                    String reason = Commands.join(args, 2);
-                    plugin.punishments().issue(target.uuid(), null, Kind.MUTE, reason, actor(source), expires.orElse(null)).thenAccept(p -> {
-                        String remaining = MeteusProxy.remaining(p.expiresAt());
-                        plugin.profiles().setMute(target.uuid(), p);
-                        plugin.invalidate("mute", target.uuid());
-                        plugin.send(source, "punish.muted", Messages.arg("name", target.name()), Messages.arg("remaining", remaining),
-                            Messages.arg("reason", reason));
-                        plugin.proxy().getPlayer(target.uuid()).ifPresent(online -> plugin.send(online, "punish.mute-notice",
-                            Messages.arg("remaining", remaining), Messages.arg("reason", reason)));
-                        staffBroadcast(source, target.name(), "채팅 금지(" + remaining + ")", reason);
+                    isProtectedTarget(source, target.uuid()).thenAccept(isProtected -> {
+                        if (isProtected) {
+                            plugin.send(source, "punish.staff-target");
+                            return;
+                        }
+                        String reason = Commands.join(args, 2);
+                        plugin.punishments().issue(target.uuid(), null, Kind.MUTE, reason, actor(source), expires.orElse(null)).thenAccept(p -> {
+                            String remaining = MeteusProxy.remaining(p.expiresAt());
+                            plugin.profiles().setMute(target.uuid(), p);
+                            plugin.invalidate("mute", target.uuid());
+                            plugin.send(source, "punish.muted", Messages.arg("name", target.name()), Messages.arg("remaining", remaining),
+                                Messages.arg("reason", reason));
+                            plugin.proxy().getPlayer(target.uuid()).ifPresent(online -> plugin.send(online, "punish.mute-notice",
+                                Messages.arg("remaining", remaining), Messages.arg("reason", reason)));
+                            staffBroadcast(source, target.name(), "채팅 금지(" + remaining + ")", reason);
+                        });
                     });
                 });
             }
@@ -178,15 +196,17 @@ public final class ModerationCommands {
                     plugin.send(source, "common.player-offline");
                     return;
                 }
-                if (protectedTarget(source, target.uuid())) {
-                    plugin.send(source, "punish.staff-target");
-                    return;
-                }
-                String reason = Commands.join(args, 1);
-                plugin.punishments().issue(target.uuid(), null, Kind.KICK, reason, actor(source), Instant.now()).thenAccept(p -> {
-                    online.get().disconnect(plugin.msg("punish.kick-screen", Messages.arg("reason", reason)));
-                    plugin.send(source, "punish.kicked", Messages.arg("name", target.name()), Messages.arg("reason", reason));
-                    staffBroadcast(source, target.name(), "추방", reason);
+                isProtectedTarget(source, target.uuid()).thenAccept(isProtected -> {
+                    if (isProtected) {
+                        plugin.send(source, "punish.staff-target");
+                        return;
+                    }
+                    String reason = Commands.join(args, 1);
+                    plugin.punishments().issue(target.uuid(), null, Kind.KICK, reason, actor(source), Instant.now()).thenAccept(p -> {
+                        online.get().disconnect(plugin.msg("punish.kick-screen", Messages.arg("reason", reason)));
+                        plugin.send(source, "punish.kicked", Messages.arg("name", target.name()), Messages.arg("reason", reason));
+                        staffBroadcast(source, target.name(), "추방", reason);
+                    });
                 });
             }
         };

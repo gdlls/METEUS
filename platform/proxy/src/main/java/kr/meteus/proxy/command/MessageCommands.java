@@ -21,6 +21,11 @@ public final class MessageCommands {
         this.plugin = plugin;
     }
 
+    public void disconnected(UUID uuid) {
+        lastPartner.remove(uuid);
+        lastPartner.values().removeIf(p -> p.equals(uuid));
+    }
+
     public SimpleCommand msg() {
         return new SimpleCommand() {
             @Override

@@ -112,4 +112,9 @@ public final class Npcs implements Listener {
     public void onDamage(EntityDamageEvent event) {
         if (byEntity.containsKey(event.getEntity().getUniqueId())) event.setCancelled(true);
     }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        lastClick.remove(event.getPlayer().getUniqueId());
+    }
 }

@@ -151,12 +151,14 @@ public final class MeteusCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        instance = null;
         if (parkours != null) parkours.endless().endAll();
+        if (quests != null) quests.close();
+        if (matches != null) matches.drain();
         if (npcs != null) npcs.removeAll();
         if (holograms != null) holograms.removeAll();
         if (link != null) link.close();
         if (database != null) database.close();
+        instance = null;
     }
 
     // ---- accessors for modules -----------------------------------------------------------------

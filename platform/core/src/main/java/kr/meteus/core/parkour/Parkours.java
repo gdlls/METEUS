@@ -420,7 +420,10 @@ public final class Parkours implements Listener {
         Sounds.deny(player);
     }
 
-    private void leave(Player player) {
+    public void leave(Player player) {
+        if (endless != null && endless.active(player)) {
+            endless.end(player, null, false);
+        }
         if (runs.remove(player.getUniqueId()) == null) return;
         steppedOff.put(player.getUniqueId(), player.getLocation().getBlock());
         var inv = player.getInventory();
