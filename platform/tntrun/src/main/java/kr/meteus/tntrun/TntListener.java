@@ -1,6 +1,7 @@
 package kr.meteus.tntrun;
 
 import java.util.Locale;
+import kr.meteus.common.Meteus;
 import kr.meteus.core.MeteusCore;
 import kr.meteus.core.display.Sounds;
 import org.bukkit.Bukkit;
@@ -49,12 +50,16 @@ final class TntListener implements Listener {
     public void onProfile(kr.meteus.core.profile.ProfileChangeEvent event) {
         if (!event.join()) return;
         Player p = event.player();
-        if (claim(p) || !System.getProperty("meteus.arcade.default", "bridge").equals("tntrun")) return;
+        if (claim(p) || !isDefaultGame()) return;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline() && p.getWorld().equals(Bukkit.getWorlds().getFirst()) && MeteusCore.get().link().peekArrivalHint(p).isEmpty()) {
                 plugin.lobby().send(p);
             }
         }, 10L);
+    }
+
+    private boolean isDefaultGame() {
+        return Meteus.role().equals("tntrun") || System.getProperty("meteus.arcade.default", "bridge").equals("tntrun");
     }
 
     private boolean claim(Player p) {

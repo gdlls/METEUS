@@ -84,7 +84,7 @@ public final class MeteusBridge extends JavaPlugin {
 
     /** The arcade game players land in when they arrive without one (-Dmeteus.arcade.default, bridge by default). */
     boolean isDefaultGame() {
-        return System.getProperty("meteus.arcade.default", "bridge").equals("bridge");
+        return kr.meteus.common.Meteus.role().equals("bridge") || System.getProperty("meteus.arcade.default", "bridge").equals("bridge");
     }
 
     private com.mojang.brigadier.tree.LiteralCommandNode<CommandSourceStack> command() {

@@ -12,7 +12,7 @@ package kr.meteus.engine;
  * mode uses it) keeps the vanilla path.
  */
 public final class MeteusRoleProfile {
-    public enum Role { LOBBY, PVP, BEDWARS, SKYWARS, ARCADE, BUILD, DEV, UNKNOWN }
+    public enum Role { LOBBY, PVP, BEDWARS, SKYWARS, ARCADE, BRIDGE, BUILDBATTLE, TNTRUN, BUILD, DEV, UNKNOWN }
 
     private static final Role ROLE = parse(System.getProperty("meteus.role", ""));
     /** Roles that are not a METEUS game (the dev role and a server started without a role). */
@@ -32,6 +32,9 @@ public final class MeteusRoleProfile {
             case "bedwars" -> Role.BEDWARS;
             case "skywars" -> Role.SKYWARS;
             case "arcade" -> Role.ARCADE;
+            case "bridge" -> Role.BRIDGE;
+            case "buildbattle" -> Role.BUILDBATTLE;
+            case "tntrun" -> Role.TNTRUN;
             case "build" -> Role.BUILD;
             case "dev" -> Role.DEV;
             default -> Role.UNKNOWN;

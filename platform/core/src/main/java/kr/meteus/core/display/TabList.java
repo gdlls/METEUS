@@ -13,8 +13,18 @@ import org.bukkit.event.Listener;
 
 /** Tab list header and footer (network player count and this server), sent only when they change. */
 public final class TabList implements Listener {
-    private static final Map<String, String> ROLE_NAMES = Map.of("lobby", "로비", "pvp", "PvP", "bedwars", "배드워즈",
-        "skywars", "스카이워즈", "arcade", "아케이드", "build", "빌드", "dev", "개발");
+    private static final Map<String, String> ROLE_NAMES = Map.ofEntries(
+        Map.entry("lobby", "로비"),
+        Map.entry("pvp", "PvP"),
+        Map.entry("bedwars", "배드워즈"),
+        Map.entry("skywars", "스카이워즈"),
+        Map.entry("arcade", "아케이드"),
+        Map.entry("bridge", "더 브릿지"),
+        Map.entry("buildbattle", "빌드 배틀"),
+        Map.entry("tntrun", "TNT 런"),
+        Map.entry("build", "빌드"),
+        Map.entry("dev", "개발")
+    );
 
     private final MeteusCore core;
     private Component header;

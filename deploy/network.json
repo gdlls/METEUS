@@ -51,9 +51,12 @@
     { "id": "pvp-1",     "role": "pvp",     "port": 25621, "heapMb": 3072, "maxPlayers": 300 },
     { "id": "bedwars-1", "role": "bedwars", "port": 25631, "heapMb": 3072, "maxPlayers": 250 },
     { "id": "bedwars-2", "role": "bedwars", "port": 25632, "heapMb": 3072, "maxPlayers": 250 },
-    { "id": "skywars-1", "role": "skywars", "port": 25641, "heapMb": 2560, "maxPlayers": 200 },
-    { "id": "arcade-1",  "role": "arcade",  "port": 25651, "heapMb": 2560, "maxPlayers": 200 },
-    { "id": "build",     "role": "build",   "port": 25681, "heapMb": 2048, "maxPlayers": 20, "devOnly": true },
+    { "id": "skywars-1",     "role": "skywars",     "port": 25641, "heapMb": 2560, "maxPlayers": 200 },
+    { "id": "arcade-1",      "role": "arcade",      "port": 25651, "heapMb": 2560, "maxPlayers": 200 },
+    { "id": "bridge-1",      "role": "bridge",      "port": 25652, "heapMb": 2048, "maxPlayers": 200 },
+    { "id": "buildbattle-1", "role": "buildbattle", "port": 25661, "heapMb": 2048, "maxPlayers": 200 },
+    { "id": "tntrun-1",      "role": "tntrun",      "port": 25671, "heapMb": 2048, "maxPlayers": 200 },
+    { "id": "build",         "role": "build",       "port": 25681, "heapMb": 2048, "maxPlayers": 20, "devOnly": true },
     { "id": "dev-1",     "role": "dev",     "port": 25691, "heapMb": 2048, "maxPlayers": 20, "devOnly": true,
       "jvmArgs": ["-Dmeteus.probe.gcWaitSeconds=60"] }
   ]

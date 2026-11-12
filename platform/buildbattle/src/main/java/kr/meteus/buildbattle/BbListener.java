@@ -2,6 +2,7 @@ package kr.meteus.buildbattle;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import java.util.Locale;
+import kr.meteus.common.Meteus;
 import kr.meteus.core.MeteusCore;
 import kr.meteus.core.display.Sounds;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -68,12 +69,16 @@ final class BbListener implements Listener {
     public void onProfile(kr.meteus.core.profile.ProfileChangeEvent event) {
         if (!event.join()) return;
         Player p = event.player();
-        if (claim(p) || !System.getProperty("meteus.arcade.default", "bridge").equals("buildbattle")) return;
+        if (claim(p) || !isDefaultGame()) return;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline() && p.getWorld().equals(Bukkit.getWorlds().getFirst()) && MeteusCore.get().link().peekArrivalHint(p).isEmpty()) {
                 plugin.lobby().send(p);
             }
         }, 10L);
+    }
+
+    private boolean isDefaultGame() {
+        return Meteus.role().equals("buildbattle") || System.getProperty("meteus.arcade.default", "bridge").equals("buildbattle");
     }
 
     /** Arrivals for "buildbattle" (with a mode: straight into a match of it). */

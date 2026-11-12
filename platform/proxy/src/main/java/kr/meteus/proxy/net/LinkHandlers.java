@@ -60,13 +60,28 @@ public final class LinkHandlers implements LinkServer.Listener {
         String current = player.get().getCurrentServer().map(s -> s.getServerInfo().getName()).orElse("");
         Optional<Backends.Backend> backend;
         if (target.equals("lobby")) backend = plugin.backends().pick("lobby", current);
-        else if (target.startsWith("role:")) backend = plugin.backends().pick(target.substring(5), current);
+        else if (target.startsWith("role:")) {
+            String role = target.substring(5);
+            backend = plugin.backends().pick(role, current);
+            if (backend.isEmpty()) {
+                if (role.equals("bridge") || role.equals("buildbattle") || role.equals("tntrun")) {
+                    backend = plugin.backends().pick("arcade", current);
+                } else if (role.equals("arcade") && message.body().has("hint")) {
+                    String hint = message.body().get("hint").getAsString();
+                    String game = hint.split(":")[0];
+                    if (game.equals("bridge") || game.equals("buildbattle") || game.equals("tntrun")) {
+                        backend = plugin.backends().pick(game, current);
+                    }
+                }
+            }
+        }
         else if (target.startsWith("instance:")) backend = plugin.backends().byInstance(target.substring(9));
         else return CompletableFuture.completedFuture(error("bad target"));
         if (backend.isEmpty()) return CompletableFuture.completedFuture(error("no backend"));
+        Backends.Backend chosen = backend.get();
         if (message.body().has("hint")) {
             // Tell the destination where the player is headed (e.g. which game hub) before they arrive.
-            LinkConnection destination = plugin.link().connection(backend.get().instance());
+            LinkConnection destination = plugin.link().connection(chosen.instance());
             if (destination != null) {
                 JsonObject arrival = new JsonObject();
                 arrival.addProperty("uuid", uuid.toString());
@@ -74,10 +89,10 @@ public final class LinkHandlers implements LinkServer.Listener {
                 destination.send("arrival", arrival);
             }
         }
-        return player.get().createConnectionRequest(backend.get().server()).connect().thenApply(result -> {
+        return player.get().createConnectionRequest(chosen.server()).connect().thenApply(result -> {
             JsonObject reply = new JsonObject();
             reply.addProperty("ok", result.isSuccessful());
-            reply.addProperty("server", backend.get().instance());
+            reply.addProperty("server", chosen.instance());
             return reply;
         });
     }

@@ -41,9 +41,9 @@ final class LobbyMenus {
         Network network = lobby.core().network();
         var dialog = lobby.core().menus().dialog(text.get("games.title")).text(text.get("games.body")).columns(2);
         for (Game game : Game.values()) {
-            int count = network.players(game.role);
+            int count = game.playerCount(network);
             dialog.button(text.parse(game.title),
-                game.ownsRole() ? text.get("games.tip", Messages.arg("count", count)) : text.get("games.tip-arcade", Messages.arg("count", count)),
+                game.ownsRole(network) ? text.get("games.tip", Messages.arg("count", count)) : text.get("games.tip-arcade", Messages.arg("count", count)),
                 150, (p, r) -> {
                     if (game.modes().isEmpty()) join(p, game, null);
                     else modes(p, game);
@@ -67,12 +67,13 @@ final class LobbyMenus {
     /** Sends the player to a server of the game's role, with the game (and mode) as arrival hint. */
     void join(Player player, Game game, String mode) {
         String hint = mode == null ? game.id() : game.id() + ":" + mode;
-        if (lobby.core().network().instances().values().stream().noneMatch(i -> i.role().equals(game.role))) {
+        String targetRole = game.targetRole(lobby.core().network());
+        if (lobby.core().network().instances().values().stream().noneMatch(i -> i.role().equals(targetRole))) {
             player.sendMessage(lobby.msg("game.unavailable", Messages.styled("game", game.title)));
             return;
         }
         player.sendMessage(lobby.msg("game.sending", Messages.styled("game", game.title)));
-        lobby.core().link().transfer(player, "role:" + game.role, hint).exceptionally(error -> {
+        lobby.core().link().transfer(player, "role:" + targetRole, hint).exceptionally(error -> {
             player.sendMessage(lobby.msg("game.failed", Messages.styled("game", game.title)));
             return null;
         });

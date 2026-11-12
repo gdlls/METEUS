@@ -50,6 +50,11 @@
 | D40 | P1 | 리더보드 | `Leaderboards.open(...)`에서 3개 비동기 DB 조회를 순차 체이닝하고 예외 발생 시 로그 없이 다이얼로그 오픈이 무응답 타임아웃 처리됨 | 순차 체인 + 예외 로깅 부재 | 수정: `CompletableFuture.allOf`를 통한 병렬 쿼리 실행 및 `Level.WARNING` 로깅 추가 | ranking.js | 닫힘 |
 | D41 | P1 | 프록시/테스트 | `bwlobby.js` 등 봇 테스트에서 `/lobby` 명령 후 Velocity 서버 전송 지연 동안 다음 명령을 실행하여 다이얼로그 타임아웃 발생 | 서버 전환 완료 대기 누락 | 수정: 봇 인벤토리 슬롯 및 로그인 완료 상태(`book` 아이템 보유) 검증 가드 추가 | bwlobby.js | 닫힘 |
 | D42 | P2 | 다국어/메시지 | `messages/*.properties`에서 `<success>` 등 미지원 또는 오탈자 태그 잔존 | 메시지 검증 부재 | 수정: MiniMessage 태그 전수 검증 및 `MessagesTest` 린트 테스트 추가 | 단위 테스트 | 닫힘 |
+| D43 | P1 | 프록시 | 파티 공개/비공개 및 아군 공격 토글 시 반대 상태 메시지 출력 (`PartyCommand.java`) | 토글 전 이전 상태 확인 | 수정: `!p.open()` 및 `!p.friendlyFire()` 평가로 토글 후 최신 상태 메시지 정확히 전달 | 단위 점검 | 닫힘 |
+| D44 | P1 | 엔진 | 단독 미니게임 서버 역할(`bridge`, `buildbattle`, `tntrun`) 지정 시 `Role.UNKNOWN`으로 분류되어 바닐라 서바이벌 틱/스폰/디스크 세이브 과부하 동작 (`MeteusRoleProfile.java`) | 엔진 역할 열거형에 단독 미니게임 누락 | 수정: `BRIDGE`, `BUILDBATTLE`, `TNTRUN` 추가 및 아케이드와 동일한 최적화 프로파일 적용 | 빌드 검증 | 닫힘 |
+| D45 | P1 | 미니게임 | 단독 미니게임 서버 기동 시 힌트 없이 접속한 플레이어(파티원 등)가 허브로 이동하지 못하고 공허 월드에 고립 (`BbListener.java`, `TntListener.java`, `BridgeListener.java`) | `-Dmeteus.arcade.default`만 확인하고 `Meteus.role()` 미확인 | 수정: `Meteus.role().equals("<role>")` 가드 추가로 단독 서버 접속자 전원 각 게임 허브로 즉시 배정 | 빌드 검증 | 닫힘 |
+| D46 | P2 | 코어 | 탭리스트 서버 이름에 단독 미니게임 역할의 한글 표기 누락 (`TabList.java`) | `ROLE_NAMES` 매핑 누락 | 수정: `bridge`("더 브릿지"), `buildbattle`("빌드 배틀"), `tntrun`("TNT 런") 한글명 추가 | 빌드 검증 | 닫힘 |
+| D47 | P1 | 실행 | 루트 `start-all.bat`, `stop-network.bat`, `status-network.bat` 실행 시 레거시 1.8 스크립트(`scripts/start-network.ps1`) 호출로 실행 실패 | 레거시 스크립트 잔존 | 수정: 최신 `meteus/tools/run.ps1`(`run.py`)로 위임하여 단일 배치 실행 완결 | 배치 실행 검증 | 닫힘 |
 
 ## 새 코드 점검 목록 (전수 확인 완료)
 

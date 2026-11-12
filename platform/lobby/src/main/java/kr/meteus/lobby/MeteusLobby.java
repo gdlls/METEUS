@@ -123,9 +123,9 @@ public final class MeteusLobby extends JavaPlugin {
         for (LobbyConfig.Npc npc : config.npcs()) {
             Map<String, String> action = npc.action();
             if (!"game".equals(action.get("type")) || action.containsKey("mode")) continue;
-            Game.byId(action.get("game")).filter(Game::ownsRole).ifPresent(game ->
+            Game.byId(action.get("game")).filter(g -> g.ownsRole(core.network())).ifPresent(game ->
                 core.npcs().title("lobby:" + npc.id(), text.parse(npc.title()).append(
-                    text.get("npc.count", Messages.arg("count", core.network().players(game.role))))));
+                    text.get("npc.count", Messages.arg("count", game.playerCount(core.network()))))));
         }
     }
 

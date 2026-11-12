@@ -61,11 +61,11 @@ public final class PartyCommand {
                         () -> notifyParty(player.getUniqueId(), "party.transferred", Messages.arg("name", name(t)))));
                     case "disband" -> disband(player);
                     case "public" -> parties().of(player.getUniqueId()).ifPresentOrElse(p -> result(player,
-                        parties().setOpen(player.getUniqueId(), !p.open()), () -> notifyParty(player.getUniqueId(), p.open() ? "party.now-public" : "party.now-private")),
+                        parties().setOpen(player.getUniqueId(), !p.open()), () -> notifyParty(player.getUniqueId(), !p.open() ? "party.now-public" : "party.now-private")),
                         () -> plugin.send(player, "party.not-in-party"));
                     case "ff" -> parties().of(player.getUniqueId()).ifPresentOrElse(p -> result(player,
                         parties().setFriendlyFire(player.getUniqueId(), !p.friendlyFire()),
-                        () -> notifyParty(player.getUniqueId(), p.friendlyFire() ? "party.ff-on" : "party.ff-off")),
+                        () -> notifyParty(player.getUniqueId(), !p.friendlyFire() ? "party.ff-on" : "party.ff-off")),
                         () -> plugin.send(player, "party.not-in-party"));
                     case "list" -> list(player);
                     case "chat" -> chat(player, Commands.join(args, 1));
