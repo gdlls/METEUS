@@ -4,6 +4,15 @@
   python tools/run.py stop [--only ...]
   python tools/run.py cmd <proxy|instance> "<console command>"
   python tools/run.py status
+  python tools/run.py drain <instance> / undrain <instance>
+  python tools/run.py restart [--only ...] [--rolling] [--bundled] [--profile ...]
+  python tools/run.py supervise [--bundled] [--profile ...]
+
+drain closes an instance for new players (players already on it stay); restart --rolling restarts
+instances one at a time without disconnecting anyone (drain, wait for the server to empty or
+--wait seconds, move whoever is left, stop, start, reopen); supervise stays in the foreground and
+restarts any instance or the proxy that died (a frozen server is stopped by Paper's watchdog after
+spigot.yml timeout-time and then restarted the same way).
 
 Each start rewrites every managed config of an instance from deploy/templates (common, then the
 role folder) plus a generated server.properties, so a template change always reaches the servers.
@@ -191,7 +200,8 @@ def prepare_instance(cfg, inst, secret, rcon_password):
         "pause-when-empty-seconds": "-1",
     }
     (folder / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in props.items()), encoding="utf-8")
-    write_meteus_properties(cfg, folder, secret, cfg["database"].get("serverPool", 4))
+    write_meteus_properties(cfg, folder, secret, cfg["database"].get("serverPool", 4),
+                            {"instance.softCap": inst.get("softCap", 0)})
     return folder
 
 
@@ -204,7 +214,8 @@ def start_instance(cfg, inst, args, secret, state):
     heap = inst["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", *cfg["jvmFlags"],
            f"-Dmeteus.role={inst['role']}", f"-Dmeteus.instance={inst['id']}",
-           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}", *inst.get("jvmArgs", [])]
+           f"-Dmeteus.control=127.0.0.1:{cfg['control']['port']}", f"-Dmeteus.content={(REPO / 'content').resolve()}", *inst.get("jvmArgs", []),
+           *(getattr(args, "jvm", None) or [])]
     if not args.bundled:
         cmd.append(f"-Dmeteus.modules.dir={(REPO / cfg['devModulesDir']).resolve()}")
     if args.profile == "test":
@@ -399,29 +410,50 @@ def cmd_start(args):
     sys.exit(0 if ok else 1)
 
 
-def cmd_stop(args):
-    cfg = load_config()
-    state = load_state(cfg)
-    names = [n for n in state["processes"] if not args.only or n in args.only.split(",")]
-    if "proxy" in names:
-        info = state["processes"]["proxy"]
-        if pid_alive(info["pid"]):
-            subprocess.run(["taskkill", "/PID", str(info["pid"]), "/T", "/F"], capture_output=True)
-            print("stopped proxy")
-        state["processes"].pop("proxy", None)
+def proxy_console(cfg, command: str) -> dict | None:
+    """A proxy console command over the control link, or None when the proxy does not answer."""
+    try:
+        return link_console(cfg["control"]["port"], forwarding_secret(), command)
+    except (OSError, ConnectionError, ValueError) as exc:
+        print(f"proxy console '{command}' failed: {exc}")
+        return None
+
+
+def stop_proxy(cfg, info):
+    """Velocity's own shutdown (players are told the proxy restarts), the process killed only if it hangs."""
+    if not pid_alive(info["pid"]):
+        return
+    proxy_console(cfg, "shutdown")
+    deadline = time.time() + 20
+    while pid_alive(info["pid"]) and time.time() < deadline:
+        time.sleep(0.5)
+    if pid_alive(info["pid"]):
+        print("proxy did not stop in time, killing")
+        subprocess.run(["taskkill", "/PID", str(info["pid"]), "/T", "/F"], capture_output=True)
+    print("stopped proxy")
+
+
+def stop_instances(cfg, state, names, drain=True):
+    """RCON stop for every name (drained on the proxy first so nobody is routed to a stopping server)."""
+    proxy = state["processes"].get("proxy")
+    proxy_up = bool(proxy and pid_alive(proxy["pid"]))
     for name in names:
-        if name == "proxy":
+        info = state["processes"].get(name)
+        if not info:
             continue
-        info = state["processes"][name]
         if not pid_alive(info["pid"]):
             state["processes"].pop(name, None)
             continue
+        info["stopping"] = True
+        save_state(cfg, state)  # the supervisor must not restart what is being stopped
+        if drain and proxy_up:
+            proxy_console(cfg, f"backend drain {name}")
         try:
             rcon(info["rconPort"], info["rconPassword"], "stop")
         except OSError as exc:
             print(f"{name}: RCON failed ({exc})")
     deadline = time.time() + 120
-    for name in [n for n in names if n != "proxy"]:
+    for name in names:
         info = state["processes"].get(name)
         if not info:
             continue
@@ -434,6 +466,118 @@ def cmd_stop(args):
             print(f"stopped {name}")
         state["processes"].pop(name, None)
     save_state(cfg, state)
+
+
+def cmd_stop(args):
+    cfg = load_config()
+    state = load_state(cfg)
+    names = [n for n in state["processes"] if not args.only or n in args.only.split(",")]
+    # A whole-network stop takes the proxy down first: everyone is disconnected once, cleanly,
+    # instead of being bounced between servers that are going away one by one.
+    if "proxy" in names:
+        stop_proxy(cfg, state["processes"]["proxy"])
+        state["processes"].pop("proxy", None)
+        save_state(cfg, state)
+    stop_instances(cfg, state, [n for n in names if n != "proxy"], drain="proxy" not in names)
+
+
+def backend_lines(cfg) -> dict:
+    """{instance: {"state":..., "players": int}} from the proxy's 'backend list'."""
+    reply = proxy_console(cfg, "backend list") or {}
+    out = {}
+    for line in reply.get("lines", []):
+        parts = line.split()
+        if len(parts) >= 5 and parts[3] == "인원":
+            out[parts[0]] = {"role": parts[1], "state": parts[2], "players": int(parts[4].split("/")[0])}
+    return out
+
+
+def cmd_drain(args, on=True):
+    cfg = load_config()
+    reply = proxy_console(cfg, f"backend {'drain' if on else 'open'} {args.target}")
+    for line in (reply or {}).get("lines", []):
+        print(line)
+    sys.exit(0 if reply and reply.get("ok") else 1)
+
+
+def cmd_restart(args):
+    cfg = load_config()
+    state = load_state(cfg)
+    secret = forwarding_secret()
+    wanted = [i for i in selected(cfg, args.only) if i["id"] in state["processes"]] if args.rolling else selected(cfg, args.only)
+    if not args.rolling:
+        stop_instances(cfg, state, [i["id"] for i in wanted])
+        for inst in wanted:
+            start_instance(cfg, inst, args, secret, state)
+        save_state(cfg, state)
+        sys.exit(0 if wait_ready(cfg, [i["id"] for i in wanted], timeout=args.timeout) else 1)
+    for inst in wanted:
+        name = inst["id"]
+        print(f"== {name}: draining")
+        proxy_console(cfg, f"backend drain {name}")
+        deadline = time.time() + args.wait
+        while time.time() < deadline:
+            players = backend_lines(cfg).get(name, {}).get("players", 0)
+            if players == 0:
+                break
+            print(f"   {players} players still on {name}")
+            time.sleep(10)
+        proxy_console(cfg, f"backend evacuate {name}")
+        time.sleep(5)
+        state = load_state(cfg)
+        stop_instances(cfg, state, [name], drain=False)
+        start_instance(cfg, inst, args, secret, state)
+        save_state(cfg, state)
+        if not wait_ready(cfg, [name], timeout=args.timeout):
+            print(f"{name} did not come back; rolling restart stops here")
+            sys.exit(1)
+        for _ in range(30):  # linked and reporting OPEN
+            if backend_lines(cfg).get(name, {}).get("state") in ("OPEN", "DRAINED"):
+                break
+            time.sleep(1)
+        proxy_console(cfg, f"backend open {name}")
+        print(f"== {name}: back")
+
+
+def cmd_supervise(args):
+    """Restarts whatever died. Runs until interrupted (Ctrl+C)."""
+    cfg = load_config()
+    secret = forwarding_secret()
+    log_path = cfg["runtimeRoot"] / "supervisor.log"
+    crashes: dict[str, list[float]] = {}
+
+    def log(text):
+        line = time.strftime("%Y-%m-%d %H:%M:%S ") + text
+        print(line, flush=True)
+        with open(log_path, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+
+    log("supervisor started")
+    by_id = {i["id"]: i for i in cfg["instances"]}
+    while True:
+        state = load_state(cfg)
+        for name, info in list(state["processes"].items()):
+            if info.get("stopping") or pid_alive(info["pid"]):
+                continue
+            recent = [t for t in crashes.get(name, []) if time.time() - t < 600] + [time.time()]
+            crashes[name] = recent
+            if len(recent) > 3:
+                if len(recent) == 4:
+                    log(f"{name} died {len(recent)} times in 10 minutes; not restarting it again (see its logs)")
+                continue
+            log(f"{name} (pid {info['pid']}) is gone; restarting")
+            state["processes"].pop(name, None)
+            try:
+                if name == "proxy":
+                    args.profile = info.get("profile", args.profile)
+                    started = [by_id[n] for n in state["processes"] if n in by_id]
+                    start_proxy(cfg, args, started or cfg["instances"], secret, state)
+                elif name in by_id:
+                    start_instance(cfg, by_id[name], args, secret, state)
+                save_state(cfg, state)
+            except (OSError, SystemExit) as exc:
+                log(f"restart of {name} failed: {exc}")
+        time.sleep(args.interval)
 
 
 def cmd_status(_args):
@@ -516,14 +660,33 @@ def main():
     start.add_argument("--bundled", action="store_true", help="use the modules inside the server jar")
     start.add_argument("--no-proxy", action="store_true")
     start.add_argument("--timeout", type=int, default=300)
+    start.add_argument("--jvm", action="append", help="extra JVM argument for every started instance (repeatable)")
     stop = sub.add_parser("stop")
     stop.add_argument("--only")
+    drain = sub.add_parser("drain", help="close an instance for new players")
+    drain.add_argument("target")
+    undrain = sub.add_parser("undrain", help="reopen a drained instance")
+    undrain.add_argument("target")
+    restart = sub.add_parser("restart")
+    restart.add_argument("--only")
+    restart.add_argument("--rolling", action="store_true")
+    restart.add_argument("--wait", type=int, default=600, help="seconds to wait for a drained server to empty")
+    restart.add_argument("--profile", default="test", choices=["prod", "test"])
+    restart.add_argument("--bundled", action="store_true")
+    restart.add_argument("--timeout", type=int, default=300)
+    restart.add_argument("--jvm", action="append")
+    supervise = sub.add_parser("supervise")
+    supervise.add_argument("--profile", default="test", choices=["prod", "test"])
+    supervise.add_argument("--bundled", action="store_true")
+    supervise.add_argument("--interval", type=int, default=5)
+    supervise.add_argument("--jvm", action="append")
     sub.add_parser("status")
     cmd = sub.add_parser("cmd", help="run a console command on the proxy or an instance")
     cmd.add_argument("target")
     cmd.add_argument("text")
     args = parser.parse_args()
-    {"start": cmd_start, "stop": cmd_stop, "status": cmd_status, "cmd": cmd_cmd}[args.command](args)
+    {"start": cmd_start, "stop": cmd_stop, "status": cmd_status, "cmd": cmd_cmd, "drain": cmd_drain,
+     "undrain": lambda a: cmd_drain(a, on=False), "restart": cmd_restart, "supervise": cmd_supervise}[args.command](args)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,8 @@ settings:
   sample-count: 12
   bungeecord: false
   timeout-time: 60
-  restart-on-crash: true
+  # The watchdog (timeout-time) stops a frozen server; tools/run.py supervise restarts it.
+  restart-on-crash: false
   restart-script: ./start.sh
   log-villager-deaths: false
   log-named-deaths: true

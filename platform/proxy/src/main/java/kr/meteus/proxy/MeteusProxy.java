@@ -110,6 +110,7 @@ public final class MeteusProxy {
         register(commands, moderation.unmute(), "unmute");
         register(commands, moderation.kick(), "kick");
         register(commands, new RankCommand(this), "rank");
+        register(commands, new kr.meteus.proxy.command.BackendCommand(this), "backend");
         kr.meteus.proxy.command.ReportCommands reportCommands = new kr.meteus.proxy.command.ReportCommands(this,
             new kr.meteus.common.data.ReportRepository(database));
         register(commands, reportCommands.report(), "report", "신고");

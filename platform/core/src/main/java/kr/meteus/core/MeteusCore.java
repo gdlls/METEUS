@@ -146,6 +146,7 @@ public final class MeteusCore extends JavaPlugin {
 
         instance = this;
         link = new BackendLink(this, config);
+        pm.registerEvents(link, this);
         getLogger().info("MeteusCore enabled for role " + Meteus.role() + " (" + Meteus.instance() + ")");
     }
 

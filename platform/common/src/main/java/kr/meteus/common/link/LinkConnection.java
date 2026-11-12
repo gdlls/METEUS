@@ -8,13 +8,21 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,12 +31,45 @@ import java.util.function.Consumer;
 
 /**
  * Both ends of an authenticated link: frames are a 4-byte big-endian length and UTF-8 JSON.
- * Reading happens on one virtual thread; writes are serialized. Requests wait for a reply with
- * the same id for {@link #REQUEST_TIMEOUT}.
+ *
+ * <p>Reading happens on one virtual thread. Writing never blocks the caller: frames go into a
+ * per-connection queue that a writer thread drains, so a backend that stops reading cannot stall
+ * the proxy (or a server thread) that sends to it; a queue that grows past {@link #MAX_QUEUED_BYTES}
+ * means the peer is stuck and the link is closed (the backend reconnects by itself).
+ *
+ * <p>Once {@link #keepAlive()} is called the connection sends a {@code ping} every
+ * {@link #PING_INTERVAL} and gives up on a peer it has heard nothing from for {@link #READ_TIMEOUT},
+ * so a half-dead link (a frozen process, a dropped socket) is noticed in seconds instead of never.
+ * Requests wait for a reply with the same id for {@link #REQUEST_TIMEOUT}.
  */
 public final class LinkConnection implements AutoCloseable {
     public static final int MAX_FRAME = 1 << 20;
+    public static final long MAX_QUEUED_BYTES = 16L << 20;
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(2);
+    public static final Duration PING_INTERVAL = Duration.ofSeconds(2);
+    public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
+    static final String PING = "ping";
+
+    private static final byte[] PING_FRAME = LinkMessage.of(PING, new JsonObject()).encode();
+    private static final byte[] POISON = new byte[0];
+    private static final Set<LinkConnection> ALIVE = ConcurrentHashMap.newKeySet();
+    private static final ScheduledExecutorService HEARTBEAT = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "meteus-link-heartbeat");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    static {
+        HEARTBEAT.scheduleAtFixedRate(() -> {
+            for (LinkConnection connection : ALIVE) {
+                try {
+                    connection.writeFrame(PING_FRAME);
+                } catch (RuntimeException ignored) {
+                    // closed meanwhile; its read loop removes it
+                }
+            }
+        }, PING_INTERVAL.toMillis(), PING_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
+    }
 
     /**
      * Handles a message on the link's read thread. The returned stage completes with the reply body
@@ -52,6 +93,8 @@ public final class LinkConnection implements AutoCloseable {
     private final Socket socket;
     private final DataInputStream in;
     private final DataOutputStream out;
+    private final LinkedBlockingQueue<byte[]> outbox = new LinkedBlockingQueue<>();
+    private final AtomicLong queuedBytes = new AtomicLong();
     private final AtomicLong ids = new AtomicLong();
     private final Map<Long, CompletableFuture<LinkMessage>> pending = new ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -61,7 +104,8 @@ public final class LinkConnection implements AutoCloseable {
         this.socket = socket;
         socket.setTcpNoDelay(true);
         this.in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
-        this.out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
+        this.out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream(), 1 << 16));
+        Thread.ofVirtual().name("meteus-link-writer").start(this::writeLoop);
     }
 
     public String peer() {
@@ -72,8 +116,19 @@ public final class LinkConnection implements AutoCloseable {
         this.peer = peer;
     }
 
+    /** The address the peer connected from (loopback on one host). */
+    public InetAddress remoteAddress() {
+        return socket.getInetAddress();
+    }
+
     public boolean isOpen() {
         return !closed.get();
+    }
+
+    /** Starts the heartbeat and the read timeout; called once the handshake is done. */
+    void keepAlive() throws IOException {
+        socket.setSoTimeout((int) READ_TIMEOUT.toMillis());
+        ALIVE.add(this);
     }
 
     public void send(String type, JsonObject body) {
@@ -102,17 +157,61 @@ public final class LinkConnection implements AutoCloseable {
         writeFrame(message.encode());
     }
 
-    /** Writes an already encoded frame (a broadcast encodes once for every backend). */
+    /**
+     * Queues an already encoded frame (a broadcast encodes once for every backend). Never blocks;
+     * throws {@link LinkClosedException} when the link is closed or the peer has stopped reading.
+     */
     void writeFrame(byte[] frame) {
-        synchronized (out) {
-            try {
-                out.write(frame);
+        if (closed.get()) throw new LinkClosedException(peer, null);
+        if (queuedBytes.addAndGet(frame.length) > MAX_QUEUED_BYTES) {
+            close();
+            throw new LinkClosedException(peer, new IOException("peer is not reading (" + MAX_QUEUED_BYTES + " bytes queued)"));
+        }
+        outbox.add(frame);
+    }
+
+    private void writeLoop() {
+        List<byte[]> batch = new ArrayList<>(64);
+        try {
+            while (true) {
+                byte[] first = outbox.take();
+                if (first == POISON) return;
+                batch.add(first);
+                outbox.drainTo(batch, 255);
+                long bytes = 0;
+                boolean stop = false;
+                for (byte[] frame : batch) {
+                    if (frame == POISON) {
+                        stop = true;
+                        break;
+                    }
+                    out.write(frame);
+                    bytes += frame.length;
+                }
                 out.flush();
-            } catch (IOException e) {
-                close();
-                throw new LinkClosedException(peer, e);
+                queuedBytes.addAndGet(-bytes);
+                batch.clear();
+                if (stop) return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException e) {
+            close();
+        }
+    }
+
+    /** Waits (at most {@code timeout}) until everything queued is on the wire, then closes. */
+    public void flushAndClose(Duration timeout) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (!closed.get() && queuedBytes.get() > 0 && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(5);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
             }
         }
+        close();
     }
 
     LinkMessage read() throws IOException {
@@ -133,6 +232,7 @@ public final class LinkConnection implements AutoCloseable {
                     if (future != null) future.complete(message);
                     continue;
                 }
+                if (PING.equals(message.type())) continue; // heartbeat: receiving it is the point
                 Handler handler = handlers.get(message.type());
                 if (handler == null) {
                     onError.accept(new IllegalStateException("no handler for link message " + message.type() + " from " + peer));
@@ -161,6 +261,8 @@ public final class LinkConnection implements AutoCloseable {
             }
         } catch (EOFException e) {
             // the peer closed the link (a server stopping, the operator console finishing): not an error
+        } catch (SocketTimeoutException e) {
+            if (!closed.get()) onError.accept(new IOException("control link to " + peer + " timed out (no data for " + READ_TIMEOUT.toSeconds() + " s)"));
         } catch (IOException e) {
             if (!closed.get()) onError.accept(e);
         } finally {
@@ -171,6 +273,9 @@ public final class LinkConnection implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        ALIVE.remove(this);
+        outbox.clear();
+        outbox.add(POISON);
         try {
             socket.close();
         } catch (IOException ignored) {

@@ -129,10 +129,79 @@ public final class ConnectionListener {
             return;
         }
         String role = hostRoles.getOrDefault(host, "lobby");
-        Optional<Backends.Backend> backend = plugin.backends().pick(role, "");
-        if (backend.isEmpty() && !role.equals("lobby")) backend = plugin.backends().pick("lobby", "");
-        backend.ifPresent(b -> event.setInitialServer(b.server()));
-        // No linked backend: leave Velocity's own choice (try list); it fails cleanly if none is up.
+        UUID uuid = event.getPlayer().getUniqueId();
+        Optional<Backends.Backend> backend = plugin.backends().pick(role, "", uuid);
+        if (backend.isEmpty() && !role.equals("lobby")) backend = plugin.backends().pick("lobby", "", uuid);
+        if (backend.isPresent()) {
+            event.setInitialServer(backend.get().server());
+        } else if (plugin.backends().all().stream().anyMatch(b -> b.role().equals("lobby"))) {
+            // Lobbies are linked but none takes a player (all full or closed): say so instead of
+            // letting Velocity's try list push the player onto a full server.
+            event.setInitialServer(null);
+            event.getPlayer().disconnect(plugin.msg("server.network-full"));
+        }
+        // No linked lobby at all: leave Velocity's own choice (try list); it fails cleanly if none is up.
+    }
+
+    /** The player is on a server now: the seat reserved for the move no longer counts. */
+    @Subscribe
+    public void onArrived(com.velocitypowered.api.event.player.ServerPostConnectEvent event) {
+        plugin.backends().arrived(event.getPlayer().getUniqueId());
+        redirects.remove(event.getPlayer().getUniqueId());
+    }
+
+    private record Redirects(int count, long since) {}
+
+    private final Map<UUID, Redirects> redirects = new ConcurrentHashMap<>();
+
+    /**
+     * A backend dropped a player: it stopped, crashed, is draining, was full or refused the join.
+     * Instead of disconnecting them, send them to another server of the same game (when they were
+     * joining one) or to a lobby. A deliberate kick from a healthy server the player was already on
+     * (anticheat, packet limiter) is left as it is. A player bounced three times within 20 s is
+     * disconnected with the last reason, so two failing servers cannot pass a player back and forth.
+     */
+    @Subscribe
+    public void onKicked(com.velocitypowered.api.event.player.KickedFromServerEvent event) {
+        Player player = event.getPlayer();
+        UUID uuid = player.getUniqueId();
+        plugin.backends().arrived(uuid);
+        String from = event.getServer().getServerInfo().getName();
+        Optional<Backends.Backend> source = plugin.backends().byInstance(from);
+        Component reason = event.getServerKickReason().orElse(null);
+        boolean serverGoing = source.map(b -> !b.routable()).orElse(true) || reason == null || isShutdown(reason);
+        if (!serverGoing && !event.kickedDuringServerConnect()) return;
+        long now = System.currentTimeMillis();
+        Redirects seen = redirects.compute(uuid, (k, r) -> r == null || now - r.since() > 20_000 ? new Redirects(1, now) : new Redirects(r.count() + 1, r.since()));
+        if (seen.count() > 3) {
+            redirects.remove(uuid);
+            return; // Velocity's result (disconnect with the server's reason) stands
+        }
+        String role = source.map(Backends.Backend::role).orElse("lobby");
+        Optional<Backends.Backend> next = Optional.empty();
+        if (event.kickedDuringServerConnect() && !role.equals("lobby")) next = plugin.backends().pick(role, from, uuid);
+        if (next.isEmpty()) next = plugin.backends().pick("lobby", from, uuid);
+        if (next.isEmpty()) {
+            if (player.getCurrentServer().isPresent() && event.kickedDuringServerConnect()) {
+                // Still on the previous server: just tell them the move did not happen.
+                event.setResult(com.velocitypowered.api.event.player.KickedFromServerEvent.Notify.create(
+                    plugin.msg("transfer.failed", Messages.arg("server", from))));
+            } else {
+                event.setResult(com.velocitypowered.api.event.player.KickedFromServerEvent.DisconnectPlayer.create(
+                    plugin.msg("server.none-available")));
+            }
+            return;
+        }
+        Component note = plugin.msg("server.fallback", Messages.arg("server", from));
+        event.setResult(com.velocitypowered.api.event.player.KickedFromServerEvent.RedirectPlayer.create(next.get().server(), note));
+    }
+
+    /** The vanilla "Server closed" or Spigot's restart message. */
+    private static boolean isShutdown(Component reason) {
+        if (reason instanceof net.kyori.adventure.text.TranslatableComponent t
+            && t.key().equals("multiplayer.disconnect.server_shutdown")) return true;
+        String plain = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(reason);
+        return plain.equals("Server closed") || plain.equals("Server is restarting");
     }
 
     @Subscribe
@@ -150,6 +219,8 @@ public final class ConnectionListener {
             notifyFriends(player, "friend.left");
         }
         plugin.partyCommand().disconnected(player);
+        plugin.backends().arrived(uuid);
+        redirects.remove(uuid);
         plugin.profiles().forget(uuid);
         plugin.parties().removePlayer(uuid);
         if (plugin.messageCommands() != null) plugin.messageCommands().disconnected(uuid);

@@ -4,8 +4,12 @@
   python tools/perf.py bots  [--count 100] [--only pvp-1] [--seconds 60]
   python tools/perf.py move  [--only lobby-1,pvp-1]
   python tools/perf.py all
+  python tools/perf.py load  --only lobby-1 --count 120 --mode wander [--seconds 60] [--jfr]
 
-`idle` reports the tick cost of a role with nobody connected, `bots` the same with N bots standing
+`load` puts N raw-protocol bots (tools/loadbots.py) on the last instance of --only and reports its
+MSPT plus the CPU seconds the server and proxy processes used per second (netty, GC and JIT included,
+which MSPT does not show); with --jfr the server records from start-up and the measured window is
+dumped to <instance>/load.jfr for tools/jfrtop.py. `idle` reports the tick cost of a role with nobody connected, `bots` the same with N bots standing
 in a running game server, and `move` the PostgreSQL transactions one proxy server switch costs (the
 plan says zero queries for a server move: the profile is pushed to the backend over the control
 link instead of being read again). Every run prints one JSON line and a human summary; the numbers
@@ -17,6 +21,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -196,18 +201,107 @@ def measure_move(ids: str) -> dict:
         stop()
 
 
+def cpu_seconds(pid: int) -> float:
+    """User + kernel CPU seconds a process has used so far (Windows), or -1 when unreadable."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return -1.0
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            return -1.0
+        def secs(ft):
+            return ((ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 1e7
+        return secs(times[2]) + secs(times[3])
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def state_pids() -> dict:
+    cfg = json.loads((REPO / "deploy" / "network.json").read_text(encoding="utf-8"))
+    root = Path(os.path.expandvars(cfg["runtimeRoot"]))
+    state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+    return {name: info["pid"] for name, info in state["processes"].items()}, root
+
+
+def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jfr: bool, procs: int,
+                 bundled: bool, warmup: int = 30, ramp: float = 0.1) -> dict:
+    run_py("stop")
+    args = ["start", "--profile", "test", "--only", ids]
+    if bundled:
+        args.append("--bundled")
+    if jfr:
+        args.append("--jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true")
+    print(run_py(*args).strip(), flush=True)
+    target = ids.split(",")[-1]
+    pids, root = state_pids()
+    join_time = count * ramp
+    bot_cmd = [sys.executable, "-I", str(TOOLS / "loadbots.py"), "--count", str(count), "--mode", mode,
+               "--prefix", "Ld", "--ramp", str(ramp), "--procs", str(procs),
+               "--duration", str(join_time + warmup + seconds + 20)]
+    if command:
+        bot_cmd += ["--command", command]
+    bots = subprocess.Popen(bot_cmd, cwd=REPO, env=ENV, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        time.sleep(join_time + warmup)
+        cpu0 = {name: cpu_seconds(pid) for name, pid in pids.items()}
+        t0 = time.monotonic()
+        samples = []
+        rounds = max(1, seconds // 10)
+        for _ in range(rounds):
+            time.sleep(10)
+            samples.append(sample(target))
+        elapsed = time.monotonic() - t0
+        cpu = {name: round((cpu_seconds(pid) - cpu0[name]) / elapsed, 3) for name, pid in pids.items()}
+        if jfr:
+            jcmd = shutil.which("jcmd")
+            out = root / target / "load.jfr"
+            subprocess.run([jcmd, str(pids[target]), "JFR.dump", "name=load", f"begin=-{int(elapsed)}s",
+                            f"filename={out}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"recording: {out}", flush=True)
+        bot_out, _ = bots.communicate(timeout=120)
+        lines = [line for line in (bot_out or "").splitlines() if line.startswith("{")]
+        bot_stats = json.loads(lines[-1]) if lines else {}
+        numbers = {"ids": ids, "bots": count, "mode": mode, "command": command,
+                   "mspt": round(sum(s["mspt5s"] for s in samples) / len(samples), 3),
+                   "mspt_max5s": max(s["mspt5s"] for s in samples),
+                   "tps": round(min(s["tps1m"] for s in samples), 2),
+                   "players": samples[-1]["players"], "chunks": samples[-1]["chunks"],
+                   "entities": samples[-1]["entities"], "cpu_cores": cpu,
+                   "bot_playing_max": bot_stats.get("max_playing"), "bot_kicks": bot_stats.get("kicks"),
+                   "bot_errors": bot_stats.get("errors"), "bot_switches": bot_stats.get("server_switches")}
+        report("load", numbers)
+        return numbers
+    finally:
+        if bots.poll() is None:
+            bots.kill()
+        time.sleep(1)
+        stop()
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("kind", choices=["idle", "bots", "move", "all"])
+    parser.add_argument("kind", choices=["idle", "bots", "move", "all", "load"])
     parser.add_argument("--only", default=None)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--count", type=int, default=100)
+    parser.add_argument("--mode", choices=["idle", "wander", "fight"], default="wander")
+    parser.add_argument("--command", default="")
+    parser.add_argument("--procs", type=int, default=2)
+    parser.add_argument("--jfr", action="store_true")
+    parser.add_argument("--bundled", action="store_true")
     args = parser.parse_args()
     results = {}
     if args.kind in ("idle", "all"):
         results["idle"] = measure_idle(args.only or "lobby-1", args.seconds)
     if args.kind in ("bots", "all"):
         results["bots"] = measure_bots(args.only or "pvp-1", args.count, args.seconds)
+    if args.kind == "load":
+        results["load"] = measure_load(args.only or "lobby-1", args.count, args.mode, args.seconds, args.command,
+                                       args.jfr, args.procs, args.bundled)
     if args.kind in ("move", "all"):
         results["move"] = measure_move(args.only or "lobby-1,pvp-1")
     print("\n== summary ==", flush=True)

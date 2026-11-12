@@ -48,10 +48,12 @@ public final class LobbyCommand implements SimpleCommand {
     }
 
     private void toLobby(Player player, String current) {
-        plugin.backends().pick("lobby", current).ifPresentOrElse(lobby -> {
+        plugin.backends().pick("lobby", current, player.getUniqueId()).ifPresentOrElse(lobby -> {
             plugin.send(player, "lobby.sending");
             player.createConnectionRequest(lobby.server()).connect().thenAccept(result -> {
-                if (!result.isSuccessful()) plugin.send(player, "transfer.failed", Messages.arg("server", lobby.instance()));
+                if (result.isSuccessful()) return;
+                plugin.backends().arrived(player.getUniqueId());
+                plugin.send(player, "transfer.failed", Messages.arg("server", lobby.instance()));
             });
         }, () -> plugin.send(player, "lobby.none"));
     }

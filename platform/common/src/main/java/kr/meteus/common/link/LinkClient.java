@@ -52,7 +52,8 @@ public final class LinkClient implements AutoCloseable {
         this.handlers.put(type, handler);
     }
 
-    public boolean isConnected() {        LinkConnection connection = current.get();
+    public boolean isConnected() {
+        LinkConnection connection = current.get();
         return connection != null && connection.isOpen();
     }
 
@@ -80,10 +81,11 @@ public final class LinkClient implements AutoCloseable {
         long backoff = 1_000;
         boolean reported = false;
         while (!closed) {
+            LinkConnection connection = null;
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000);
                 socket.setSoTimeout(5_000);
-                LinkConnection connection = new LinkConnection(socket);
+                connection = new LinkConnection(socket);
                 LinkMessage challenge = connection.read();
                 if (!challenge.type().equals("challenge")) throw new IOException("expected challenge");
                 byte[] nonce = Base64.getDecoder().decode(challenge.body().get("nonce").getAsString());
@@ -95,8 +97,8 @@ public final class LinkClient implements AutoCloseable {
                 connection.write(LinkMessage.of("hello", hello));
                 LinkMessage welcome = connection.read();
                 if (!welcome.type().equals("welcome")) throw new IOException("proxy refused the control link");
-                socket.setSoTimeout(0);
                 connection.peer("proxy");
+                connection.keepAlive();
                 current.set(connection);
                 backoff = 1_000;
                 reported = false;
@@ -111,6 +113,8 @@ public final class LinkClient implements AutoCloseable {
                 // The proxy may simply not be up yet; report the first failure of a streak only.
                 if (!reported && !closed) onError.accept(e);
                 reported = true;
+            } finally {
+                if (connection != null) connection.close();
             }
             if (closed) break;
             try {
@@ -120,6 +124,14 @@ public final class LinkClient implements AutoCloseable {
             }
             backoff = Math.min(10_000, backoff * 2);
         }
+    }
+
+    /** Sends what is queued (a last status, say) for at most {@code timeout}, then closes. */
+    public void closeGracefully(java.time.Duration timeout) {
+        closed = true;
+        LinkConnection connection = current.getAndSet(null);
+        if (connection != null) connection.flushAndClose(timeout);
+        thread.interrupt();
     }
 
     @Override

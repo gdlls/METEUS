@@ -96,7 +96,7 @@ public final class LinkServer implements AutoCloseable {
     }
 
     private void serve(Socket client) {
-        LinkConnection connection;
+        LinkConnection connection = null;
         Peer peer;
         try {
             client.setSoTimeout(5_000); // the handshake must finish quickly
@@ -113,14 +113,16 @@ public final class LinkServer implements AutoCloseable {
             byte[] expected = mac(secret, nonce, peer.instance());
             byte[] given = Base64.getDecoder().decode(body.get("mac").getAsString());
             if (!MessageDigest.isEqual(expected, given)) {
+                connection.close();
                 client.close();
                 onError.accept(new SecurityException("control link: bad credentials from " + client.getRemoteSocketAddress()));
                 return;
             }
-            client.setSoTimeout(0);
             connection.peer(peer.instance());
             connection.write(LinkMessage.of("welcome", new JsonObject()));
+            connection.keepAlive();
         } catch (IOException | RuntimeException e) {
+            if (connection != null) connection.close();
             try {
                 client.close();
             } catch (IOException ignored) {

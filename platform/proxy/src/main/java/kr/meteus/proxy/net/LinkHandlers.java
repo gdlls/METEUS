@@ -22,20 +22,34 @@ public final class LinkHandlers implements LinkServer.Listener {
     }
 
     public Map<String, LinkConnection.Handler> handlers() {
-        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run, "rejoin", this::rejoin);
+        return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run,
+            "rejoin", this::rejoin, "status", LinkConnection.sync((connection, message) -> {
+                LinkServer.Peer peer = plugin.link().peer(connection);
+                if (peer != null) plugin.backends().status(peer.instance(), message.body());
+                return null;
+            }));
     }
 
     @Override
     public void connected(LinkServer.Peer peer, LinkConnection connection) {
         if (peer.role().equals(OPERATOR)) return; // tools/run.py cmd: not a backend
-        if (plugin.backends().linked(peer.instance(), peer.role())) {
-            plugin.logger().info("Backend {} ({}) linked", peer.instance(), peer.role());
-            connection.send("network", plugin.backends().snapshot());
-            for (var party : plugin.parties().all()) connection.send("party", party.toJson());
-        } else {
-            plugin.logger().warn("Backend {} linked but velocity.toml has no server of that name", peer.instance());
+        Backends.Backend backend = plugin.backends().linked(peer.instance(), peer.role(), connection.remoteAddress(), peer.port());
+        if (backend == null) {
+            plugin.logger().warn("Backend {} linked without a port and is not in velocity.toml; refused", peer.instance());
             connection.close();
+            return;
         }
+        plugin.logger().info("Backend {} ({}, {}:{}) linked", peer.instance(), peer.role(),
+            connection.remoteAddress().getHostAddress(), peer.port());
+        connection.send("network", plugin.backends().snapshot());
+        for (var party : plugin.parties().all()) connection.send("party", party.toJson());
+        if (backend.drained()) connection.send("drain", drainBody(true));
+    }
+
+    static JsonObject drainBody(boolean on) {
+        JsonObject body = new JsonObject();
+        body.addProperty("on", on);
+        return body;
     }
 
     @Override
@@ -59,18 +73,18 @@ public final class LinkHandlers implements LinkServer.Listener {
         if (player.isEmpty()) return CompletableFuture.completedFuture(error("offline"));
         String current = player.get().getCurrentServer().map(s -> s.getServerInfo().getName()).orElse("");
         Optional<Backends.Backend> backend;
-        if (target.equals("lobby")) backend = plugin.backends().pick("lobby", current);
+        if (target.equals("lobby")) backend = plugin.backends().pick("lobby", current, uuid);
         else if (target.startsWith("role:")) {
             String role = target.substring(5);
-            backend = plugin.backends().pick(role, current);
+            backend = plugin.backends().pick(role, current, uuid);
             if (backend.isEmpty()) {
                 if (role.equals("bridge") || role.equals("buildbattle") || role.equals("tntrun")) {
-                    backend = plugin.backends().pick("arcade", current);
+                    backend = plugin.backends().pick("arcade", current, uuid);
                 } else if (role.equals("arcade") && message.body().has("hint")) {
                     String hint = message.body().get("hint").getAsString();
                     String game = hint.split(":")[0];
                     if (game.equals("bridge") || game.equals("buildbattle") || game.equals("tntrun")) {
-                        backend = plugin.backends().pick(game, current);
+                        backend = plugin.backends().pick(game, current, uuid);
                     }
                 }
             }
@@ -90,6 +104,7 @@ public final class LinkHandlers implements LinkServer.Listener {
             }
         }
         return player.get().createConnectionRequest(chosen.server()).connect().thenApply(result -> {
+            if (!result.isSuccessful()) plugin.backends().arrived(uuid);
             JsonObject reply = new JsonObject();
             reply.addProperty("ok", result.isSuccessful());
             reply.addProperty("server", chosen.instance());
@@ -107,6 +122,15 @@ public final class LinkHandlers implements LinkServer.Listener {
         String command = message.body().get("command").getAsString();
         OperatorSource source = new OperatorSource();
         plugin.logger().info("Operator console: {}", command);
+        if (command.equals("shutdown") || command.equals("end")) {
+            // Velocity's own shutdown command is for its terminal only; tools/run.py stop uses this.
+            JsonObject reply = new JsonObject();
+            reply.addProperty("ok", true);
+            reply.add("lines", new com.google.gson.JsonArray());
+            CompletableFuture.delayedExecutor(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> plugin.proxy().shutdown(net.kyori.adventure.text.Component.text("Proxy restarting")));
+            return CompletableFuture.completedFuture(reply);
+        }
         return plugin.proxy().getCommandManager().executeAsync(source, command)
             .thenCompose(found -> CompletableFuture.supplyAsync(() -> found,
                 CompletableFuture.delayedExecutor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)))

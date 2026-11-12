@@ -15,17 +15,32 @@ import org.bukkit.entity.Player;
 
 /**
  * This server's control link to the proxy. It connects once the core is enabled and reconnects by
- * itself; the proxy treats a linked backend as ready to receive players.
+ * itself.
+ *
+ * <p>Every second it reports this server's state to the proxy: {@code STARTING} until the server
+ * has finished loading (ServerLoadEvent, after every module is enabled), then {@code OPEN},
+ * {@code DRAINING} while an operator drains it and {@code STOPPING} once it shuts down; with the
+ * player count, the soft and hard caps and the average tick time. The proxy only routes players to
+ * an {@code OPEN} server that reported within the last seconds.
  */
-public final class BackendLink implements AutoCloseable {
+public final class BackendLink implements AutoCloseable, org.bukkit.event.Listener {
+    public enum State { STARTING, OPEN, DRAINING, STOPPING }
+
     private record Arrival(String hint, long at) {}
 
     private final MeteusCore core;
     private final LinkClient client;
+    private final int softCap;
     private final Map<UUID, Arrival> arrivals = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Rejoin seats this server holds (uuid -> until, epoch ms), sent again after a reconnect. */
+    private final Map<UUID, Long> seats = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile boolean loaded;
+    private volatile boolean drained;
+    private volatile boolean stopping;
 
     public BackendLink(MeteusCore core, CoreConfig config) {
         this.core = core;
+        this.softCap = config.softCap();
         Map<String, LinkConnection.Handler> handlers = Map.of(
             "invalidate", LinkConnection.sync((connection, message) -> {
                 core.profiles().reload(UUID.fromString(message.body().get("uuid").getAsString()));
@@ -62,6 +77,11 @@ public final class BackendLink implements AutoCloseable {
             "profile", LinkConnection.sync((connection, message) -> {
                 core.profiles().offer(kr.meteus.common.data.ProfileSnapshot.fromJson(message.body()));
                 return null;
+            }),
+            "drain", LinkConnection.sync((connection, message) -> {
+                drained = message.body().has("on") && message.body().get("on").getAsBoolean();
+                Bukkit.getScheduler().runTask(core, this::sendStatus);
+                return null;
             }));
         this.client = new LinkClient(config.linkPort(), config.linkSecret(),
             new LinkServer.Peer(Meteus.instance(), Meteus.role(), Bukkit.getPort()), handlers,
@@ -69,6 +89,14 @@ public final class BackendLink implements AutoCloseable {
                 @Override
                 public void connected(LinkConnection connection) {
                     core.getLogger().info("Control link to the proxy is up");
+                    // A restarted proxy has forgotten this server's rejoin seats: tell it again.
+                    long now = System.currentTimeMillis();
+                    seats.forEach((uuid, until) -> {
+                        long left = (until - now) / 1000;
+                        if (left > 0) sendSeat(uuid, (int) left);
+                        else seats.remove(uuid, until);
+                    });
+                    if (core.isEnabled()) Bukkit.getScheduler().runTask(core, BackendLink.this::sendStatus);
                 }
 
                 @Override
@@ -77,6 +105,36 @@ public final class BackendLink implements AutoCloseable {
                 }
             },
             error -> core.getLogger().warning("control link: " + error));
+        Bukkit.getScheduler().runTaskTimer(core, this::sendStatus, 20L, 20L);
+    }
+
+    /** The server finished starting (every module enabled, worlds loaded): it takes players now. */
+    @org.bukkit.event.EventHandler
+    public void onLoad(org.bukkit.event.server.ServerLoadEvent event) {
+        loaded = true;
+        sendStatus();
+    }
+
+    public State state() {
+        if (stopping) return State.STOPPING;
+        if (!loaded) return State.STARTING;
+        return drained ? State.DRAINING : State.OPEN;
+    }
+
+    /** True while an operator drains this server: games should not start new matches if they can avoid it. */
+    public boolean draining() {
+        return drained;
+    }
+
+    /** Main thread: the status line the proxy routes by. */
+    private void sendStatus() {
+        JsonObject body = new JsonObject();
+        body.addProperty("state", state().name());
+        body.addProperty("players", Bukkit.getOnlinePlayers().size());
+        body.addProperty("maxPlayers", Bukkit.getMaxPlayers());
+        body.addProperty("softCap", softCap);
+        body.addProperty("mspt", Math.round(Bukkit.getAverageTickTime() * 100.0) / 100.0);
+        client.send("status", body);
     }
 
     public boolean connected() {
@@ -132,6 +190,12 @@ public final class BackendLink implements AutoCloseable {
      * sends them back here on /rejoin, or when they log in again.
      */
     public void rejoin(UUID uuid, int seconds) {
+        if (seconds > 0) seats.put(uuid, System.currentTimeMillis() + seconds * 1000L);
+        else seats.remove(uuid);
+        sendSeat(uuid, seconds);
+    }
+
+    private void sendSeat(UUID uuid, int seconds) {
         JsonObject body = new JsonObject();
         body.addProperty("uuid", uuid.toString());
         body.addProperty("server", kr.meteus.common.Meteus.instance());
@@ -168,8 +232,18 @@ public final class BackendLink implements AutoCloseable {
         arrivals.remove(uuid);
     }
 
+    /**
+     * Shutdown: the proxy hears STOPPING before Paper kicks the remaining players with the shutdown
+     * message, so it moves them to another server instead of disconnecting them.
+     */
     @Override
     public void close() {
-        client.close();
+        stopping = true;
+        try {
+            sendStatus();
+        } catch (RuntimeException ignored) {
+            // shutting down anyway
+        }
+        client.closeGracefully(java.time.Duration.ofSeconds(1));
     }
 }
