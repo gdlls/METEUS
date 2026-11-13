@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/entity/EntityTickList.java
++++ b/net/minecraft/world/level/entity/EntityTickList.java
+@@ -29,6 +_,14 @@
+         return this.entities.contains(entity); // Paper - rewrite chunk system
+     }
+ 
++    public int size() {
++        return this.entities.size();
++    }
++
++    public boolean isEmpty() {
++        return this.entities.size() == 0;
++    }
++
+     public void forEach(Consumer<Entity> entity) {
+         // Paper start - rewrite chunk system
+         // To ensure nothing weird happens with dimension travelling, do not iterate over new entries...

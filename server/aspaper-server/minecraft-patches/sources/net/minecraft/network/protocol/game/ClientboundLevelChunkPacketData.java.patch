@@ -1,0 +1,61 @@
+--- a/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLevelChunkPacketData.java
+@@ -30,7 +_,7 @@
+     );
+     private static final int TWO_MEGABYTES = 2097152;
+     private final Map<Heightmap.Types, long[]> heightmaps;
+-    private final byte[] buffer;
++    private byte[] buffer;
+     private final List<ClientboundLevelChunkPacketData.BlockEntityInfo> blockEntitiesData;
+     // Paper start - Handle oversized block entities in chunks
+     private final java.util.List<net.minecraft.network.protocol.Packet<?>> extraPackets = new java.util.ArrayList<>();
+@@ -48,20 +_,29 @@
+     }
+     public ClientboundLevelChunkPacketData(LevelChunk levelChunk, io.papermc.paper.antixray.ChunkPacketInfo<net.minecraft.world.level.block.state.BlockState> chunkPacketInfo) {
+         // Paper end - Anti-Xray - Add chunk packet info
+-        this.heightmaps = levelChunk.getHeightmaps()
+-            .stream()
+-            .filter(entry1 -> entry1.getKey().sendToClient())
+-            .collect(Collectors.toMap(Entry::getKey, entry1 -> (long[])entry1.getValue().getRawData().clone()));
+-        this.buffer = new byte[calculateChunkSize(levelChunk)];
++        // MEPER start - direct EnumMap population without Stream overhead
++        final Map<Heightmap.Types, long[]> heightmapMap = new java.util.EnumMap<>(Heightmap.Types.class);
++        for (Entry<Heightmap.Types, Heightmap> entry : levelChunk.getHeightmaps()) {
++            if (entry.getKey().sendToClient()) {
++                heightmapMap.put(entry.getKey(), entry.getValue().getRawData().clone());
++            }
++        }
++        this.heightmaps = heightmapMap;
++        // MEPER end
+         // Paper start - Anti-Xray - Add chunk packet info
+         if (chunkPacketInfo != null) {
++            this.buffer = new byte[calculateChunkSize(levelChunk)];
+             chunkPacketInfo.setBuffer(this.buffer);
++            extractChunkData(new FriendlyByteBuf(this.getWriteBuffer()), levelChunk, chunkPacketInfo);
++        } else {
++            // MEPER - section bytes are encoded off the server thread. This placeholder is never sent.
++            this.buffer = io.papermc.paper.util.MeperAsyncChunkSend.PENDING;
+         }
+-        extractChunkData(new FriendlyByteBuf(this.getWriteBuffer()), levelChunk, chunkPacketInfo);
+-        this.blockEntitiesData = Lists.newArrayList();
++        final Map<BlockPos, BlockEntity> blockEntities = levelChunk.getBlockEntities(); // MEPER - avoid repeated lookup
++        this.blockEntitiesData = new java.util.ArrayList<>(Math.min(blockEntities.size(), BLOCK_ENTITY_LIMIT)); // MEPER - pre-sized list
+         int totalTileEntities = 0; // Paper - Handle oversized block entities in chunks
+ 
+-        for (Entry<BlockPos, BlockEntity> entry : levelChunk.getBlockEntities().entrySet()) {
++        for (Entry<BlockPos, BlockEntity> entry : blockEntities.entrySet()) {
+             // Paper start - Handle oversized block entities in chunks
+             if (++totalTileEntities > BLOCK_ENTITY_LIMIT) {
+                 net.minecraft.network.protocol.Packet<ClientGamePacketListener> packet = entry.getValue().getUpdatePacket();
+@@ -85,6 +_,11 @@
+             buffer.readBytes(this.buffer);
+             this.blockEntitiesData = ClientboundLevelChunkPacketData.BlockEntityInfo.LIST_STREAM_CODEC.decode(buffer);
+         }
++    }
++
++    /** Installed by the chunk-send worker before the packet is marked ready. */
++    public void installSectionBytes(final byte[] bytes) {
++        this.buffer = bytes;
+     }
+ 
+     public void write(RegistryFriendlyByteBuf buffer) {

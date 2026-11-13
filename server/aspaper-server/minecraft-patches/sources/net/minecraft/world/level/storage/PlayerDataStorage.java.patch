@@ -1,0 +1,74 @@
+--- a/net/minecraft/world/level/storage/PlayerDataStorage.java
++++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
+@@ -30,22 +_,50 @@
+         this.playerDir.mkdirs();
+     }
+ 
++    // MEPER start - Async Player Data Saving
++    // Ordered per player: the newest snapshot always wins even if the multi-threaded IO pool reorders tasks
++    private final io.papermc.paper.util.OrderedAsyncSaves<java.util.UUID, CompoundTag> pendingSaves = new io.papermc.paper.util.OrderedAsyncSaves<>();
++
+     public void save(Player player) {
+         if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return; // Spigot
+         try (ProblemReporter.ScopedCollector scopedCollector = new ProblemReporter.ScopedCollector(player.problemPath(), LOGGER)) {
+             TagValueOutput tagValueOutput = TagValueOutput.createWithContext(scopedCollector, player.registryAccess());
+             player.saveWithoutId(tagValueOutput);
+-            Path path = this.playerDir.toPath();
+-            Path path1 = Files.createTempFile(path, player.getStringUUID() + "-", ".dat");
+-            CompoundTag compoundTag = tagValueOutput.buildResult();
++            final CompoundTag compoundTag = tagValueOutput.buildResult();
++            final java.util.UUID uuid = player.getUUID();
++            final String uuidString = player.getStringUUID();
++            final String playerName = player.getPlainTextName();
++            final Path path = this.playerDir.toPath();
++
++            final net.minecraft.server.MinecraftServer srv = (player.level() instanceof net.minecraft.server.level.ServerLevel sl) ? sl.getServer() : null;
++            if (srv == null || !srv.isRunning()) {
++                this.pendingSaves.writeNow(uuid, compoundTag, (id, tag) -> saveSync(tag, path, uuidString, playerName));
++                return;
++            }
++
++            this.pendingSaves.submit(uuid, compoundTag, (id, tag) -> saveSync(tag, path, uuidString, playerName));
++        } catch (Exception var11) {
++            LOGGER.warn("Failed to save player data for {}", player.getPlainTextName(), var11); // Paper - Print exception
++        }
++    }
++
++    private static void saveSync(CompoundTag compoundTag, Path path, String uuidString, String playerName) {
++        try {
++            Path path1 = Files.createTempFile(path, uuidString + "-", ".dat");
+             NbtIo.writeCompressed(compoundTag, path1);
+-            Path path2 = path.resolve(player.getStringUUID() + ".dat");
+-            Path path3 = path.resolve(player.getStringUUID() + ".dat_old");
++            Path path2 = path.resolve(uuidString + ".dat");
++            Path path3 = path.resolve(uuidString + ".dat_old");
+             Util.safeReplaceFile(path2, path1, path3);
+         } catch (Exception var11) {
+-            LOGGER.warn("Failed to save player data for {}", player.getPlainTextName(), var11); // Paper - Print exception
++            LOGGER.warn("Failed to save player data for {}", playerName, var11);
+         }
+     }
++
++    public void flushAll() {
++        final Path path = this.playerDir.toPath();
++        this.pendingSaves.flushAll((id, tag) -> saveSync(tag, path, id.toString(), id.toString()));
++    }
++    // MEPER end - Async Player Data Saving
+ 
+     private void backup(NameAndId nameAndId, String suffix) {
+         Path path = this.playerDir.toPath();
+@@ -62,6 +_,14 @@
+     }
+ 
+     private Optional<CompoundTag> load(NameAndId nameAndId, String suffix) {
++        // MEPER start - Return pending save if available
++        if (".dat".equals(suffix)) {
++            CompoundTag pending = this.pendingSaves.getPending(nameAndId.id());
++            if (pending != null) {
++                return Optional.of(pending.copy());
++            }
++        }
++        // MEPER end
+         File file = new File(this.playerDir, nameAndId.id() + suffix);
+         // Spigot start
+         boolean usingWrongFile = false;

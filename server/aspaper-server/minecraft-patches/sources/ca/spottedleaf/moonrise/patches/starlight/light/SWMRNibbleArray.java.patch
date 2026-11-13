@@ -1,0 +1,171 @@
+--- a/ca/spottedleaf/moonrise/patches/starlight/light/SWMRNibbleArray.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/light/SWMRNibbleArray.java
+@@ -29,6 +_,14 @@
+     // this allows us to maintain only 1 byte array when we're not updating
+     private static final ThreadLocal<ArrayDeque<byte[]>> WORKING_BYTES_POOL = ThreadLocal.withInitial(ArrayDeque::new);
+ 
++    // MEPER start - shared full sky light array & deduplication
++    public static final byte[] FULL_BYTES;
++    static {
++        FULL_BYTES = new byte[ARRAY_SIZE];
++        Arrays.fill(FULL_BYTES, (byte)-1);
++    }
++    // MEPER end - shared full sky light array & deduplication
++
+     private static byte[] allocateBytes() {
+         final byte[] inPool = WORKING_BYTES_POOL.get().pollFirst();
+         if (inPool != null) {
+@@ -39,7 +_,13 @@
+     }
+ 
+     private static void freeBytes(final byte[] bytes) {
+-        WORKING_BYTES_POOL.get().addFirst(bytes);
++        if (bytes == null || bytes == FULL_BYTES) {
++            return; // MEPER - never free shared static array
++        }
++        final ArrayDeque<byte[]> pool = WORKING_BYTES_POOL.get();
++        if (pool.size() < 64) { // MEPER - cap thread-local working pool to prevent bloat
++            pool.addFirst(bytes);
++        }
+     }
+ 
+     public static SWMRNibbleArray fromVanilla(final DataLayer nibble) {
+@@ -48,13 +_,27 @@
+         } else if (nibble.isEmpty()) {
+             return new SWMRNibbleArray();
+         } else {
+-            return new SWMRNibbleArray(nibble.getData().clone()); // make sure we don't write to the parameter later
++            final byte[] data = nibble.getData();
++            if (isAllFull(data)) {
++                return new SWMRNibbleArray(FULL_BYTES); // MEPER - share immutable full-light array
++            }
++            return new SWMRNibbleArray(data.clone()); // make sure we don't write to the parameter later
+         }
+     }
+ 
+     private int stateUpdating;
+     private volatile int stateVisible;
+ 
++    // MEPER start - read by the /meperbot light census
++    public byte[] meper$visibleStorage() {
++        return this.storageVisible;
++    }
++
++    public byte[] meper$updatingStorage() {
++        return this.storageUpdating;
++    }
++    // MEPER end
++
+     private byte[] storageUpdating;
+     private boolean updatingDirty; // only returns whether storageUpdating is dirty
+     private volatile byte[] storageVisible;
+@@ -72,7 +_,7 @@
+             throw new IllegalArgumentException("Data of wrong length: " + bytes.length);
+         }
+         this.stateVisible = this.stateUpdating = bytes == null ? (isNullNibble ? INIT_STATE_NULL : INIT_STATE_UNINIT) : INIT_STATE_INIT;
+-        this.storageUpdating = this.storageVisible = bytes;
++        this.storageUpdating = this.storageVisible = (bytes != null && isAllFull(bytes)) ? FULL_BYTES : bytes; // MEPER - deduplicate full light arrays on load
+     }
+ 
+     public SWMRNibbleArray(final byte[] bytes, final int state) {
+@@ -83,7 +_,7 @@
+             throw new IllegalArgumentException("Data cannot be null and have state be initialised");
+         }
+         this.stateUpdating = this.stateVisible = state;
+-        this.storageUpdating = this.storageVisible = bytes;
++        this.storageUpdating = this.storageVisible = (bytes != null && isAllFull(bytes)) ? FULL_BYTES : bytes; // MEPER - deduplicate full light arrays on load
+     }
+ 
+     @Override
+@@ -152,7 +_,10 @@
+ 
+     private static final VarHandle LONG_VIEW = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
+ 
+-    private static boolean isAllZero(final byte[] data) {
++    public static boolean isAllZero(final byte[] data) {
++        if (data == null) {
++            return true;
++        }
+         final int len = data.length / Long.BYTES; // assume divisible
+ 
+         for (int i = 0; i < len; ++i) {
+@@ -164,6 +_,24 @@
+         return true;
+     }
+ 
++    public static boolean isAllFull(final byte[] data) {
++        if (data == null) {
++            return false;
++        }
++        if (data == FULL_BYTES) {
++            return true;
++        }
++        final int len = data.length / Long.BYTES;
++
++        for (int i = 0; i < len; ++i) {
++            if (-1L != (long)LONG_VIEW.get(data, i << 3)) {
++                return false;
++            }
++        }
++
++        return true;
++    }
++
+     // operation type: updating on src, updating on other
+     public void extrudeLower(final SWMRNibbleArray other) {
+         if (other.stateUpdating == INIT_STATE_NULL) {
+@@ -333,20 +_,46 @@
+ 
+         synchronized (this) {
+             if (this.stateUpdating == INIT_STATE_NULL || this.stateUpdating == INIT_STATE_UNINIT) {
++                if (this.storageVisible != null && this.storageVisible != FULL_BYTES) {
++                    freeBytes(this.storageVisible);
++                }
+                 this.storageVisible = null;
+             } else {
+-                if (this.storageVisible == null) {
+-                    this.storageVisible = this.storageUpdating.clone();
++                // MEPER start - compact all-zero and all-full light data
++                if (isAllZero(this.storageUpdating)) {
++                    this.stateUpdating = this.stateUpdating == INIT_STATE_INIT ? INIT_STATE_UNINIT : INIT_STATE_NULL;
++                    if (this.storageUpdating != FULL_BYTES) {
++                        freeBytes(this.storageUpdating);
++                    }
++                    if (this.storageVisible != null && this.storageVisible != FULL_BYTES) {
++                        freeBytes(this.storageVisible);
++                    }
++                    this.storageUpdating = null;
++                    this.storageVisible = null;
++                } else if (isAllFull(this.storageUpdating)) {
++                    if (this.storageUpdating != FULL_BYTES) {
++                        freeBytes(this.storageUpdating);
++                    }
++                    if (this.storageVisible != null && this.storageVisible != FULL_BYTES) {
++                        freeBytes(this.storageVisible);
++                    }
++                    this.storageUpdating = FULL_BYTES;
++                    this.storageVisible = FULL_BYTES;
+                 } else {
+-                    if (this.storageUpdating != this.storageVisible) {
+-                        System.arraycopy(this.storageUpdating, 0, this.storageVisible, 0, ARRAY_SIZE);
++                    if (this.storageVisible == null || this.storageVisible == FULL_BYTES) {
++                        this.storageVisible = this.storageUpdating.clone();
++                    } else {
++                        if (this.storageUpdating != this.storageVisible) {
++                            System.arraycopy(this.storageUpdating, 0, this.storageVisible, 0, ARRAY_SIZE);
++                        }
+                     }
+-                }
+ 
+-                if (this.storageUpdating != this.storageVisible) {
+-                    freeBytes(this.storageUpdating);
++                    if (this.storageUpdating != this.storageVisible && this.storageUpdating != FULL_BYTES) {
++                        freeBytes(this.storageUpdating);
++                    }
++                    this.storageUpdating = this.storageVisible;
+                 }
+-                this.storageUpdating = this.storageVisible;
++                // MEPER end - compact all-zero and all-full light data
+             }
+             this.updatingDirty = false;
+             this.stateVisible = this.stateUpdating;

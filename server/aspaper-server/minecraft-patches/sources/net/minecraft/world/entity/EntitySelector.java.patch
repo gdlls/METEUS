@@ -1,0 +1,25 @@
+--- a/net/minecraft/world/entity/EntitySelector.java
++++ b/net/minecraft/world/entity/EntitySelector.java
+@@ -46,10 +_,9 @@
+         Team team = entity.getTeam();
+         Team.CollisionRule collisionRule = team == null ? Team.CollisionRule.ALWAYS : team.getCollisionRule();
+         return (Predicate<Entity>)(collisionRule == Team.CollisionRule.NEVER
+-            ? Predicates.alwaysFalse()
+-            : NO_SPECTATORS.and(
+-                entity1 -> { final Entity pushedEntity = entity1; // Paper - OBFHELPER
+-                    if (!pushedEntity.isPushable() || !pushedEntity.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(pushedEntity)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule
++            ? Predicates.<Entity>alwaysFalse() // Leaf - optimize pushable selector
++            : (Predicate<Entity>) (entity1) -> { final Entity pushedEntity = entity1; // Paper - OBFHELPER // Leaf - optimize pushable selector
++                    if (entity1.isSpectator() /*|| !pushedEntity.isPushable()*/ || !pushedEntity.canCollideWithBukkit(entity) || !entity.canCollideWithBukkit(pushedEntity)) { // CraftBukkit - collidable API // Paper - Climbing should not bypass cramming gamerule // Leaf - optimize pushable selector
+                         return false;
+                     } else if (!entity.level().isClientSide() || entity1 instanceof Player player && player.isLocalPlayer()) {
+                         Team team1 = entity1.getTeam();
+@@ -65,7 +_,7 @@
+                         return false;
+                     }
+                 }
+-            ));
++            ); // Leaf - optimize pushable selector
+     }
+ 
+     public static Predicate<Entity> notRiding(Entity entity) {

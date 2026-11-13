@@ -1,0 +1,892 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/util/MeperBots.java
+@@ -1,0 +_,889 @@
++package io.papermc.paper.util;
++
++import com.mojang.logging.LogUtils;
++import java.lang.reflect.InvocationHandler;
++import java.lang.reflect.Method;
++import java.lang.reflect.Proxy;
++import java.net.SocketAddress;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.CopyOnWriteArrayList;
++import java.util.concurrent.Executors;
++import java.util.concurrent.ScheduledExecutorService;
++import java.util.concurrent.ThreadLocalRandom;
++import java.util.concurrent.TimeUnit;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.network.Connection;
++import net.minecraft.network.ConnectionProtocol;
++import net.minecraft.network.DisconnectionDetails;
++import net.minecraft.network.RegistryFriendlyByteBuf;
++import net.minecraft.network.protocol.Packet;
++import net.minecraft.network.protocol.PacketFlow;
++import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
++import net.minecraft.network.protocol.common.ClientboundPingPacket;
++import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
++import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
++import net.minecraft.network.protocol.common.ServerboundPongPacket;
++import net.minecraft.network.protocol.configuration.ClientConfigurationPacketListener;
++import net.minecraft.network.protocol.configuration.ClientboundFinishConfigurationPacket;
++import net.minecraft.network.protocol.configuration.ClientboundSelectKnownPacks;
++import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
++import net.minecraft.network.protocol.configuration.ServerboundFinishConfigurationPacket;
++import net.minecraft.network.protocol.configuration.ServerboundSelectKnownPacks;
++import net.minecraft.network.protocol.game.ClientGamePacketListener;
++import net.minecraft.network.protocol.game.ClientboundBundlePacket;
++import net.minecraft.network.protocol.game.ClientboundChunkBatchFinishedPacket;
++import net.minecraft.network.protocol.game.ClientboundLoginPacket;
++import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
++import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket;
++import net.minecraft.network.protocol.game.GameProtocols;
++import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
++import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
++import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
++import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket;
++import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
++import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
++import net.minecraft.network.protocol.login.ClientLoginPacketListener;
++import net.minecraft.network.protocol.login.ClientboundCustomQueryPacket;
++import net.minecraft.network.protocol.login.ClientboundLoginFinishedPacket;
++import net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket;
++import net.minecraft.network.protocol.login.ServerboundHelloPacket;
++import net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.level.ClientInformation;
++import net.minecraft.world.entity.Relative;
++import org.bukkit.Bukkit;
++import org.bukkit.GameMode;
++import org.bukkit.Location;
++import org.bukkit.World;
++import org.bukkit.command.Command;
++import org.bukkit.command.CommandSender;
++import org.bukkit.entity.Player;
++import org.slf4j.Logger;
++
++/**
++ * Load-test players for profiling. Registered only with {@code -Dmeper.debug.bots=true}.
++ *
++ * <p>Each bot is a real client connection over the server's in-memory channel: it goes through
++ * handshake, login, configuration and play exactly like a vanilla client, so join listeners, chunk
++ * loading and sending, entity tracking, scoreboards and movement handling all run their normal code.
++ * Packets are passed as objects (no encoding), which keeps the bots cheap; the server's main thread
++ * cost is the same as for a real player.</p>
++ */
++public final class MeperBots {
++
++    private static final Logger LOGGER = LogUtils.getLogger();
++    private static final List<Bot> BOTS = new CopyOnWriteArrayList<>();
++    private static volatile SocketAddress memoryAddress;
++    private static volatile ScheduledExecutorService ticker;
++    private static volatile String mode = "still";
++    private static final java.util.Map<String, String> MODE_BY_PREFIX = new java.util.concurrent.ConcurrentHashMap<>(); // name prefix -> mode override
++    private static volatile double speed = 0.25;
++
++    private MeperBots() {
++    }
++
++    public static void registerIfEnabled(final MinecraftServer server) {
++        if (!Boolean.getBoolean("meper.debug.bots")) {
++            return;
++        }
++        server.server.getCommandMap().register("meper", new BotCommand());
++        LOGGER.warn("[MEPER] Load-test bot command /meperbot is enabled (-Dmeper.debug.bots=true). Do not use this flag in production.");
++    }
++
++    private static final class Bot {
++        final String name;
++        final UUID uuid;
++        volatile Connection connection;
++        volatile boolean playing;
++        volatile boolean dead;
++        volatile boolean awaitingTeleport;
++        volatile double x, y, z;
++        volatile float yaw;
++        volatile int ticks;
++        volatile double dirX, dirZ;
++
++        Bot(final String name) {
++            this.name = name;
++            this.uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
++        }
++    }
++
++    // ------------------------------------------------------------------------------------------------
++    // connection
++
++    private static SocketAddress address() {
++        SocketAddress address = memoryAddress;
++        if (address == null) {
++            synchronized (MeperBots.class) {
++                if (memoryAddress == null) {
++                    memoryAddress = MinecraftServer.getServer().getConnection().startMemoryChannel();
++                }
++                address = memoryAddress;
++            }
++        }
++        return address;
++    }
++
++    private static void startTicker() {
++        if (ticker != null) {
++            return;
++        }
++        synchronized (MeperBots.class) {
++            if (ticker != null) {
++                return;
++            }
++            final ScheduledExecutorService service = Executors.newSingleThreadScheduledExecutor(r -> {
++                final Thread thread = new Thread(r, "meper-bot-ticker");
++                thread.setDaemon(true);
++                return thread;
++            });
++            service.scheduleAtFixedRate(MeperBots::tickAll, 50L, 50L, TimeUnit.MILLISECONDS);
++            ticker = service;
++        }
++    }
++
++    private static void connect(final Bot bot) throws InterruptedException {
++        final Connection connection = Connection.connectToLocalServer(address());
++        bot.connection = connection;
++        // connect() returns before channelActive has run on the event loop, and channelActive sets the channel
++        for (int i = 0; i < 500 && connection.channel == null; ++i) {
++            Thread.sleep(2L);
++        }
++        if (connection.channel == null) {
++            throw new IllegalStateException("local channel did not become active");
++        }
++        final ClientLoginPacketListener login = listener(ClientLoginPacketListener.class, ConnectionProtocol.LOGIN, bot, packet -> onLoginPacket(bot, packet));
++        // Protocol switches are pipeline writes; issuing them and the first packets from the channel's own event
++        // loop keeps them in order. From another thread the hello packet could reach the handshake encoder.
++        connection.channel.eventLoop().execute(() -> {
++            connection.initiateServerboundPlayConnection("localhost", 25565, login);
++            connection.send(new ServerboundHelloPacket(bot.name, bot.uuid));
++        });
++    }
++
++    private static void onLoginPacket(final Bot bot, final Packet<?> packet) {
++        final Connection connection = bot.connection;
++        if (packet instanceof ClientboundLoginFinishedPacket) {
++            final ClientConfigurationPacketListener config = listener(ClientConfigurationPacketListener.class, ConnectionProtocol.CONFIGURATION, bot, p -> onConfigPacket(bot, p));
++            connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, config);
++            connection.send(ServerboundLoginAcknowledgedPacket.INSTANCE);
++            connection.setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND);
++            // a real client asks for its own render distance (default 12); createDefault() asks for 2, which with
++            // auto-config-send-distance would make every bot load and receive far fewer chunks than a player
++            final ClientInformation defaults = ClientInformation.createDefault();
++            connection.send(new ServerboundClientInformationPacket(new ClientInformation(defaults.language(), 12, defaults.chatVisibility(),
++                defaults.chatColors(), 0x7F, defaults.mainHand(), defaults.textFilteringEnabled(), defaults.allowsListing(), defaults.particleStatus())));
++        } else if (packet instanceof ClientboundCustomQueryPacket query) {
++            connection.send(new ServerboundCustomQueryAnswerPacket(query.transactionId(), null));
++        }
++    }
++
++    private static void onConfigPacket(final Bot bot, final Packet<?> packet) {
++        final Connection connection = bot.connection;
++        if (packet instanceof ClientboundSelectKnownPacks known) {
++            connection.send(new ServerboundSelectKnownPacks(known.knownPacks()));
++        } else if (packet instanceof ClientboundKeepAlivePacket keepAlive) {
++            connection.send(new ServerboundKeepAlivePacket(keepAlive.getId()));
++        } else if (packet instanceof ClientboundPingPacket ping) {
++            connection.send(new ServerboundPongPacket(ping.getId()));
++        } else if (packet instanceof ClientboundFinishConfigurationPacket) {
++            final RegistryAccess registries = MinecraftServer.getServer().registryAccess();
++            final ClientGamePacketListener game = listener(ClientGamePacketListener.class, ConnectionProtocol.PLAY, bot, p -> onGamePacket(bot, p));
++            connection.setupInboundProtocol(GameProtocols.CLIENTBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(registries)), game);
++            connection.send(ServerboundFinishConfigurationPacket.INSTANCE);
++            connection.setupOutboundProtocol(GameProtocols.SERVERBOUND_TEMPLATE.bind(RegistryFriendlyByteBuf.decorator(registries), () -> false));
++        }
++    }
++
++    private static void onGamePacket(final Bot bot, final Packet<?> packet) {
++        final Connection connection = bot.connection;
++        if (packet instanceof ClientboundBundlePacket bundle) {
++            for (final Packet<?> sub : bundle.subPackets()) {
++                onGamePacket(bot, sub);
++            }
++        } else if (packet instanceof ClientboundKeepAlivePacket keepAlive) {
++            connection.send(new ServerboundKeepAlivePacket(keepAlive.getId()));
++        } else if (packet instanceof ClientboundPingPacket ping) {
++            connection.send(new ServerboundPongPacket(ping.getId()));
++        } else if (packet instanceof ClientboundChunkBatchFinishedPacket) {
++            connection.send(new ServerboundChunkBatchReceivedPacket(50.0F));
++        } else if (packet instanceof ClientboundLoginPacket) {
++            bot.playing = true;
++        } else if (packet instanceof ClientboundPlayerPositionPacket position) {
++            final var change = position.change();
++            final var relatives = position.relatives();
++            bot.x = relatives.contains(Relative.X) ? bot.x + change.position().x : change.position().x;
++            bot.y = relatives.contains(Relative.Y) ? bot.y + change.position().y : change.position().y;
++            bot.z = relatives.contains(Relative.Z) ? bot.z + change.position().z : change.position().z;
++            bot.yaw = relatives.contains(Relative.Y_ROT) ? bot.yaw + change.yRot() : change.yRot();
++            connection.send(new ServerboundAcceptTeleportationPacket(position.id()));
++            connection.send(new ServerboundMovePlayerPacket.PosRot(bot.x, bot.y, bot.z, bot.yaw, 0.0F, false, false));
++            if (bot.awaitingTeleport || bot.ticks == 0) {
++                connection.send(new ServerboundPlayerLoadedPacket());
++            }
++            bot.awaitingTeleport = false;
++        } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket chunkPacket) {
++            verifyChunkPacket(bot, chunkPacket);
++        } else if (packet instanceof ClientboundStartConfigurationPacket) {
++            final ClientConfigurationPacketListener config = listener(ClientConfigurationPacketListener.class, ConnectionProtocol.CONFIGURATION, bot, p -> onConfigPacket(bot, p));
++            connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, config);
++            connection.send(ServerboundConfigurationAcknowledgedPacket.INSTANCE);
++            connection.setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND);
++        }
++    }
++
++    // wire check: every chunk packet a bot receives is parsed with the vanilla client's container rules (block states
++    // with 1-4 bits read as a 4-bit linear palette) and compared with the server's live chunk
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_CHUNKS = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_SECTIONS = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_COMPARED = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_MISMATCHED = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_FAILURES = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_COMPARED_COMPACT = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong WIRE_MISMATCHED_COMPACT = new java.util.concurrent.atomic.AtomicLong();
++    private static volatile String wireLastFailure = "none";
++
++    private static void verifyChunkPacket(final Bot bot, final net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket packet) {
++        final net.minecraft.server.level.ServerPlayer player = MinecraftServer.getServer().getPlayerList().getPlayer(bot.uuid);
++        if (player == null) {
++            return;
++        }
++        final net.minecraft.server.level.ServerLevel level = player.level();
++        final net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(packet.getX(), packet.getZ());
++        final net.minecraft.network.FriendlyByteBuf buf = packet.getChunkData().getReadBuffer();
++        try {
++            final int stateGlobalBits = net.minecraft.util.Mth.ceillog2(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size());
++            final int biomeGlobalBits = net.minecraft.util.Mth.ceillog2(level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BIOME).size());
++            for (int sectionIndex = 0, count = level.getSectionsCount(); sectionIndex < count; ++sectionIndex) {
++                buf.readShort();
++                final int[] ids = readWireContainer(buf, 4096, true, stateGlobalBits);
++                readWireContainer(buf, 64, false, biomeGlobalBits);
++                WIRE_SECTIONS.incrementAndGet();
++                if (chunk != null && chunk.loaded) {
++                    final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> states = chunk.getSections()[sectionIndex].getStates();
++                    WIRE_COMPARED.incrementAndGet();
++                    final boolean compact = states.data.storage().getBits() > 0 && states.data.storage().getBits() < 4;
++                    if (compact) {
++                        WIRE_COMPARED_COMPACT.incrementAndGet();
++                    }
++                    for (int i = 0; i < 4096; ++i) {
++                        if (net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.byId(ids[i]) != states.get(i)) {
++                            WIRE_MISMATCHED.incrementAndGet();
++                            if (compact) {
++                                WIRE_MISMATCHED_COMPACT.incrementAndGet();
++                            }
++                            break;
++                        }
++                    }
++                }
++            }
++            if (buf.readableBytes() != 0) {
++                throw new IllegalStateException(buf.readableBytes() + " bytes left after the sections");
++            }
++            WIRE_CHUNKS.incrementAndGet();
++        } catch (final Throwable throwable) {
++            WIRE_FAILURES.incrementAndGet();
++            wireLastFailure = throwable.toString();
++        }
++    }
++
++    private static int[] readWireContainer(final net.minecraft.network.FriendlyByteBuf buf, final int entries, final boolean blockStates, final int globalBits) {
++        final int bits = buf.readUnsignedByte();
++        final int memoryBits = bits == 0 ? 0 : blockStates ? (bits <= 4 ? 4 : bits <= 8 ? bits : globalBits) : (bits <= 3 ? bits : globalBits);
++        int[] palette = null;
++        if (bits == 0) {
++            palette = new int[] {buf.readVarInt()};
++        } else if (blockStates ? bits <= 8 : bits <= 3) {
++            palette = new int[buf.readVarInt()];
++            for (int k = 0; k < palette.length; ++k) {
++                palette[k] = buf.readVarInt();
++            }
++        }
++        final int[] ids = new int[entries];
++        if (memoryBits == 0) {
++            java.util.Arrays.fill(ids, palette[0]);
++            return ids;
++        }
++        final int valuesPerLong = 64 / memoryBits;
++        final long[] longs = new long[(entries + valuesPerLong - 1) / valuesPerLong];
++        for (int j = 0; j < longs.length; ++j) {
++            longs[j] = buf.readLong();
++        }
++        final net.minecraft.util.SimpleBitStorage storage = new net.minecraft.util.SimpleBitStorage(memoryBits, entries, longs);
++        for (int i = 0; i < entries; ++i) {
++            final int value = storage.get(i);
++            ids[i] = palette != null ? palette[value] : value;
++        }
++        return ids;
++    }
++
++    @SuppressWarnings("unchecked")
++    private static <T> T listener(final Class<T> type, final ConnectionProtocol protocol, final Bot bot, final java.util.function.Consumer<Packet<?>> handler) {
++        final InvocationHandler invocation = (proxy, method, args) -> {
++            final String name = method.getName();
++            switch (name) {
++                case "protocol": return protocol;
++                case "flow": return PacketFlow.CLIENTBOUND;
++                case "isAcceptingMessages": return !bot.dead;
++                case "shouldHandleMessage": return true;
++                case "onDisconnect": {
++                    bot.dead = true;
++                    if (args != null && args.length > 0 && args[0] instanceof DisconnectionDetails details) {
++                        LOGGER.info("[MEPER] bot {} disconnected: {}", bot.name, details.reason().getString());
++                    }
++                    return null;
++                }
++                case "hashCode": return System.identityHashCode(proxy);
++                case "equals": return proxy == args[0];
++                case "toString": return "MeperBot[" + bot.name + "," + protocol + "]";
++                default: break;
++            }
++            if (args != null && args.length == 1 && args[0] instanceof Packet<?> packet && name.startsWith("handle")) {
++                try {
++                    handler.accept(packet);
++                } catch (final Throwable thr) {
++                    LOGGER.warn("[MEPER] bot {} failed to handle {}", bot.name, packet.getClass().getSimpleName(), thr);
++                }
++                return null;
++            }
++            if (method.isDefault()) {
++                return InvocationHandler.invokeDefault(proxy, method, args);
++            }
++            final Class<?> ret = method.getReturnType();
++            if (ret == boolean.class) return false;
++            if (ret.isPrimitive() && ret != void.class) return 0;
++            return null;
++        };
++        return (T)Proxy.newProxyInstance(MeperBots.class.getClassLoader(), new Class<?>[] { type }, invocation);
++    }
++
++    // ------------------------------------------------------------------------------------------------
++    // movement (bot thread; packets reach the server through its normal queue)
++
++    private static void tickAll() {
++        final String currentMode = mode;
++        final double currentSpeed = speed;
++        for (final Bot bot : BOTS) {
++            final Connection connection = bot.connection;
++            if (connection == null) {
++                continue;
++            }
++            try {
++                // a vanilla client ticks its connection every client tick; this is what delivers the
++                // disconnect reason (decode errors, kicks) to the listener's onDisconnect
++                connection.tick();
++                if (!connection.isConnected() && !connection.isConnecting()) {
++                    connection.handleDisconnection();
++                    bot.dead = true;
++                    continue;
++                }
++            } catch (final Throwable thr) {
++                LOGGER.warn("[MEPER] bot {} connection tick failed", bot.name, thr);
++            }
++            if (bot.dead || !bot.playing || !connection.isConnected()) {
++                continue;
++            }
++            try {
++                String botMode = currentMode;
++                for (final java.util.Map.Entry<String, String> override : MODE_BY_PREFIX.entrySet()) {
++                    if (bot.name.startsWith(override.getKey())) {
++                        botMode = override.getValue();
++                        break;
++                    }
++                }
++                tick(bot, botMode, currentSpeed);
++            } catch (final Throwable ignored) {
++                // a bot that fails one tick retries on the next
++            }
++        }
++        BOTS.removeIf(bot -> bot.dead);
++    }
++
++    private static void tick(final Bot bot, final String currentMode, final double currentSpeed) {
++        final int ticks = ++bot.ticks;
++        final Connection connection = bot.connection;
++        if (bot.awaitingTeleport) {
++            connection.send(ServerboundClientTickEndPacket.INSTANCE);
++            return;
++        }
++        final ThreadLocalRandom random = ThreadLocalRandom.current();
++        switch (currentMode) {
++            case "walk", "fly" -> {
++                if (ticks % 40 == 1 || (bot.dirX == 0.0 && bot.dirZ == 0.0)) {
++                    final double angle = random.nextDouble() * Math.PI * 2.0;
++                    bot.dirX = Math.cos(angle);
++                    bot.dirZ = Math.sin(angle);
++                    bot.yaw = (float)Math.toDegrees(Math.atan2(-bot.dirX, bot.dirZ));
++                }
++                bot.x += bot.dirX * currentSpeed;
++                bot.z += bot.dirZ * currentSpeed;
++                connection.send(new ServerboundMovePlayerPacket.PosRot(bot.x, bot.y, bot.z, bot.yaw, 0.0F, "walk".equals(currentMode), false));
++            }
++            default -> {
++                if (ticks % 20 == 0) {
++                    connection.send(new ServerboundMovePlayerPacket.StatusOnly(true, false));
++                }
++            }
++        }
++        connection.send(ServerboundClientTickEndPacket.INSTANCE);
++    }
++
++    // ------------------------------------------------------------------------------------------------
++    // command (main thread)
++
++    private static List<Player> botPlayers() {
++        return botPlayers(null);
++    }
++
++    /** prefix == null selects every bot; otherwise only bots whose name starts with it. */
++    private static List<Player> botPlayers(final String prefix) {
++        final List<Player> players = new ArrayList<>();
++        for (final Bot bot : BOTS) {
++            if (prefix != null && !bot.name.startsWith(prefix)) {
++                continue;
++            }
++            final Player player = Bukkit.getPlayerExact(bot.name);
++            if (player != null) {
++                players.add(player);
++            }
++        }
++        return players;
++    }
++
++    private static final class BotCommand extends Command {
++        BotCommand() {
++            super("meperbot", "MEPER load-test bots", "/meperbot <spawn|clear|mode|speed|cmd|tp|spread|gamemode|status|chunks|light|ticks|fluids|palettes|wire|worlds>", List.of());
++            this.setPermission("meper.debug.bots");
++        }
++
++        @Override
++        public boolean execute(final CommandSender sender, final String label, String[] args) {
++            if (!this.testPermission(sender)) {
++                return true;
++            }
++            // a trailing "@Prefix" limits cmd/gamemode/tp/spread to bots whose name starts with Prefix
++            String filter = null;
++            if (args.length > 1 && args[args.length - 1].startsWith("@")) {
++                filter = args[args.length - 1].substring(1);
++                args = java.util.Arrays.copyOf(args, args.length - 1);
++            }
++            if (args.length == 0) {
++                sender.sendMessage(this.getUsage());
++                return true;
++            }
++            switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
++                case "spawn" -> {
++                    final int count = args.length > 1 ? Integer.parseInt(args[1]) : 1;
++                    final String prefix = args.length > 2 ? args[2] : "Bot";
++                    startTicker();
++                    final int base = BOTS.size();
++                    for (int i = 0; i < count; ++i) {
++                        final Bot bot = new Bot(prefix + "_" + (base + i));
++                        BOTS.add(bot);
++                        // connect off the main thread: it waits for the local channel to become active
++                        ticker.execute(() -> {
++                            try {
++                                connect(bot);
++                            } catch (final Throwable thr) {
++                                bot.dead = true;
++                                LOGGER.warn("[MEPER] bot {} failed to connect", bot.name, thr);
++                            }
++                        });
++                    }
++                    sender.sendMessage("spawned " + count + " bots (" + BOTS.size() + " total)");
++                }
++                case "clear" -> {
++                    for (final Bot bot : BOTS) {
++                        bot.dead = true;
++                        final Connection connection = bot.connection;
++                        if (connection != null) {
++                            connection.disconnect(net.minecraft.network.chat.Component.literal("bot cleared"));
++                        }
++                    }
++                    BOTS.clear();
++                    sender.sendMessage("cleared bots");
++                }
++                case "mode" -> {
++                    final String newMode = args.length > 1 ? args[1].toLowerCase(java.util.Locale.ROOT) : "still";
++                    if (args.length > 2 && args[2].startsWith("@")) {
++                        MODE_BY_PREFIX.put(args[2].substring(1), newMode); // e.g. "mode still @Lob": idle lobby bots
++                        sender.sendMessage("bot mode for " + args[2] + " = " + newMode);
++                    } else {
++                        mode = newMode;
++                        sender.sendMessage("bot mode = " + mode);
++                    }
++                }
++                case "speed" -> {
++                    speed = args.length > 1 ? Double.parseDouble(args[1]) : 0.25;
++                    sender.sendMessage("bot speed = " + speed + " blocks/tick");
++                }
++                case "cmd" -> {
++                    final String command = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
++                    final List<Player> targets = botPlayers(filter);
++                    for (final Player player : targets) {
++                        Bukkit.dispatchCommand(player, command);
++                    }
++                    sender.sendMessage("ran '/" + command + "' as " + targets.size() + " bots");
++                }
++                case "gamemode" -> {
++                    final GameMode gameMode = GameMode.valueOf(args[1].toUpperCase(java.util.Locale.ROOT));
++                    for (final Player player : botPlayers(filter)) {
++                        player.setGameMode(gameMode);
++                    }
++                    sender.sendMessage("gamemode " + gameMode);
++                }
++                case "tp" -> {
++                    final World world = Bukkit.getWorld(args[1]);
++                    if (world == null) {
++                        sender.sendMessage("no world " + args[1]);
++                        return true;
++                    }
++                    final Location target = args.length >= 5
++                        ? new Location(world, Double.parseDouble(args[2]), Double.parseDouble(args[3]), Double.parseDouble(args[4]))
++                        : world.getSpawnLocation();
++                    for (final Bot bot : BOTS) {
++                        if (filter != null && !bot.name.startsWith(filter)) {
++                            continue;
++                        }
++                        final Player player = Bukkit.getPlayerExact(bot.name);
++                        if (player != null) {
++                            bot.awaitingTeleport = true;
++                            player.teleportAsync(target);
++                        }
++                    }
++                }
++                case "spread" -> {
++                    final int radius = args.length > 1 ? Integer.parseInt(args[1]) : 500;
++                    final int centerX = args.length > 3 ? Integer.parseInt(args[2]) : 0;
++                    final int centerZ = args.length > 3 ? Integer.parseInt(args[3]) : 0;
++                    for (final Bot bot : BOTS) {
++                        if (filter != null && !bot.name.startsWith(filter)) {
++                            continue;
++                        }
++                        final Player player = Bukkit.getPlayerExact(bot.name);
++                        if (player == null) {
++                            continue;
++                        }
++                        final int x = centerX + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
++                        final int z = centerZ + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
++                        final World world = player.getWorld();
++                        bot.awaitingTeleport = true;
++                        world.getChunkAtAsync(x >> 4, z >> 4).thenAccept(chunk ->
++                            player.teleportAsync(new Location(world, x + 0.5, world.getHighestBlockYAt(x, z) + 1.0, z + 0.5)));
++                    }
++                }
++                case "status" -> {
++                    int playing = 0;
++                    for (final Bot bot : BOTS) {
++                        if (bot.playing && !bot.dead) {
++                            ++playing;
++                        }
++                    }
++                    sender.sendMessage(BOTS.size() + " bots, " + playing + " in play, mode=" + mode + ", speed=" + speed);
++                }
++                case "light" -> {
++                    // light arrays held by loaded full chunks: shared, allocated, and how many allocated ones repeat
++                    long nibbles = 0L, nullVisible = 0L, fullVisible = 0L, allocated = 0L, separateUpdating = 0L;
++                    final java.util.Map<java.nio.ByteBuffer, int[]> contents = new java.util.HashMap<>();
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            if (!(holder.getCurrentChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)) {
++                                continue;
++                            }
++                            final ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk light = (ca.spottedleaf.moonrise.patches.starlight.chunk.StarlightChunk)chunk;
++                            for (final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[] array : new ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray[][] { light.starlight$getBlockNibbles(), light.starlight$getSkyNibbles() }) {
++                                if (array == null) {
++                                    continue;
++                                }
++                                for (final ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray nibble : array) {
++                                    if (nibble == null) {
++                                        continue;
++                                    }
++                                    ++nibbles;
++                                    final byte[] visible = nibble.meper$visibleStorage();
++                                    final byte[] updating = nibble.meper$updatingStorage();
++                                    if (visible == null) {
++                                        ++nullVisible;
++                                    } else if (visible == ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.FULL_BYTES) {
++                                        ++fullVisible;
++                                    } else {
++                                        ++allocated;
++                                        contents.computeIfAbsent(java.nio.ByteBuffer.wrap(visible.clone()), key -> new int[1])[0]++;
++                                    }
++                                    if (updating != null && updating != visible && updating != ca.spottedleaf.moonrise.patches.starlight.light.SWMRNibbleArray.FULL_BYTES) {
++                                        ++separateUpdating;
++                                    }
++                                }
++                            }
++                        }
++                    }
++                    sender.sendMessage("light nibbles=" + nibbles + " nullVisible=" + nullVisible + " fullShared=" + fullVisible
++                        + " allocated=" + allocated + " (" + (allocated * 2048L >> 20) + " MB) distinctContents=" + contents.size()
++                        + " separateUpdating=" + separateUpdating);
++                }
++                case "chunks" -> {
++                    // holder census per world: what kind of chunk each holder keeps, and at which ticket level
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        final java.util.Map<String, Integer> counts = new java.util.TreeMap<>();
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            final net.minecraft.world.level.chunk.ChunkAccess chunk = holder.getCurrentChunk();
++                            final String kind = chunk == null ? "none" : chunk.getClass().getSimpleName();
++                            final int ticketLevel = holder.getTicketLevel();
++                            final String levelBucket = ticketLevel <= 33 ? "full" : (ticketLevel <= 35 ? "34-35" : (ticketLevel <= 44 ? "36-44" : "45+"));
++                            final String status = holder.getCurrentGenStatus() == null ? "-" : holder.getCurrentGenStatus().getName();
++                            counts.merge(kind + " lvl=" + levelBucket + " gen=" + status
++                                + (holder.getEntityChunk() != null ? " ent" : "") + (holder.getPoiChunk() != null ? " poi" : ""), 1, Integer::sum);
++                        }
++                        sender.sendMessage("chunks " + level.getWorld().getName() + ": " + counts);
++                    }
++                }
++                case "ticks" -> {
++                    // scheduled tick containers per world: waiting in the per-tick scan vs parked until the chunk block ticks
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        sender.sendMessage("ticks " + level.getWorld().getName()
++                            + ": block scheduled=" + level.getBlockTicks().meper$scheduledContainerCount() + " parked=" + level.getBlockTicks().meper$parkedCount()
++                            + " pending=" + level.getBlockTicks().count()
++                            + " parkedPassing=" + level.getBlockTicks().meper$countParkedPassing() + " unscheduled=" + level.getBlockTicks().meper$countUnscheduled()
++                            + " | fluid scheduled=" + level.getFluidTicks().meper$scheduledContainerCount() + " parked=" + level.getFluidTicks().meper$parkedCount()
++                            + " pending=" + level.getFluidTicks().count()
++                            + " parkedPassing=" + level.getFluidTicks().meper$countParkedPassing() + " unscheduled=" + level.getFluidTicks().meper$countUnscheduled());
++                    }
++                }
++                case "worlds" -> {
++                    // per world: players, loaded/ticking chunks, force-loaded and plugin-ticketed chunks, tick settings
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        int full = 0, blockTicking = 0, entityTicking = 0;
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            final net.minecraft.server.level.FullChunkStatus status = holder.getChunkStatus();
++                            if (status.isOrAfter(net.minecraft.server.level.FullChunkStatus.FULL)) {
++                                ++full;
++                            }
++                            if (status.isOrAfter(net.minecraft.server.level.FullChunkStatus.BLOCK_TICKING)) {
++                                ++blockTicking;
++                            }
++                            if (status.isOrAfter(net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING)) {
++                                ++entityTicking;
++                            }
++                        }
++                        final org.bukkit.World world = level.getWorld();
++                        int pluginTickets = 0;
++                        for (final java.util.Collection<org.bukkit.Chunk> chunks : world.getPluginChunkTickets().values()) {
++                            pluginTickets += chunks.size();
++                        }
++                        sender.sendMessage("world " + world.getName() + ": players=" + level.players().size() + " full=" + full
++                            + " blockTicking=" + blockTicking + " entityTicking=" + entityTicking + " forced=" + world.getForceLoadedChunks().size()
++                            + " pluginTickets=" + pluginTickets + " entities=" + level.moonrise$getEntityLookup().getEntityCount()
++                            + " randomTickSpeed=" + level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.RANDOM_TICK_SPEED)
++                            + " simDistance=" + world.getSimulationDistance() + " viewDistance=" + world.getViewDistance());
++                    }
++                }
++                case "tracker" -> {
++                    // per world: tracker pairs whose tracking state differs from a fresh, side-effect-free decision
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        final long[] result = level.getChunkSource().chunkMap.meper$trackerConsistency();
++                        if (result[2] == 0) {
++                            continue;
++                        }
++                        sender.sendMessage("tracker " + level.getWorld().getName() + ": entities=" + result[2] + " pairs=" + result[0] + " mismatched=" + result[1]);
++                    }
++                }
++                case "holders" -> {
++                    // per world: chunk holders by generation status and chunk object, and by ticket level band
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        final java.util.Map<String, Integer> byStatus = new java.util.TreeMap<>();
++                        final java.util.Map<Integer, Integer> byLevel = new java.util.TreeMap<>();
++                        int holders = 0;
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            ++holders;
++                            final net.minecraft.world.level.chunk.ChunkAccess chunk = holder.getCurrentChunk();
++                            final net.minecraft.world.level.chunk.status.ChunkStatus gen = holder.getCurrentGenStatus();
++                            final String type = chunk == null ? "none" : chunk.getClass().getSimpleName();
++                            byStatus.merge((gen == null ? "null" : gen.toString().replace("minecraft:", "")) + "/" + type, 1, Integer::sum);
++                            byLevel.merge(Math.min(holder.getTicketLevel(), 46), 1, Integer::sum);
++                        }
++                        if (holders == 0) {
++                            continue;
++                        }
++                        sender.sendMessage("holders " + level.getWorld().getName() + ": " + holders + " " + byStatus);
++                        sender.sendMessage("holders " + level.getWorld().getName() + " by ticket level: " + byLevel);
++                    }
++                }
++                case "entities" -> {
++                    // per world: entity types (and how many are active this tick), item states, ticking block entity types
++                    final int now = MinecraftServer.currentTick;
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        final java.util.Map<String, int[]> types = new java.util.TreeMap<>();
++                        int items = 0, itemsInWater = 0, itemsOnGround = 0, itemsYoung = 0, itemsActive = 0;
++                        for (final net.minecraft.world.entity.Entity entity : level.moonrise$getEntityLookup().getAll()) {
++                            final int[] counts = types.computeIfAbsent(net.minecraft.world.entity.EntityType.getKey(entity.getType()).getPath(), k -> new int[3]);
++                            ++counts[0];
++                            // active = would run its full tick now: activated by range or immunity, or still brand new
++                            if (entity.activatedTick >= now || entity.defaultActivationState
++                                || (entity.tickCount < 200 && !entity.meper$loadedFromDisk)) {
++                                ++counts[1];
++                            }
++                            if (entity.meper$loadedFromDisk) {
++                                ++counts[2];
++                            }
++                            if (entity instanceof net.minecraft.world.entity.item.ItemEntity) {
++                                ++items;
++                                if (entity.isInWater()) ++itemsInWater;
++                                if (entity.onGround()) ++itemsOnGround;
++                                if (entity.tickCount < 200) ++itemsYoung;
++                                if (entity.activatedTick >= now) ++itemsActive;
++                            }
++                        }
++                        final StringBuilder line = new StringBuilder("entities " + level.getWorld().getName() + ":");
++                        types.entrySet().stream().sorted((a, b) -> Integer.compare(b.getValue()[0], a.getValue()[0])).limit(14)
++                            .forEach(e -> line.append(' ').append(e.getKey()).append('=').append(e.getValue()[0]).append('/').append(e.getValue()[1]).append("(loaded ").append(e.getValue()[2]).append(')'));
++                        if (items > 0) {
++                            line.append(" | items water=").append(itemsInWater).append(" ground=").append(itemsOnGround)
++                                .append(" young=").append(itemsYoung).append(" active=").append(itemsActive);
++                        }
++                        sender.sendMessage(line.toString());
++                        final java.util.Map<String, Integer> blockEntities = new java.util.TreeMap<>();
++                        int tickers = 0;
++                        for (final net.minecraft.world.level.block.entity.TickingBlockEntity ticker : level.blockEntityTickers) {
++                            ++tickers;
++                            blockEntities.merge(ticker.getType(), 1, Integer::sum);
++                        }
++                        if (tickers > 0) {
++                            final StringBuilder be = new StringBuilder("blockentities " + level.getWorld().getName() + ": tickers=" + tickers);
++                            blockEntities.entrySet().stream().sorted((a, b) -> Integer.compare(b.getValue(), a.getValue())).limit(12)
++                                .forEach(e -> be.append(' ').append(e.getKey().replace("minecraft:", "")).append('=').append(e.getValue()));
++                            sender.sendMessage(be.toString());
++                        }
++                    }
++                }
++                case "wire" -> sender.sendMessage("wire chunks=" + WIRE_CHUNKS.get() + " sections=" + WIRE_SECTIONS.get() + " compared=" + WIRE_COMPARED.get()
++                    + " mismatched=" + WIRE_MISMATCHED.get() + " compactCompared=" + WIRE_COMPARED_COMPACT.get() + " compactMismatched=" + WIRE_MISMATCHED_COMPACT.get()
++                    + " failures=" + WIRE_FAILURES.get() + " last=" + wireLastFailure);
++                case "palettes" -> {
++                    // palette census: entries a section's palette still lists but no block uses (left behind by worldgen
++                    // or rebuilt arenas), and how much smaller the storage would be with only the used entries
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        long sections = 0, multi = 0, withUnused = 0, unusedEntries = 0, shrinkable = 0, toSingle = 0;
++                        long storageBytes = 0, savedBytes = 0, biomeMulti = 0, biomeShrinkable = 0, biomeSaved = 0;
++                        long used2 = 0, used34 = 0, used58 = 0, used916 = 0, used17 = 0, lowBitSaved = 0;
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            if (!(holder.getCurrentChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)) {
++                                continue;
++                            }
++                            for (final net.minecraft.world.level.chunk.LevelChunkSection section : chunk.getSections()) {
++                                ++sections;
++                                final net.minecraft.world.level.chunk.PalettedContainer.Data<?> data = section.getStates().data;
++                                final int bits = data.storage().getBits();
++                                if (bits != 0) {
++                                    ++multi;
++                                    final int used = data.storage().moonrise$countEntries().size();
++                                    final int size = data.palette().getSize();
++                                    if (used < size) {
++                                        ++withUnused;
++                                        unusedEntries += size - used;
++                                    }
++                                    final int minBits = used <= 1 ? 0 : used <= 16 ? 4 : used <= 32 ? 5 : used <= 64 ? 6 : used <= 128 ? 7 : used <= 256 ? 8 : bits;
++                                    final long current = meper$storageBytes(bits, 4096);
++                                    storageBytes += current;
++                                    // what 1-3 bit in-memory storage would give for sections with 2-8 values (the wire format needs 4+)
++                                    if (used == 2) {
++                                        ++used2;
++                                        lowBitSaved += current - meper$storageBytes(1, 4096);
++                                    } else if (used <= 4) {
++                                        ++used34;
++                                        lowBitSaved += current - meper$storageBytes(2, 4096);
++                                    } else if (used <= 8) {
++                                        ++used58;
++                                        lowBitSaved += current - meper$storageBytes(3, 4096);
++                                    } else if (used <= 16) {
++                                        ++used916;
++                                    } else {
++                                        ++used17;
++                                    }
++                                    if (minBits < bits) {
++                                        ++shrinkable;
++                                        if (minBits == 0) {
++                                            ++toSingle;
++                                        }
++                                        savedBytes += current - meper$storageBytes(minBits, 4096);
++                                    }
++                                }
++                                final net.minecraft.world.level.chunk.PalettedContainer.Data<?> biomeData = ((net.minecraft.world.level.chunk.PalettedContainer<?>)section.getBiomes()).data;
++                                final int biomeBits = biomeData.storage().getBits();
++                                if (biomeBits != 0) {
++                                    ++biomeMulti;
++                                    final int used = biomeData.storage().moonrise$countEntries().size();
++                                    final int minBits = used <= 1 ? 0 : used <= 2 ? 1 : used <= 4 ? 2 : used <= 8 ? 3 : biomeBits;
++                                    if (minBits < biomeBits) {
++                                        ++biomeShrinkable;
++                                        biomeSaved += meper$storageBytes(biomeBits, 64) - meper$storageBytes(minBits, 64);
++                                    }
++                                }
++                            }
++                        }
++                        sender.sendMessage("palettes " + level.getWorld().getName() + ": sections=" + sections + " multi=" + multi
++                            + " withUnused=" + withUnused + " unusedEntries=" + unusedEntries + " shrinkable=" + shrinkable + " toSingle=" + toSingle
++                            + " storageKB=" + (storageBytes >> 10) + " savedKB=" + (savedBytes >> 10)
++                            + " | biomes multi=" + biomeMulti + " shrinkable=" + biomeShrinkable + " savedKB=" + (biomeSaved >> 10)
++                            + " | values 2=" + used2 + " 3-4=" + used34 + " 5-8=" + used58 + " 9-16=" + used916 + " 17+=" + used17
++                            + " lowBitSavedKB=" + (lowBitSaved >> 10));
++                    }
++                }
++                case "fluids" -> {
++                    // section fluid counters: sections with fluid, and an exact recount of a sample of sections
++                    for (final net.minecraft.server.level.ServerLevel level : MinecraftServer.getServer().getAllLevels()) {
++                        int sections = 0;
++                        int withFluid = 0;
++                        int checked = 0;
++                        int mismatched = 0;
++                        for (final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder
++                            : level.moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders()) {
++                            if (!(holder.getCurrentChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk)) {
++                                continue;
++                            }
++                            for (final net.minecraft.world.level.chunk.LevelChunkSection section : chunk.getSections()) {
++                                ++sections;
++                                if (section.meper$hasFluids()) {
++                                    ++withFluid;
++                                }
++                                if (checked >= 4000 || (sections % 7) != 0) {
++                                    continue;
++                                }
++                                ++checked;
++                                int actual = 0;
++                                for (int index = 0; index < 4096; ++index) {
++                                    if (!section.states.get(index).getFluidState().isEmpty()) {
++                                        ++actual;
++                                    }
++                                }
++                                if (actual != section.meper$fluidCount()) {
++                                    ++mismatched;
++                                }
++                            }
++                        }
++                        sender.sendMessage("fluids " + level.getWorld().getName() + ": sections=" + sections + " withFluid=" + withFluid
++                            + " recounted=" + checked + " mismatched=" + mismatched);
++                    }
++                }
++                default -> sender.sendMessage(this.getUsage());
++            }
++            return true;
++        }
++    }
++
++    // bytes of a SimpleBitStorage long[] for the given bits and entry count (0 bits: no array)
++    private static long meper$storageBytes(final int bits, final int entries) {
++        if (bits == 0) {
++            return 0L;
++        }
++        final int valuesPerLong = 64 / bits;
++        final long longs = (entries + valuesPerLong - 1) / valuesPerLong;
++        return 16L + longs * 8L;
++    }
++}

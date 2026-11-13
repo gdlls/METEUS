@@ -1,0 +1,144 @@
+--- a/net/minecraft/server/waypoints/ServerWaypointManager.java
++++ b/net/minecraft/server/waypoints/ServerWaypointManager.java
+@@ -19,6 +_,49 @@
+     private final Set<WaypointTransmitter> waypoints = new HashSet<>();
+     private final Set<ServerPlayer> players = new HashSet<>();
+     private final Table<ServerPlayer, WaypointTransmitter, WaypointTransmitter.Connection> connections = HashBasedTable.create();
++    // MEPER start - movement updates. Every movement packet used to update the mover's waypoint and every connection
++    // it receives (O(players) each, twice per move) and look up the locator bar game rule for each player.
++    // The world's flag is cached (ServerLevel sets it, MinecraftServer updates it when the rule changes) and movers
++    // are only updated when their block position changes: the locator bar shows a direction, not exact positions.
++    public volatile boolean meper$locatorBarEnabled = true;
++
++    public void meper$updateMovedReceiver(final ServerPlayer player) {
++        if (!this.meper$locatorBarEnabled) {
++            return;
++        }
++        final long block = player.blockPosition().asLong();
++        if (player.meper$lastWaypointReceiverBlock == block) {
++            return;
++        }
++        player.meper$lastWaypointReceiverBlock = block;
++        this.updatePlayer(player);
++    }
++
++    // Snapshot of (key, connection) pairs for one update pass. Vanilla copied the column/row into an ImmutableSet
++    // (hashing every entry) and walked Guava views for the difference; ~1-1.8% of the main thread with 40 moving
++    // players. Same visit order and the same lazy "no connection now" check for creations as vanilla.
++    private Object[] meper$pairs = new Object[64];
++    private boolean meper$pairsInUse;
++
++    private Object[] meper$pairsBuffer(final int pairs) {
++        if (this.meper$pairsInUse) {
++            return new Object[pairs << 1]; // re-entered from a connection callback, never shares the buffer
++        }
++        Object[] buffer = this.meper$pairs;
++        if (buffer.length < (pairs << 1)) {
++            this.meper$pairs = buffer = new Object[Math.max(pairs << 1, buffer.length << 1)];
++        }
++        this.meper$pairsInUse = true;
++        return buffer;
++    }
++
++    private void meper$releasePairs(final Object[] buffer, final int length) {
++        java.util.Arrays.fill(buffer, 0, length, null);
++        if (buffer == this.meper$pairs) {
++            this.meper$pairsInUse = false;
++        }
++    }
++    // MEPER end
+ 
+     @Override
+     public void trackWaypoint(WaypointTransmitter waypoint) {
+@@ -31,17 +_,34 @@
+ 
+     @Override
+     public void updateWaypoint(WaypointTransmitter waypoint) {
++        if (!this.meper$locatorBarEnabled) return; // MEPER - no connections can exist while the rule is off
+         if (this.waypoints.contains(waypoint)) {
+-            Map<ServerPlayer, WaypointTransmitter.Connection> map = Tables.transpose(this.connections).row(waypoint);
+-            SetView<ServerPlayer> set = Sets.difference(this.players, map.keySet());
+-
+-            for (Entry<ServerPlayer, WaypointTransmitter.Connection> entry : ImmutableSet.copyOf(map.entrySet())) {
+-                this.updateConnection(entry.getKey(), waypoint, entry.getValue());
+-            }
+-
+-            for (ServerPlayer serverPlayer : set) {
+-                this.createConnection(serverPlayer, waypoint);
+-            }
++            // MEPER start - snapshot without an ImmutableSet copy, see meper$pairs
++            final Set<ServerPlayer> receivers = this.connections.rowKeySet();
++            final Object[] pairs = this.meper$pairsBuffer(receivers.size());
++            int length = 0;
++            try {
++                for (final ServerPlayer receiver : receivers) {
++                    final WaypointTransmitter.Connection connection = this.connections.get(receiver, waypoint);
++                    if (connection != null) {
++                        pairs[length++] = receiver;
++                        pairs[length++] = connection;
++                    }
++                }
++
++                for (int i = 0; i < length; i += 2) {
++                    this.updateConnection((ServerPlayer)pairs[i], waypoint, (WaypointTransmitter.Connection)pairs[i + 1]);
++                }
++            } finally {
++                this.meper$releasePairs(pairs, length);
++            }
++
++            for (final ServerPlayer serverPlayer : this.players) {
++                if (!this.connections.contains(serverPlayer, waypoint)) { // vanilla's difference view, evaluated after the updates
++                    this.createConnection(serverPlayer, waypoint);
++                }
++            }
++            // MEPER end
+         }
+     }
+ 
+@@ -66,15 +_,28 @@
+ 
+     public void updatePlayer(ServerPlayer player) {
+         Map<WaypointTransmitter, WaypointTransmitter.Connection> map = this.connections.row(player);
+-        SetView<WaypointTransmitter> set = Sets.difference(this.waypoints, map.keySet());
+-
+-        for (Entry<WaypointTransmitter, WaypointTransmitter.Connection> entry : ImmutableSet.copyOf(map.entrySet())) {
+-            this.updateConnection(player, entry.getKey(), entry.getValue());
+-        }
+-
+-        for (WaypointTransmitter waypointTransmitter : set) {
+-            this.createConnection(player, waypointTransmitter);
+-        }
++        // MEPER start - snapshot without an ImmutableSet copy, see meper$pairs
++        final Object[] pairs = this.meper$pairsBuffer(map.size());
++        int length = 0;
++        try {
++            for (final Entry<WaypointTransmitter, WaypointTransmitter.Connection> entry : map.entrySet()) {
++                pairs[length++] = entry.getKey();
++                pairs[length++] = entry.getValue();
++            }
++
++            for (int i = 0; i < length; i += 2) {
++                this.updateConnection(player, (WaypointTransmitter)pairs[i], (WaypointTransmitter.Connection)pairs[i + 1]);
++            }
++        } finally {
++            this.meper$releasePairs(pairs, length);
++        }
++
++        for (final WaypointTransmitter waypointTransmitter : this.waypoints) {
++            if (!map.containsKey(waypointTransmitter)) { // vanilla's difference view, evaluated after the updates
++                this.createConnection(player, waypointTransmitter);
++            }
++        }
++        // MEPER end
+     }
+ 
+     public void removePlayer(ServerPlayer player) {
+@@ -102,7 +_,7 @@
+     }
+ 
+     private static boolean isLocatorBarEnabledFor(ServerPlayer player) {
+-        return player.level().getGameRules().get(GameRules.LOCATOR_BAR);
++        return player.level().getWaypointManager().meper$locatorBarEnabled; // MEPER - cached game rule
+     }
+ 
+     private void createConnection(ServerPlayer player, WaypointTransmitter waypoint) {

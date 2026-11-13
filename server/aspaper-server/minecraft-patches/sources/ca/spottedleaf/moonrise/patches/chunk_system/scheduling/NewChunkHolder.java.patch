@@ -1,6 +1,117 @@
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
-@@ -887,6 +_,12 @@
+@@ -503,19 +_,35 @@
+     /**
+      * contains the neighbours that this chunk generation is blocking on
+      */
+-    private final ReferenceLinkedOpenHashSet<NewChunkHolder> neighboursBlockingGenTask = new ReferenceLinkedOpenHashSet<>(4);
++    // MEPER start - only chunks taking part in generation use the two neighbour collections; every other holder (most of
++    // them, the ring around loaded areas) shares one empty instance that is never written. Reads, removes and clears are
++    // no-ops on an empty fastutil collection; the two writers below swap in a private instance first.
++    private static final ReferenceLinkedOpenHashSet<NewChunkHolder> MEPER_NO_BLOCKING_NEIGHBOURS = new ReferenceLinkedOpenHashSet<>(0);
++    private static final Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> MEPER_NO_WAITING_NEIGHBOURS = new Reference2ObjectLinkedOpenHashMap<>(0);
++    // MEPER end
++    private ReferenceLinkedOpenHashSet<NewChunkHolder> neighboursBlockingGenTask = MEPER_NO_BLOCKING_NEIGHBOURS; // MEPER - shared until first write
+ 
+     /**
+      * map of ChunkHolder -> Required Status for this chunk
+      */
+-    private final Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> neighboursWaitingForUs = new Reference2ObjectLinkedOpenHashMap<>();
++    private Reference2ObjectLinkedOpenHashMap<NewChunkHolder, ChunkStatus> neighboursWaitingForUs = MEPER_NO_WAITING_NEIGHBOURS; // MEPER - shared until first write
+ 
+     public void addGenerationBlockingNeighbour(final NewChunkHolder neighbour) {
++        // MEPER start - shared until first write
++        if (this.neighboursBlockingGenTask == MEPER_NO_BLOCKING_NEIGHBOURS) {
++            this.neighboursBlockingGenTask = new ReferenceLinkedOpenHashSet<>(4);
++        }
++        // MEPER end
+         this.neighboursBlockingGenTask.add(neighbour);
+     }
+ 
+     public void addWaitingNeighbour(final NewChunkHolder neighbour, final ChunkStatus requiredStatus) {
+         final boolean wasEmpty = this.neighboursWaitingForUs.isEmpty();
++        // MEPER start - shared until first write
++        if (this.neighboursWaitingForUs == MEPER_NO_WAITING_NEIGHBOURS) {
++            this.neighboursWaitingForUs = new Reference2ObjectLinkedOpenHashMap<>(4);
++        }
++        // MEPER end
+         this.neighboursWaitingForUs.put(neighbour, requiredStatus);
+         if (wasEmpty) {
+             this.checkUnload();
+@@ -688,6 +_,7 @@
+         final int now = --this.totalNeighboursUsingThisChunk;
+ 
+         if (now == 0) {
++            this.meper$touchProto(); // MEPER - delay proto release
+             this.checkUnload();
+         }
+ 
+@@ -696,11 +_,63 @@
+         }
+     }
+ 
++    // MEPER start - release fully generated chunks that only sit in the generation ring
++    // Ticket levels FULL+1..MAX exist so that generation can read neighbours. A chunk that was FULL and then
++    // dropped into that ring is read by nothing unless a neighbour generates, in which case the scheduler loads
++    // it again exactly like a holder whose ticket came back during an unload (see unloadStage3). Keeping it
++    // loaded until every ticket within MAX-FULL chunks was gone made each moving player hold a trail of full
++    // chunks out to view distance + 11, and kept every chunk ever loaded near a long-lived plugin ticket.
++    public static volatile boolean meperReleaseRingChunks = true;
++    public static volatile int meperRingKeepRadius = 1;
++    // Generating one chunk takes every chunk within 8 to structure_starts. Those partly generated neighbours then sat in
++    // the ring for as long as anything kept the generated chunk loaded (plugin-held arena cells, the lobby edge).
++    public static volatile boolean meperReleaseRingProtoChunks = true;
++    // A chunk generating near the frontier is needed again by its next neighbours; releasing it as soon as it went idle
++    // saved it and loaded it back over and over while players explored. Release only after it sat untouched this long.
++    public static volatile int meperProtoReleaseDelayTicks = 30 * 20;
++    private long meper$protoLastTouched = Long.MIN_VALUE / 2;
++    boolean meper$protoReleaseQueued;
++
++    // holds schedule lock: a generation step finished or the last neighbour stopped using this chunk
++    private void meper$touchProto() {
++        this.meper$protoLastTouched = this.scheduler.chunkHolderManager.meper$currentTick();
++    }
++
++    // holds schedule lock
++    void meper$recheckProtoRelease() {
++        this.meper$protoReleaseQueued = false;
++        this.checkUnload();
++    }
++
++    private boolean meper$canReleaseRingChunk() {
++        if (!meperReleaseRingChunks || this.oldTicketLevel <= ChunkHolderManager.FULL_LOADED_TICKET_LEVEL + meperRingKeepRadius) {
++            return false;
++        }
++        final ChunkAccess chunk = this.currentChunk;
++        if (chunk instanceof LevelChunk) {
++            return this.currentGenStatus == ChunkStatus.FULL;
++        }
++        // isSafeToUnload still refuses while a neighbour generates against it or more generation was requested
++        if (!meperReleaseRingProtoChunks || this.currentGenStatus == null
++            || !(chunk instanceof net.minecraft.world.level.chunk.ProtoChunk) || chunk instanceof net.minecraft.world.level.chunk.ImposterProtoChunk) {
++            return false;
++        }
++        if (this.scheduler.chunkHolderManager.meper$currentTick() - this.meper$protoLastTouched >= meperProtoReleaseDelayTicks) {
++            return true;
++        }
++        if (!this.meper$protoReleaseQueued) {
++            this.meper$protoReleaseQueued = true;
++            this.scheduler.chunkHolderManager.meper$queueProtoRelease(this);
++        }
++        return false;
++    }
++    // MEPER end
++
+     // must hold scheduling lock
+     // returns string reason for why chunk should remain loaded, null otherwise
+     public final String isSafeToUnload() {
+         // is ticket level below threshold?
+-        if (this.oldTicketLevel <= ChunkHolderManager.MAX_TICKET_LEVEL) {
++        if (this.oldTicketLevel <= ChunkHolderManager.MAX_TICKET_LEVEL && !this.meper$canReleaseRingChunk()) { // MEPER - ring chunks may release their data
+             return "ticket_level";
+         }
+ 
+@@ -887,7 +_,15 @@
              }
  
              if (chunk instanceof LevelChunk levelChunk) {
@@ -11,8 +122,11 @@
 +                }
 +                //ASP end
                  this.world.unload(levelChunk);
++                // MEPER - snapshot already taken by saveChunk; drop palettes, block entities, ticks, and light
++                levelChunk.meperDetachAfterUnload();
              }
  
+             this.asyncCompleteUnloadTask(MoonriseRegionFileIO.RegionFileType.CHUNK_DATA, chunkWrite[0]);
 @@ -896,8 +_,11 @@
          // unload entity data
          if (entityChunk != null) {
@@ -27,16 +141,206 @@
              if (entityChunk.unload()) {
                  final ReentrantAreaLock.Node schedulingLock = this.scheduler.schedulingLockArea.lock(this.chunkX, this.chunkZ);
                  try {
-@@ -1682,6 +_,12 @@
-         boolean canSaveChunk = !forceNoSaveChunk && (chunk != null && ((shutdown || chunk instanceof LevelChunk) && chunk.isUnsaved()));
+@@ -908,6 +_,7 @@
+                 }
+             } else {
+                 ((ChunkSystemServerLevel)this.world).moonrise$getEntityLookup().entitySectionUnload(this.chunkX, this.chunkZ);
++                entityChunk.meperDetachIfEmpty();
+             }
+             // we need to delay the callback until after determining transience, otherwise a potential loader could
+             // set entityChunk before we do
+@@ -924,6 +_,7 @@
+             if (poiChunk.isLoaded()) {
+                 ((ChunkSystemPoiManager)this.world.getPoiManager()).moonrise$onUnload(CoordinateUtils.getChunkKey(this.chunkX, this.chunkZ));
+             }
++            poiChunk.meperDetachAfterUnload();
+             this.asyncCompleteUnloadTask(MoonriseRegionFileIO.RegionFileType.POI_DATA, poiWrite[0]);
+         }
+     }
+@@ -939,9 +_,23 @@
+             return false;
+         }
+ 
++        // MEPER start - a released ring chunk keeps its holder while a ticket still reaches it; the
++        // ticket propagator only creates holders on level changes, so removing it here would orphan the level
++        if (this.oldTicketLevel <= ChunkHolderManager.MAX_TICKET_LEVEL) {
++            return false;
++        }
++        // MEPER end
++
+         return this.isSafeToUnload() == null;
+     }
+ 
++    // MEPER start - unloadStage3 kept this holder only because a ticket still reaches it
++    boolean meper$keptOnlyForTicketLevel() {
++        return this.oldTicketLevel <= ChunkHolderManager.MAX_TICKET_LEVEL
++            && this.entityChunk == null && this.poiChunk == null && this.currentChunk == null;
++    }
++    // MEPER end
++
+     private void cancelGenTask() {
+         if (this.generationTask != null) {
+             this.generationTask.cancel();
+@@ -956,7 +_,7 @@
+                         neighbour.checkUnload();
+                     }
+                 }
+-                this.neighboursBlockingGenTask.clear();
++                this.neighboursBlockingGenTask = MEPER_NO_BLOCKING_NEIGHBOURS; // MEPER - drop the private instance instead of clearing it
+                 this.checkUnload();
+             }
+         }
+@@ -1050,7 +_,7 @@
+             }
+         }
+ 
+-        if (oldUnloaded != newUnloaded) {
++        if (oldUnloaded != newUnloaded || oldLevel > ChunkHolderManager.FULL_LOADED_TICKET_LEVEL || newLevel > ChunkHolderManager.FULL_LOADED_TICKET_LEVEL) { // MEPER - ring chunks can become releasable without crossing MAX
+             this.checkUnload();
+         }
+ 
+@@ -1192,6 +_,21 @@
+ 
+     private void updateCurrentState(final FullChunkStatus to) {
+         this.currentFullChunkStatus = to;
++        // MEPER start - block entity tickers read this flag instead of walking chunk -> holder -> status each tick
++        if (this.currentChunk instanceof LevelChunk levelChunk) {
++            final boolean blockTicking = to.isOrAfter(FullChunkStatus.BLOCK_TICKING);
++            levelChunk.meper$blockTicking = blockTicking;
++            if (blockTicking) {
++                levelChunk.meper$unparkTickers();
++            }
++        }
++        if (to.isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
++            // scheduled tick containers of this chunk that came due while it did not block tick (LevelTicks parks them)
++            final long chunkKey = CoordinateUtils.getChunkKey(this.chunkX, this.chunkZ);
++            this.world.getBlockTicks().meper$unpark(chunkKey);
++            this.world.getFluidTicks().meper$unpark(chunkKey);
++        }
++        // MEPER end
+     }
+ 
+     // only to be called on the main thread, no locks need to be held
+@@ -1278,6 +_,7 @@
+                     if (current.isOrAfter(FullChunkStatus.BLOCK_TICKING) && !pending.isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
+                         this.changeEntityChunkStatus(FullChunkStatus.FULL);
+                         PlatformHooks.get().onChunkNotTicking(chunk, this.vanillaChunkHolder);
++                        chunk.meper$releaseTickingBlockLists(); // MEPER - random tick positions only exist while the chunk random-ticks
+                         this.updateCurrentState(FullChunkStatus.FULL);
+                     }
+ 
+@@ -1326,10 +_,16 @@
+         return this.requestedGenStatus;
+     }
+ 
+-    private final Reference2ObjectOpenHashMap<ChunkStatus, List<Consumer<ChunkAccess>>> statusWaiters = new Reference2ObjectOpenHashMap<>();
++    private Reference2ObjectOpenHashMap<ChunkStatus, List<Consumer<ChunkAccess>>> statusWaiters; // MEPER - created on the first waiter; most holders never have one
+ 
+     void addStatusConsumer(final ChunkStatus status, final Consumer<ChunkAccess> consumer) {
+-        this.statusWaiters.computeIfAbsent(status, (final ChunkStatus keyInMap) -> {
++        // MEPER start - created on the first waiter
++        Reference2ObjectOpenHashMap<ChunkStatus, List<Consumer<ChunkAccess>>> statusWaiters = this.statusWaiters;
++        if (statusWaiters == null) {
++            statusWaiters = this.statusWaiters = new Reference2ObjectOpenHashMap<>(2);
++        }
++        statusWaiters.computeIfAbsent(status, (final ChunkStatus keyInMap) -> {
++        // MEPER end
+             return new ArrayList<>(4);
+         }).add(consumer);
+     }
+@@ -1343,7 +_,7 @@
+ 
+     private void completeStatusConsumers0(final ChunkStatus status, final ChunkAccess chunk) {
+         final List<Consumer<ChunkAccess>> consumers;
+-        consumers = this.statusWaiters.remove(status);
++        consumers = this.statusWaiters == null ? null : this.statusWaiters.remove(status); // MEPER - created on the first waiter
+ 
+         if (consumers == null) {
+             return;
+@@ -1361,17 +_,23 @@
+         }, Priority.HIGHEST);
+     }
+ 
+-    private final Reference2ObjectOpenHashMap<FullChunkStatus, List<Consumer<LevelChunk>>> fullStatusWaiters = new Reference2ObjectOpenHashMap<>();
++    private Reference2ObjectOpenHashMap<FullChunkStatus, List<Consumer<LevelChunk>>> fullStatusWaiters; // MEPER - created on the first waiter; most holders never have one
+ 
+     void addFullStatusConsumer(final FullChunkStatus status, final Consumer<LevelChunk> consumer) {
+-        this.fullStatusWaiters.computeIfAbsent(status, (final FullChunkStatus keyInMap) -> {
++        // MEPER start - created on the first waiter
++        Reference2ObjectOpenHashMap<FullChunkStatus, List<Consumer<LevelChunk>>> fullStatusWaiters = this.fullStatusWaiters;
++        if (fullStatusWaiters == null) {
++            fullStatusWaiters = this.fullStatusWaiters = new Reference2ObjectOpenHashMap<>(2);
++        }
++        fullStatusWaiters.computeIfAbsent(status, (final FullChunkStatus keyInMap) -> {
++        // MEPER end
+             return new ArrayList<>(4);
+         }).add(consumer);
+     }
+ 
+     private void completeFullStatusConsumers(FullChunkStatus status, final LevelChunk chunk) {
+         final List<Consumer<LevelChunk>> consumers;
+-        consumers = this.fullStatusWaiters.remove(status);
++        consumers = this.fullStatusWaiters == null ? null : this.fullStatusWaiters.remove(status); // MEPER - created on the first waiter
+ 
+         if (consumers == null) {
+             return;
+@@ -1451,7 +_,7 @@
+                         chunkHolder.checkUnload();
+                     }
+                 }
+-                this.neighboursWaitingForUs.clear();
++                this.neighboursWaitingForUs = MEPER_NO_WAITING_NEIGHBOURS; // MEPER - drop the private instance instead of clearing it
+             }
+             // reset priority, we have nothing left to generate to
+             this.setPriority(null);
+@@ -1461,6 +_,7 @@
+ 
+         this.currentChunk = newChunk;
+         this.currentGenStatus = newStatus;
++        this.meper$touchProto(); // MEPER - delay proto release
+         final ChunkCompletion completion = new ChunkCompletion(newChunk, newStatus);
+         CHUNK_COMPLETION_ARRAY_HANDLE.setVolatile(this.chunkCompletions, newStatus.getIndex(), completion);
+         this.lastChunkCompletion = completion;
+@@ -1683,6 +_,12 @@
          boolean canSavePOI = !forceNoSaveChunk && (poi != null && poi.isDirty());
          boolean canSaveEntities = entities != null;
-+
+ 
 +        //ASP start - prevent saving
 +        if(world instanceof com.infernalsuite.asp.level.SlimeLevelInstance) {
 +            canSaveEntities = false;
 +        }
 +        //ASP end - prevent saving
- 
++
          if (canSaveChunk) {
              canSaveChunk = this.saveChunk(chunk, false, null);
+         }
+@@ -1704,6 +_,9 @@
+     }
+ 
+     private boolean saveChunk(final ChunkAccess chunk, final boolean unloading, final Completable<CompoundTag>[] chunkSave) {
++        if (io.papermc.paper.util.MeperWorldLifecycle.isDisposable(this.world)) {
++            return false;
++        }
+         if (!chunk.isUnsaved()) {
+             return false;
+         }
+@@ -1754,6 +_,9 @@
+ 
+     private boolean lastEntitySaveNull;
+     private boolean saveEntities(final ChunkEntitySlices entities, final boolean unloading, final Completable<CompoundTag>[] entitySave) {
++        if (io.papermc.paper.util.MeperWorldLifecycle.isDisposable(this.world)) {
++            return false;
++        }
+         try {
+             if (entities.isTransient()) {
+                 if (!unloading) {
+@@ -1810,6 +_,9 @@
+ 
+     private boolean lastPoiSaveNull;
+     private boolean savePOI(final PoiChunk poi, final boolean unloading, final Completable<CompoundTag>[] poiSave) {
++        if (io.papermc.paper.util.MeperWorldLifecycle.isDisposable(this.world)) {
++            return false;
++        }
+         try {
+             final CompoundTag save = poi.save();
+             poi.setDirty(false);

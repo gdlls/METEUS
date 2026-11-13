@@ -1,0 +1,46 @@
+--- a/net/minecraft/world/entity/projectile/ProjectileUtil.java
++++ b/net/minecraft/world/entity/projectile/ProjectileUtil.java
+@@ -6,6 +_,7 @@
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.function.Predicate;
++import net.minecraft.server.level.ServerPlayer;
+ import net.minecraft.util.Mth;
+ import net.minecraft.world.InteractionHand;
+ import net.minecraft.world.entity.Entity;
+@@ -152,8 +_,17 @@
+         double d = Double.MAX_VALUE;
+         Optional<Vec3> optional = Optional.empty();
+         Entity entity = null;
++        // Paper start - filter hidden targets from projectile hits
++        Entity owner = source instanceof Projectile projectile ? projectile.getOwner() : null;
++        ServerPlayer shooter = owner instanceof ServerPlayer sp ? sp : null;
++        // Paper end
+ 
+         for (Entity entity1 : level.getEntities(source, boundingBox, filter)) {
++            // Paper start - filter hidden targets from projectile hits
++            if (shooter != null && entity1 instanceof ServerPlayer targetPlayer && !shooter.canSee(targetPlayer)) {
++                continue;
++            }
++            // Paper end
+             AABB aabb = entity1.getBoundingBox().inflate(margin);
+             Optional<Vec3> optional1 = aabb.clip(startVec, endVec);
+             if (optional1.isPresent()) {
+@@ -189,8 +_,17 @@
+         boolean includeFromEntity
+     ) {
+         List<EntityHitResult> list = new ArrayList<>();
++        // Paper start - filter hidden targets from projectile hits
++        Entity owner = source instanceof Projectile projectile ? projectile.getOwner() : null;
++        ServerPlayer shooter = owner instanceof ServerPlayer sp ? sp : null;
++        // Paper end
+ 
+         for (Entity entity : level.getEntities(source, boundingBox, filter)) {
++            // Paper start - filter hidden targets from projectile hits
++            if (shooter != null && entity instanceof ServerPlayer targetPlayer && !shooter.canSee(targetPlayer)) {
++                continue;
++            }
++            // Paper end
+             AABB boundingBox1 = entity.getBoundingBox();
+             if (includeFromEntity && boundingBox1.contains(startVec)) {
+                 list.add(new EntityHitResult(entity, startVec));

@@ -1,0 +1,79 @@
+--- a/net/minecraft/commands/Commands.java
++++ b/net/minecraft/commands/Commands.java
+@@ -459,7 +_,25 @@
+         ExecutionContext<CommandSourceStack> executionContext = CURRENT_EXECUTION_CONTEXT.get();
+         boolean flag = executionContext == null;
+         if (flag) {
+-            GameRules gameRules = source.getLevel().getGameRules();
++            // MEPER start - Guard against null level when commands execute before overworld loads or during dimension transitions
++            net.minecraft.server.level.ServerLevel level = source.getLevel();
++            GameRules gameRules = null;
++            if (level != null) {
++                gameRules = level.getGameRules();
++            } else if (source.getServer() != null) {
++                if (source.getServer().overworld() != null) {
++                    gameRules = source.getServer().overworld().getGameRules();
++                } else if (source.getServer().getWorldData() != null) {
++                    gameRules = source.getServer().getWorldData().getGameRules();
++                    if (gameRules == null) {
++                        gameRules = new GameRules(source.getServer().getWorldData().enabledFeatures());
++                    }
++                }
++            }
++            if (gameRules == null) {
++                gameRules = new GameRules(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
++            }
++            // MEPER end
+             int max = Math.max(1, gameRules.get(GameRules.MAX_COMMAND_SEQUENCE_LENGTH));
+             int i = gameRules.get(GameRules.MAX_COMMAND_FORKS);
+ 
+@@ -490,16 +_,23 @@
+         COMMAND_SENDING_POOL.execute(() -> this.sendAsync(player, commandNodes));
+     }
+ 
+-    // Fixed pool, but with discard policy
+-    public static final java.util.concurrent.ExecutorService COMMAND_SENDING_POOL = new java.util.concurrent.ThreadPoolExecutor(
+-        2, 2, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
+-        new java.util.concurrent.LinkedBlockingQueue<>(),
+-        new com.google.common.util.concurrent.ThreadFactoryBuilder()
+-            .setNameFormat("Paper Async Command Builder Thread Pool - %1$d")
+-            .setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(net.minecraft.server.MinecraftServer.LOGGER))
+-            .build(),
+-        new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy()
+-    );
++    // Heap-aware parallelism with bounded backpressure; never silently drop a player's command tree.
++    private static java.util.concurrent.ThreadPoolExecutor createCommandSendingPool() {
++        int threads = Math.max(2, io.papermc.paper.util.MeperHardwareProfile.getRecommendedAsyncThreads());
++        java.util.concurrent.ThreadPoolExecutor executor = new java.util.concurrent.ThreadPoolExecutor(
++            threads, threads, 60L, java.util.concurrent.TimeUnit.SECONDS,
++            new java.util.concurrent.ArrayBlockingQueue<>(2048),
++            new com.google.common.util.concurrent.ThreadFactoryBuilder()
++                .setNameFormat("Paper Async Command Builder Thread Pool - %1$d")
++                .setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(net.minecraft.server.MinecraftServer.LOGGER))
++                .build(),
++            new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy()
++        );
++        executor.allowCoreThreadTimeOut(true);
++        return executor;
++    }
++
++    public static final java.util.concurrent.ExecutorService COMMAND_SENDING_POOL = createCommandSendingPool();
+ 
+     private void sendAsync(ServerPlayer player, java.util.Collection<CommandNode<CommandSourceStack>> dispatcherRootChildren) {
+         // Paper end - Perf: Async command map building
+@@ -522,6 +_,7 @@
+     private void runSync(ServerPlayer player, java.util.Collection<String> bukkit, RootCommandNode<CommandSourceStack> rootCommandNode) {
+         // Paper end - Perf: Async command map building
+         new com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent<CommandSourceStack>(player.getBukkitEntity(), (RootCommandNode) rootCommandNode, true).callEvent(); // Paper - Brigadier API
++        if (org.bukkit.event.player.PlayerCommandSendEvent.getHandlerList().getRegisteredListeners().length > 0) { // Gale - Purpur - skip PlayerCommandSendEvent if there are no listeners
+         org.bukkit.event.player.PlayerCommandSendEvent event = new org.bukkit.event.player.PlayerCommandSendEvent(player.getBukkitEntity(), new java.util.LinkedHashSet<>(bukkit));
+         event.getPlayer().getServer().getPluginManager().callEvent(event);
+ 
+@@ -532,6 +_,7 @@
+             }
+         }
+         // CraftBukkit end
++        } // Gale - Purpur - skip PlayerCommandSendEvent if there are no listeners
+         player.connection.send(new ClientboundCommandsPacket(rootCommandNode, COMMAND_NODE_INSPECTOR));
+     }
+ 

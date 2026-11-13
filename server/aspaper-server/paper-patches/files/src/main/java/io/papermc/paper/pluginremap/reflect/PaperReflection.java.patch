@@ -1,0 +1,64 @@
+--- a/src/main/java/io/papermc/paper/pluginremap/reflect/PaperReflection.java
++++ b/src/main/java/io/papermc/paper/pluginremap/reflect/PaperReflection.java
+@@ -11,7 +_,6 @@
+ import java.security.ProtectionDomain;
+ import java.util.Map;
+ import java.util.Objects;
+-import java.util.stream.Collectors;
+ import org.checkerframework.checker.nullness.qual.NonNull;
+ import org.checkerframework.checker.nullness.qual.Nullable;
+ import org.checkerframework.framework.qual.DefaultQualifier;
+@@ -29,25 +_,27 @@
+     private final DefineClassReflectionProxy defineClassProxy;
+     private final Map<String, ObfHelper.ClassMapping> mappingsByMojangName;
+     private final Map<String, ObfHelper.ClassMapping> mappingsByObfName;
+-    // Reflection does not care about method return values, so this map removes the return value descriptor from the key
+-    private final Map<String, Map<String, String>> strippedMethodMappings;
++    // Reflection does not care about method return values, so the stripped method maps remove the return value descriptor
++    // from the key. MEPER - looked up per class (ClassMapping builds its maps on first use) instead of a map over all classes
+ 
+     PaperReflection() {
+         this.defineClassProxy = DefineClassReflectionProxy.create(PaperReflection::processClass);
+         if (!MappingEnvironment.hasMappings()) {
+             this.mappingsByMojangName = Map.of();
+             this.mappingsByObfName = Map.of();
+-            this.strippedMethodMappings = Map.of();
+             return;
+         }
+         final ObfHelper obfHelper = ObfHelper.INSTANCE;
+         this.mappingsByMojangName = Objects.requireNonNull(obfHelper.mappingsByMojangName(), "mappingsByMojangName");
+         this.mappingsByObfName = Objects.requireNonNull(obfHelper.mappingsByObfName(), "mappingsByObfName");
+-        this.strippedMethodMappings = this.mappingsByMojangName.entrySet().stream().collect(Collectors.toUnmodifiableMap(
+-            Map.Entry::getKey,
+-            entry -> entry.getValue().strippedMethods()
+-        ));
+-    }
++    }
++
++    // MEPER start
++    private @Nullable Map<String, String> strippedMethodMappings(final Class<?> clazz) {
++        final ObfHelper.@Nullable ClassMapping mapping = this.mappingsByMojangName.get(clazz.getName());
++        return mapping != null ? mapping.strippedMethods() : null;
++    }
++    // MEPER end
+ 
+     @Override
+     protected String mapClassName(final String name) {
+@@ -57,7 +_,7 @@
+ 
+     @Override
+     protected String mapDeclaredMethodName(final Class<?> clazz, final String name, final Class<?> @Nullable ... parameterTypes) {
+-        final @Nullable Map<String, String> mapping = this.strippedMethodMappings.get(clazz.getName());
++        final @Nullable Map<String, String> mapping = this.strippedMethodMappings(clazz); // MEPER
+         if (mapping == null) {
+             return name;
+         }
+@@ -86,7 +_,7 @@
+     }
+ 
+     private @Nullable String findMappedMethodName(final Class<?> clazz, final String name, final Class<?> @Nullable ... parameterTypes) {
+-        final Map<String, String> map = this.strippedMethodMappings.get(clazz.getName());
++        final @Nullable Map<String, String> map = this.strippedMethodMappings(clazz); // MEPER
+         @Nullable String mapped = null;
+         if (map != null) {
+             mapped = map.get(strippedMethodKey(name, parameterTypes));

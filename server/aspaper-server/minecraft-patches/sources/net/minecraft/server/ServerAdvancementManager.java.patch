@@ -1,0 +1,49 @@
+--- a/net/minecraft/server/ServerAdvancementManager.java
++++ b/net/minecraft/server/ServerAdvancementManager.java
+@@ -31,18 +_,45 @@
+         this.registries = registries;
+     }
+ 
++    // MEPER start - "minecraft:story/*" style entries in spigot.yml advancements.disabled. Each disabled
++    // advancement is never loaded, so it costs no per-player progress, criterion listeners or trigger checks.
++    private static boolean meper$disabledByPrefix(final String id) {
++        for (final String entry : org.spigotmc.SpigotConfig.disabledAdvancements) {
++            if (entry.length() > 1 && entry.charAt(entry.length() - 1) == '*' && id.regionMatches(0, entry, 0, entry.length() - 1)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    // Spigot's advancements.disabled check, shared with PlayerAdvancements so it can skip saved progress quietly
++    public static boolean meper$isDisabled(final Identifier identifier) {
++        return org.spigotmc.SpigotConfig.disabledAdvancements != null && (org.spigotmc.SpigotConfig.disabledAdvancements.contains("*") || org.spigotmc.SpigotConfig.disabledAdvancements.contains(identifier.toString()) || org.spigotmc.SpigotConfig.disabledAdvancements.contains(identifier.getNamespace()) || meper$disabledByPrefix(identifier.toString()));
++    }
++    // MEPER end
++
+     @Override
+     protected void apply(Map<Identifier, Advancement> object, ResourceManager resourceManager, ProfilerFiller profiler) {
+         Builder<Identifier, AdvancementHolder> builder = ImmutableMap.builder();
++        final Map<Identifier, Advancement> loaded = new java.util.LinkedHashMap<>(); // MEPER - recipe unlocks without per-player advancements
+         object.forEach((identifier, advancement) -> {
+             // Spigot start
+-            if (org.spigotmc.SpigotConfig.disabledAdvancements != null && (org.spigotmc.SpigotConfig.disabledAdvancements.contains("*") || org.spigotmc.SpigotConfig.disabledAdvancements.contains(identifier.toString()) || org.spigotmc.SpigotConfig.disabledAdvancements.contains(identifier.getNamespace()))) {
++            if (meper$isDisabled(identifier)) { // MEPER - prefix entries
+                 return;
+             }
+             // Spigot end
++            loaded.put(identifier, advancement); // MEPER - recipe unlocks without per-player advancements
++        });
++        // MEPER start - recipe unlocks without per-player advancements
++        io.papermc.paper.util.MeperRecipeUnlocks.extract(loaded);
++        if (io.papermc.paper.util.MeperRecipeUnlocks.size() > 0) {
++            LOGGER.info("Serving {} recipe-unlock advancements from a shared index", io.papermc.paper.util.MeperRecipeUnlocks.size());
++        }
++        loaded.forEach((identifier, advancement) -> {
+             this.validate(identifier, advancement);
+             builder.put(identifier, new AdvancementHolder(identifier, advancement));
+         });
++        // MEPER end
+         this.advancements = new java.util.HashMap<>(builder.buildOrThrow()); // CraftBukkit - SPIGOT-7734: mutable
+         AdvancementTree advancementTree = new AdvancementTree();
+         advancementTree.addAll(this.advancements.values());

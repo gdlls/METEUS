@@ -1,0 +1,131 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/util/OrderedAsyncSavesTestSuite.java
+@@ -1,0 +_,128 @@
++package io.papermc.paper.util;
++
++import java.util.ArrayList;
++import java.util.List;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++
++@Normal
++class OrderedAsyncSavesTestSuite {
++
++    @Test
++    void olderTaskRunningLastDoesNotOverwriteNewerSnapshot() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("player", "v1", (k, v) -> written.add(v));
++        saves.submit("player", "v2", (k, v) -> written.add(v));
++        assertSame("v2", saves.getPending("player"));
++
++        // the IO pool is multi-threaded: run the newer task first, then the stale one
++        queued.get(1).run();
++        queued.get(0).run();
++
++        assertEquals(List.of("v2"), written);
++        assertNull(saves.getPending("player"));
++    }
++
++    @Test
++    void pendingSnapshotIsVisibleUntilWritten() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("k", "data", (k, v) -> written.add(v));
++        assertSame("data", saves.getPending("k"));
++        queued.get(0).run();
++        assertNull(saves.getPending("k"));
++        assertEquals(List.of("data"), written);
++    }
++
++    @Test
++    void flushWritesPendingOnceAndLateTaskIsSkipped() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("a", "x", (k, v) -> written.add(v));
++        saves.flushAll((k, v) -> written.add(v));
++        queued.get(0).run(); // already flushed
++
++        assertEquals(List.of("x"), written);
++    }
++
++    @Test
++    void writeNowReplacesAnOlderPendingSnapshot() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("a", "old", (k, v) -> written.add(v));
++        saves.writeNow("a", "new", (k, v) -> written.add(v));
++        queued.get(0).run();
++
++        assertEquals(List.of("new"), written);
++        assertNull(saves.getPending("a"));
++    }
++
++    @Test
++    void shutdownPublishesThenFlushesTheNewestSnapshot() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("a", "old", (k, v) -> written.add(v));
++        saves.submit("a", "final", (k, v) -> written.add(v));
++        saves.writeNow("a", "final", (k, v) -> written.add(v));
++        queued.get(0).run();
++        queued.get(1).run();
++
++        assertEquals(List.of("final"), written);
++        assertNull(saves.getPending("a"));
++    }
++
++    @Test
++    void writeNowLeavesTheSnapshotPendingWhenTheWriterThrows() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        final List<String> written = new ArrayList<>();
++
++        saves.submit("a", "old", (k, v) -> written.add(v));
++        assertThrows(IllegalStateException.class, () -> saves.writeNow("a", "kept", (k, v) -> {
++            throw new IllegalStateException("disk");
++        }));
++        assertSame("kept", saves.getPending("a"));
++        assertEquals(List.of(), written);
++
++        queued.get(0).run();
++        assertSame("kept", saves.getPending("a"));
++        assertEquals(List.of(), written);
++    }
++
++    @Test
++    void writeNowWithNothingPendingKeepsTheValueWhenTheWriterThrows() {
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(Runnable::run);
++        assertThrows(IllegalStateException.class, () -> saves.writeNow("a", "kept", (k, v) -> {
++            throw new IllegalStateException("disk");
++        }));
++        assertSame("kept", saves.getPending("a"));
++    }
++
++    @Test
++    void writeIfLatestKeepsPendingWhenWriterThrows() {
++        final List<Runnable> queued = new ArrayList<>();
++        final OrderedAsyncSaves<String, String> saves = new OrderedAsyncSaves<>(queued::add);
++        saves.submit("a", "kept", (k, v) -> {
++            throw new IllegalStateException("disk");
++        });
++        assertSame("kept", saves.getPending("a"));
++        assertThrows(IllegalStateException.class, () -> queued.get(0).run());
++        assertSame("kept", saves.getPending("a"));
++    }
++}

@@ -1,0 +1,137 @@
+--- a/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/list/ShortList.java
+@@ -5,10 +_,13 @@
+ 
+ public final class ShortList {
+ 
+-    private final Short2ShortOpenHashMap map = new Short2ShortOpenHashMap();
+-    {
+-        this.map.defaultReturnValue(Short.MIN_VALUE);
+-    }
++    // MEPER start - one ShortList exists per chunk section (random ticking positions), so the index map is
++    // only built once the list is large enough for a linear scan to cost more than a hash lookup. Most
++    // sections hold zero or a handful of ticking blocks and never allocate the map or its two arrays.
++    private static final int MAP_THRESHOLD = 32;
++
++    private Short2ShortOpenHashMap map;
++    // MEPER end
+ 
+     private static final short[] EMPTY_LIST = new short[0];
+ 
+@@ -31,16 +_,60 @@
+         if (byIndex.length < len) {
+             this.byIndex = Arrays.copyOf(byIndex, len);
+         }
+-        this.map.ensureCapacity(len);
+-    }
++        // MEPER start
++        if (len > MAP_THRESHOLD) {
++            this.buildMap(len);
++        }
++        // MEPER end
++    }
++
++    // MEPER start
++    private void buildMap(final int expected) {
++        Short2ShortOpenHashMap map = this.map;
++        if (map == null) {
++            map = this.map = new Short2ShortOpenHashMap(Math.max(expected, MAP_THRESHOLD * 2));
++            map.defaultReturnValue(Short.MIN_VALUE);
++            final short[] list = this.byIndex;
++            for (int i = 0, len = (int)this.count; i < len; ++i) {
++                map.put(list[i], (short)i);
++            }
++        } else {
++            map.ensureCapacity(expected);
++        }
++    }
++
++    private int indexOfLinear(final short value) {
++        final short[] list = this.byIndex;
++        for (int i = 0, len = (int)this.count; i < len; ++i) {
++            if (list[i] == value) {
++                return i;
++            }
++        }
++        return -1;
++    }
++    // MEPER end
+ 
+     public boolean add(final short value) {
+         final int count = (int)this.count;
+-        final short currIndex = this.map.putIfAbsent(value, (short)count);
++        // MEPER start
++        Short2ShortOpenHashMap map = this.map;
++        if (map == null) {
++            if (this.indexOfLinear(value) >= 0) {
++                return false; // already in this list
++            }
++            if (count >= MAP_THRESHOLD) {
++                this.buildMap(count + 1);
++                map = this.map;
++                map.put(value, (short)count);
++            }
++        } else {
++        // MEPER end
++        final short currIndex = map.putIfAbsent(value, (short)count);
+ 
+         if (currIndex != Short.MIN_VALUE) {
+             return false; // already in this list
+         }
++        } // MEPER
+ 
+         short[] list = this.byIndex;
+ 
+@@ -56,26 +_,46 @@
+     }
+ 
+     public boolean remove(final short value) {
+-        final short index = this.map.remove(value);
+-        if (index == Short.MIN_VALUE) {
+-            return false;
++        // MEPER start
++        final Short2ShortOpenHashMap map = this.map;
++        final short index;
++        if (map == null) {
++            final int found = this.indexOfLinear(value);
++            if (found < 0) {
++                return false;
++            }
++            index = (short)found;
++        } else {
++            index = map.remove(value);
++            if (index == Short.MIN_VALUE) {
++                return false;
++            }
+         }
++        // MEPER end
+ 
+         // move the entry at the end to this index
+         final short endIndex = --this.count;
+         final short end = this.byIndex[endIndex];
+-        if (index != endIndex) {
++        if (index != endIndex && map != null) { // MEPER - no index map while the list is small
+             // not empty after this call
+-            this.map.put(end, index);
++            map.put(end, index);
+         }
+         this.byIndex[(int)index] = end;
+         this.byIndex[(int)endIndex] = (short)0;
+ 
++        // MEPER start - reclaim memory when emptied
++        if (this.count == 0) {
++            this.byIndex = EMPTY_LIST;
++            this.map = null;
++        }
++        // MEPER end
++
+         return true;
+     }
+ 
+     public void clear() {
+         this.count = (short)0;
+-        this.map.clear();
++        this.byIndex = EMPTY_LIST;
++        this.map = null; // MEPER
+     }
+ }

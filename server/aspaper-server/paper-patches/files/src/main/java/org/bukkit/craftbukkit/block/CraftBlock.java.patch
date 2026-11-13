@@ -1,0 +1,42 @@
+--- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
++++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
+@@ -177,6 +_,16 @@
+     @Override
+     public void setType(Material type, boolean applyPhysics) {
+         Preconditions.checkArgument(type != null, "Material cannot be null");
++        // MEPER start - setType fast path: use the block's default state directly instead of allocating a CraftBlockData
++        // wrapper per call (bulk builders such as arena/wall generation call this hundreds of thousands of times)
++        if (type.isBlock() && !type.isLegacy()) {
++            final net.minecraft.world.level.block.Block block = CraftBlockType.bukkitToMinecraft(type);
++            if (block != null) {
++                this.setBlockState(block.defaultBlockState(), applyPhysics);
++                return;
++            }
++        }
++        // MEPER end
+         this.setBlockData(type.createBlockData(), applyPhysics);
+     }
+ 
+@@ -209,19 +_,12 @@
+         if (applyPhysics) {
+             return world.setBlock(pos, newState, net.minecraft.world.level.block.Block.UPDATE_ALL);
+         } else {
+-            boolean success = world.setBlock(pos, newState,
++            // UPDATE_CLIENTS already makes Level#setBlock notify clients. An extra
++            // sendBlockUpdated here duplicated every packet for bulk no-physics edits.
++            return world.setBlock(pos, newState,
+                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS |
+                     net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE |
+                     net.minecraft.world.level.block.Block.UPDATE_SKIP_ON_PLACE);
+-            if (success && world instanceof net.minecraft.world.level.Level) {
+-                world.getMinecraftWorld().sendBlockUpdated(
+-                    pos,
+-                    oldState,
+-                    newState,
+-                    net.minecraft.world.level.block.Block.UPDATE_ALL
+-                );
+-            }
+-            return success;
+         }
+     }
+ 

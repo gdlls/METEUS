@@ -1,0 +1,50 @@
+--- a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+@@ -96,6 +_,7 @@
+                 case 3:
+                     AbstractFurnaceBlockEntity.this.cookingTotalTime = value;
+             }
++            AbstractFurnaceBlockEntity.this.meper$wake(); // MEPER - burn or cook time set from outside
+         }
+ 
+         @Override
+@@ -153,6 +_,15 @@
+         return this.litTimeRemaining > 0;
+     }
+ 
++    // MEPER start - an unlit furnace with no cooking progress and an empty input or fuel slot does nothing when ticked
++    // (serverTick only acts when lit, when both slots hold items, or while progress decays). It sleeps until a slot is
++    // set or its data is loaded or set; in-place growth of a stack cannot fill an empty slot.
++    @Override
++    public boolean meper$canSleep() {
++        return this.litTimeRemaining <= 0 && this.cookingTimer == 0 && (this.items.get(0).isEmpty() || this.items.get(1).isEmpty());
++    }
++    // MEPER end
++
+     @Override
+     protected void loadAdditional(ValueInput input) {
+         super.loadAdditional(input);
+@@ -165,6 +_,7 @@
+         this.recipesUsed.clear();
+         this.recipesUsed.putAll(input.read("RecipesUsed", RECIPES_USED_CODEC).orElse(Map.of()));
+         this.cookSpeedMultiplier = input.getDoubleOr("Paper.CookSpeedMultiplier", 1); // Paper - cook speed multiplier API
++        this.meper$wake(); // MEPER - data applied to a live furnace (block state API, commands)
+     }
+ 
+     @Override
+@@ -403,6 +_,7 @@
+     @Override
+     protected void setItems(NonNullList<ItemStack> items) {
+         this.items = items;
++        this.meper$wake(); // MEPER
+     }
+ 
+     @Override
+@@ -410,6 +_,7 @@
+         ItemStack itemStack = this.items.get(index);
+         boolean flag = !stack.isEmpty() && ItemStack.isSameItemSameComponents(itemStack, stack);
+         this.items.set(index, stack);
++        this.meper$wake(); // MEPER - a slot was set
+         stack.limitSize(this.getMaxStackSize(stack));
+         if (index == 0 && !flag && this.level instanceof ServerLevel serverLevel) {
+             this.cookingTotalTime = getTotalCookTime(serverLevel, this, this.recipeType, this.cookSpeedMultiplier); // Paper - cook speed multiplier API

@@ -1,6 +1,26 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -105,6 +_,130 @@
+@@ -85,7 +_,7 @@
+             return "<null>";
+         }
+     };
+-    private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = Maps.newHashMap();
++    private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>(0); // Leaf - Optimise BlockEntities tickersInLevel // MEPER - 0 initial capacity
+     public boolean loaded;
+     public final ServerLevel level; // CraftBukkit - type
+     private @Nullable Supplier<FullChunkStatus> fullStatus;
+@@ -102,9 +_,141 @@
+     // Paper start
+     boolean loadedTicketLevel;
+     // Paper end
++    // MEPER start - sections with random-ticking blocks, see ServerLevel#optimiseRandomTick
++    public long meper$randomTickSectionMask;
++    public boolean meper$randomTickMaskValid;
++    public int meper$randomTickMaskAge;
++    // MEPER - random-ticking block count per section, built with the mask; the random tick loop reads these instead of
++    // loading each section object, and only touches a section when a tick lands in it
++    public short @Nullable [] meper$sectionTickingCounts;
++    // MEPER end
      // Paper start - rewrite chunk system
      private boolean postProcessingDone;
      private ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkAndHolder;
@@ -131,23 +151,346 @@
  
      @Override
      public final boolean moonrise$isPostProcessingDone() {
-@@ -379,10 +_,16 @@
+@@ -153,10 +_,10 @@
+     ) {
+         super(pos, data, level, PalettedContainerFactory.create(net.minecraft.server.MinecraftServer.getServer().registryAccess()), inhabitedTime, sections, blendingData); // Paper - Anti-Xray - The world isn't ready yet, use server singleton for registry
+         this.level = (ServerLevel) level; // CraftBukkit - type
+-        this.gameEventListenerRegistrySections = new Int2ObjectOpenHashMap<>();
++        this.gameEventListenerRegistrySections = new Int2ObjectOpenHashMap<>(0); // MEPER - 0 initial capacity
+ 
+         for (Heightmap.Types types : Heightmap.Types.values()) {
+-            if (ChunkStatus.FULL.heightmapsAfter().contains(types)) {
++            if (ChunkStatus.FULL.heightmapsAfter().contains(types) && !meper$lazyHeightmap(types)) { // MEPER
+                 this.heightmaps.put(types, new Heightmap(this, types));
+             }
+         }
+@@ -204,7 +_,7 @@
+         this.setAllReferences(chunk.getAllReferences());
+ 
+         for (Entry<Heightmap.Types, Heightmap> entry : chunk.getHeightmaps()) {
+-            if (ChunkStatus.FULL.heightmapsAfter().contains(entry.getKey())) {
++            if (ChunkStatus.FULL.heightmapsAfter().contains(entry.getKey()) && !meper$lazyHeightmap(entry.getKey())) { // MEPER
+                 this.setHeightmap(entry.getKey(), entry.getValue().getRawData());
+             }
+         }
+@@ -277,12 +_,18 @@
+ 
+     public BlockState getBlockStateFinal(final int x, final int y, final int z) {
+         // Copied and modified from below
+-        final int sectionIndex = this.getSectionIndex(y);
+-        if (sectionIndex < 0 || sectionIndex >= this.sections.length
+-            || this.sections[sectionIndex].nonEmptyBlockCount == 0) {
+-            return Blocks.AIR.defaultBlockState();
++        // Leaf start - optimize LevelChunk#getBlockStateFinal
++        final int sectionIndex = (y >> 4) - this.minSection;
++        if (sectionIndex < 0 || sectionIndex >= this.sections.length) {
++            return AIR_BLOCKSTATE;
++        } else {
++            LevelChunkSection section = this.sections[sectionIndex];
++            if (section == null || section.nonEmptyBlockCount == 0) {
++                return AIR_BLOCKSTATE;
++            }
++            return section.states.get((y & 15) << 8 | (z & 15) << 4 | x & 15);
+         }
+-        return this.sections[sectionIndex].states.get((y & 15) << 8 | (z & 15) << 4 | x & 15);
++        // Leaf end - optimize LevelChunk#getBlockStateFinal
+     }
+ 
+     @Override
+@@ -347,7 +_,8 @@
+             int sectionIndex = this.getSectionIndex(y);
+             if (sectionIndex >= 0 && sectionIndex < this.sections.length) {
+                 LevelChunkSection levelChunkSection = this.sections[sectionIndex];
+-                if (!levelChunkSection.hasOnlyAir()) {
++                // MEPER - detach must not publish a null slot; a stale read still returns empty fluid
++                if (levelChunkSection != null && !levelChunkSection.hasOnlyAir()) {
+                     return levelChunkSection.states.get((y & 15) << 8 | (z & 15) << 4 | x & 15).getFluidState(); // Paper - Perf: Optimise Chunk#getFluid
+                 }
+             }
+@@ -367,6 +_,10 @@
+     public @Nullable BlockState setBlockState(BlockPos pos, BlockState state, @Block.UpdateFlags int flags) {
+         int y = pos.getY();
+         LevelChunkSection section = this.getSection(this.getSectionIndex(y));
++        // MEPER - a detached chunk keeps one shared air section. Writing it would mutate every unloaded chunk.
++        if (section == null || section == io.papermc.paper.util.MeperUnloadDetach.sharedEmptySectionOrNull()) {
++            return null;
++        }
+         boolean hasOnlyAir = section.hasOnlyAir();
+         if (hasOnlyAir && state.isAir()) {
+             return null;
+@@ -374,15 +_,56 @@
+             int i = pos.getX() & 15;
+             int i1 = y & 15;
+             int i2 = pos.getZ() & 15;
+-            BlockState blockState = section.setBlockState(i, i1, i2, state);
++            final BlockState blockState;
++            synchronized (this.meperEncodeLock) {
++                blockState = section.setBlockState(i, i1, i2, state);
++            }
++            // MEPER start - a newly placed random-ticking block must be visited before the next mask refresh
++            if (this.meper$randomTickMaskValid && state.isRandomlyTicking()) {
++                final int sectionIndex = this.getSectionIndex(y);
++                if (sectionIndex < 64) {
++                    this.meper$randomTickSectionMask |= 1L << sectionIndex;
++                }
++            }
++            final short[] tickingCounts = this.meper$sectionTickingCounts;
++            if (tickingCounts != null && (state.isRandomlyTicking() || blockState.isRandomlyTicking())) {
++                final int sectionIndex = this.getSectionIndex(y);
++                tickingCounts[sectionIndex] = (short)section.meper$tickingBlockCount();
++            }
++            // MEPER end
+             if (blockState == state) {
                  return null;
              } else {
                  Block block = state.getBlock();
-+                // METEUS: the heightmaps a player can feel (collision, placement, projectiles) is
-+                // MOTION_BLOCKING. The other three exist for mob spawning, structure placement and
-+                // map items, none of which a METEUS role runs; the dev role keeps all four.
-                 this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
+-                this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
 -                this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
 -                this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR).update(i, y, i2, state);
 -                this.heightmaps.get(Heightmap.Types.WORLD_SURFACE).update(i, y, i2, state);
-+                if (kr.meteus.engine.MeteusRoleProfile.fullHeightmaps()) {
-+                    this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
-+                    this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR).update(i, y, i2, state);
-+                    this.heightmaps.get(Heightmap.Types.WORLD_SURFACE).update(i, y, i2, state);
++                // MEPER start - Fast heightmap updates using precomputed 4-bit flags
++                final int oldFlags = blockState.moonrise$heightmapFlags();
++                final int newFlags = state.moonrise$heightmapFlags();
++                final int diffFlags = oldFlags ^ newFlags;
++                if (diffFlags != 0) {
++                    if ((diffFlags & 1) != 0) {
++                        this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
++                    }
++                    // METEUS: MOTION_BLOCKING is what a player can feel (collision, placement, projectiles).
++                    // The other three exist for mob spawning, structure placement and map items, which the
++                    // game roles do not run; the dev, pvp and build roles keep all four.
++                    if (kr.meteus.engine.MeteusRoleProfile.fullHeightmaps()) {
++                    if ((diffFlags & 2) != 0) {
++                        this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
++                    }
++                    if ((diffFlags & 4) != 0) {
++                        // MEPER - only present once something asked for it (see meper$lazyHeightmap)
++                        final Heightmap oceanFloor = this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR);
++                        if (oceanFloor != null) {
++                            oceanFloor.update(i, y, i2, state);
++                        }
++                    }
++                    if ((diffFlags & 8) != 0) {
++                        this.heightmaps.get(Heightmap.Types.WORLD_SURFACE).update(i, y, i2, state);
++                    }
++                    } // METEUS
 +                }
++                // MEPER end - Fast heightmap updates using precomputed 4-bit flags
 +                this.meteusMarkBlockDirty(this.getSectionIndex(y), i, i1, i2); // METEUS: arena reset tracking
                  boolean hasOnlyAir1 = section.hasOnlyAir();
                  if (hasOnlyAir != hasOnlyAir1) {
                      this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, hasOnlyAir1);
+@@ -523,9 +_,109 @@
+         return this.level.getWorldBorder().isWithinBounds(pos)
+             && (
+                 !(this.level instanceof ServerLevel serverLevel)
+-                    || this.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING) && serverLevel.areEntitiesLoaded(ChunkPos.asLong(pos))
++                    || this.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING) // MEPER - a block-ticking chunk is loaded, so areEntitiesLoaded (a second map probe per block entity per tick) is always true here
+             );
+     }
++
++    // MEPER start - section payloads are encoded off-thread, but each receiver needs its own snapshot.
++    // The previous same-tick shared packet captured block entities, heightmaps and light at construction
++    // and was never invalidated by block/entity/light changes, so a later receiver could get stale data.
++    private final Object meperEncodeLock = new Object();
++
++    /** Held by the async section encoder and by block writes so a packet is never a torn palette. */
++    public Object meperEncodeLock() {
++        return this.meperEncodeLock;
++    }
++
++    // MEPER start - OCEAN_FLOOR is a server-only heightmap that full chunks only need for player spawn searches and the
++    // Bukkit HeightMap API. It is no longer kept for every loaded chunk: ChunkAccess#getHeight primes a missing heightmap
++    // on first use and it is then kept and updated like the others.
++    public static final boolean MEPER_LAZY_OCEAN_FLOOR = !Boolean.getBoolean("meper.ocean-floor-heightmap.eager");
++
++    public static boolean meper$lazyHeightmap(final Heightmap.Types type) {
++        return MEPER_LAZY_OCEAN_FLOOR && type == Heightmap.Types.OCEAN_FLOOR;
++    }
++    // MEPER end
++
++    // MEPER - mirrors the holder's full status reaching BLOCK_TICKING; set on the main thread by NewChunkHolder
++    public boolean meper$blockTicking;
++
++    // MEPER start - block entity tickers of a chunk that does not block tick are kept here instead of in the level's
++    // ticker list, which every tick walked for every loaded chunk; most loaded chunks are beyond simulation distance
++    private java.util.@Nullable List<TickingBlockEntity> meper$parkedTickers;
++
++    public void meper$unparkTickers() {
++        final java.util.List<TickingBlockEntity> parked = this.meper$parkedTickers;
++        if (parked == null) {
++            return;
++        }
++        this.meper$parkedTickers = null;
++        for (final TickingBlockEntity ticker : parked) {
++            if (!ticker.isRemoved()) {
++                this.level.addBlockEntityTicker(ticker);
++            }
++        }
++    }
++    // MEPER end
++
++    // MEPER start - random tick positions only exist while the chunk random-ticks
++    public void meper$releaseTickingBlockLists() {
++        for (final LevelChunkSection section : this.sections) {
++            section.meper$releaseTickingBlockList();
++        }
++    }
++    // MEPER end
++
++    public net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket getOrCreateSharedChunkPacket(net.minecraft.world.level.lighting.LevelLightEngine lightEngine) {
++        return new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(this, lightEngine, null, null, false);
++    }
++
++    /**
++     * After the chunk has been snapshotted for save and removed from the world, drop palettes,
++     * block entities, ticks, and light arrays. The section array stays as a shell of one shared
++     * air section so a stale read returns air instead of pinning the old palette.
++     */
++    public void meperDetachAfterUnload() {
++        synchronized (this.meperEncodeLock) {
++            final LevelChunkSection shell;
++            try {
++                shell = io.papermc.paper.util.MeperUnloadDetach.sharedEmptySection(this.level.registryAccess());
++            } catch (final Throwable thr) {
++                LOGGER.warn("MEPER detach left chunk ({}, {}) without a shell section", this.locX, this.locZ, thr);
++                return;
++            }
++            // Keep the live array intact until the shell exists, then overwrite every slot in this locked step.
++            // An in-flight packet already copied the old section objects and encodes those, not this array.
++            final io.papermc.paper.util.MeperUnloadDetach.Graph graph = new io.papermc.paper.util.MeperUnloadDetach.Graph();
++            graph.blockEntities = this.blockEntities;
++            graph.pendingBlockEntities = this.pendingBlockEntities;
++            graph.tickingBlocks = this.blockTicks;
++            graph.tickingFluids = this.fluidTicks;
++            graph.blockLight = this.starlight$getBlockNibbles();
++            graph.skyLight = this.starlight$getSkyNibbles();
++            io.papermc.paper.util.MeperUnloadDetach.detach(graph);
++            java.util.Arrays.fill(this.sections, shell);
++        }
++        this.blockTicks.meperDropAfterUnload();
++        this.fluidTicks.meperDropAfterUnload();
++        this.starlight$setBlockNibbles(null);
++        this.starlight$setSkyNibbles(null);
++        this.starlight$setBlockEmptinessMap(null);
++        this.starlight$setSkyEmptinessMap(null);
++        this.heightmaps.clear();
++        this.tickersInLevel.clear();
++        this.meper$parkedTickers = null; // MEPER - park while the chunk does not block tick
++        this.gameEventListenerRegistrySections.clear();
++        if (this.postProcessing != null) {
++            for (int i = 0; i < this.postProcessing.length; i++) {
++                if (this.postProcessing[i] != null) {
++                    this.postProcessing[i].clear();
++                    this.postProcessing[i] = null;
++                }
++            }
++        }
++    }
++    // MEPER end
+ 
+     @Override
+     public void setBlockEntity(BlockEntity blockEntity) {
+@@ -917,6 +_,11 @@
+                         TickingBlockEntity tickingBlockEntity = this.createTicker(blockEntity, ticker);
+                         if (ticker1 != null) {
+                             ticker1.rebind(tickingBlockEntity);
++                            // MEPER start - a sleeping ticker that is rebound (new block entity or state) ticks again
++                            if (ticker1.meper$wakeUp()) {
++                                this.level.addBlockEntityTicker(ticker1);
++                            }
++                            // MEPER end
+                             return (LevelChunk.RebindableTickingBlockEntityWrapper)ticker1;
+                         } else if (this.isInLevel()) {
+                             LevelChunk.RebindableTickingBlockEntityWrapper rebindableTickingBlockEntityWrapper = new LevelChunk.RebindableTickingBlockEntityWrapper(
+@@ -947,14 +_,46 @@
+         }
+ 
+         @Override
++        public int meper$chunkTickState() { // MEPER - the owning chunk's holder status, without looking the holder up by position
++            return LevelChunk.this.meper$blockTicking ? 1 : 0; // MEPER - kept by NewChunkHolder#updateCurrentState
++        }
++
++        // MEPER start - park while the chunk does not block tick
++        boolean meper$parkWrapper(final TickingBlockEntity wrapper) {
++            if (LevelChunk.this.meper$blockTicking || !LevelChunk.this.loaded) {
++                return false;
++            }
++            java.util.List<TickingBlockEntity> parked = LevelChunk.this.meper$parkedTickers;
++            if (parked == null) {
++                parked = LevelChunk.this.meper$parkedTickers = new java.util.ArrayList<>(4);
++            }
++            parked.add(wrapper);
++            return true;
++        }
++        // MEPER end
++
++        @Override
+         public void tick() {
+             if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
+                 BlockPos blockPos = this.blockEntity.getBlockPos();
+-                if (LevelChunk.this.isTicking(blockPos)) {
++                if (LevelChunk.this.meper$blockTicking && LevelChunk.this.level.getWorldBorder().isWithinBounds(blockPos)) { // MEPER - isTicking for a server chunk, with the status kept on the chunk
+                     try {
+                         ProfilerFiller profilerFiller = Profiler.get();
+                         profilerFiller.push(this::getType);
+-                        BlockState blockState = LevelChunk.this.getBlockState(blockPos);
++                        // MEPER start - tick with the block entity's own state: LevelChunk#setBlockState keeps it in sync, and
++                        // reading the world state for every ticking block entity every tick cost more than the tickers
++                        // themselves. The world is still compared every 128 ticks so a desynced entity is fixed or removed.
++                        BlockState blockState = this.blockEntity.getBlockState();
++                        if (((net.minecraft.server.MinecraftServer.currentTick + (int)blockPos.asLong()) & 127) == 0) {
++                            final BlockState worldState = LevelChunk.this.getBlockState(blockPos);
++                            if (worldState != blockState) {
++                                blockState = worldState;
++                                if (this.blockEntity.getType().isValid(worldState)) {
++                                    this.blockEntity.setBlockState(worldState);
++                                }
++                            }
++                        }
++                        // MEPER end
+                         if (this.blockEntity.getType().isValid(blockState)) {
+                             this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
+                             this.loggedInvalidBlockState = false;
+@@ -1023,6 +_,41 @@
+         void rebind(TickingBlockEntity ticker) {
+             this.ticker = ticker;
+         }
++
++        @Override
++        public int meper$chunkTickState() { // MEPER
++            return this.ticker.meper$chunkTickState();
++        }
++
++        @Override
++        public boolean meper$park() { // MEPER - park while the chunk does not block tick
++            return this.ticker instanceof LevelChunk.BoundTickingBlockEntity<?> bound && bound.meper$parkWrapper(this);
++        }
++
++        // MEPER start - idle block entities sleep out of the level's ticker list (main thread only)
++        private boolean meper$asleep;
++
++        @Override
++        public boolean meper$trySleep() {
++            if (!net.minecraft.world.level.block.entity.BlockEntity.MEPER_SLEEPING_BLOCK_ENTITIES
++                || !(this.ticker instanceof LevelChunk.BoundTickingBlockEntity<?> bound)
++                || bound.blockEntity.isRemoved() || !bound.blockEntity.meper$canSleep()) {
++                return false;
++            }
++            this.meper$asleep = true;
++            bound.blockEntity.meper$setSleepingTicker(this);
++            return true;
++        }
++
++        @Override
++        public boolean meper$wakeUp() {
++            if (!this.meper$asleep) {
++                return false;
++            }
++            this.meper$asleep = false;
++            return !this.isRemoved();
++        }
++        // MEPER end
+ 
+         @Override
+         public void tick() {

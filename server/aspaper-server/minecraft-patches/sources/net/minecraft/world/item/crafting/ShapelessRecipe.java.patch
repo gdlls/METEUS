@@ -1,0 +1,48 @@
+--- a/net/minecraft/world/item/crafting/ShapelessRecipe.java
++++ b/net/minecraft/world/item/crafting/ShapelessRecipe.java
+@@ -22,8 +_,15 @@
+     final ItemStack result;
+     final List<Ingredient> ingredients;
+     private @Nullable PlacementInfo placementInfo;
++    private final boolean isBukkit; // Gale - Airplane - simpler ShapelessRecipe comparison for vanilla
+ 
+     public ShapelessRecipe(String group, CraftingBookCategory category, ItemStack result, List<Ingredient> ingredients) {
++        // Gale start - Airplane - simpler ShapelessRecipe comparison for vanilla
++        this(group, category, result, ingredients, false);
++    }
++    public ShapelessRecipe(String group, CraftingBookCategory category, ItemStack result, List<Ingredient> ingredients, boolean isBukkit) {
++        this.isBukkit = isBukkit;
++        // Gale end - Airplane - simpler ShapelessRecipe comparison for vanilla
+         this.group = group;
+         this.category = category;
+         this.result = result;
+@@ -71,6 +_,29 @@
+ 
+     @Override
+     public boolean matches(CraftingInput input, Level level) {
++        // Gale start - Airplane - simpler ShapelessRecipe comparison for vanilla
++        if (!this.isBukkit) {
++            java.util.List<Ingredient> ingredients = com.google.common.collect.Lists.newArrayList(this.ingredients.toArray(new Ingredient[0]));
++
++            inventory:
++            for (int index = 0; index < input.size(); index++) {
++                ItemStack itemStack = input.getItem(index);
++
++                if (!itemStack.isEmpty()) {
++                    for (int i = 0; i < ingredients.size(); i++) {
++                        if (ingredients.get(i).test(itemStack)) {
++                            ingredients.remove(i);
++                            continue inventory;
++                        }
++                    }
++
++                    return false;
++                }
++            }
++
++            return ingredients.isEmpty();
++        }
++        // Gale end - Airplane - simpler ShapelessRecipe comparison for vanilla
+         // Paper start - Improve exact choice recipe ingredients & unwrap ternary
+         if (input.ingredientCount() != this.ingredients.size()) {
+             return false;

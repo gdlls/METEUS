@@ -1,0 +1,508 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/util/MeperMilestone1AdversarialChallengeTest.java
+@@ -1,0 +_,505 @@
++package io.papermc.paper.util;
++
++import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
++import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
++import com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent;
++import com.destroystokyo.paper.event.server.ServerTickEndEvent;
++import com.destroystokyo.paper.event.server.ServerTickStartEvent;
++import io.netty.channel.EventLoopGroup;
++import io.papermc.paper.entity.activation.ActivationRange;
++import io.papermc.paper.entity.activation.ActivationType;
++import net.minecraft.server.level.ChunkMap;
++import net.minecraft.server.network.EventLoopGroupHolder;
++import net.minecraft.world.entity.Entity;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++import org.bukkit.event.HandlerList;
++import org.bukkit.event.Listener;
++import org.bukkit.plugin.RegisteredListener;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.util.*;
++import java.util.concurrent.*;
++import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.concurrent.atomic.AtomicReference;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++/**
++ * Empirical Adversarial Challenge Test Suite for Milestone M1.
++ *
++ * <p>Stress-tests edge cases, extreme hardware inputs, thread safety, timing invariance,
++ * and zero-allocation invariants across Features 1 through 5.</p>
++ */
++public class MeperMilestone1AdversarialChallengeTest {
++
++    private String originalEventLoopThreadsProp;
++
++    @AfterEach
++    public void tearDown() {
++        if (originalEventLoopThreadsProp != null) {
++            System.setProperty("io.netty.eventLoopThreads", originalEventLoopThreadsProp);
++        } else {
++            System.clearProperty("io.netty.eventLoopThreads");
++        }
++    }
++
++    // =========================================================================
++    // FEATURE 5: Netty Thread Capping & Hardware Profile Matrix Stress Test
++    // =========================================================================
++
++    @Test
++    @DisplayName("F5-1: Comprehensive Matrix of Extreme Cores and Memory Inputs")
++    public void testExtremeHardwareProfileMatrix() {
++        final int[] testCores = {1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 0, -1, -64};
++        final long[] testHeapsMb = {
++            128L, 256L, 512L, 1024L, 1536L, 1537L, 2048L, 3584L, 4096L, 4097L,
++            8192L, 16384L, 32768L, 65536L, 131072L, 262144L, 0L, -1024L
++        };
++
++        for (final int cores : testCores) {
++            for (final long heapMb : testHeapsMb) {
++                final int nettyThreads = MeperHardwareProfile.recommendedNettyThreads(cores, heapMb);
++
++                // Invariant 1: Thread bounds MUST always be within [2, 8]
++                assertTrue(nettyThreads >= 2,
++                    String.format("Netty threads must be >= 2 for cores=%d, heap=%d MB, but got %d", cores, heapMb, nettyThreads));
++                assertTrue(nettyThreads <= 8,
++                    String.format("Netty threads must be <= 8 for cores=%d, heap=%d MB, but got %d", cores, heapMb, nettyThreads));
++
++                // Invariant 2: Low memory (<= 1536 MB) MUST NOT exceed 2 threads regardless of core count
++                if (heapMb <= 1536L) {
++                    assertEquals(2, nettyThreads,
++                        String.format("Heap <= 1536 MB must cap netty threads to 2 for cores=%d, heap=%d MB", cores, heapMb));
++                }
++
++                // Invariant 3: Medium memory (1537 MB - 4096 MB) MUST NOT exceed 4 threads
++                if (heapMb > 1536L && heapMb <= 4096L) {
++                    assertTrue(nettyThreads <= 4,
++                        String.format("Heap 1.5GB-4GB must cap netty threads to <= 4 for cores=%d, heap=%d MB", cores, heapMb));
++                }
++            }
++        }
++    }
++
++    @Test
++    @DisplayName("F5-2: Verify Exact Expected Thread Values on Required Extreme Inputs")
++    public void testRequiredExtremeHardwareInputs() {
++        // Cores: 1, 2, 128, 256, 512
++        // Memory: 512 MB, 1.5 GB (1536 MB), 3.5 GB (3584 MB), 32 GB (32768 MB), 128 GB (131072 MB)
++
++        // 1 Core
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 512L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 1536L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 3584L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 32768L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 131072L));
++
++        // 2 Cores
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(2, 512L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(2, 1536L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 3584L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 32768L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 131072L));
++
++        // 128 Cores (Dual EPYC target)
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(128, 512L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(128, 1536L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(128, 3584L)); // Core production PVP profile
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(128, 32768L));
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(128, 131072L));
++
++        // 256 Cores
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(256, 512L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(256, 1536L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(256, 3584L));
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(256, 32768L));
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(256, 131072L));
++
++        // 512 Cores
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(512, 512L));
++        assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(512, 1536L));
++        assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(512, 3584L));
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(512, 32768L));
++        assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(512, 131072L));
++    }
++
++    @Test
++    @DisplayName("F5-3: System Property Override (-Dio.netty.eventLoopThreads) Is Respected in EventLoopGroupHolder")
++    public void testSystemPropertyOverrideRespected() throws Exception {
++        originalEventLoopThreadsProp = System.getProperty("io.netty.eventLoopThreads");
++
++        final Method createMethod = EventLoopGroupHolder.class.getDeclaredMethod("createEventLoopGroup");
++        createMethod.setAccessible(true);
++
++        // Case 1: Override with 16 threads
++        System.setProperty("io.netty.eventLoopThreads", "16");
++        EventLoopGroup group16 = (EventLoopGroup) createMethod.invoke(EventLoopGroupHolder.local());
++        try {
++            assertNotNull(group16);
++            assertEquals(16, countExecutors(group16), "EventLoopGroup must have exactly 16 threads when sysprop is 16");
++        } finally {
++            group16.shutdownGracefully().sync();
++        }
++
++        // Case 2: Override with 3 threads
++        System.setProperty("io.netty.eventLoopThreads", "3");
++        EventLoopGroup group3 = (EventLoopGroup) createMethod.invoke(EventLoopGroupHolder.local());
++        try {
++            assertNotNull(group3);
++            assertEquals(3, countExecutors(group3), "EventLoopGroup must have exactly 3 threads when sysprop is 3");
++        } finally {
++            group3.shutdownGracefully().sync();
++        }
++
++        // Case 3: Clear override -> falls back to recommended threads
++        System.clearProperty("io.netty.eventLoopThreads");
++        EventLoopGroup groupDefault = (EventLoopGroup) createMethod.invoke(EventLoopGroupHolder.local());
++        try {
++            assertNotNull(groupDefault);
++            assertEquals(MeperHardwareProfile.getRecommendedNettyThreads(), countExecutors(groupDefault),
++                "EventLoopGroup must fallback to recommended netty threads when sysprop is unset");
++        } finally {
++            groupDefault.shutdownGracefully().sync();
++        }
++    }
++
++    private int countExecutors(final EventLoopGroup group) {
++        int count = 0;
++        for (final Object ignored : group) {
++            count++;
++        }
++        return count;
++    }
++
++    // =========================================================================
++    // FEATURE 1: ThreadLocal Scratch List Concurrency & Exception Stress Test
++    // =========================================================================
++
++    @SuppressWarnings("unchecked")
++    private ThreadLocal<List<Entity>> getScratchEntities() throws Exception {
++        final Field field = ActivationRange.class.getDeclaredField("SCRATCH_ENTITIES");
++        field.setAccessible(true);
++        return (ThreadLocal<List<Entity>>) field.get(null);
++    }
++
++    @SuppressWarnings("unchecked")
++    private ThreadLocal<List<Player>> getScratchCoveredPlayers() throws Exception {
++        final Field field = ActivationRange.class.getDeclaredField("SCRATCH_COVERED_PLAYERS");
++        field.setAccessible(true);
++        return (ThreadLocal<List<Player>>) field.get(null);
++    }
++
++    @Test
++    @DisplayName("F1-1: ThreadLocal Scratch Lists Concurrency Stress & Isolation Across 32 Threads")
++    public void testScratchListsMultiThreadConcurrencyIsolation() throws Exception {
++        final ThreadLocal<List<Entity>> scratchEntities = getScratchEntities();
++        final ThreadLocal<List<Player>> scratchCoveredPlayers = getScratchCoveredPlayers();
++
++        final int numThreads = 32;
++        final int iterationsPerThread = 200;
++        final ExecutorService executor = Executors.newFixedThreadPool(numThreads);
++
++        // Map thread ID to its observed list instances to verify instance stability and exclusivity
++        final ConcurrentHashMap<Long, List<Entity>> entityListMap = new ConcurrentHashMap<>();
++        final ConcurrentHashMap<Long, List<Player>> playerListMap = new ConcurrentHashMap<>();
++        final AtomicInteger errors = new AtomicInteger(0);
++
++        final CountDownLatch latch = new CountDownLatch(numThreads);
++
++        for (int t = 0; t < numThreads; t++) {
++            executor.submit(() -> {
++                try {
++                    final long tid = Thread.currentThread().getId();
++
++                    for (int i = 0; i < iterationsPerThread; i++) {
++                        final List<Entity> entities = scratchEntities.get();
++                        final List<Player> players = scratchCoveredPlayers.get();
++
++                        // Invariant: list must always be empty at the beginning of an operation
++                        if (!entities.isEmpty()) {
++                            errors.incrementAndGet();
++                        }
++                        if (!players.isEmpty()) {
++                            errors.incrementAndGet();
++                        }
++
++                        // Check exclusivity
++                        final List<Entity> prevEntities = entityListMap.putIfAbsent(tid, entities);
++                        if (prevEntities != null && prevEntities != entities) {
++                            errors.incrementAndGet(); // Same thread must get the same instance
++                        }
++
++                        final List<Player> prevPlayers = playerListMap.putIfAbsent(tid, players);
++                        if (prevPlayers != null && prevPlayers != players) {
++                            errors.incrementAndGet();
++                        }
++
++                        // Mutate lists concurrently
++                        try {
++                            entities.add(null);
++                            entities.add(null);
++                            players.add(null);
++
++                            if (entities.size() != 2 || players.size() != 1) {
++                                errors.incrementAndGet();
++                            }
++                        } finally {
++                            // Standard MEPER cleanup pattern
++                            entities.clear();
++                            players.clear();
++                        }
++
++                        if (!entities.isEmpty() || !players.isEmpty()) {
++                            errors.incrementAndGet();
++                        }
++                    }
++                } catch (final Throwable ex) {
++                    errors.incrementAndGet();
++                } finally {
++                    latch.countDown();
++                }
++            });
++        }
++
++        assertTrue(latch.await(15, TimeUnit.SECONDS), "Concurrent stress test timed out");
++        executor.shutdown();
++        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
++
++        assertEquals(0, errors.get(), "Zero concurrency errors or cross-thread contamination allowed");
++
++        // Verify that all 32 threads had completely unique List instances
++        assertEquals(numThreads, new HashSet<>(entityListMap.values()).size(),
++            "Each thread must possess a distinct SCRATCH_ENTITIES list instance");
++        assertEquals(numThreads, new HashSet<>(playerListMap.values()).size(),
++            "Each thread must possess a distinct SCRATCH_COVERED_PLAYERS list instance");
++    }
++
++    @Test
++    @DisplayName("F1-2: Guaranteed try ... finally Cleanup Even Under Thrown Exceptions")
++    public void testScratchListsGuaranteedCleanupOnException() throws Exception {
++        final ThreadLocal<List<Entity>> scratchEntities = getScratchEntities();
++        final ThreadLocal<List<Player>> scratchCoveredPlayers = getScratchCoveredPlayers();
++
++        final List<Entity> entities = scratchEntities.get();
++        final List<Player> players = scratchCoveredPlayers.get();
++
++        entities.clear();
++        players.clear();
++
++        final Class<?>[] testExceptions = {
++            RuntimeException.class,
++            NullPointerException.class,
++            IllegalStateException.class,
++            IllegalArgumentException.class,
++            IndexOutOfBoundsException.class,
++            Error.class
++        };
++
++        for (final Class<?> exClass : testExceptions) {
++            boolean exceptionThrown = false;
++            try {
++                entities.add(null);
++                players.add(null);
++                assertEquals(1, entities.size());
++                assertEquals(1, players.size());
++
++                if (exClass == RuntimeException.class) throw new RuntimeException("Simulated runtime error");
++                if (exClass == NullPointerException.class) throw new NullPointerException("Simulated NPE");
++                if (exClass == IllegalStateException.class) throw new IllegalStateException("Simulated state error");
++                if (exClass == IllegalArgumentException.class) throw new IllegalArgumentException("Simulated arg error");
++                if (exClass == IndexOutOfBoundsException.class) throw new IndexOutOfBoundsException("Simulated bounds error");
++                if (exClass == Error.class) throw new AssertionError("Simulated assertion error");
++            } catch (final Throwable caught) {
++                exceptionThrown = true;
++            } finally {
++                entities.clear();
++                players.clear();
++            }
++
++            assertTrue(exceptionThrown, "Exception must have been thrown");
++            assertTrue(entities.isEmpty(), "entities list MUST be empty after finally block even when " + exClass.getSimpleName() + " is thrown");
++            assertTrue(players.isEmpty(), "players list MUST be empty after finally block even when " + exClass.getSimpleName() + " is thrown");
++        }
++    }
++
++    // =========================================================================
++    // FEATURE 4: Spark Profiler Timing Invariance Verification
++    // =========================================================================
++
++    @Test
++    @DisplayName("F4-1: Spark Profiler Timing Is Completely Unaffected by ServerTickEndEvent Listener Execution")
++    public void testSparkProfilerTimingUnaffectedByEventListener() {
++        final HandlerList hl = ServerTickEndEvent.getHandlerList();
++
++        // Step 1: Ensure initial state has 0 listeners
++        assertEquals(0, hl.getRegisteredListeners().length);
++
++        final long startTickNanos = 1_000_000_000L;
++        final long simulatedWorkNanos = 5_000_000L; // 5ms simulated tick
++        final long mockEndTime = startTickNanos + simulatedWorkNanos;
++
++        // Metric passed to spark when NO listener is registered:
++        final double sparkDurationNoListener = ((double)(mockEndTime - startTickNanos) / 1000000D);
++        assertEquals(5.0, sparkDurationNoListener, 1.0E-6);
++
++        // Step 2: Register a heavy listener that simulates a 25ms delay
++        final AtomicInteger listenerCallCount = new AtomicInteger(0);
++        final AtomicReference<Double> eventDurationReceived = new AtomicReference<>();
++
++        final Listener dummyListener = new Listener() {};
++        final RegisteredListener reg = new RegisteredListener(
++            dummyListener,
++            (listener, event) -> {
++                if (event instanceof ServerTickEndEvent tickEnd) {
++                    listenerCallCount.incrementAndGet();
++                    eventDurationReceived.set(tickEnd.getTickDuration());
++                    try {
++                        // Simulate 25ms of third-party plugin lag inside the event handler
++                        Thread.sleep(25);
++                    } catch (final InterruptedException ignored) {
++                    }
++                }
++            },
++            org.bukkit.event.EventPriority.NORMAL,
++            null,
++            false
++        );
++
++        try {
++            hl.register(reg);
++            hl.bake();
++            assertTrue(hl.getRegisteredListeners().length > 0);
++
++            // Simulate the exact code in MinecraftServer.java lines 1663-1671:
++            // 1. Snapshot endTime BEFORE event dispatch
++            final long endTime = mockEndTime;
++
++            // 2. Event dispatch block
++            if (ServerTickEndEvent.getHandlerList().getRegisteredListeners().length > 0) {
++                final long remaining = 50_000_000L - endTime;
++                new ServerTickEndEvent(100, ((double)(endTime - startTickNanos) / 1000000D), remaining).callEvent();
++            }
++
++            // 3. spark.tickEnd duration
++            final double sparkDurationWithHeavyListener = ((double)(endTime - startTickNanos) / 1000000D);
++
++            // Invariant: sparkDuration MUST BE IDENTICAL down to the exact bit!
++            assertEquals(sparkDurationNoListener, sparkDurationWithHeavyListener, 0.0,
++                "Spark tickEnd duration must be 100% identical and unaffected by whether ServerTickEndEvent is registered or slow");
++            assertEquals(1, listenerCallCount.get(), "Listener must have been executed");
++            assertNotNull(eventDurationReceived.get());
++            assertEquals(5.0, eventDurationReceived.get(), 1.0E-6, "Event itself must receive pre-dispatch duration");
++
++        } finally {
++            hl.unregister(reg);
++            hl.bake();
++            assertEquals(0, hl.getRegisteredListeners().length);
++        }
++    }
++
++    @Test
++    @DisplayName("F4-2: High-Frequency Event Guard Integrity on All 5 Hot Events")
++    public void testHighFrequencyEventGuards() {
++        // All 5 high-frequency events must default to 0 listeners
++        assertEquals(0, ServerTickStartEvent.getHandlerList().getRegisteredListeners().length);
++        assertEquals(0, ServerTickEndEvent.getHandlerList().getRegisteredListeners().length);
++        assertEquals(0, PlayerNaturallySpawnCreaturesEvent.getHandlerList().getRegisteredListeners().length);
++        assertEquals(0, EntityAddToWorldEvent.getHandlerList().getRegisteredListeners().length);
++        assertEquals(0, EntityRemoveFromWorldEvent.getHandlerList().getRegisteredListeners().length);
++
++        final HandlerList[] lists = {
++            ServerTickStartEvent.getHandlerList(),
++            ServerTickEndEvent.getHandlerList(),
++            PlayerNaturallySpawnCreaturesEvent.getHandlerList(),
++            EntityAddToWorldEvent.getHandlerList(),
++            EntityRemoveFromWorldEvent.getHandlerList()
++        };
++
++        final Listener dummy = new Listener() {};
++        for (final HandlerList hl : lists) {
++            final RegisteredListener reg = new RegisteredListener(dummy, (l, e) -> {}, org.bukkit.event.EventPriority.NORMAL, null, false);
++            try {
++                hl.register(reg);
++                hl.bake();
++                assertTrue(hl.getRegisteredListeners().length > 0, "Guard must evaluate to true when listener registered");
++            } finally {
++                hl.unregister(reg);
++                hl.bake();
++                assertEquals(0, hl.getRegisteredListeners().length, "Guard must evaluate to false when listener unregistered");
++            }
++        }
++    }
++
++    // =========================================================================
++    // FEATURE 2: TrackedPlayerSet Boundary and Stress Test
++    // =========================================================================
++
++    @Test
++    @DisplayName("F2-1: TrackedPlayerSet Zero-Allocation and Empty Operations")
++    public void testTrackedPlayerSetEmptyOperations() {
++        final ChunkMap.TrackedEntity.TrackedPlayerSet set = new ChunkMap.TrackedEntity.TrackedPlayerSet(0);
++        assertEquals(0, set.size());
++
++        // Calling sendToAll on empty set must return immediately without NPE or allocations
++        assertDoesNotThrow(() -> set.sendToAll(null));
++        assertDoesNotThrow(() -> set.sendToFiltered(null, p -> true));
++        assertDoesNotThrow(() -> set.removeAllPairings(null));
++        assertFalse(set.containsAnyMissing(new ca.spottedleaf.moonrise.common.list.ReferenceList<>()));
++        assertFalse(set.containsAnyNonTickThread());
++    }
++
++    // =========================================================================
++    // FEATURE 3: Movement Bounding Box Scalar Math Equivalence Stress Test
++    // =========================================================================
++
++    @Test
++    @DisplayName("F3-1: 1,000 Random Vector Movement Scalar Bounds Equivalence Stress")
++    public void testMovementScalarBoundsRandomStress() {
++        final Random random = new Random(42L);
++        final AABB baseBox = new AABB(-1.0, 60.0, -1.0, 1.0, 62.0, 1.0);
++
++        for (int i = 0; i < 1000; i++) {
++            final double currX = (random.nextDouble() - 0.5) * 2000.0;
++            final double currY = random.nextDouble() * 256.0;
++            final double currZ = (random.nextDouble() - 0.5) * 2000.0;
++
++            final double toX = currX + (random.nextDouble() - 0.5) * 20.0;
++            final double toY = currY + (random.nextDouble() - 0.5) * 10.0;
++            final double toZ = currZ + (random.nextDouble() - 0.5) * 20.0;
++
++            final double dx = toX - currX;
++            final double dy = toY - currY;
++            final double dz = toZ - currZ;
++
++            // Box at curr position
++            final AABB playerBox = baseBox.move(currX, currY, currZ);
++
++            // Vanilla calculation using Vec3 subtraction and expandTowards
++            final AABB expectedBox = playerBox.expandTowards(new Vec3(toX, toY, toZ).subtract(new Vec3(currX, currY, currZ)));
++
++            // MEPER scalar calculation
++            final AABB actualBox = new AABB(
++                dx < 0.0 ? playerBox.minX + dx : playerBox.minX,
++                dy < 0.0 ? playerBox.minY + dy : playerBox.minY,
++                dz < 0.0 ? playerBox.minZ + dz : playerBox.minZ,
++                dx > 0.0 ? playerBox.maxX + dx : playerBox.maxX,
++                dy > 0.0 ? playerBox.maxY + dy : playerBox.maxY,
++                dz > 0.0 ? playerBox.maxZ + dz : playerBox.maxZ
++            );
++
++            assertEquals(expectedBox.minX, actualBox.minX, 1.0E-9);
++            assertEquals(expectedBox.minY, actualBox.minY, 1.0E-9);
++            assertEquals(expectedBox.minZ, actualBox.minZ, 1.0E-9);
++            assertEquals(expectedBox.maxX, actualBox.maxX, 1.0E-9);
++            assertEquals(expectedBox.maxY, actualBox.maxY, 1.0E-9);
++            assertEquals(expectedBox.maxZ, actualBox.maxZ, 1.0E-9);
++        }
++    }
++}

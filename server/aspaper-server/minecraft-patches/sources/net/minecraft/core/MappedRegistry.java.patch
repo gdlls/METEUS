@@ -1,0 +1,78 @@
+--- a/net/minecraft/core/MappedRegistry.java
++++ b/net/minecraft/core/MappedRegistry.java
+@@ -32,11 +_,11 @@
+ public class MappedRegistry<T> implements WritableRegistry<T> {
+     private final ResourceKey<? extends Registry<T>> key;
+     private final ObjectList<Holder.Reference<T>> byId = new ObjectArrayList<>(256);
+-    private final Reference2IntMap<T> toId = Util.make(new Reference2IntOpenHashMap<>(2048), map -> map.defaultReturnValue(-1)); // Paper - Perf: Use bigger expected size to reduce collisions
++    private Reference2IntMap<T> toId = Util.make(new Reference2IntOpenHashMap<>(2048), map -> map.defaultReturnValue(-1)); // Paper - Perf: Use bigger expected size to reduce collisions // MEPER - not final, compacted when frozen
+     private final Map<Identifier, Holder.Reference<T>> byLocation = new HashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions
+     private final Map<ResourceKey<T>, Holder.Reference<T>> byKey = new HashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions
+-    private final Map<T, Holder.Reference<T>> byValue = new IdentityHashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions
+-    private final Map<ResourceKey<T>, RegistrationInfo> registrationInfos = new IdentityHashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions
++    private Map<T, Holder.Reference<T>> byValue = new IdentityHashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions // MEPER - not final, compacted when frozen
++    private Map<ResourceKey<T>, RegistrationInfo> registrationInfos = new IdentityHashMap<>(2048); // Paper - Perf: Use bigger expected size to reduce collisions // MEPER - not final, compacted when frozen
+     private Lifecycle registryLifecycle;
+     private final Map<TagKey<T>, HolderSet.Named<T>> frozenTags = new IdentityHashMap<>();
+     MappedRegistry.TagSet<T> allTags = MappedRegistry.TagSet.unbound();
+@@ -326,12 +_,60 @@
+                     } else {
+                         this.allTags = MappedRegistry.TagSet.fromMap(this.frozenTags);
+                         this.refreshTagsInHolders();
++                        this.meper$compactFrozenMaps(); // MEPER
+                         return this;
+                     }
+                 }
+             }
+         }
+     }
++
++    // MEPER start - Paper pre-sizes the maps of every registry for 2048 entries; the three keyed by identity (toId, byValue,
++    // registrationInfos) then hold ~96 KB of tables per registry even when it has a handful of entries (heap dump: 144
++    // registries, 9.4 MB in the two identity maps alone). A frozen registry no longer changes, so small ones get maps
++    // sized to twice their entries (the low load Paper wanted); registries with 1024+ entries keep Paper's size. Identity
++    // hashing already makes these maps' iteration order vary from run to run, so nothing can depend on it; the
++    // Identifier/ResourceKey maps (deterministic order) are left alone. Runs while the registry is frozen, before it is
++    // shared; a reader holding an old map still sees the same complete contents.
++    private static final boolean MEPER_COMPACT_FROZEN_MAPS = !Boolean.getBoolean("meper.registry-compact.disable");
++    private static final int MEPER_COMPACT_BELOW = 1024;
++
++    private void meper$compactFrozenMaps() {
++        final int size = this.byValue.size();
++        if (!MEPER_COMPACT_FROZEN_MAPS || size >= MEPER_COMPACT_BELOW || this.toId.size() != size || this.registrationInfos.size() != size) {
++            return;
++        }
++        final int expected = Math.max(8, size * 2);
++        final Map<T, Holder.Reference<T>> byValue = new IdentityHashMap<>(expected);
++        byValue.putAll(this.byValue);
++        final Map<ResourceKey<T>, RegistrationInfo> registrationInfos = new IdentityHashMap<>(expected);
++        registrationInfos.putAll(this.registrationInfos);
++        final Reference2IntOpenHashMap<T> toId = new Reference2IntOpenHashMap<>(expected);
++        toId.defaultReturnValue(this.toId.defaultReturnValue());
++        toId.putAll(this.toId);
++        this.byValue = byValue;
++        this.registrationInfos = registrationInfos;
++        this.toId = toId;
++        if (this.byId instanceof it.unimi.dsi.fastutil.objects.ObjectArrayList<Holder.Reference<T>> list) {
++            list.trim(); // 256 slots pre-sized; read by index only once frozen
++        }
++    }
++
++    // MEPER - debug/test: table sizes behind the three identity maps (toId keys, byValue, registrationInfos)
++    public int meper$identityMapCapacity() {
++        return this.toId instanceof Reference2IntOpenHashMap<T> map ? meper$fastutilCapacity(map) : -1;
++    }
++
++    private static int meper$fastutilCapacity(final Reference2IntOpenHashMap<?> map) {
++        try {
++            final java.lang.reflect.Field field = Reference2IntOpenHashMap.class.getDeclaredField("n");
++            field.setAccessible(true);
++            return field.getInt(map);
++        } catch (final ReflectiveOperationException ex) {
++            return -1;
++        }
++    }
++    // MEPER end
+ 
+     @Override
+     public Holder.Reference<T> createIntrusiveHolder(T value) {

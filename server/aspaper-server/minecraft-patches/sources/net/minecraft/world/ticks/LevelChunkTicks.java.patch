@@ -1,0 +1,181 @@
+--- a/net/minecraft/world/ticks/LevelChunkTicks.java
++++ b/net/minecraft/world/ticks/LevelChunkTicks.java
+@@ -14,9 +_,30 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public class LevelChunkTicks<T> implements SerializableTickContainer<T>, TickContainerAccess<T>, ca.spottedleaf.moonrise.patches.chunk_system.ticks.ChunkSystemLevelChunkTicks { // Paper - rewrite chunk system
+-    private final Queue<ScheduledTick<T>> tickQueue = new PriorityQueue<>(ScheduledTick.DRAIN_ORDER);
+-    private @Nullable List<SavedTick<T>> pendingTicks;
+-    private final Set<ScheduledTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(ScheduledTick.UNIQUE_TICK_HASH);
++    private final Queue<ScheduledTick<T>> tickQueue = new PriorityQueue<>(1, ScheduledTick.DRAIN_ORDER); // MEPER - most chunks never schedule a tick; default capacity 11 per chunk and tick type
++    // MEPER start - saved ticks of a chunk that has not started ticking, packed instead of a SavedTick and a BlockPos
++    // each. Loaded chunks beyond simulation distance never tick, so these lived as long as the chunk did.
++    private static final TickPriority[] PRIORITIES = TickPriority.values();
++    private Object @Nullable [] pendingTypes;
++    private long @Nullable [] pendingPositions;
++    private int @Nullable [] pendingDelays;
++    private byte @Nullable [] pendingPriorities;
++    private int pendingCount;
++
++    private void meper$clearPending() {
++        this.pendingTypes = null;
++        this.pendingPositions = null;
++        this.pendingDelays = null;
++        this.pendingPriorities = null;
++        this.pendingCount = 0;
++    }
++
++    @SuppressWarnings("unchecked")
++    private T meper$pendingType(final int index) {
++        return (T)this.pendingTypes[index];
++    }
++    // MEPER end
++    private final Set<ScheduledTick<?>> ticksPerPosition = new ObjectOpenCustomHashSet<>(0, ScheduledTick.UNIQUE_TICK_HASH); // MEPER - grows on first use instead of 17 slots per chunk and tick type
+     private @Nullable BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> onTickAdded;
+ 
+     // Paper start - rewrite chunk system
+@@ -41,18 +_,62 @@
+     public final void moonrise$clearDirty() {
+         this.dirty = false;
+     }
++
++    /** Drop queued ticks after the chunk snapshot has been taken. The container object may remain. */
++    public void meperDropAfterUnload() {
++        this.tickQueue.clear();
++        this.ticksPerPosition.clear();
++        this.meper$clearPending(); // MEPER - packed saved ticks
++        this.meper$probesPending = false;
++        this.onTickAdded = null;
++        this.dirty = false;
++    }
+     // Paper end - rewrite chunk system
+ 
+     public LevelChunkTicks() {
+     }
+ 
+     public LevelChunkTicks(List<SavedTick<T>> pendingTicks) {
+-        this.pendingTicks = pendingTicks;
+-
+-        for (SavedTick<T> savedTick : pendingTicks) {
+-            this.ticksPerPosition.add(ScheduledTick.probe(savedTick.type(), savedTick.pos()));
+-        }
+-    }
++        // MEPER start - packed saved ticks
++        final int count = pendingTicks.size();
++        if (count > 0) {
++            final Object[] types = new Object[count];
++            final long[] positions = new long[count];
++            final int[] delays = new int[count];
++            final byte[] priorities = new byte[count];
++            for (int i = 0; i < count; ++i) {
++                final SavedTick<T> savedTick = pendingTicks.get(i);
++                types[i] = savedTick.type();
++                positions[i] = savedTick.pos().asLong();
++                delays[i] = savedTick.delay();
++                priorities[i] = (byte)savedTick.priority().ordinal();
++            }
++            this.pendingTypes = types;
++            this.pendingPositions = positions;
++            this.pendingDelays = delays;
++            this.pendingPriorities = priorities;
++            this.pendingCount = count;
++        }
++        // MEPER end
++        // MEPER start - chunks that are loaded but never tick (view distance beyond simulation distance) used to hold a
++        // probe object and a hash slot for every saved tick. The probes are only needed once something schedules into
++        // or queries this chunk, or when it starts ticking, so build them then.
++        this.meper$probesPending = !pendingTicks.isEmpty();
++        // MEPER end
++    }
++
++    // MEPER start
++    private boolean meper$probesPending;
++
++    private void meper$ensureProbes() {
++        if (this.meper$probesPending) {
++            this.meper$probesPending = false;
++            for (int i = 0, len = this.pendingCount; i < len; ++i) { // MEPER - packed saved ticks
++                this.ticksPerPosition.add(ScheduledTick.probe(this.meper$pendingType(i), BlockPos.of(this.pendingPositions[i]))); // MEPER - packed saved ticks
++            }
++        }
++    }
++    // MEPER end
+ 
+     public void setOnTickAdded(@Nullable BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> onTickAdded) {
+         this.onTickAdded = onTickAdded;
+@@ -73,6 +_,7 @@
+ 
+     @Override
+     public void schedule(ScheduledTick<T> tick) {
++        this.meper$ensureProbes(); // MEPER
+         if (this.ticksPerPosition.add(tick)) {
+             this.scheduleUnchecked(tick); this.dirty = true; // Paper - rewrite chunk system
+         }
+@@ -87,10 +_,12 @@
+ 
+     @Override
+     public boolean hasScheduledTick(BlockPos pos, T type) {
++        this.meper$ensureProbes(); // MEPER
+         return this.ticksPerPosition.contains(ScheduledTick.probe(type, pos));
+     }
+ 
+     public void removeIf(Predicate<ScheduledTick<T>> predicate) {
++        this.meper$ensureProbes(); // MEPER
+         Iterator<ScheduledTick<T>> iterator = this.tickQueue.iterator();
+ 
+         while (iterator.hasNext()) {
+@@ -108,16 +_,18 @@
+ 
+     @Override
+     public int count() {
+-        return this.tickQueue.size() + (this.pendingTicks != null ? this.pendingTicks.size() : 0);
++        return this.tickQueue.size() + this.pendingCount; // MEPER - packed saved ticks
+     }
+ 
+     @Override
+     public List<SavedTick<T>> pack(long gameTime) {
+         this.lastSaved = gameTime; // Paper - rewrite chunk system
+-        List<SavedTick<T>> list = new ArrayList<>(this.tickQueue.size());
+-        if (this.pendingTicks != null) {
+-            list.addAll(this.pendingTicks);
++        List<SavedTick<T>> list = new ArrayList<>(this.tickQueue.size() + this.pendingCount); // MEPER - packed saved ticks
++        // MEPER start - packed saved ticks
++        for (int i = 0, len = this.pendingCount; i < len; ++i) {
++            list.add(new SavedTick<>(this.meper$pendingType(i), BlockPos.of(this.pendingPositions[i]), this.pendingDelays[i], PRIORITIES[this.pendingPriorities[i]]));
+         }
++        // MEPER end
+ 
+         for (ScheduledTick<T> scheduledTick : this.tickQueue) {
+             list.add(scheduledTick.toSavedTick(gameTime));
+@@ -127,15 +_,26 @@
+     }
+ 
+     public void unpack(long gameTime) {
+-        if (this.pendingTicks != null) {
++        if (this.pendingCount > 0) { // MEPER - packed saved ticks
+             this.lastSaved = gameTime; // Paper - rewrite chunk system
+-            int i = -this.pendingTicks.size();
++            int i = -this.pendingCount; // MEPER - packed saved ticks
++            final boolean addToSet = this.meper$probesPending; // MEPER - the scheduled tick itself serves as the probe
++            this.meper$probesPending = false; // MEPER
+ 
+-            for (SavedTick<T> savedTick : this.pendingTicks) {
+-                this.scheduleUnchecked(savedTick.unpack(gameTime, i++));
++            for (int index = 0, len = this.pendingCount; index < len; ++index) { // MEPER - packed saved ticks
++                // MEPER start - same tick SavedTick.unpack builds
++                final ScheduledTick<T> scheduledTick = new ScheduledTick<>(
++                    this.meper$pendingType(index), BlockPos.of(this.pendingPositions[index]), gameTime + this.pendingDelays[index],
++                    PRIORITIES[this.pendingPriorities[index]], i++
++                );
++                if (addToSet) {
++                    this.ticksPerPosition.add(scheduledTick);
++                }
++                this.scheduleUnchecked(scheduledTick);
++                // MEPER end
+             }
+         }
+ 
+-        this.pendingTicks = null;
++        this.meper$clearPending(); // MEPER - packed saved ticks
+     }
+ }

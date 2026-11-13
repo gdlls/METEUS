@@ -9,6 +9,20 @@
      private final DataFixer fixerUpper;
      private final HolderLookup.Provider registries;
      private final Path dataFolder;
+@@ -48,6 +_,13 @@
+         this.fixerUpper = fixerUpper;
+         this.dataFolder = dataFolder;
+         this.registries = registries;
++        // MEPER start - Ensure dimension data storage directory exists on creation
++        try {
++            net.minecraft.util.FileUtil.createDirectoriesSafe(this.dataFolder);
++        } catch (IOException e) {
++            LOGGER.error("Failed to create dimension data storage directory {}", this.dataFolder, e);
++        }
++        // MEPER end
+     }
+ 
+     private Path getDataFile(String filename) {
 @@ -70,6 +_,7 @@
          if (optional == null) {
              optional = Optional.ofNullable(this.readSavedData(type));
@@ -25,3 +39,33 @@
          value.setDirty();
      }
  
+@@ -198,6 +_,12 @@
+         Path dataFile = this.getDataFile(type.id());
+ 
+         try {
++            // MEPER start - Ensure parent directory exists before writing to prevent NoSuchFileException
++            Path parent = dataFile.getParent();
++            if (parent != null && !Files.exists(parent)) {
++                net.minecraft.util.FileUtil.createDirectoriesSafe(parent);
++            }
++            // MEPER end
+             NbtIo.writeCompressed(tag, dataFile);
+         } catch (IOException var5) {
+             LOGGER.error("Could not save data to {}", dataFile.getFileName(), var5);
+@@ -210,6 +_,15 @@
+ 
+     @Override
+     public void close() {
+-        this.saveAndJoin();
++        this.close(true);
++    }
++
++    public void close(final boolean save) {
++        if (save) {
++            this.saveAndJoin();
++        } else {
++            // Wait for any already-scheduled writes, but do not schedule new ones.
++            this.pendingWriteFuture.join();
++        }
+     }
+ }

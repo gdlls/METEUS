@@ -1,0 +1,77 @@
+--- /dev/null
++++ b/src/test/java/ca/spottedleaf/moonrise/common/list/ShortListTestSuite.java
+@@ -1,0 +_,74 @@
++package ca.spottedleaf.moonrise.common.list;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Random;
++import java.util.Set;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@Normal
++class ShortListTestSuite {
++
++    private static void assertSameContents(final Set<Short> expected, final ShortList list) {
++        assertEquals(expected.size(), list.size());
++        final Set<Short> actual = new HashSet<>();
++        for (int i = 0; i < list.size(); ++i) {
++            assertTrue(actual.add(list.getRaw(i)), "duplicate entry " + list.getRaw(i));
++        }
++        assertEquals(expected, actual);
++    }
++
++    @Test
++    void randomOperationsMatchASet() {
++        final Random random = new Random(1234L);
++        for (int round = 0; round < 200; ++round) {
++            final ShortList list = new ShortList();
++            final Set<Short> expected = new HashSet<>();
++            // small rounds stay under the map threshold, large rounds cross it in both directions
++            final int range = round % 2 == 0 ? 24 : 4096;
++            for (int op = 0; op < 3000; ++op) {
++                final short value = (short)random.nextInt(range);
++                switch (random.nextInt(4)) {
++                    case 0, 1 -> assertEquals(expected.add(value), list.add(value));
++                    case 2 -> assertEquals(expected.remove(value), list.remove(value));
++                    default -> {
++                        if (random.nextInt(200) == 0) {
++                            list.clear();
++                            expected.clear();
++                        } else if (random.nextInt(50) == 0) {
++                            list.setMinCapacity(random.nextInt(100));
++                        }
++                    }
++                }
++            }
++            assertSameContents(expected, list);
++        }
++    }
++
++    @Test
++    void crossingTheThresholdKeepsEveryEntryReachable() {
++        final ShortList list = new ShortList();
++        final List<Short> added = new ArrayList<>();
++        for (short i = 0; i < 100; ++i) {
++            assertTrue(list.add((short)(i * 7)));
++            added.add((short)(i * 7));
++        }
++        for (final short value : added) {
++            assertFalse(list.add(value));
++        }
++        for (final short value : added) {
++            assertTrue(list.remove(value));
++            assertFalse(list.remove(value));
++        }
++        assertEquals(0, list.size());
++        assertTrue(list.add((short)5));
++        assertEquals(1, list.size());
++        assertEquals(5, list.getRaw(0));
++    }
++}

@@ -1,0 +1,22 @@
+--- a/src/main/java/org/bukkit/craftbukkit/persistence/CraftPersistentDataTypeRegistry.java
++++ b/src/main/java/org/bukkit/craftbukkit/persistence/CraftPersistentDataTypeRegistry.java
+@@ -45,6 +_,19 @@
+ @SuppressWarnings({"rawtypes", "unchecked"})
+ public final class CraftPersistentDataTypeRegistry {
+ 
++    // MEPER start - shared adapter context
++    private static final CraftPersistentDataAdapterContext EMPTY_ADAPTER_CONTEXT = new CraftPersistentDataAdapterContext(null);
++    private final CraftPersistentDataAdapterContext adapterContext = new CraftPersistentDataAdapterContext(this);
++
++    public CraftPersistentDataAdapterContext getAdapterContext() {
++        return this.adapterContext;
++    }
++
++    public static CraftPersistentDataAdapterContext getEmptyAdapterContext() {
++        return EMPTY_ADAPTER_CONTEXT;
++    }
++    // MEPER end - shared adapter context
++
+     private final Function<Class, TagAdapter> CREATE_ADAPTER = this::createAdapter;
+ 
+     /**

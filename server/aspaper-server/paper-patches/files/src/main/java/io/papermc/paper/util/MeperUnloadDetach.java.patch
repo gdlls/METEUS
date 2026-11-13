@@ -1,0 +1,119 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/util/MeperUnloadDetach.java
+@@ -1,0 +_,116 @@
++package io.papermc.paper.util;
++
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++import net.minecraft.world.level.chunk.PalettedContainerFactory;
++
++import java.util.Arrays;
++import java.util.Map;
++
++/**
++ * Drops the heavy graphs an unloaded chunk, entity slice, or POI chunk would otherwise keep.
++ *
++ * <p>The shell (the array object, the empty maps, the chunk coordinates) may stay reachable.
++ * Section palettes, entity instances, POI records, queued ticks, and light nibble arrays must not.</p>
++ */
++public final class MeperUnloadDetach {
++    private static volatile LevelChunkSection sharedEmpty;
++
++    private MeperUnloadDetach() {
++    }
++
++    /**
++     * References a caller still owns. {@link #detach(Graph)} clears every heavy slot in place
++     * so the caller's shell array can be kept and later filled with {@link #sharedEmptySection}.
++     */
++    public static final class Graph {
++        public Object[] sections;
++        public Map<?, ?> blockEntities;
++        public Map<?, ?> pendingBlockEntities;
++        public Object entities;
++        public Object[] poiSections;
++        public Object tickingBlocks;
++        public Object tickingFluids;
++        public Object blockLight;
++        public Object skyLight;
++        private boolean detached;
++
++        public boolean isDetached() {
++            return this.detached;
++        }
++
++        /** True when any heavy section, entity, block entity, POI record, tick queue, or light array is still reachable. */
++        public boolean retainsHeavyGraph() {
++            if (this.sections != null) {
++                for (final Object section : this.sections) {
++                    if (section != null && section != sharedEmpty) {
++                        return true;
++                    }
++                }
++            }
++            if (this.blockEntities != null && !this.blockEntities.isEmpty()) {
++                return true;
++            }
++            if (this.pendingBlockEntities != null && !this.pendingBlockEntities.isEmpty()) {
++                return true;
++            }
++            if (this.entities != null) {
++                return true;
++            }
++            if (this.poiSections != null) {
++                for (final Object section : this.poiSections) {
++                    if (section != null) {
++                        return true;
++                    }
++                }
++            }
++            return this.tickingBlocks != null
++                || this.tickingFluids != null
++                || this.blockLight != null
++                || this.skyLight != null;
++        }
++    }
++
++    public static void detach(final Graph graph) {
++        if (graph == null) {
++            return;
++        }
++        if (graph.sections != null) {
++            Arrays.fill(graph.sections, null);
++        }
++        if (graph.blockEntities != null) {
++            graph.blockEntities.clear();
++        }
++        if (graph.pendingBlockEntities != null) {
++            graph.pendingBlockEntities.clear();
++        }
++        graph.entities = null;
++        if (graph.poiSections != null) {
++            Arrays.fill(graph.poiSections, null);
++        }
++        graph.tickingBlocks = null;
++        graph.tickingFluids = null;
++        graph.blockLight = null;
++        graph.skyLight = null;
++        graph.detached = true;
++    }
++
++    /** The one air section every detached chunk slot points at. Null until the first unload. */
++    public static LevelChunkSection sharedEmptySectionOrNull() {
++        return sharedEmpty;
++    }
++
++    public static LevelChunkSection sharedEmptySection(final RegistryAccess registryAccess) {
++        final LevelChunkSection existing = sharedEmpty;
++        if (existing != null) {
++            return existing;
++        }
++        synchronized (MeperUnloadDetach.class) {
++            if (sharedEmpty == null) {
++                final PalettedContainerFactory factory = PalettedContainerFactory.create(registryAccess);
++                sharedEmpty = new LevelChunkSection(factory, null, null, 0);
++            }
++            return sharedEmpty;
++        }
++    }
++}

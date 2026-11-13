@@ -1,0 +1,790 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/util/MeperClearDefectTestSuite.java
+@@ -1,0 +_,787 @@
++package io.papermc.paper.util;
++
++import com.google.gson.JsonElement;
++import com.google.gson.JsonParser;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicReference;
++import net.minecraft.SharedConstants;
++import net.minecraft.advancements.Advancement;
++import net.minecraft.advancements.AdvancementHolder;
++import net.minecraft.advancements.AdvancementProgress;
++import net.minecraft.advancements.AdvancementRequirements;
++import net.minecraft.advancements.AdvancementRewards;
++import net.minecraft.advancements.Criterion;
++import net.minecraft.advancements.CriterionTrigger;
++import net.minecraft.advancements.CriterionTriggerInstance;
++import net.minecraft.core.Holder;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.resources.Identifier;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.PlayerAdvancements;
++import net.minecraft.server.ServerAdvancementManager;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.nbt.NbtAccounter;
++import net.minecraft.nbt.NbtIo;
++import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
++import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
++import net.minecraft.stats.ServerStatsCounter;
++import net.minecraft.stats.Stats;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++import net.minecraft.tags.FluidTags;
++import net.minecraft.tags.TagKey;
++import net.minecraft.util.RandomSource;
++import net.minecraft.util.datafix.DataFixers;
++import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
++import net.minecraft.world.entity.EntityType;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.entity.LivingEntity;
++import net.minecraft.world.entity.ai.targeting.TargetingConditions;
++import net.minecraft.world.entity.projectile.FishingHook;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.storage.LevelStorageSource;
++import net.minecraft.world.level.storage.PlayerDataStorage;
++import net.minecraft.world.level.material.Fluid;
++import net.minecraft.world.level.material.FluidState;
++import net.minecraft.world.level.material.Fluids;
++import org.bukkit.support.RegistryHelper;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++import org.mockito.Mockito;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNotSame;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@Normal
++public class MeperClearDefectTestSuite {
++
++    @Test
++    public void testCompactHashPaletteKeepsIdsAndResizes() {
++        final java.util.List<net.minecraft.world.level.block.state.BlockState> states = new java.util.ArrayList<>();
++        for (final net.minecraft.world.level.block.state.BlockState state : net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY) {
++            states.add(state);
++            if (states.size() > 600) {
++                break;
++            }
++        }
++        for (int bits = 5; bits <= 8; ++bits) {
++            final net.caffeinemc.mods.lithium.common.world.chunk.LithiumHashPalette<net.minecraft.world.level.block.state.BlockState> palette =
++                new net.caffeinemc.mods.lithium.common.world.chunk.LithiumHashPalette<>(bits);
++            final int[] resizedTo = {-1};
++            final net.minecraft.world.level.chunk.PaletteResize<net.minecraft.world.level.block.state.BlockState> resize = (newBits, added) -> {
++                resizedTo[0] = newBits;
++                return -1;
++            };
++            final int capacity = 1 << bits;
++            for (int i = 0; i < capacity; ++i) {
++                assertEquals(i, palette.idFor(states.get(i), resize), "new entries get consecutive ids at " + bits + " bits");
++            }
++            for (int i = 0; i < capacity; ++i) {
++                assertEquals(i, palette.idFor(states.get(i), resize), "existing entries keep their id at " + bits + " bits");
++                assertTrue(states.get(i) == palette.valueFor(i));
++            }
++            assertEquals(capacity, palette.getSize());
++            assertEquals(-1, resizedTo[0], "no resize while the palette has room");
++
++            final net.minecraft.world.level.chunk.Palette<net.minecraft.world.level.block.state.BlockState> copy = palette.copy();
++            assertEquals(-1, palette.idFor(states.get(capacity), resize), "the resize callback's id is returned");
++            assertEquals(bits + 1, resizedTo[0], "one entry past the capacity asks for one more bit");
++            for (int i = 0; i < capacity; ++i) {
++                assertEquals(i, copy.idFor(states.get(i), resize), "a copy keeps the ids");
++            }
++            assertEquals(capacity, copy.getSize(), "the copy is independent of later additions");
++        }
++    }
++
++    @Test
++    public void testCompactObfMappingsDecodeToTheSameMaps() {
++        final StringBuilder members = new StringBuilder();
++        ObfHelper.ClassMapping.appendEntry(members, "a(I)V", "tick");
++        ObfHelper.ClassMapping.appendEntry(members, "b(Lnet/minecraft/core/BlockPos;)Z", "isLoaded");
++        ObfHelper.ClassMapping.appendEntry(members, "a(I)V", "tickLater"); // a later put of the same key wins, as with HashMap
++        members.append(ObfHelper.ClassMapping.SECTION);
++        ObfHelper.ClassMapping.appendEntry(members, "c", "level");
++        members.append(ObfHelper.ClassMapping.SECTION);
++        // no stripped methods
++        final java.util.zip.Deflater deflater = new java.util.zip.Deflater();
++        final Object[] deflated;
++        try {
++            deflated = ObfHelper.ClassMapping.deflate(deflater, members);
++        } finally {
++            deflater.end();
++        }
++        final ObfHelper.ClassMapping mapping = new ObfHelper.ClassMapping("a.b", "net.minecraft.Example", (byte[]) deflated[0], (Integer) deflated[1]);
++        assertEquals("a.b", mapping.obfName());
++        assertEquals("net.minecraft.Example", mapping.mojangName());
++        assertEquals(Map.of("a(I)V", "tickLater", "b(Lnet/minecraft/core/BlockPos;)Z", "isLoaded"), mapping.methodsByObf());
++        assertEquals(Map.of("c", "level"), mapping.fieldsByObf());
++        assertEquals(Map.of(), mapping.strippedMethods());
++        assertTrue(mapping.fieldsByObf() == mapping.fieldsByObf(), "decoded once and kept");
++    }
++
++    /** Records wake-ups of a sleeping ticker without needing a level. */
++    private static final class SleepProbe implements net.minecraft.world.level.block.entity.TickingBlockEntity {
++        int wakeUps;
++
++        @Override
++        public void tick() {
++        }
++
++        @Override
++        public boolean isRemoved() {
++            return false;
++        }
++
++        @Override
++        public net.minecraft.core.BlockPos getPos() {
++            return net.minecraft.core.BlockPos.ZERO;
++        }
++
++        @Override
++        public String getType() {
++            return "probe";
++        }
++
++        @Override
++        public boolean meper$wakeUp() {
++            ++this.wakeUps;
++            return false; // no level to re-add to in a unit test
++        }
++    }
++
++    @Test
++    public void testIdleFurnaceSleepsUntilASlotOrItsDataChanges() {
++        final net.minecraft.world.level.block.entity.FurnaceBlockEntity furnace = new net.minecraft.world.level.block.entity.FurnaceBlockEntity(
++            net.minecraft.core.BlockPos.ZERO, net.minecraft.world.level.block.Blocks.FURNACE.defaultBlockState());
++        assertTrue(furnace.meper$canSleep(), "an empty, unlit furnace does nothing when ticked");
++
++        final SleepProbe probe = new SleepProbe();
++        furnace.meper$setSleepingTicker(probe);
++        assertTrue(furnace.meper$isSleeping());
++        furnace.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.RAW_IRON, 2));
++        assertEquals(1, probe.wakeUps, "setting a slot wakes the furnace");
++        assertFalse(furnace.meper$isSleeping());
++        assertTrue(furnace.meper$canSleep(), "input without fuel is still idle");
++
++        furnace.setItem(1, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL));
++        assertFalse(furnace.meper$canSleep(), "input and fuel can light the furnace");
++        furnace.setItem(1, net.minecraft.world.item.ItemStack.EMPTY);
++        assertTrue(furnace.meper$canSleep());
++
++        furnace.litTimeRemaining = 5;
++        assertFalse(furnace.meper$canSleep(), "a lit furnace burns down");
++        furnace.litTimeRemaining = 0;
++        furnace.cookingTimer = 4;
++        assertFalse(furnace.meper$canSleep(), "cooking progress decays while unlit");
++        furnace.cookingTimer = 0;
++        assertTrue(furnace.meper$canSleep());
++
++        // data applied to a live furnace (block state API, /data merge) wakes it
++        final SleepProbe loadProbe = new SleepProbe();
++        furnace.meper$setSleepingTicker(loadProbe);
++        final net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
++        tag.putShort("lit_time_remaining", (short) 100);
++        furnace.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
++            net.minecraft.util.ProblemReporter.DISCARDING, RegistryHelper.registryAccess(), tag));
++        assertEquals(1, loadProbe.wakeUps, "loading data wakes the furnace");
++        assertFalse(furnace.meper$canSleep(), "the loaded burn time lights it");
++    }
++
++    @Test
++    public void testEmptyBeehiveAndCampfireSleep() {
++        final net.minecraft.world.level.block.entity.BeehiveBlockEntity hive = new net.minecraft.world.level.block.entity.BeehiveBlockEntity(
++            net.minecraft.core.BlockPos.ZERO, net.minecraft.world.level.block.Blocks.BEEHIVE.defaultBlockState());
++        assertTrue(hive.meper$canSleep(), "an empty hive has no occupant to release");
++        final SleepProbe probe = new SleepProbe();
++        hive.meper$setSleepingTicker(probe);
++        hive.storeBee(net.minecraft.world.level.block.entity.BeehiveBlockEntity.Occupant.create(0));
++        assertEquals(1, probe.wakeUps, "a stored bee wakes the hive");
++        assertFalse(hive.meper$canSleep());
++
++        final net.minecraft.world.level.block.entity.CampfireBlockEntity campfire = new net.minecraft.world.level.block.entity.CampfireBlockEntity(
++            net.minecraft.core.BlockPos.ZERO, net.minecraft.world.level.block.Blocks.CAMPFIRE.defaultBlockState());
++        assertTrue(campfire.meper$canSleep(), "no food and no progress: neither ticker does anything");
++        campfire.getItems().set(2, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BEEF));
++        assertFalse(campfire.meper$canSleep());
++        campfire.getItems().set(2, net.minecraft.world.item.ItemStack.EMPTY);
++        assertTrue(campfire.meper$canSleep());
++        final SleepProbe loadProbe = new SleepProbe();
++        campfire.meper$setSleepingTicker(loadProbe);
++        campfire.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
++            net.minecraft.util.ProblemReporter.DISCARDING, RegistryHelper.registryAccess(), new net.minecraft.nbt.CompoundTag()));
++        assertEquals(1, loadProbe.wakeUps, "loading data wakes the campfire");
++    }
++
++    @Test
++    public void testCompactBlockStorageKeepsVanillaWireAndDiskFormats() {
++        final net.minecraft.world.level.chunk.PalettedContainerFactory factory = RegistryHelper.context().palettedContainerFactory().get();
++        final net.minecraft.world.level.block.state.BlockState[] states = {
++            net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(), net.minecraft.world.level.block.Blocks.COBBLESTONE.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState(), net.minecraft.world.level.block.Blocks.SAND.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.GRAVEL.defaultBlockState(), net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.BRICKS.defaultBlockState(), net.minecraft.world.level.block.Blocks.OBSIDIAN.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.NETHERRACK.defaultBlockState(), net.minecraft.world.level.block.Blocks.DEEPSLATE.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.TUFF.defaultBlockState(), net.minecraft.world.level.block.Blocks.ANDESITE.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.DIORITE.defaultBlockState(), net.minecraft.world.level.block.Blocks.GRANITE.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.CLAY.defaultBlockState(), net.minecraft.world.level.block.Blocks.PODZOL.defaultBlockState(),
++            net.minecraft.world.level.block.Blocks.MUD.defaultBlockState(), net.minecraft.world.level.block.Blocks.CALCITE.defaultBlockState()
++        };
++        for (final int distinct : new int[] {1, 2, 3, 4, 5, 8, 9, 16, 17, 20}) {
++            final LevelChunkSection section = new LevelChunkSection(factory, null, null, 0);
++            // grow one value at a time so every resize step (1 -> 2 -> 3 -> 4 -> 5 bits) is exercised
++            for (int i = 0; i < 4096; ++i) {
++                section.setBlockState(i & 15, (i >> 8) & 15, (i >> 4) & 15, states[Math.min(distinct - 1, (i * 7 + i / 13) % distinct)]);
++            }
++            final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> container = section.getStates();
++            // the section starts as air, which stays in the palette until a save drops unused entries
++            final int entries = distinct + 1;
++            assertEquals(entries <= 1 ? 0 : entries == 2 ? 1 : entries <= 4 ? 2 : entries <= 8 ? 3 : entries <= 16 ? 4 : 5,
++                container.data.storage().getBits(), "memory bits for " + distinct + " values");
++            final int expectedMemoryBits = distinct == 1 ? 0 : distinct == 2 ? 1 : distinct <= 4 ? 2 : distinct <= 8 ? 3 : distinct <= 16 ? 4 : 5;
++
++            // wire: decode the way the vanilla client does (1-4 bits are read as a 4-bit linear palette)
++            final net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
++            container.write(buf);
++            assertEquals(container.getSerializedSize(), buf.readableBytes(), "serialized size for " + distinct + " values");
++            final int wireBits = buf.readByte();
++            assertTrue(wireBits == 0 || wireBits >= 4, "wire bits " + wireBits);
++            final int clientBits = wireBits == 0 ? 0 : wireBits <= 4 ? 4 : wireBits;
++            final List<net.minecraft.world.level.block.state.BlockState> palette = new ArrayList<>();
++            if (wireBits == 0) {
++                palette.add(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.byId(buf.readVarInt()));
++            } else {
++                for (int n = buf.readVarInt(), k = 0; k < n; ++k) {
++                    palette.add(net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.byId(buf.readVarInt()));
++                }
++            }
++            if (clientBits == 0) {
++                for (int i = 0; i < 4096; ++i) {
++                    assertTrue(palette.get(0) == container.get(i));
++                }
++            } else {
++                final int valuesPerLong = 64 / clientBits;
++                final long[] longs = new long[(4096 + valuesPerLong - 1) / valuesPerLong];
++                for (int j = 0; j < longs.length; ++j) {
++                    longs[j] = buf.readLong();
++                }
++                final net.minecraft.util.SimpleBitStorage wire = new net.minecraft.util.SimpleBitStorage(clientBits, 4096, longs);
++                for (int i = 0; i < 4096; ++i) {
++                    assertTrue(palette.get(wire.get(i)) == container.get(i), "wire value at " + i + " for " + distinct + " values");
++                }
++            }
++            assertEquals(0, buf.readableBytes());
++
++            // disk: packed at the vanilla width and unpacked to the same values
++            final net.minecraft.nbt.Tag encoded = factory.blockStatesContainerCodec().encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, container).getOrThrow();
++            final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> decoded =
++                factory.blockStatesContainerCodec().parse(net.minecraft.nbt.NbtOps.INSTANCE, encoded).getOrThrow();
++            if (distinct > 1) {
++                final long[] stored = ((net.minecraft.nbt.CompoundTag)encoded).getLongArray("data").orElseThrow();
++                final int diskBits = distinct <= 16 ? 4 : 5;
++                assertEquals((4096 + (64 / diskBits) - 1) / (64 / diskBits), stored.length, "disk width for " + distinct + " values");
++            }
++            assertEquals(expectedMemoryBits, decoded.data.storage().getBits(), "bits after reading from disk");
++            for (int i = 0; i < 4096; ++i) {
++                assertTrue(container.get(i) == decoded.get(i), "disk value at " + i + " for " + distinct + " values");
++            }
++        }
++    }
++
++    @Test
++    public void testFluidTagMembershipKeepsFastPathAndOtherTags() throws Exception {
++        final TagKey<Fluid> alsoWater = TagKey.create(Registries.FLUID, Identifier.fromNamespaceAndPath("meper", "also_water"));
++        final TagKey<Fluid> alsoLava = TagKey.create(Registries.FLUID, Identifier.fromNamespaceAndPath("meper", "also_lava"));
++        final List<TagKey<Fluid>> waterTags = Fluids.WATER.builtInRegistryHolder().tags().toList();
++        final List<TagKey<Fluid>> lavaTags = Fluids.LAVA.builtInRegistryHolder().tags().toList();
++        final List<TagKey<Fluid>> waterPlus = new ArrayList<>(waterTags);
++        final List<TagKey<Fluid>> lavaPlus = new ArrayList<>(lavaTags);
++        waterPlus.add(alsoWater);
++        lavaPlus.add(alsoLava);
++        bindTags(Fluids.WATER, waterPlus);
++        bindTags(Fluids.LAVA, lavaPlus);
++        try {
++            final FluidState water = Fluids.WATER.defaultFluidState();
++            final FluidState flowingWater = Fluids.FLOWING_WATER.defaultFluidState();
++            final FluidState lava = Fluids.LAVA.defaultFluidState();
++            final FluidState flowingLava = Fluids.FLOWING_LAVA.defaultFluidState();
++            final FluidState empty = Fluids.EMPTY.defaultFluidState();
++
++            assertTrue(water.is(FluidTags.WATER));
++            assertTrue(flowingWater.is(FluidTags.WATER));
++            assertFalse(water.is(FluidTags.LAVA));
++            assertTrue(lava.is(FluidTags.LAVA));
++            assertTrue(flowingLava.is(FluidTags.LAVA));
++            assertFalse(lava.is(FluidTags.WATER));
++            assertFalse(empty.is(FluidTags.WATER));
++            assertFalse(empty.is(FluidTags.LAVA));
++
++            assertTrue(Fluids.WATER.builtInRegistryHolder().is(alsoWater));
++            assertTrue(water.is(alsoWater), "water must match every tag that contains it");
++            assertFalse(lava.is(alsoWater));
++            assertFalse(empty.is(alsoWater));
++
++            assertTrue(Fluids.LAVA.builtInRegistryHolder().is(alsoLava));
++            assertTrue(lava.is(alsoLava), "lava must match every tag that contains it");
++            assertFalse(water.is(alsoLava));
++        } finally {
++            bindTags(Fluids.WATER, waterTags);
++            bindTags(Fluids.LAVA, lavaTags);
++        }
++    }
++
++    @Test
++    public void testFishingHookDoesNotReseedTheWorldRandom() throws Exception {
++        final Level level = Mockito.mock(Level.class);
++        final RandomSource worldRandom = Mockito.mock(RandomSource.class);
++        setField(level, Level.class, "random", worldRandom);
++        setField(level, Level.class, "spigotConfig", Mockito.mock(org.spigotmc.SpigotWorldConfig.class));
++        Mockito.when(level.paperConfig()).thenReturn(fishingConfig());
++
++        final FishingHook hook = new FishingHook(EntityType.FISHING_BOBBER, level);
++        final Field hookRandomField = FishingHook.class.getDeclaredField("syncronizedRandom");
++        hookRandomField.setAccessible(true);
++        final RandomSource hookRandom = (RandomSource) hookRandomField.get(hook);
++        assertNotSame(worldRandom, hookRandom);
++        try {
++            hook.tick();
++        } catch (final Throwable ignored) {
++            // tick continues into movement after reseeding the hook's own random
++        }
++        Mockito.verify(worldRandom, Mockito.never()).setSeed(org.mockito.ArgumentMatchers.anyLong());
++    }
++
++    private static io.papermc.paper.configuration.WorldConfiguration fishingConfig() throws Exception {
++        final sun.misc.Unsafe unsafe = unsafe();
++        final io.papermc.paper.configuration.WorldConfiguration config = (io.papermc.paper.configuration.WorldConfiguration) unsafe.allocateInstance(io.papermc.paper.configuration.WorldConfiguration.class);
++        final io.papermc.paper.configuration.WorldConfiguration.Entities entities = (io.papermc.paper.configuration.WorldConfiguration.Entities) unsafe.allocateInstance(io.papermc.paper.configuration.WorldConfiguration.Entities.class);
++        final io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning spawning = (io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning) unsafe.allocateInstance(io.papermc.paper.configuration.WorldConfiguration.Entities.Spawning.class);
++        spawning.despawnTime = new Reference2ObjectOpenHashMap<>();
++        entities.spawning = spawning;
++        config.entities = entities;
++        final io.papermc.paper.configuration.WorldConfiguration.FishingTimeRange range = (io.papermc.paper.configuration.WorldConfiguration.FishingTimeRange) unsafe.allocateInstance(io.papermc.paper.configuration.WorldConfiguration.FishingTimeRange.class);
++        range.minimum = 100;
++        range.maximum = 600;
++        config.fishingTimeRange = range;
++        return config;
++    }
++
++    private static void setField(final Object target, final Class<?> owner, final String name, final Object value) throws Exception {
++        final Field field = owner.getDeclaredField(name);
++        final sun.misc.Unsafe unsafe = unsafe();
++        unsafe.putObject(target, unsafe.objectFieldOffset(field), value);
++    }
++
++    private static sun.misc.Unsafe unsafe() throws Exception {
++        final Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
++        field.setAccessible(true);
++        return (sun.misc.Unsafe) field.get(null);
++    }
++
++    @Test
++    public void testShortFollowRangeKeepsTwoBlockFloor() {
++        assertTrue(targets(1.0, 1.5, 1.0), "a follow range below 2 still accepts a fully visible target inside the 2-block floor");
++        assertFalse(targets(1.0, 3.0, 1.0), "the 2-block floor does not extend to 3 blocks");
++        assertTrue(targets(16.0, 10.0, 1.0));
++        assertFalse(targets(16.0, 20.0, 1.0));
++        assertFalse(targets(16.0, 10.0, 0.1), "invisibility still shrinks a normal follow range");
++    }
++
++    private static boolean targets(final double range, final double distance, final double visibility) {
++        final TargetingConditions conditions = TargetingConditions.forNonCombat().range(range).ignoreLineOfSight();
++        final LivingEntity entity = Mockito.mock(LivingEntity.class);
++        final LivingEntity target = Mockito.mock(LivingEntity.class);
++        Mockito.when(target.canBeSeenByAnyone()).thenReturn(true);
++        Mockito.when(target.getX()).thenReturn(0.0);
++        Mockito.when(target.getY()).thenReturn(0.0);
++        Mockito.when(target.getZ()).thenReturn(distance);
++        Mockito.when(entity.distanceToSqr(0.0, 0.0, distance)).thenReturn(distance * distance);
++        Mockito.when(target.getVisibilityPercent(entity)).thenReturn(visibility);
++        return conditions.test(null, entity, target);
++    }
++
++    @Test
++    public void testCorruptPendingAdvancementsFallsThroughToDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final AdvancementHolder onDisk = holder("minecraft:test/disk_kept");
++        final Path dir = Files.createTempDirectory("meper-adv-corrupt");
++        final Path file = dir.resolve("player.json");
++        Files.writeString(file, progressDocument(dataVersion, onDisk.id().toString()));
++        final ServerAdvancementManager manager = managerWith(onDisk);
++        final JsonElement corrupt = JsonParser.parseString("{\"DataVersion\":" + dataVersion + ",\"" + onDisk.id() + "\":\"nope\"}");
++        putPending(file, corrupt);
++        try {
++            final PlayerAdvancements loaded = new PlayerAdvancements(DataFixers.getDataFixer(), null, manager, file, null);
++            final AdvancementProgress progress = loaded.getOrStartProgress(onDisk);
++            assertNotNull(progress.getCriterion("got"));
++            assertTrue(progress.getCriterion("got").isDone(), "a corrupt pending snapshot must not discard the advancements file");
++        } finally {
++            removePending(file);
++        }
++    }
++
++    @Test
++    public void testValidPendingAdvancementsDoNotReadOlderDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final AdvancementHolder pendingHolder = holder("minecraft:test/from_pending");
++        final AdvancementHolder diskHolder = holder("minecraft:test/from_disk");
++        final Path dir = Files.createTempDirectory("meper-adv-pending");
++        final Path file = dir.resolve("player.json");
++        Files.writeString(file, progressDocument(dataVersion, diskHolder.id().toString()));
++        final ServerAdvancementManager manager = managerWith(pendingHolder, diskHolder);
++        putPending(file, JsonParser.parseString(progressDocument(dataVersion, pendingHolder.id().toString())));
++        try {
++            final PlayerAdvancements loaded = new PlayerAdvancements(DataFixers.getDataFixer(), null, manager, file, null);
++            assertTrue(loaded.getOrStartProgress(pendingHolder).getCriterion("got").isDone());
++            // registerListeners starts a blank progress row for every known advancement. The older file is applied only when that row's criterion is already done.
++            final AdvancementProgress diskProgress = progressMap(loaded).get(diskHolder);
++            assertNotNull(diskProgress);
++            assertNotNull(diskProgress.getCriterion("got"));
++            assertFalse(diskProgress.getCriterion("got").isDone(), "a valid pending snapshot must stay ahead of the older file");
++        } finally {
++            removePending(file);
++        }
++    }
++
++    @Test
++    public void testCorruptPendingStatsFallsThroughToDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final Path dir = Files.createTempDirectory("meper-stats-corrupt");
++        final Path file = dir.resolve("stats.json");
++        Files.writeString(file, statsDocument(dataVersion, 123));
++        putStatsPending(file, JsonParser.parseString("{\"stats\":\"nope\",\"DataVersion\":" + dataVersion + "}"));
++        try {
++            final ServerStatsCounter loaded = new ServerStatsCounter(fixerServer(), file);
++            assertEquals(123, loaded.getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)), "a corrupt pending snapshot must not discard the statistics file");
++        } finally {
++            removeStatsPending(file);
++        }
++    }
++
++    @Test
++    public void testValidEmptyPendingStatsDoNotReadOlderDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final Path dir = Files.createTempDirectory("meper-stats-empty");
++        final Path file = dir.resolve("stats.json");
++        Files.writeString(file, statsDocument(dataVersion, 123));
++        putStatsPending(file, JsonParser.parseString("{\"stats\":{},\"DataVersion\":" + dataVersion + "}"));
++        try {
++            final ServerStatsCounter loaded = new ServerStatsCounter(fixerServer(), file);
++            assertEquals(0, loaded.getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)), "a valid empty pending snapshot must stay ahead of the older file");
++        } finally {
++            removeStatsPending(file);
++        }
++    }
++
++    @Test
++    public void testValidPendingStatsDoNotReadOlderDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final Path dir = Files.createTempDirectory("meper-stats-pending");
++        final Path file = dir.resolve("stats.json");
++        Files.writeString(file, statsDocument(dataVersion, 123));
++        putStatsPending(file, JsonParser.parseString(statsDocument(dataVersion, 7)));
++        try {
++            final ServerStatsCounter loaded = new ServerStatsCounter(fixerServer(), file);
++            assertEquals(7, loaded.getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)), "a valid pending snapshot must stay ahead of the older file");
++        } finally {
++            removeStatsPending(file);
++        }
++    }
++
++    @Test
++    public void testPendingStatsStringFallsThroughToDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final Path dir = Files.createTempDirectory("meper-stats-string");
++        final Path file = dir.resolve("stats.json");
++        Files.writeString(file, statsDocument(dataVersion, 123));
++        putStatsPending(file, JsonParser.parseString("\"nope\""));
++        try {
++            final ServerStatsCounter loaded = new ServerStatsCounter(fixerServer(), file);
++            assertEquals(123, loaded.getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)), "a pending JSON string must not discard the statistics file");
++        } finally {
++            removeStatsPending(file);
++        }
++    }
++
++    @Test
++    public void testPendingStatsMissingFieldFallsThroughToDisk() throws Exception {
++        final int dataVersion = SharedConstants.getCurrentVersion().dataVersion().version();
++        final Path dir = Files.createTempDirectory("meper-stats-missing");
++        final Path file = dir.resolve("stats.json");
++        Files.writeString(file, statsDocument(dataVersion, 123));
++        putStatsPending(file, JsonParser.parseString("{\"DataVersion\":" + dataVersion + "}"));
++        try {
++            final ServerStatsCounter loaded = new ServerStatsCounter(fixerServer(), file);
++            assertEquals(123, loaded.getValue(Stats.CUSTOM.get(Stats.PLAY_TIME)), "a pending object with no stats field must not discard the statistics file");
++        } finally {
++            removeStatsPending(file);
++        }
++    }
++
++    @Test
++    public void testShutdownAdvancementSaveWritesTheFreshSnapshot() throws Exception {
++        final MinecraftServer server = MinecraftServer.getServer();
++        assertTrue(server == null || !server.isRunning(), "shutdown save is the writeNow path");
++        final Path dir = Files.createTempDirectory("meper-adv-shutdown");
++        final Path file = dir.resolve("adv.json");
++        final PlayerAdvancements advancements = new PlayerAdvancements(DataFixers.getDataFixer(), null, managerWith(), file, null);
++        putPending(file, JsonParser.parseString("{\"stale\":true}"));
++        try {
++            advancements.save();
++            final String written = Files.readString(file);
++            assertFalse(written.contains("stale"), "shutdown save must write the fresh snapshot, not the older pending one");
++            assertNull(pendingMap().get(file));
++        } finally {
++            removePending(file);
++        }
++    }
++
++    @Test
++    public void testShutdownPlayerDataSaveWritesTheFreshSnapshot() throws Exception {
++        final Path dir = Files.createTempDirectory("meper-player-shutdown");
++        final LevelStorageSource.LevelStorageAccess access = Mockito.mock(LevelStorageSource.LevelStorageAccess.class);
++        Mockito.when(access.getLevelPath(Mockito.any())).thenReturn(dir);
++        final PlayerDataStorage storage = new PlayerDataStorage(access, DataFixers.getDataFixer());
++        final UUID uuid = UUID.fromString("11111111-1111-1111-1111-111111111111");
++        final Player player = Mockito.mock(Player.class);
++        Mockito.when(player.problemPath()).thenReturn(() -> "player");
++        Mockito.when(player.registryAccess()).thenReturn(RegistryHelper.registryAccess());
++        Mockito.when(player.getUUID()).thenReturn(uuid);
++        Mockito.when(player.getStringUUID()).thenReturn(uuid.toString());
++        Mockito.when(player.getPlainTextName()).thenReturn("tester");
++        final CompoundTag stale = new CompoundTag();
++        stale.putString("stale", "yes");
++        playerPending(storage).put(uuid, stale);
++        try {
++            storage.save(player);
++            final CompoundTag written = NbtIo.readCompressed(dir.resolve(uuid + ".dat"), NbtAccounter.unlimitedHeap());
++            assertFalse(written.contains("stale"), "shutdown save must write the fresh snapshot, not the older pending one");
++            assertNull(playerPending(storage).get(uuid));
++        } finally {
++            playerPending(storage).remove(uuid);
++        }
++    }
++
++    @Test
++    public void testEncodeFailureMarksThePacketReadyWithARealBuffer() throws Exception {
++        final AtomicReference<Thread> worker = new AtomicReference<>();
++        final LevelChunkSection section = Mockito.mock(LevelChunkSection.class);
++        Mockito.when(section.getSerializedSize()).thenAnswer(invocation -> {
++            worker.set(Thread.currentThread());
++            throw new IllegalStateException("encode failed");
++        });
++        final ClientboundLevelChunkWithLightPacket packet = packetFor();
++        MeperAsyncChunkSend.completeSections(packet, chunkWith(section));
++        awaitChunkSendWorker(worker);
++        assertTrue(packet.isReady(), "a not-ready chunk packet stays at the head of the connection queue");
++        final byte[] bytes = sectionBytes(packet);
++        assertNotNull(bytes);
++        assertNotSame(MeperAsyncChunkSend.PENDING, bytes);
++        assertEquals(0, bytes.length);
++    }
++
++    @Test
++    public void testEmptySectionEncodePublishesARealBuffer() throws Exception {
++        final AtomicReference<Thread> worker = new AtomicReference<>();
++        final LevelChunkSection section = Mockito.mock(LevelChunkSection.class);
++        Mockito.when(section.getSerializedSize()).thenAnswer(invocation -> {
++            worker.set(Thread.currentThread());
++            return 0;
++        });
++        final ClientboundLevelChunkWithLightPacket packet = packetFor();
++        MeperAsyncChunkSend.completeSections(packet, chunkWith(section));
++        awaitChunkSendWorker(worker);
++        assertTrue(packet.isReady());
++        final byte[] bytes = sectionBytes(packet);
++        assertNotNull(bytes);
++        assertNotSame(MeperAsyncChunkSend.PENDING, bytes);
++        assertEquals(0, bytes.length);
++    }
++
++    private static MinecraftServer fixerServer() {
++        final MinecraftServer server = Mockito.mock(MinecraftServer.class);
++        Mockito.when(server.getFixerUpper()).thenReturn(DataFixers.getDataFixer());
++        return server;
++    }
++
++    private static String statsDocument(final int dataVersion, final int playTime) {
++        return "{\"stats\":{\"minecraft:custom\":{\"minecraft:play_time\":" + playTime + "}},\"DataVersion\":" + dataVersion + "}";
++    }
++
++    @SuppressWarnings("unchecked")
++    private static void putStatsPending(final Path path, final JsonElement json) throws Exception {
++        statsPendingMap().put(path, json);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static void removeStatsPending(final Path path) throws Exception {
++        statsPendingMap().remove(path);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static Map<Path, JsonElement> statsPendingMap() throws Exception {
++        final Field saves = ServerStatsCounter.class.getDeclaredField("PENDING_SAVES");
++        saves.setAccessible(true);
++        final Object ordered = saves.get(null);
++        final Field pending = ordered.getClass().getDeclaredField("pending");
++        pending.setAccessible(true);
++        return (Map<Path, JsonElement>) pending.get(ordered);
++    }
++
++    private static ServerAdvancementManager managerWith(final AdvancementHolder... holders) {
++        final ServerAdvancementManager manager = new ServerAdvancementManager(RegistryHelper.registryAccess());
++        for (final AdvancementHolder holder : holders) {
++            manager.advancements.put(holder.id(), holder);
++        }
++        return manager;
++    }
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private static AdvancementHolder holder(final String id) {
++        final Identifier identifier = Identifier.parse(id);
++        final Advancement advancement = new Advancement(
++            java.util.Optional.empty(),
++            java.util.Optional.empty(),
++            AdvancementRewards.EMPTY,
++            java.util.Map.of("got", new Criterion<>(Mockito.mock(CriterionTrigger.class), Mockito.mock(CriterionTriggerInstance.class))),
++            AdvancementRequirements.allOf(List.of("got")),
++            false
++        );
++        return new AdvancementHolder(identifier, advancement);
++    }
++
++    private static String progressDocument(final int dataVersion, final String id) {
++        return "{\"DataVersion\":" + dataVersion + ",\"" + id + "\":{\"criteria\":{\"got\":\"2020-01-02 03:04:05 +0000\"},\"done\":true}}";
++    }
++
++    @SuppressWarnings("unchecked")
++    private static void putPending(final Path path, final JsonElement json) throws Exception {
++        pendingMap().put(path, json);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static void removePending(final Path path) throws Exception {
++        pendingMap().remove(path);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static Map<UUID, CompoundTag> playerPending(final PlayerDataStorage storage) throws Exception {
++        final Field saves = PlayerDataStorage.class.getDeclaredField("pendingSaves");
++        saves.setAccessible(true);
++        final Object ordered = saves.get(storage);
++        final Field pending = ordered.getClass().getDeclaredField("pending");
++        pending.setAccessible(true);
++        return (Map<UUID, CompoundTag>) pending.get(ordered);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static Map<Path, JsonElement> pendingMap() throws Exception {
++        final Field saves = PlayerAdvancements.class.getDeclaredField("PENDING_SAVES");
++        saves.setAccessible(true);
++        final Object ordered = saves.get(null);
++        final Field pending = ordered.getClass().getDeclaredField("pending");
++        pending.setAccessible(true);
++        return (Map<Path, JsonElement>) pending.get(ordered);
++    }
++
++    @SuppressWarnings("unchecked")
++    private static Map<AdvancementHolder, AdvancementProgress> progressMap(final PlayerAdvancements loaded) throws Exception {
++        final Field progress = PlayerAdvancements.class.getDeclaredField("progress");
++        progress.setAccessible(true);
++        return (Map<AdvancementHolder, AdvancementProgress>) progress.get(loaded);
++    }
++
++    private static LevelChunk chunkWith(final LevelChunkSection section) {
++        final LevelChunk chunk = Mockito.mock(LevelChunk.class);
++        Mockito.when(chunk.meperEncodeLock()).thenReturn(new Object());
++        Mockito.when(chunk.getSections()).thenReturn(new LevelChunkSection[]{section});
++        return chunk;
++    }
++
++    private static ClientboundLevelChunkWithLightPacket packetFor() throws Exception {
++        final java.lang.reflect.Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
++        unsafeField.setAccessible(true);
++        final sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
++        final ClientboundLevelChunkWithLightPacket packet = (ClientboundLevelChunkWithLightPacket) unsafe.allocateInstance(ClientboundLevelChunkWithLightPacket.class);
++        final ClientboundLevelChunkPacketData data = (ClientboundLevelChunkPacketData) unsafe.allocateInstance(ClientboundLevelChunkPacketData.class);
++        final java.lang.reflect.Field chunkData = ClientboundLevelChunkWithLightPacket.class.getDeclaredField("chunkData");
++        unsafe.putObject(packet, unsafe.objectFieldOffset(chunkData), data);
++        return packet;
++    }
++
++    private static byte[] sectionBytes(final ClientboundLevelChunkWithLightPacket packet) throws Exception {
++        final java.lang.reflect.Field buffer = ClientboundLevelChunkPacketData.class.getDeclaredField("buffer");
++        buffer.setAccessible(true);
++        return (byte[]) buffer.get(packet.getChunkData());
++    }
++
++    private static void awaitChunkSendWorker(final AtomicReference<Thread> worker) throws InterruptedException {
++        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
++        Thread thread = worker.get();
++        while (thread == null && System.nanoTime() < deadline) {
++            Thread.sleep(5L);
++            thread = worker.get();
++        }
++        if (thread == null) {
++            throw new AssertionError("chunk send task did not start");
++        }
++        while (System.nanoTime() < deadline) {
++            final Thread.State state = thread.getState();
++            if (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) {
++                return;
++            }
++            Thread.sleep(5L);
++        }
++        throw new AssertionError("chunk send task did not finish");
++    }
++
++    @Test
++    public void testFrozenSmallRegistriesKeepEveryLookupWithCompactMaps() {
++        // MEPER - frozen registries below 1024 entries get identity maps sized to their content; every lookup still works
++        int compacted = 0;
++        for (final net.minecraft.core.Registry<?> registry : net.minecraft.core.registries.BuiltInRegistries.REGISTRY) {
++            if (!(registry instanceof net.minecraft.core.MappedRegistry<?> mapped)) {
++                continue;
++            }
++            assertLookupsIntact(mapped);
++            final int capacity = mapped.meper$identityMapCapacity();
++            if (mapped.size() >= 1024) {
++                assertEquals(4096, capacity, registry.key() + " keeps Paper's size");
++            } else if (capacity != -1) {
++                assertTrue(capacity <= Math.max(16, Integer.highestOneBit(Math.max(8, mapped.size() * 2) * 4 / 3) * 4),
++                    registry.key() + " compact: capacity " + capacity + " for " + mapped.size() + " entries");
++                ++compacted;
++            }
++        }
++        assertTrue(compacted > 20, "compacted registries: " + compacted);
++    }
++
++    private static <T> void assertLookupsIntact(final net.minecraft.core.MappedRegistry<T> registry) {
++        for (int id = 0; id < registry.size(); ++id) {
++            final T value = registry.byId(id);
++            assertNotNull(value, registry.key() + " id " + id);
++            assertEquals(id, registry.getId(value), registry.key() + " getId");
++            final net.minecraft.resources.ResourceKey<T> key = registry.getResourceKey(value).orElseThrow();
++            assertTrue(registry.registrationInfo(key).isPresent(), registry.key() + " registrationInfo " + key);
++            assertTrue(registry.wrapAsHolder(value) instanceof Holder.Reference<T>, registry.key() + " holder " + key);
++        }
++    }
++
++    private static void bindTags(final Fluid fluid, final Collection<TagKey<Fluid>> tags) throws Exception {
++        final Method bindTags = Holder.Reference.class.getDeclaredMethod("bindTags", Collection.class);
++        bindTags.setAccessible(true);
++        bindTags.invoke(fluid.builtInRegistryHolder(), tags);
++    }
++}

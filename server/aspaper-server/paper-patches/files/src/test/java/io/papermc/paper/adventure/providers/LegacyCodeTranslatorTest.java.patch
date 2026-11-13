@@ -1,0 +1,83 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/adventure/providers/LegacyCodeTranslatorTest.java
+@@ -1,0 +_,80 @@
++package io.papermc.paper.adventure.providers;
++
++import net.kyori.adventure.text.Component;
++import net.kyori.adventure.text.format.NamedTextColor;
++import net.kyori.adventure.text.format.TextColor;
++import net.kyori.adventure.text.minimessage.MiniMessage;
++import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@Normal
++class LegacyCodeTranslatorTest {
++
++    private static String plain(final Component component) {
++        return PlainTextComponentSerializer.plainText().serialize(component);
++    }
++
++    @Test
++    void inputWithoutSectionSignIsReturnedAsIs() {
++        final String input = "<white>Kills: </white><yellow>3</yellow>";
++        assertSame(input, LegacyCodeTranslator.translate(input));
++    }
++
++    @Test
++    void translatesColorsDecorationsAndReset() {
++        assertEquals("<!b><!i><!u><!st><!obf><gray>x", LegacyCodeTranslator.translate("§7x"));
++        assertEquals("<!b><!i><!u><!st><!obf><red><b>y", LegacyCodeTranslator.translate("§C§lY".toLowerCase()));
++        assertEquals("<reset>z", LegacyCodeTranslator.translate("§rz"));
++    }
++
++    @Test
++    void translatesHexColors() {
++        assertEquals("<!b><!i><!u><!st><!obf><#ff8800>hi", LegacyCodeTranslator.translate("§x§f§f§8§8§0§0hi"));
++    }
++
++    @Test
++    void leavesUnknownOrTruncatedCodesAlone() {
++        assertEquals("a§zb", LegacyCodeTranslator.translate("a§zb"));
++        assertEquals("end§", LegacyCodeTranslator.translate("end§"));
++    }
++
++    @Test
++    void sharedMiniMessageNoLongerThrowsOnLegacyCodes() {
++        // the exact line that broke meteus' lobby sidebar and PlayerJoinEvent
++        final String line = "<white>🗡 소드 : </white><aqua>850</aqua> <gray>§7[미배치]</gray>";
++        final Component component = MiniMessage.miniMessage().deserialize(line);
++        assertEquals("🗡 소드 : 850 [미배치]", plain(component));
++    }
++
++    @Test
++    void builtMiniMessageInstancesAlsoTranslate() {
++        final Component component = MiniMessage.builder().build().deserialize("§cRed");
++        assertEquals("Red", plain(component));
++        assertTrue(containsColor(component, NamedTextColor.RED));
++    }
++
++    @Test
++    void sharedInstanceCachesPlainParses() {
++        final MiniMessage miniMessage = MiniMessage.miniMessage();
++        final Component first = miniMessage.deserialize("<green>cached line</green>");
++        final Component second = miniMessage.deserialize("<green>cached line</green>");
++        assertSame(first, second);
++    }
++
++    private static boolean containsColor(final Component component, final TextColor color) {
++        if (color.equals(component.color())) {
++            return true;
++        }
++        for (final Component child : component.children()) {
++            if (containsColor(child, color)) {
++                return true;
++            }
++        }
++        return false;
++    }
++}

@@ -1,5 +1,40 @@
 --- a/net/minecraft/world/level/block/entity/BlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/BlockEntity.java
+@@ -51,6 +_,34 @@
+     private BlockState blockState;
+     private DataComponentMap components = DataComponentMap.EMPTY;
+ 
++    // MEPER start - idle ticking block entities sleep out of the level's ticker list. Subclasses that can tell when
++    // ticking would do nothing override meper$canSleep and call meper$wake from every path that can end that state.
++    public static final boolean MEPER_SLEEPING_BLOCK_ENTITIES = !Boolean.getBoolean("meper.sleeping-block-entities.disable");
++    @Nullable TickingBlockEntity meper$sleepingTicker; // main thread only
++
++    public boolean meper$canSleep() {
++        return false;
++    }
++
++    public final boolean meper$isSleeping() {
++        return this.meper$sleepingTicker != null;
++    }
++
++    public final void meper$setSleepingTicker(final TickingBlockEntity ticker) {
++        this.meper$sleepingTicker = ticker;
++    }
++
++    public final void meper$wake() {
++        final TickingBlockEntity ticker = this.meper$sleepingTicker;
++        if (ticker != null) {
++            this.meper$sleepingTicker = null;
++            if (ticker.meper$wakeUp() && this.level != null) {
++                this.level.addBlockEntityTicker(ticker);
++            }
++        }
++    }
++    // MEPER end
++
+     public BlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState blockState) {
+         this.type = type;
+         this.worldPosition = pos.immutable();
 @@ -197,7 +_,22 @@
      }
  

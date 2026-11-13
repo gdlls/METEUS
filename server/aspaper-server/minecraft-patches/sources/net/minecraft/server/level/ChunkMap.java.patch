@@ -1,5 +1,40 @@
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
+@@ -139,7 +_,7 @@
+     public final ChunkMap.DistanceManager distanceManager;
+     private final String storageName;
+     private final PlayerMap playerMap = new PlayerMap();
+-    public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap<>();
++    public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap<>(); // Gale - VMP - use linked map for entity trackers - provides faster iteration
+     private final Long2ByteMap chunkTypeCache = new Long2ByteOpenHashMap();
+     // Paper - rewrite chunk system
+     public int serverViewDistance;
+@@ -419,7 +_,7 @@
+         profilerFiller.push("poi");
+         this.poiManager.tick(hasMoreTime);
+         profilerFiller.popPush("chunk_unload");
+-        if (!this.level.noSave()) {
++        if (!this.level.noSave() || io.papermc.paper.util.MeperWorldLifecycle.isDisposable(this.level)) {
+             this.processUnloads(hasMoreTime);
+         }
+ 
+@@ -729,11 +_,14 @@
+         Objects.checkFromIndexSize(0, len, raw.length);
+         for (int i = 0; i < len; ++i) {
+             // Paper start - PlayerNaturallySpawnCreaturesEvent
++            // MEPER start - fallback to naturalSpawnChunkRange when event unlistened
+             com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event = raw[i].playerNaturallySpawnedEvent;
+-            if (event == null || event.isCancelled()) {
++            if (event != null && event.isCancelled()) {
+                 continue;
+             }
+-            double blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
++            int spawnRadius = event != null ? event.getSpawnRadius() : raw[i].naturalSpawnChunkRange;
++            double blockRange = (double) ((spawnRadius << 4) * (spawnRadius << 4));
++            // MEPER end
+             if (chunkMap.playerIsCloseEnoughForSpawning(raw[i], chunkPos, blockRange)) {
+                 // Paper end - PlayerNaturallySpawnCreaturesEvent
+                 return true;
 @@ -745,6 +_,64 @@
      // Paper end - optimise chunk tick iteration
  
@@ -65,12 +100,556 @@
          // Paper start - optimise chunk tick iteration
          final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
  
-@@ -1378,7 +_,7 @@
-                 flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
-                 // Paper end - Configurable entity tracking range by Y
-                 // CraftBukkit start - respect vanish API
--                if (flag && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
-+                if (flag && !player.getBukkitEntity().agcCanSee(this.entity)) { // Paper - only consider hits // METEUS AGC - same answer, no tracked-entity wrapper
-                     flag = false;
+@@ -825,9 +_,12 @@
+             com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent event;
+             blockRange = 16384.0D;
+             if (reducedRange) {
++                // MEPER start - fallback to naturalSpawnChunkRange when event unlistened
+                 event = serverPlayer.playerNaturallySpawnedEvent;
+-                if (event == null || event.isCancelled()) continue;
+-                blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
++                if (event != null && event.isCancelled()) continue;
++                int spawnRadius = event != null ? event.getSpawnRadius() : serverPlayer.naturalSpawnChunkRange;
++                blockRange = (double) ((spawnRadius << 4) * (spawnRadius << 4));
++                // MEPER end
+             }
+             if (this.playerIsCloseEnoughForSpawning(serverPlayer, chunkPos, blockRange)) {
+                 // Paper end - PlayerNaturallySpawnCreaturesEvent
+@@ -1042,6 +_,23 @@
+     }
+ 
+     // Paper start - optimise entity tracker
++    // MEPER - debug (/meperbot tracker): totals of TrackedEntity#meper$consistency over this level's tracked entities
++    public long[] meper$trackerConsistency() {
++        final long[] out = new long[3];
++        final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup =
++            (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();
++        final ca.spottedleaf.moonrise.common.list.ReferenceList<Entity> trackerEntities = entityLookup.trackerEntities;
++        final Entity[] raw = trackerEntities.getRawDataUnchecked();
++        for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
++            final ChunkMap.TrackedEntity tracker = ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)raw[i]).moonrise$getTrackedEntity();
++            if (tracker != null) {
++                tracker.meper$consistency(out);
++                ++out[2];
++            }
++        }
++        return out;
++    }
++
+     private void newTrackerTick() {
+         final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
+ 
+@@ -1212,12 +_,226 @@
+         final Entity entity;
+         private final int range;
+         SectionPos lastSectionPos;
+-        public final Set<ServerPlayerConnection> seenBy = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>(); // Paper - Perf: optimise map impl
++        // MEPER start - TrackedPlayerSet with zero-allocation direct array iteration
++        public static final class TrackedPlayerSet extends it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<ServerPlayerConnection> {
++            public TrackedPlayerSet(int expected) {
++                super(expected);
++            }
++
++            public void sendToAll(final Packet<?> packet) {
++                if (this.size == 0) {
++                    return;
++                }
++                final Object[] key = this.key;
++                for (int pos = this.n; pos-- != 0;) {
++                    final Object obj = key[pos];
++                    if (obj instanceof ServerPlayerConnection conn) {
++                        conn.send(packet);
++                    }
++                }
++            }
++
++            public void sendToFiltered(final Packet<?> packet, final Predicate<ServerPlayer> filter) {
++                if (this.size == 0) {
++                    return;
++                }
++                final Object[] key = this.key;
++                for (int pos = this.n; pos-- != 0;) {
++                    final Object obj = key[pos];
++                    if (obj instanceof ServerPlayerConnection conn && filter.test(conn.getPlayer())) {
++                        conn.send(packet);
++                    }
++                }
++            }
++
++            public void removeAllPairings(final ServerEntity serverEntity) {
++                if (this.size == 0) {
++                    return;
++                }
++                final Object[] key = this.key;
++                for (int pos = this.n; pos-- != 0;) {
++                    final Object obj = key[pos];
++                    if (obj instanceof ServerPlayerConnection conn) {
++                        serverEntity.removePairing(conn.getPlayer());
++                    }
++                }
++            }
++
++            public boolean containsAnyMissing(final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players) {
++                if (this.size == 0) {
++                    return false;
++                }
++                final Object[] key = this.key;
++                for (int pos = this.n; pos-- != 0;) {
++                    final Object obj = key[pos];
++                    if (obj instanceof ServerPlayerConnection conn && !players.contains(conn.getPlayer())) {
++                        return true;
++                    }
++                }
++                return false;
++            }
++
++            public boolean containsAnyNonTickThread() {
++                if (this.size == 0) {
++                    return false;
++                }
++                final Object[] key = this.key;
++                for (int pos = this.n; pos-- != 0;) {
++                    final Object obj = key[pos];
++                    if (obj instanceof ServerPlayerConnection conn && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer())) {
++                        return true;
++                    }
++                }
++                return false;
++            }
++        }
++
++        public final Set<ServerPlayerConnection> seenBy = new TrackedPlayerSet(0); // Paper - Perf: optimise map impl // MEPER - 0 initial capacity
++        // MEPER end
++
++        private boolean containsAnyMissing(final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players) {
++            if (this.seenBy instanceof TrackedPlayerSet set) {
++                return set.containsAnyMissing(players);
++            }
++            for (ServerPlayerConnection conn : this.seenBy) {
++                if (!players.contains(conn.getPlayer())) {
++                    return true;
++                }
++            }
++            return false;
++        }
++
++        private boolean containsAnyNonTickThread() {
++            if (this.seenBy instanceof TrackedPlayerSet set) {
++                return set.containsAnyNonTickThread();
++            }
++            for (ServerPlayerConnection conn : this.seenBy) {
++                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer())) {
++                    return true;
++                }
++            }
++            return false;
++        }
+ 
+         // Paper start - optimise entity tracker
+         private long lastChunkUpdate = -1L;
+         private ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk lastTrackedChunk;
+ 
++        // MEPER start - re-check visibility only when it can have changed
++        // canSee reads only the entity's visible-by-default flag and the viewer's inverted visibility set. The API
++        // changes both, bumps MeperTrackerVisibility and updates the tracker for that pair itself, so between changes
++        // the nearby players that can see this entity stay the same. Asking every nearby player every tick made
++        // per-viewer entities (a body per lobby player, shown only to its owner) quadratic in the lobby population.
++        private static final ServerPlayer[] MEPER_NO_PLAYERS = new ServerPlayer[0];
++        private ServerPlayer[] meper$visiblePlayers = MEPER_NO_PLAYERS;
++        private int meper$visiblePlayerCount;
++        private int meper$visibilityEpoch;
++
++        private void meper$clearVisiblePlayers() {
++            java.util.Arrays.fill(this.meper$visiblePlayers, 0, this.meper$visiblePlayerCount, null);
++            this.meper$visiblePlayerCount = 0;
++        }
++        // MEPER end
++
++        // MEPER start - skip unchanged tracker pairs. For an entity with the default broadcastToPlayer (always true) the
++        // decision for a visible player depends only on the entity's position and range and on the player's position, view
++        // distance and sent chunks. Each of those has a stamp; when none changed and the player's tracking state still
++        // matches the last decision, re-evaluating would reach the same result and change nothing.
++        private static final ClassValue<Boolean> MEPER_DEFAULT_BROADCAST = new ClassValue<>() {
++            @Override
++            protected Boolean computeValue(final Class<?> type) {
++                try {
++                    return type.getMethod("broadcastToPlayer", ServerPlayer.class).getDeclaringClass() == Entity.class;
++                } catch (final NoSuchMethodException ex) {
++                    return Boolean.FALSE;
++                }
++            }
++        };
++        private static final boolean MEPER_PAIR_SKIP = !"false".equalsIgnoreCase(System.getProperty("meper.tracker-pair-skip"));
++        private static final int[] MEPER_NO_INTS = new int[0];
++        private static final boolean[] MEPER_NO_BOOLEANS = new boolean[0];
++        private int[] meper$pairMove = MEPER_NO_INTS;
++        private int[] meper$pairSent = MEPER_NO_INTS;
++        private int[] meper$pairView = MEPER_NO_INTS;
++        private boolean[] meper$pairTracked = MEPER_NO_BOOLEANS;
++        private int meper$lastEntityMove;
++        private int meper$lastRange = -1;
++        private boolean meper$pairsValid;
++
++        private void meper$ensurePairCapacity(final int capacity) {
++            if (this.meper$pairMove.length < capacity) {
++                this.meper$pairMove = new int[capacity];
++                this.meper$pairSent = new int[capacity];
++                this.meper$pairView = new int[capacity];
++                this.meper$pairTracked = new boolean[capacity];
++            }
++        }
++
++        private static int meper$sentVersion(final ServerPlayer player) {
++            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader =
++                ((ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer)player).moonrise$getChunkLoader();
++            return loader == null ? Integer.MIN_VALUE : loader.meper$sentVersion;
++        }
++
++        private void meper$recordPair(final int index, final ServerPlayer player, final boolean tracked) {
++            this.meper$pairMove[index] = player.meper$moveStamp;
++            this.meper$pairSent[index] = meper$sentVersion(player);
++            this.meper$pairView[index] = ChunkMap.this.getPlayerViewDistance(player);
++            this.meper$pairTracked[index] = tracked;
++        }
++
++        // MEPER - debug (/meperbot tracker): {pairs checked, pairs whose tracking state differs from a fresh decision}
++        public void meper$consistency(final long[] out) {
++            final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk =
++                ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)this.entity).moonrise$getChunkData().nearbyPlayers;
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<ServerPlayer> players = chunk == null ? null
++                : chunk.getPlayers(ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.VIEW_DISTANCE);
++            final int effectiveRange = this.getEffectiveRange();
++            final double rangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY.enabled
++                ? ChunkMap.this.level.paperConfig().entities.trackingRangeY.get(this.entity, -1) : -1.0;
++            final java.util.Set<ServerPlayerConnection> expected = new java.util.HashSet<>();
++            if (players != null) {
++                final ServerPlayer[] raw = players.getRawDataUnchecked();
++                for (int i = 0, len = players.size(); i < len; ++i) {
++                    final ServerPlayer player = raw[i];
++                    if (player == this.entity || !player.canSee(this.entity)) {
++                        continue;
++                    }
++                    final double d = Math.min(effectiveRange, ChunkMap.this.getPlayerViewDistance(player) * 16);
++                    final double dx = player.getX() - this.entity.getX();
++                    final double dz = player.getZ() - this.entity.getZ();
++                    boolean flag = dx * dx + dz * dz <= d * d;
++                    if (flag && rangeY != -1.0) {
++                        final double dy = player.getY() - this.entity.getY();
++                        flag = dy * dy <= rangeY * rangeY;
++                    }
++                    flag = flag && this.entity.broadcastToPlayer(player)
++                        && ChunkMap.this.isChunkTracked(player, this.entity.getBlockX() >> 4, this.entity.getBlockZ() >> 4);
++                    ++out[0];
++                    if (flag) {
++                        expected.add(player.connection);
++                    }
++                    if (flag != this.seenBy.contains(player.connection)) {
++                        ++out[1];
++                    }
++                }
++            }
++            for (final ServerPlayerConnection conn : this.seenBy) {
++                if (!expected.contains(conn) && (players == null || !players.contains(conn.getPlayer()))) {
++                    ++out[0];
++                    ++out[1]; // tracked by a player that is no longer nearby
++                }
++            }
++        }
++
++        private boolean meper$pairUnchanged(final int index, final ServerPlayer player) {
++            return this.meper$pairMove[index] == player.meper$moveStamp
++                && this.meper$pairSent[index] == meper$sentVersion(player)
++                && this.meper$pairView[index] == ChunkMap.this.getPlayerViewDistance(player)
++                && this.meper$pairTracked[index] == this.seenBy.contains(player.connection);
++        }
++        // MEPER end
++
+         @Override
+         public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
+             if (chunk == null) {
+@@ -1239,34 +_,94 @@
+             this.lastTrackedChunk = chunk;
+ 
+             final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
++            final int playersLen = players.size();
++            if (playersLen > 0) {
++                org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // MEPER - checked once per entity instead of per player
++                final int effectiveRange = this.getEffectiveRange();
++                final double ex = this.entity.getX();
++                final double ey = this.entity.getY();
++                final double ez = this.entity.getZ();
++                final int ecx = this.entity.getBlockX() >> 4;
++                final int ecz = this.entity.getBlockZ() >> 4;
++                final double rangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY.enabled
++                    ? ChunkMap.this.level.paperConfig().entities.trackingRangeY.get(this.entity, -1)
++                    : -1.0;
++                final double rangeYSq = rangeY != -1.0 ? rangeY * rangeY : -1.0;
+ 
+-            for (int i = 0, len = players.size(); i < len; ++i) {
+-                final ServerPlayer player = playersRaw[i];
+-                this.updatePlayer(player);
++                // MEPER start - re-check visibility only when it can have changed
++                final int visibilityEpoch = io.papermc.paper.util.MeperTrackerVisibility.epoch();
++                if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk || this.meper$visibilityEpoch != visibilityEpoch
++                    || ((net.minecraft.server.MinecraftServer.currentTick + this.entity.getId()) & 31) == 0) {
++                    this.meper$visibilityEpoch = visibilityEpoch;
++                    final int oldCount = this.meper$visiblePlayerCount;
++                    ServerPlayer[] visible = this.meper$visiblePlayers;
++                    if (visible.length < playersLen) {
++                        visible = this.meper$visiblePlayers = new ServerPlayer[playersLen];
++                    }
++                    this.meper$ensurePairCapacity(visible.length); // MEPER
++                    int count = 0;
++                    for (int i = 0; i < playersLen; ++i) {
++                        final ServerPlayer player = playersRaw[i];
++                        if (player == this.entity) {
++                            continue;
++                        }
++                        if (!player.canSee(this.entity)) {
++                            if (!this.seenBy.isEmpty() && this.seenBy.contains(player.connection)) {
++                                this.removePlayer(player);
++                            }
++                            continue;
++                        }
++                        visible[count] = player;
++                        this.meper$recordPair(count, player, this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq)); // MEPER
++                        ++count;
++                    }
++                    if (count < oldCount) {
++                        java.util.Arrays.fill(visible, count, Math.min(oldCount, visible.length), null);
++                    }
++                    this.meper$visiblePlayerCount = count;
++                    this.meper$pairsValid = true; // MEPER
++                } else {
++                    final ServerPlayer[] visible = this.meper$visiblePlayers;
++                    // MEPER start - skip unchanged pairs
++                    final boolean entityUnchanged = MEPER_PAIR_SKIP && this.meper$pairsValid
++                        && this.entity.meper$moveStamp == this.meper$lastEntityMove && effectiveRange == this.meper$lastRange
++                        && MEPER_DEFAULT_BROADCAST.get(this.entity.getClass());
++                    for (int i = 0, len = this.meper$visiblePlayerCount; i < len; ++i) {
++                        final ServerPlayer player = visible[i];
++                        if (entityUnchanged && this.meper$pairUnchanged(i, player)) {
++                            continue;
++                        }
++                        this.meper$recordPair(i, player, this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq));
++                    }
++                    // MEPER end
++                }
++                // MEPER start
++                this.meper$lastEntityMove = this.entity.meper$moveStamp;
++                this.meper$lastRange = effectiveRange;
++                // MEPER end
++                // MEPER end
++            } else {
++                this.meper$clearVisiblePlayers(); // MEPER - re-check visibility only when it can have changed
+             }
+ 
+             if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
+-                // need to purge any players possible not in the chunk list
+-                for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
+-                    final ServerPlayer player = conn.getPlayer();
+-                    if (!players.contains(player)) {
+-                        this.removePlayer(player);
++                // MEPER start - avoid new ArrayList<>(this.seenBy) allocation when no player needs removal
++                if (this.containsAnyMissing(players)) {
++                    for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
++                        final ServerPlayer player = conn.getPlayer();
++                        if (!players.contains(player)) {
++                            this.removePlayer(player);
++                        }
+                     }
                  }
-                 // CraftBukkit end
++                // MEPER end
+             }
+         }
+ 
+         @Override
+         public final void moonrise$removeNonTickThreadPlayers() {
+-            boolean foundToRemove = false;
+-            for (final ServerPlayerConnection conn : this.seenBy) {
+-                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(conn.getPlayer())) {
+-                    foundToRemove = true;
+-                    break;
+-                }
+-            }
+-
+-            if (!foundToRemove) {
++            // MEPER start - zero-allocation check
++            if (!this.containsAnyNonTickThread()) {
+                 return;
+             }
+ 
+@@ -1276,12 +_,14 @@
+                     this.removePlayer(player);
+                 }
+             }
++            // MEPER end
+         }
+ 
+         @Override
+         public final void moonrise$clearPlayers() {
+             this.lastChunkUpdate = -1;
+             this.lastTrackedChunk = null;
++            this.meper$clearVisiblePlayers(); // MEPER - re-check visibility only when it can have changed
+             if (this.seenBy.isEmpty()) {
+                 return;
+             }
+@@ -1316,9 +_,15 @@
+ 
+         @Override
+         public void sendToTrackingPlayers(Packet<? super ClientGamePacketListener> packet) {
+-            for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+-                serverPlayerConnection.send(packet);
++            // MEPER start - zero-allocation direct array iteration with safe fallback
++            if (this.seenBy instanceof TrackedPlayerSet set) {
++                set.sendToAll(packet);
++            } else {
++                for (ServerPlayerConnection conn : this.seenBy) {
++                    conn.send(packet);
++                }
+             }
++            // MEPER end
+         }
+ 
+         @Override
+@@ -1331,17 +_,29 @@
+ 
+         @Override
+         public void sendToTrackingPlayersFiltered(Packet<? super ClientGamePacketListener> packet, Predicate<ServerPlayer> filter) {
+-            for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+-                if (filter.test(serverPlayerConnection.getPlayer())) {
+-                    serverPlayerConnection.send(packet);
++            // MEPER start - zero-allocation direct array iteration with safe fallback
++            if (this.seenBy instanceof TrackedPlayerSet set) {
++                set.sendToFiltered(packet, filter);
++            } else {
++                for (ServerPlayerConnection conn : this.seenBy) {
++                    if (filter.test(conn.getPlayer())) {
++                        conn.send(packet);
++                    }
+                 }
+             }
++            // MEPER end
+         }
+ 
+         public void broadcastRemoved() {
+-            for (ServerPlayerConnection serverPlayerConnection : this.seenBy) {
+-                this.serverEntity.removePairing(serverPlayerConnection.getPlayer());
++            // MEPER start - zero-allocation direct array iteration with safe fallback
++            if (this.seenBy instanceof TrackedPlayerSet set) {
++                set.removeAllPairings(this.serverEntity);
++            } else {
++                for (ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
++                    this.serverEntity.removePairing(conn.getPlayer());
++                }
+             }
++            // MEPER end
+         }
+ 
+         public void removePlayer(ServerPlayer player) {
+@@ -1355,33 +_,74 @@
+         }
+ 
+         public void updatePlayer(ServerPlayer player) {
++            final double rangeY = ChunkMap.this.level.paperConfig().entities.trackingRangeY.enabled
++                ? ChunkMap.this.level.paperConfig().entities.trackingRangeY.get(this.entity, -1)
++                : -1.0;
++            this.updatePlayerFast(
++                player,
++                this.getEffectiveRange(),
++                this.entity.getX(),
++                this.entity.getY(),
++                this.entity.getZ(),
++                this.entity.getBlockX() >> 4,
++                this.entity.getBlockZ() >> 4,
++                rangeY != -1.0 ? rangeY * rangeY : -1.0
++            );
++        }
++
++        private void updatePlayerFast(
++            final ServerPlayer player,
++            final int effectiveRange,
++            final double ex,
++            final double ey,
++            final double ez,
++            final int ecx,
++            final int ecz,
++            final double rangeYSq
++        ) {
+             org.spigotmc.AsyncCatcher.catchOp("player tracker update"); // Spigot
+             if (player != this.entity) {
+-                // Paper start - remove allocation of Vec3D here
+-                // Vec3 vec3 = player.position().subtract(this.entity.position());
+-                double vec3_dx = player.getX() - this.entity.getX();
+-                double vec3_dz = player.getZ() - this.entity.getZ();
+-                // Paper end - remove allocation of Vec3D here
++                // Paper start - fast path for hidden entities
++                if (!player.canSee(this.entity)) {
++                    if (!this.seenBy.isEmpty() && this.seenBy.contains(player.connection)) {
++                        this.removePlayer(player);
++                    }
++                    return;
++                }
++                // Paper end
++                this.meper$pairsValid = false; // MEPER - updated outside the visible-player loops
++                this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq); // MEPER - re-check visibility only when it can have changed
++            }
++        }
++
++        // MEPER start - re-check visibility only when it can have changed; the rest of updatePlayerFast, for a
++        // player that is not this entity and can see it
++        private boolean meper$updateVisiblePlayer( // MEPER - returns the tracking decision
++            final ServerPlayer player,
++            final int effectiveRange,
++            final double ex,
++            final double ey,
++            final double ez,
++            final int ecx,
++            final int ecz,
++            final double rangeYSq
++        ) {
++            {
++                // MEPER end
++                // MEPER start - VectorEngine SIMD / fast distance math & hoisted entity invariants
+                 int playerViewDistance = ChunkMap.this.getPlayerViewDistance(player);
+-                double d = Math.min(this.getEffectiveRange(), playerViewDistance * 16);
+-                double d1 = vec3_dx * vec3_dx + vec3_dz * vec3_dz; // Paper
++                double d = Math.min(effectiveRange, playerViewDistance * 16);
++                double d1 = io.papermc.paper.util.simd.VectorEngine.distanceSquared2D(player.getX(), player.getZ(), ex, ez);
+                 double d2 = d * d;
++                // MEPER end
+                 // Paper start - Configurable entity tracking range by Y
+                 boolean flag = d1 <= d2;
+-                if (flag && level.paperConfig().entities.trackingRangeY.enabled) {
+-                    double rangeY = level.paperConfig().entities.trackingRangeY.get(this.entity, -1);
+-                    if (rangeY != -1) {
+-                        double vec3_dy = player.getY() - this.entity.getY();
+-                        flag = vec3_dy * vec3_dy <= rangeY * rangeY;
+-                    }
++                if (flag && rangeYSq != -1.0) {
++                    double vec3_dy = player.getY() - ey;
++                    flag = vec3_dy * vec3_dy <= rangeYSq;
+                 }
+-                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x, this.entity.chunkPosition().z);
++                flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, ecx, ecz); // MEPER - avoid ChunkPos allocation
+                 // Paper end - Configurable entity tracking range by Y
+-                // CraftBukkit start - respect vanish API
+-                if (flag && !player.getBukkitEntity().canSee(this.entity.getBukkitEntity())) { // Paper - only consider hits
+-                    flag = false;
+-                }
+-                // CraftBukkit end
+                 if (flag) {
+                     if (this.seenBy.add(player.connection)) {
+                         // Paper start - entity tracking events
+@@ -1396,9 +_,10 @@
+                         // Paper end - entity tracking events
+                         this.serverEntity.onPlayerAdd(); // Paper - fix desync when a player is added to the tracker
+                     }
+-                } else {
++                } else if (!this.seenBy.isEmpty()) { // MEPER - avoid no-op removePlayer call when seenBy is empty
+                     this.removePlayer(player);
+                 }
++                return flag; // MEPER
+             }
+         }
+ 

@@ -17,6 +17,13 @@ public final class MeteusRoleProfile {
     private static final Role ROLE = parse(System.getProperty("meteus.role", ""));
     /** Roles that are not a METEUS game (the dev role and a server started without a role). */
     private static final boolean VANILLA = ROLE == Role.DEV || ROLE == Role.UNKNOWN;
+    /**
+     * Roles that keep every vanilla world system. The PvP server hosts a natural open world (the UHC
+     * arena: crops, leaves, fluids, furnaces and chests in structures, its own saved map, the recipe
+     * book and the statistics screen), so it runs the full rules; MEPER's per-world handling (the
+     * meteus_ffa arena bypass, sleeping block entities, batched time statistics) keeps it cheap.
+     */
+    private static final boolean SURVIVAL = VANILLA || ROLE == Role.PVP;
 
     private MeteusRoleProfile() {
     }
@@ -43,7 +50,7 @@ public final class MeteusRoleProfile {
 
     /** Crop growth, ice, fire spread, leaf decay, cauldrons: no game role uses them. */
     public static boolean randomTicks() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /**
@@ -52,12 +59,12 @@ public final class MeteusRoleProfile {
      * and build plots are static, so their scheduled-tick queues stay empty and are skipped.
      */
     public static boolean blockTicks() {
-        return VANILLA || ROLE == Role.PVP || ROLE == Role.BEDWARS || ROLE == Role.SKYWARS;
+        return SURVIVAL || ROLE == Role.BEDWARS || ROLE == Role.SKYWARS;
     }
 
     /** Furnaces, hoppers, brewing stands, campfires, spawners: none of the six roles has one. */
     public static boolean blockEntityTicks() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /**
@@ -66,22 +73,22 @@ public final class MeteusRoleProfile {
      * the game itself, which is unaffected.
      */
     public static boolean naturalSpawning() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /** Chunk and player {@code .dat} saves: METEUS worlds are clones and player data is in PostgreSQL. */
     public static boolean diskSaves() {
-        return VANILLA || ROLE == Role.BUILD; // plot edits stay on disk for the build role
+        return SURVIVAL || ROLE == Role.BUILD; // plot edits stay on disk for the build role
     }
 
     /** Vanilla statistics (ServerStatsCounter): no scoreboard or game reads them. */
     public static boolean statistics() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /** Advancements and their criteria triggers: no advancement exists or is granted here. */
     public static boolean advancements() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /**
@@ -90,12 +97,12 @@ public final class MeteusRoleProfile {
      * sensor, a warden or an allay.
      */
     public static boolean gameEvents() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /** The warden spawn tracker only matters in the deep dark. */
     public static boolean wardenTracker() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /**
@@ -106,7 +113,7 @@ public final class MeteusRoleProfile {
      * them while editing plots.
      */
     public static boolean fullHeightmaps() {
-        return VANILLA || ROLE == Role.BUILD;
+        return SURVIVAL || ROLE == Role.BUILD;
     }
 
     /**
@@ -114,7 +121,7 @@ public final class MeteusRoleProfile {
      * needs that; server-side maps in a game are decorative and are sent when they change.
      */
     public static boolean mapItemUpdates() {
-        return VANILLA;
+        return SURVIVAL;
     }
 
     /**
@@ -123,6 +130,6 @@ public final class MeteusRoleProfile {
      * and the name tag stay exactly as they are.
      */
     public static boolean waypointAttribute() {
-        return VANILLA;
+        return SURVIVAL;
     }
 }

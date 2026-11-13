@@ -1,39 +1,44 @@
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-@@ -50,6 +_,19 @@
+@@ -50,6 +_,20 @@
      private static final NearbyMapType[] MAP_TYPES = NearbyMapType.values();
      public static final int TOTAL_MAP_TYPES = MAP_TYPES.length;
  
-+    // METEUS AGC start - only the maps something reads are kept. On this platform nothing asks
-+    // for the GENERAL, GENERAL_SMALL or GENERAL_REALLY_SMALL lists (their readers are Folia's),
-+    // yet every chunk a player crossed moved its 67-, 21- and 7-chunk-wide squares through the
-+    // per-chunk lists (most of this class's cost, and ~4,500 list entries per player for
-+    // GENERAL alone). Their lists stay empty (getPlayers returns null, as for a chunk with no
-+    // player in range); -Dagc.nearby-players.all-maps=true keeps them.
-+    private static final boolean AGC_ALL_MAPS = Boolean.getBoolean("agc.nearby-players.all-maps");
++    // MEPER start - nothing on this server reads the GENERAL, GENERAL_SMALL or GENERAL_REALLY_SMALL lists (only
++    // TICK_VIEW_DISTANCE, VIEW_DISTANCE and SPAWN_RANGE are queried), but keeping them meant re-adding/removing a
++    // player along a 67-chunk edge (radius MAX_VIEW_DISTANCE + 1), a 21 and a 7 chunk edge on every chunk crossing
++    // (~65% of NearbyPlayers#tickPlayer), a TrackedChunk/ChunkData for every chunk within 33 chunks of a player, and
++    // bumping those chunks' update counts, which made entity trackers there rebuild their player lists needlessly.
++    // -Dmeper.nearby-players.general-maps=true keeps them (for code that queries them).
++    private static final boolean MEPER_GENERAL_MAPS = Boolean.getBoolean("meper.nearby-players.general-maps");
 +
-+    private static boolean agcMaintained(final NearbyMapType type) {
-+        return AGC_ALL_MAPS || (type != NearbyMapType.GENERAL && type != NearbyMapType.GENERAL_SMALL && type != NearbyMapType.GENERAL_REALLY_SMALL);
++    private static boolean meper$isTracked(final NearbyMapType type) {
++        return MEPER_GENERAL_MAPS
++            || (type != NearbyMapType.GENERAL && type != NearbyMapType.GENERAL_SMALL && type != NearbyMapType.GENERAL_REALLY_SMALL);
 +    }
-+    // METEUS AGC end
++    // MEPER end
 +
      private static final int GENERAL_AREA_VIEW_DISTANCE = MoonriseConstants.MAX_VIEW_DISTANCE + 1;
      private static final int GENERAL_SMALL_VIEW_DISTANCE = 10;
      private static final int GENERAL_REALLY_SMALL_VIEW_DISTANCE = 3;
-@@ -81,6 +_,7 @@
+@@ -81,6 +_,9 @@
          final ChunkPos chunk = player.chunkPosition();
  
          for (int i = 0; i < TOTAL_MAP_TYPES; ++i) {
-+            if (!agcMaintained(MAP_TYPES[i])) continue; // METEUS AGC
++            if (!meper$isTracked(MAP_TYPES[i])) {
++                continue; // MEPER - unread map types are not tracked
++            }
              // use 0 for default, will be updated by tickPlayer
              (newTrackers[i] = new TrackedPlayer(player, MAP_TYPES[i])).add(chunk.x, chunk.z, 0);
          }
-@@ -96,7 +_,7 @@
+@@ -96,7 +_,9 @@
          }
  
          for (final TrackedPlayer tracker : players) {
 -            tracker.remove();
-+            if (tracker != null) tracker.remove(); // METEUS AGC - unmaintained maps have none
++            if (tracker != null) { // MEPER - unread map types are not tracked
++                tracker.remove();
++            }
          }
      }
  
@@ -65,15 +70,32 @@
      public void tickPlayer(final ServerPlayer player) {
          final TrackedPlayer[] players = this.players.get(player);
          if (players == null) {
-@@ -118,9 +_,11 @@
+@@ -118,16 +_,18 @@
  
          final ChunkPos chunk = player.chunkPosition();
  
-+        if (AGC_ALL_MAPS) { // METEUS AGC - see agcMaintained
++        if (MEPER_GENERAL_MAPS) { // MEPER - unread map types are not tracked
          players[NearbyMapType.GENERAL.ordinal()].update(chunk.x, chunk.z, GENERAL_AREA_VIEW_DISTANCE);
          players[NearbyMapType.GENERAL_SMALL.ordinal()].update(chunk.x, chunk.z, GENERAL_SMALL_VIEW_DISTANCE);
          players[NearbyMapType.GENERAL_REALLY_SMALL.ordinal()].update(chunk.x, chunk.z, GENERAL_REALLY_SMALL_VIEW_DISTANCE);
-+        }
++        } // MEPER
          players[NearbyMapType.TICK_VIEW_DISTANCE.ordinal()].update(chunk.x, chunk.z, PlatformHooks.get().getTickViewDistance(player));
          players[NearbyMapType.VIEW_DISTANCE.ordinal()].update(chunk.x, chunk.z, PlatformHooks.get().getViewDistance(player));
          players[NearbyMapType.SPAWN_RANGE.ordinal()].update(chunk.x, chunk.z, ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE); // Moonrise - chunk tick iteration
+     }
+ 
+     public TrackedChunk getChunk(final ChunkPos pos) {
+-        return this.byChunk.get(CoordinateUtils.getChunkKey(pos));
++        return this.byChunk.get(pos.longKey); // Leaf - Cache chunk key
+     }
+ 
+     public TrackedChunk getChunk(final BlockPos pos) {
+@@ -143,7 +_,7 @@
+     }
+ 
+     public ReferenceList<ServerPlayer> getPlayers(final ChunkPos pos, final NearbyMapType type) {
+-        return this.directByChunk[type.ordinal()].get(CoordinateUtils.getChunkKey(pos));
++        return this.directByChunk[type.ordinal()].get(pos.longKey); // Leaf - Cache chunk key
+     }
+ 
+     public ReferenceList<ServerPlayer> getPlayersByChunk(final int chunkX, final int chunkZ, final NearbyMapType type) {

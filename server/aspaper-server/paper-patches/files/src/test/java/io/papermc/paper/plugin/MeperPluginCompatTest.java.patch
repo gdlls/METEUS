@@ -1,0 +1,64 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/plugin/MeperPluginCompatTest.java
+@@ -1,0 +_,61 @@
++package io.papermc.paper.plugin;
++
++import io.papermc.paper.plugin.provider.configuration.PaperPluginMeta;
++import java.io.BufferedReader;
++import java.io.StringReader;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++@Normal
++class MeperPluginCompatTest {
++
++    private static PaperPluginMeta meta(final String yaml) throws Exception {
++        return PaperPluginMeta.create(new BufferedReader(new StringReader(yaml)));
++    }
++
++    @Test
++    void meteusLoadsAfterCitizensAndJoinsItsClasspath() throws Exception {
++        final PaperPluginMeta meta = meta("""
++            name: meteus
++            version: '1.0.0'
++            main: com.meteus.MeteusPlugin
++            api-version: '1.21'
++            """);
++        assertTrue(meta.getLoadAfterPlugins().contains("Citizens"), "meteus must load after Citizens");
++        assertTrue(meta.getPluginSoftDependencies().contains("Citizens"), "meteus must see Citizens classes");
++        assertFalse(meta.getPluginDependencies().contains("Citizens"), "Citizens must stay optional");
++    }
++
++    @Test
++    void explicitDeclarationIsNotOverridden() throws Exception {
++        final PaperPluginMeta meta = meta("""
++            name: meteus
++            version: '1.0.0'
++            main: com.meteus.MeteusPlugin
++            api-version: '1.21'
++            dependencies:
++              server:
++                Citizens:
++                  load: OMIT
++                  required: false
++                  join-classpath: false
++            """);
++        assertFalse(meta.getLoadAfterPlugins().contains("Citizens"));
++        assertEquals(1, meta.getServerDependencies().size());
++    }
++
++    @Test
++    void otherPluginsAreUntouched() throws Exception {
++        final PaperPluginMeta meta = meta("""
++            name: SomethingElse
++            version: '1.0.0'
++            main: a.b.C
++            api-version: '1.21'
++            """);
++        assertTrue(meta.getServerDependencies().isEmpty());
++    }
++}

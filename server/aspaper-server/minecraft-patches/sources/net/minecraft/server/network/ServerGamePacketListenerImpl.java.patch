@@ -1,19 +1,412 @@
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -1687,6 +_,16 @@
-                                             return;
-                                         }
+@@ -599,13 +_,29 @@
+                 speed *= 2f; // TODO: Get the speed of the vehicle instead of the player
  
-+                                        // METEUS start - per-dimension movement rules (void floor, launchpads) on the
-+                                        // same tick, the same event gate and the same accepted destination as the
-+                                        // PlayerMoveEvent above, without a listener. A callback that teleports is caught
-+                                        // by the "location changed during the event" return right below.
-+                                        kr.meteus.engine.MeteusEngine.Rules meteusRules = kr.meteus.engine.MeteusEngine.movementRules(serverLevel);
-+                                        if (meteusRules != null) {
-+                                            meteusRules.test(this.player, to.getX(), to.getY(), to.getZ());
-+                                        }
-+                                        // METEUS end
+                 // Paper start - Prevent moving into unloaded chunks
++                // MEPER start - scalar vehicle movement bounding box math
++                final AABB pBox = this.player.getBoundingBox();
++                final double pDx = toX - this.player.getX();
++                final double pDz = toZ - this.player.getZ();
++                final double pMinX = pDx < 0.0 ? pBox.minX + pDx : pBox.minX;
++                final double pMaxX = pDx > 0.0 ? pBox.maxX + pDx : pBox.maxX;
++                final double pMinZ = pDz < 0.0 ? pBox.minZ + pDz : pBox.minZ;
++                final double pMaxZ = pDz > 0.0 ? pBox.maxZ + pDz : pBox.maxZ;
 +
-                                         // Check to see if the Players Location has some how changed during the call of the event.
-                                         // This can happen due to a plugin teleporting the player instead of using .setTo()
-                                         if (!from.equals(this.getCraftPlayer().getLocation()) && this.justTeleported) {
++                final AABB vBox = rootVehicle.getBoundingBox();
++                final double vMinX = currDeltaX < 0.0 ? vBox.minX + currDeltaX : vBox.minX;
++                final double vMaxX = currDeltaX > 0.0 ? vBox.maxX + currDeltaX : vBox.maxX;
++                final double vMinZ = currDeltaZ < 0.0 ? vBox.minZ + currDeltaZ : vBox.minZ;
++                final double vMaxZ = currDeltaZ > 0.0 ? vBox.maxZ + currDeltaZ : vBox.maxZ;
++
+                 if (this.player.level().paperConfig().chunks.preventMovingIntoUnloadedChunks && (
+-                    !serverLevel.areChunksLoadedForMove(this.player.getBoundingBox().expandTowards(new Vec3(toX, toY, toZ).subtract(this.player.position()))) ||
+-                        !serverLevel.areChunksLoadedForMove(rootVehicle.getBoundingBox().expandTowards(new Vec3(toX, toY, toZ).subtract(rootVehicle.position())))
++                    !serverLevel.areChunksLoadedForMove(pMinX, pMinZ, pMaxX, pMaxZ) ||
++                        !serverLevel.areChunksLoadedForMove(vMinX, vMinZ, vMaxX, vMaxZ)
+                 )) {
+                     this.connection.send(ClientboundMoveVehiclePacket.fromEntity(rootVehicle));
+                     return;
+                 }
++                // MEPER end
+                 // Paper end - Prevent moving into unloaded chunks
+                 if (d7 - d6 > Math.max(100.0, Mth.square(org.spigotmc.SpigotConfig.movedTooQuicklyMultiplier * (float) i * speed)) && !this.isSingleplayerOwner()) {
+                     // CraftBukkit end
+@@ -824,8 +_,18 @@
+     }
+ 
+     // Paper start - AsyncTabCompleteEvent
+-    private static final java.util.concurrent.ExecutorService TAB_COMPLETE_EXECUTOR = java.util.concurrent.Executors.newFixedThreadPool(4,
+-        new com.google.common.util.concurrent.ThreadFactoryBuilder().setDaemon(true).setNameFormat("Async Tab Complete Thread - #%d").setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(MinecraftServer.LOGGER)).build());
++    private static final java.util.concurrent.ThreadPoolExecutor TAB_COMPLETE_EXECUTOR = createTabCompleteExecutor();
++
++    private static java.util.concurrent.ThreadPoolExecutor createTabCompleteExecutor() {
++        final int workerThreads = io.papermc.paper.util.MeperHardwareProfile.getRecommendedAsyncThreads();
++        final java.util.concurrent.ThreadPoolExecutor executor = new java.util.concurrent.ThreadPoolExecutor(
++            workerThreads, workerThreads, 30L, java.util.concurrent.TimeUnit.SECONDS,
++            new java.util.concurrent.ArrayBlockingQueue<>(2048),
++            new com.google.common.util.concurrent.ThreadFactoryBuilder().setDaemon(true).setNameFormat("Async Tab Complete Thread - #%d").setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(MinecraftServer.LOGGER)).build()
++        );
++        executor.allowCoreThreadTimeOut(true);
++        return executor;
++    }
+     // Paper end - AsyncTabCompleteEvent
+ 
+     @Override
+@@ -850,7 +_,14 @@
+         }
+         // Paper end
+         // Paper start - AsyncTabCompleteEvent
+-        TAB_COMPLETE_EXECUTOR.execute(() -> this.handleCustomCommandSuggestions0(packet));
++        try {
++            TAB_COMPLETE_EXECUTOR.execute(() -> this.handleCustomCommandSuggestions0(packet));
++        } catch (java.util.concurrent.RejectedExecutionException overloaded) {
++            // Tab completion is advisory. Return an empty result under extreme overload instead of
++            // disconnecting an otherwise valid player.
++            this.send(new ClientboundCommandSuggestionsPacket(packet.getId(), new com.mojang.brigadier.suggestion.Suggestions(
++                com.mojang.brigadier.context.StringRange.at(packet.getCommand().length()), java.util.List.of())));
++        }
+     }
+ 
+     private void handleCustomCommandSuggestions0(final ServerboundCommandSuggestionPacket packet) {
+@@ -1503,7 +_,14 @@
+                                         speed = this.player.getAbilities().walkingSpeed * 10f;
+                                     }
+                                     // Paper start - Prevent moving into unloaded chunks
+-                                    if (this.player.level().paperConfig().chunks.preventMovingIntoUnloadedChunks && (this.player.getX() != toX || this.player.getZ() != toZ) && !serverLevel.areChunksLoadedForMove(this.player.getBoundingBox().expandTowards(new Vec3(toX, toY, toZ).subtract(this.player.position())))) {
++                                    // MEPER start - scalar movement bounding box math
++                                    final AABB box = this.player.getBoundingBox();
++                                    final double minX = currDeltaX < 0.0 ? box.minX + currDeltaX : box.minX;
++                                    final double maxX = currDeltaX > 0.0 ? box.maxX + currDeltaX : box.maxX;
++                                    final double minZ = currDeltaZ < 0.0 ? box.minZ + currDeltaZ : box.minZ;
++                                    final double maxZ = currDeltaZ > 0.0 ? box.maxZ + currDeltaZ : box.maxZ;
++                                    if (this.player.level().paperConfig().chunks.preventMovingIntoUnloadedChunks && (this.player.getX() != toX || this.player.getZ() != toZ) && !serverLevel.areChunksLoadedForMove(minX, minZ, maxX, maxZ)) {
++                                    // MEPER end
+                                         // Paper start - Add fail move event
+                                         io.papermc.paper.event.player.PlayerFailMoveEvent event = fireFailMove(io.papermc.paper.event.player.PlayerFailMoveEvent.FailReason.MOVED_INTO_UNLOADED_CHUNK,
+                                                 toX, toY, toZ, toYaw, toPitch, false);
+@@ -1515,7 +_,7 @@
+                                     }
+                                     // Paper end - Prevent moving into unloaded chunks
+ 
+-                                    if (this.shouldCheckPlayerMovement(isFallFlying)) {
++                                    if (this.shouldCheckPlayerMovement(isFallFlying) && !this.player.isInPostImpulseGraceTime()) {
+                                         float f2 = isFallFlying ? 300.0F : 100.0F;
+                                         if (d7 - d6 > Math.max(f2, Mth.square(org.spigotmc.SpigotConfig.movedTooQuicklyMultiplier * (float) i * speed))) {
+                                             // CraftBukkit end
+@@ -1543,31 +_,35 @@
+                                 boolean flag = d4 > 0.0;
+                                 if (this.player.onGround() && !packet.isOnGround() && flag) {
+                                     // Paper start - Add PlayerJumpEvent
+-                                    org.bukkit.entity.Player player = this.getCraftPlayer();
+-                                    Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
+-                                    Location to = player.getLocation().clone(); // Start off the To location as the Players current location.
+-
+-                                    // If the packet contains movement information then we update the To location with the correct XYZ.
+-                                    if (packet.hasPos) {
+-                                        to.setX(packet.x);
+-                                        to.setY(packet.y);
+-                                        to.setZ(packet.z);
+-                                    }
+-
+-                                    // If the packet contains look information then we update the To location with the correct Yaw & Pitch.
+-                                    if (packet.hasRot) {
+-                                        to.setYaw(packet.yRot);
+-                                        to.setPitch(packet.xRot);
+-                                    }
+-
+-                                    com.destroystokyo.paper.event.player.PlayerJumpEvent event = new com.destroystokyo.paper.event.player.PlayerJumpEvent(player, from, to);
+-
+-                                    if (event.callEvent()) {
++                                    if (com.destroystokyo.paper.event.player.PlayerJumpEvent.getHandlerList().getRegisteredListeners().length > 0) {
++                                        org.bukkit.entity.Player player = this.getCraftPlayer();
++                                        Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
++                                        Location to = player.getLocation().clone(); // Start off the To location as the Players current location.
++
++                                        // If the packet contains movement information then we update the To location with the correct XYZ.
++                                        if (packet.hasPos) {
++                                            to.setX(packet.x);
++                                            to.setY(packet.y);
++                                            to.setZ(packet.z);
++                                        }
++
++                                        // If the packet contains look information then we update the To location with the correct Yaw & Pitch.
++                                        if (packet.hasRot) {
++                                            to.setYaw(packet.yRot);
++                                            to.setPitch(packet.xRot);
++                                        }
++
++                                        com.destroystokyo.paper.event.player.PlayerJumpEvent event = new com.destroystokyo.paper.event.player.PlayerJumpEvent(player, from, to);
++
++                                        if (event.callEvent()) {
++                                            this.player.jumpFromGround();
++                                        } else {
++                                            from = event.getFrom();
++                                            this.internalTeleport(new PositionMoveRotation(org.bukkit.craftbukkit.util.CraftLocation.toVec3(from), Vec3.ZERO, from.getYaw(), from.getPitch()), Collections.emptySet());
++                                            return;
++                                        }
++                                    } else {
+                                         this.player.jumpFromGround();
+-                                    } else {
+-                                        from = event.getFrom();
+-                                        this.internalTeleport(new PositionMoveRotation(org.bukkit.craftbukkit.util.CraftLocation.toVec3(from), Vec3.ZERO, from.getYaw(), from.getPitch()), Collections.emptySet());
+-                                        return;
+                                     }
+                                     // Paper end - Add PlayerJumpEvent
+                                 }
+@@ -1633,7 +_,6 @@
+                                     // Reset to old location first
+                                     this.player.absSnapTo(prevX, prevY, prevZ, prevYaw, prevPitch);
+ 
+-                                    org.bukkit.entity.Player player = this.getCraftPlayer();
+                                     if (!this.hasMoved) {
+                                         this.lastPosX = prevX;
+                                         this.lastPosY = prevY;
+@@ -1642,62 +_,86 @@
+                                         this.lastPitch = prevPitch;
+                                         this.hasMoved = true;
+                                     }
+-                                    Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch); // Get the Players previous Event location.
+-                                    Location to = player.getLocation().clone(); // Start off the To location as the Players current location.
+-
+-                                    // If the packet contains movement information then we update the To location with the correct XYZ.
+-                                    if (packet.hasPos) {
+-                                        to.setX(packet.x);
+-                                        to.setY(packet.y);
+-                                        to.setZ(packet.z);
+-                                    }
+-
+-                                    // If the packet contains look information then we update the To location with the correct Yaw & Pitch.
+-                                    if (packet.hasRot) {
+-                                        to.setYaw(packet.yRot);
+-                                        to.setPitch(packet.xRot);
+-                                    }
++                                    double toX1 = packet.hasPos ? packet.x : this.player.getX();
++                                    double toY1 = packet.hasPos ? packet.y : this.player.getY();
++                                    double toZ1 = packet.hasPos ? packet.z : this.player.getZ();
++                                    float toYaw1 = packet.hasRot ? packet.yRot : this.player.getYRot();
++                                    float toPitch1 = packet.hasRot ? packet.xRot : this.player.getXRot();
+ 
+                                     // Prevent 40 event-calls for less than a single pixel of movement >.>
+-                                    double delta = Mth.square(this.lastPosX - to.getX()) + Mth.square(this.lastPosY - to.getY()) + Mth.square(this.lastPosZ - to.getZ());
+-                                    float deltaAngle = Math.abs(this.lastYaw - to.getYaw()) + Math.abs(this.lastPitch - to.getPitch());
++                                    double delta = Mth.square(this.lastPosX - toX1) + Mth.square(this.lastPosY - toY1) + Mth.square(this.lastPosZ - toZ1);
++                                    float deltaAngle = Math.abs(this.lastYaw - toYaw1) + Math.abs(this.lastPitch - toPitch1);
+ 
+                                     if ((delta > 1f / 256 || deltaAngle > 10f) && !this.player.isImmobile()) {
+-                                        this.lastPosX = to.getX();
+-                                        this.lastPosY = to.getY();
+-                                        this.lastPosZ = to.getZ();
+-                                        this.lastYaw = to.getYaw();
+-                                        this.lastPitch = to.getPitch();
+-
+-                                        Location oldTo = to.clone();
+-                                        PlayerMoveEvent event = new PlayerMoveEvent(player, from, to);
+-                                        this.cserver.getPluginManager().callEvent(event);
+-
+-                                        // If the event is cancelled we move the player back to their old location.
+-                                        if (event.isCancelled()) {
+-                                            this.internalTeleport(from);
+-                                            return;
+-                                        }
+-
+-                                        // If a Plugin has changed the To destination then we teleport the Player
+-                                        // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
+-                                        // We only do this if the Event was not cancelled.
+-                                        if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
+-                                            this.player.getBukkitEntity().teleport(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+-                                            return;
+-                                        }
+-
+-                                        // Check to see if the Players Location has some how changed during the call of the event.
+-                                        // This can happen due to a plugin teleporting the player instead of using .setTo()
+-                                        if (!from.equals(this.getCraftPlayer().getLocation()) && this.justTeleported) {
+-                                            this.justTeleported = false;
+-                                            return;
++                                        if (PlayerMoveEvent.getHandlerList().getRegisteredListeners().length == 0) {
++                                            this.lastPosX = toX1;
++                                            this.lastPosY = toY1;
++                                            this.lastPosZ = toZ1;
++                                            this.lastYaw = toYaw1;
++                                            this.lastPitch = toPitch1;
++                                            // METEUS start - the movement rules run on this listener-free path too (same gate,
++                                            // same destination); a callback that teleports ends the move like the event path does
++                                            kr.meteus.engine.MeteusEngine.Rules meteusRules = kr.meteus.engine.MeteusEngine.movementRules(serverLevel);
++                                            if (meteusRules != null) {
++                                                meteusRules.test(this.player, toX1, toY1, toZ1);
++                                                if (this.justTeleported && (this.player.getX() != prevX || this.player.getY() != prevY || this.player.getZ() != prevZ)) {
++                                                    this.justTeleported = false;
++                                                    return;
++                                                }
++                                            }
++                                            // METEUS end
++                                        } else {
++                                            org.bukkit.entity.Player player = this.getCraftPlayer();
++                                            Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch);
++                                            Location to = new Location(player.getWorld(), toX1, toY1, toZ1, toYaw1, toPitch1);
++
++                                            this.lastPosX = toX1;
++                                            this.lastPosY = toY1;
++                                            this.lastPosZ = toZ1;
++                                            this.lastYaw = toYaw1;
++                                            this.lastPitch = toPitch1;
++
++                                            Location oldTo = to.clone();
++                                            PlayerMoveEvent event = new PlayerMoveEvent(player, from, to);
++                                            this.cserver.getPluginManager().callEvent(event);
++
++                                            // If the event is cancelled we move the player back to their old location.
++                                            if (event.isCancelled()) {
++                                                this.internalTeleport(from);
++                                                return;
++                                            }
++
++                                            // If a Plugin has changed the To destination then we teleport the Player
++                                            // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
++                                            // We only do this if the Event was not cancelled.
++                                            if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
++                                                this.player.getBukkitEntity().teleport(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN);
++                                                return;
++                                            }
++
++                                            // METEUS start - per-dimension movement rules (void floor, launchpads) on the
++                                            // same tick, the same event gate and the same accepted destination as the
++                                            // PlayerMoveEvent above, without a listener. A callback that teleports is caught
++                                            // by the "location changed during the event" return right below.
++                                            kr.meteus.engine.MeteusEngine.Rules meteusRules = kr.meteus.engine.MeteusEngine.movementRules(serverLevel);
++                                            if (meteusRules != null) {
++                                                meteusRules.test(this.player, to.getX(), to.getY(), to.getZ());
++                                            }
++                                            // METEUS end
++
++                                            // Check to see if the Players Location has some how changed during the call of the event.
++                                            // This can happen due to a plugin teleporting the player instead of using .setTo()
++                                            if (!from.equals(this.getCraftPlayer().getLocation()) && this.justTeleported) {
++                                                this.justTeleported = false;
++                                                return;
++                                            }
+                                         }
+                                     }
+                                     // Paper end
+                                     this.player.absSnapTo(d, d1, d2, f, f1);
+                                     boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
+-                                    this.clientIsFloating = verticalDelta >= -0.03125
++                                    this.clientIsFloating = !this.player.isInPostImpulseGraceTime()
++                                        && verticalDelta >= -0.03125
+                                         && !flag1
+                                         && !this.player.isSpectator()
+                                         && !this.server.allowFlight()
+@@ -2326,7 +_,8 @@
+                     return;
+                 }
+ 
+-                CompletableFuture<FilteredText> completableFuture = this.filterTextPacket(signedMessage.signedContent()).thenApplyAsync(java.util.function.Function.identity(), this.server.chatExecutor); // CraftBukkit - async chat
++                CompletableFuture<FilteredText> completableFuture = this.filterTextPacket(signedMessage.signedContent())
++                    .thenApply(java.util.function.Function.identity()); // CraftBukkit - async chat; avoid a redundant executor hop
+                 CompletableFuture<Component> componentFuture = this.server.getChatDecorator().decorate(this.player, null, signedMessage.decoratedContent()); // Paper - Adventure
+ 
+                 this.chatMessageChain.append(CompletableFuture.allOf(completableFuture, componentFuture), ($) -> { // Paper - Adventure
+@@ -2815,12 +_,22 @@
+             this.player.resetLastActionTime();
+             this.player.setShiftKeyDown(packet.isUsingSecondaryAction());
+             if (target != null) {
++                // Paper start - Block interactions with entities the player cannot see
++                if (!this.player.canSee(target)) {
++                    return;
++                }
++                // Paper end
+                 if (!serverLevel.getWorldBorder().isWithinBounds(target.blockPosition())) {
+                     return;
+                 }
+ 
+                 AABB boundingBox = target.getBoundingBox();
+                 if (packet.isWithinRange(this.player, boundingBox, io.papermc.paper.configuration.GlobalConfiguration.get().misc.clientInteractionLeniencyDistance.or(3.0))) { // Paper - configurable lenience value for interact range
++                    // MEPER start - Fast path for attack packet without handler allocation
++                    if (packet.isAttack()) {
++                        this.handleAttack(target, serverLevel);
++                    } else {
++                    // MEPER end
+                     packet.dispatch(
+                         new ServerboundInteractPacket.Handler() {
+                             private void performInteraction(InteractionHand hand, ServerGamePacketListenerImpl.EntityInteraction entityInteraction, PlayerInteractEntityEvent event) { // CraftBukkit
+@@ -2900,30 +_,11 @@
+ 
+                             @Override
+                             public void onAttack() {
+-                                if (!(target instanceof ItemEntity)
+-                                    && !(target instanceof ExperienceOrb)
+-                                    && (target != ServerGamePacketListenerImpl.this.player || ServerGamePacketListenerImpl.this.player.isSpectator()) // CraftBukkit
+-                                    && !(target instanceof AbstractArrow abstractArrow && !abstractArrow.isAttackable())) {
+-                                    ItemStack itemInHand = ServerGamePacketListenerImpl.this.player.getItemInHand(InteractionHand.MAIN_HAND);
+-                                    if (itemInHand.isItemEnabled(serverLevel.enabledFeatures())) {
+-                                        if (!ServerGamePacketListenerImpl.this.player.cannotAttackWithItem(itemInHand, 5)) {
+-                                            // Paper start - redirect attacks with piercing weapon
+-                                            PiercingWeapon piercingWeapon = itemInHand.get(DataComponents.PIERCING_WEAPON);
+-                                            if (piercingWeapon != null) {
+-                                                piercingWeapon.attack(ServerGamePacketListenerImpl.this.player, EquipmentSlot.MAINHAND);
+-                                            } else
+-                                            // Paper end - redirect attacks with piercing weapon
+-                                            ServerGamePacketListenerImpl.this.player.attack(target);
+-                                        }
+-                                    }
+-                                } else {
+-                                    ServerGamePacketListenerImpl.this.disconnect(Component.translatable("multiplayer.disconnect.invalid_entity_attacked"), org.bukkit.event.player.PlayerKickEvent.Cause.INVALID_ENTITY_ATTACKED); // Paper - add cause
+-                                    ServerGamePacketListenerImpl.LOGGER
+-                                        .warn("Player {} tried to attack an invalid entity", ServerGamePacketListenerImpl.this.player.getPlainTextName());
+-                                }
++                                ServerGamePacketListenerImpl.this.handleAttack(target, serverLevel);
+                             }
+                         }
+                     );
++                    } // MEPER
+                 }
+             }
+             // Paper start - PlayerUseUnknownEntityEvent
+@@ -2950,6 +_,29 @@
+         }
+     }
+ 
++    private void handleAttack(Entity target, ServerLevel serverLevel) {
++        if (!(target instanceof ItemEntity)
++            && !(target instanceof ExperienceOrb)
++            && (target != this.player || this.player.isSpectator()) // CraftBukkit
++            && !(target instanceof AbstractArrow abstractArrow && !abstractArrow.isAttackable())) {
++            ItemStack itemInHand = this.player.getItemInHand(InteractionHand.MAIN_HAND);
++            if (itemInHand.isItemEnabled(serverLevel.enabledFeatures())) {
++                if (!this.player.cannotAttackWithItem(itemInHand, 5)) {
++                    // Paper start - redirect attacks with piercing weapon
++                    PiercingWeapon piercingWeapon = itemInHand.get(DataComponents.PIERCING_WEAPON);
++                    if (piercingWeapon != null) {
++                        piercingWeapon.attack(this.player, EquipmentSlot.MAINHAND);
++                    } else
++                    // Paper end - redirect attacks with piercing weapon
++                    this.player.attack(target);
++                }
++            }
++        } else {
++            this.disconnect(Component.translatable("multiplayer.disconnect.invalid_entity_attacked"), org.bukkit.event.player.PlayerKickEvent.Cause.INVALID_ENTITY_ATTACKED); // Paper - add cause
++            LOGGER.warn("Player {} tried to attack an invalid entity", this.player.getPlainTextName());
++        }
++    }
++
+     @Override
+     public void handleClientCommand(ServerboundClientCommandPacket packet) {
+         PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
+@@ -2978,6 +_,7 @@
+                 }
+                 break;
+             case REQUEST_STATS:
++                this.player.meper$flushTimeStats(); // MEPER - pending time statistics
+                 this.player.getStats().sendStats(this.player);
+         }
+     }
+@@ -3749,6 +_,9 @@
+     // Paper start - Add fail move event
+     private io.papermc.paper.event.player.PlayerFailMoveEvent fireFailMove(io.papermc.paper.event.player.PlayerFailMoveEvent.FailReason failReason,
+                                                                            double toX, double toY, double toZ, float toYaw, float toPitch, boolean logWarning) {
++        if (io.papermc.paper.event.player.PlayerFailMoveEvent.getHandlerList().getRegisteredListeners().length == 0) {
++            return new io.papermc.paper.event.player.PlayerFailMoveEvent(this.getCraftPlayer(), failReason, false, logWarning, null, null);
++        }
+         org.bukkit.entity.Player player = this.getCraftPlayer();
+         Location from = new Location(player.getWorld(), this.lastPosX, this.lastPosY, this.lastPosZ, this.lastYaw, this.lastPitch);
+         Location to = new Location(player.getWorld(), toX, toY, toZ, toYaw, toPitch);

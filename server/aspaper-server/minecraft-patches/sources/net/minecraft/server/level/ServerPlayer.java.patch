@@ -1,5 +1,13 @@
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -432,6 +_,7 @@
+     // CraftBukkit end
+     public boolean isRealPlayer; // Paper
+     public com.destroystokyo.paper.event.entity.@Nullable PlayerNaturallySpawnCreaturesEvent playerNaturallySpawnedEvent; // Paper - PlayerNaturallySpawnCreaturesEvent
++    public byte naturalSpawnChunkRange = 8; // MEPER - fallback spawn radius when event is un-listened
+     public org.bukkit.event.player.PlayerQuitEvent.@Nullable QuitReason quitReason = null; // Paper - Add API for quit reason; there are a lot of changes to do if we change all methods leading to the event
+ 
+     // Paper start - rewrite chunk system
 @@ -704,7 +_,7 @@
  
      @Override
@@ -65,38 +73,38 @@
              }
          }
      }
-@@ -804,25 +_,31 @@
+@@ -804,25 +_,37 @@
                  }
  
                  this.foodData.tick(this);
 -                this.awardStat(Stats.PLAY_TIME);
 -                this.awardStat(Stats.TOTAL_WORLD_TIME);
--                if (this.isAlive()) {
--                    this.awardStat(Stats.TIME_SINCE_DEATH);
--                }
--
--                if (this.isDiscrete()) {
--                    this.awardStat(Stats.CROUCH_TIME);
--                }
--
--                if (!this.isSleeping()) {
--                    this.awardStat(Stats.TIME_SINCE_REST);
-+                // METEUS: no vanilla statistic is read by any game; the whole block is bookkeeping.
++                // METEUS: no vanilla statistic is read by any game role (MeteusRoleProfile.statistics() off);
++                // where statistics run (pvp, dev), MEPER awards the time statistics in batches.
 +                if (kr.meteus.engine.MeteusRoleProfile.statistics()) {
-+                    this.awardStat(Stats.PLAY_TIME);
-+                    this.awardStat(Stats.TOTAL_WORLD_TIME);
-+                    if (this.isAlive()) {
-+                        this.awardStat(Stats.TIME_SINCE_DEATH);
-+                    }
-+
-+                    if (this.isDiscrete()) {
-+                        this.awardStat(Stats.CROUCH_TIME);
-+                    }
-+
-+                    if (!this.isSleeping()) {
-+                        this.awardStat(Stats.TIME_SINCE_REST);
-+                    }
++                // MEPER start - time statistics in batches, see meper$flushTimeStats
++                ++this.meper$pendingPlayTime;
++                ++this.meper$pendingWorldTime;
+                 if (this.isAlive()) {
+-                    this.awardStat(Stats.TIME_SINCE_DEATH);
++                    ++this.meper$pendingSinceDeath;
                  }
+ 
+                 if (this.isDiscrete()) {
+-                    this.awardStat(Stats.CROUCH_TIME);
++                    ++this.meper$pendingCrouchTime;
+                 }
+ 
+                 if (!this.isSleeping()) {
+-                    this.awardStat(Stats.TIME_SINCE_REST);
+-                }
++                    ++this.meper$pendingSinceRest;
++                }
++                if (this.meper$pendingPlayTime >= MEPER_TIME_STAT_INTERVAL) {
++                    this.meper$flushTimeStats();
++                }
++                // MEPER end
++                } // METEUS
              }
  
 -            for (int i = 0; i < this.getInventory().getContainerSize(); i++) {
@@ -133,7 +141,55 @@
          this.playShoulderEntityAmbientSound(this.getShoulderEntityLeft());
          this.playShoulderEntityAmbientSound(this.getShoulderEntityRight());
          if (this.fallDistance > 0.5 || this.isInWater() || this.getAbilities().flying || this.isSleeping() || this.isInPowderSnow) {
-@@ -2045,12 +_,14 @@
+@@ -1409,6 +_,47 @@
+         return this.getAttributeValue(Attributes.WAYPOINT_RECEIVE_RANGE) > 0.0;
+     }
+ 
++    public long meper$lastWaypointReceiverBlock = Long.MIN_VALUE; // MEPER - see ServerWaypointManager#meper$updateMovedReceiver
++    // MEPER start - per-tick time statistics in batches. Every player awarded up to five stats every tick, each one a
++    // stats map update and a scan of every scoreboard for objectives with that criterion (~1% of the main thread with
++    // 40 players). The ticks are counted here and awarded every meper.time-stat-interval ticks (default 20), and before
++    // anything that reads or replaces the values: saving, the statistics screen, Bukkit statistic calls, resets.
++    private static final int MEPER_TIME_STAT_INTERVAL = Math.max(1, Integer.getInteger("meper.time-stat-interval", 20));
++    private int meper$pendingPlayTime;
++    private int meper$pendingWorldTime;
++    private int meper$pendingSinceDeath;
++    private int meper$pendingCrouchTime;
++    private int meper$pendingSinceRest;
++
++    public void meper$flushTimeStats() {
++        if (this.meper$pendingPlayTime != 0) {
++            final int ticks = this.meper$pendingPlayTime;
++            this.meper$pendingPlayTime = 0;
++            this.awardStat(Stats.PLAY_TIME, ticks);
++        }
++        if (this.meper$pendingWorldTime != 0) {
++            final int ticks = this.meper$pendingWorldTime;
++            this.meper$pendingWorldTime = 0;
++            this.awardStat(Stats.TOTAL_WORLD_TIME, ticks);
++        }
++        if (this.meper$pendingSinceDeath != 0) {
++            final int ticks = this.meper$pendingSinceDeath;
++            this.meper$pendingSinceDeath = 0;
++            this.awardStat(Stats.TIME_SINCE_DEATH, ticks);
++        }
++        if (this.meper$pendingCrouchTime != 0) {
++            final int ticks = this.meper$pendingCrouchTime;
++            this.meper$pendingCrouchTime = 0;
++            this.awardStat(Stats.CROUCH_TIME, ticks);
++        }
++        if (this.meper$pendingSinceRest != 0) {
++            final int ticks = this.meper$pendingSinceRest;
++            this.meper$pendingSinceRest = 0;
++            this.awardStat(Stats.TIME_SINCE_REST, ticks);
++        }
++    }
++    // MEPER end
++
+     @Override
+     protected void onAttributeUpdated(Holder<Attribute> attribute) {
+         if (attribute.is(Attributes.WAYPOINT_RECEIVE_RANGE)) {
+@@ -2045,12 +_,23 @@
  
      @Override
      public void awardStat(Stat<?> stat, int amount) {
@@ -145,6 +201,60 @@
      @Override
      public void resetStat(Stat<?> stat) {
 +        if (!kr.meteus.engine.MeteusRoleProfile.statistics()) return; // METEUS: no survival statistics
++        // MEPER start - pending time statistics: a reset drops the ticks counted for that stat, others are awarded first
++        if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH)) {
++            this.meper$pendingSinceDeath = 0;
++        } else if (stat == Stats.CUSTOM.get(Stats.TIME_SINCE_REST)) {
++            this.meper$pendingSinceRest = 0;
++        } else {
++            this.meper$flushTimeStats();
++        }
++        // MEPER end
          this.stats.setValue(this, stat, 0);
          this.level().getCraftServer().getScoreboardManager().forAllObjectives(stat, this, ScoreAccess::reset); // CraftBukkit - Get our scores instead
      }
+@@ -2147,6 +_,7 @@
+     }
+ 
+     public void restoreFrom(ServerPlayer that, boolean keepEverything) {
++        that.meper$flushTimeStats(); // MEPER - pending time statistics of the old player object
+         this.wardenSpawnTracker = that.wardenSpawnTracker;
+         this.chatSession = that.chatSession;
+         this.gameMode.setGameModeForPlayer(that.gameMode.getGameModeForPlayer(), that.gameMode.getPreviousGameModeForPlayer());
+@@ -2950,6 +_,7 @@
+     }
+ 
+     public Set<DebugSubscription<?>> debugSubscriptions() {
++        if (this.requestedDebugSubscriptions.isEmpty()) return Set.of(); // MEPER - vanilla clients request none; skip the per-tick ops list lookup
+         return !this.server.debugSubscribers().hasRequiredPermissions(this) ? Set.of() : this.requestedDebugSubscriptions;
+     }
+ 
+@@ -3125,5 +_,28 @@
+     public org.bukkit.craftbukkit.entity.CraftPlayer getBukkitEntity() {
+         return (org.bukkit.craftbukkit.entity.CraftPlayer) super.getBukkitEntity();
+     }
++
++    // Paper start - visibility fast paths
++    public boolean canSee(Entity other) {
++        if (this == other) return true;
++        if (other instanceof ServerPlayer otherPlayer) {
++            return this.canSee(otherPlayer);
++        }
++        org.bukkit.craftbukkit.entity.CraftPlayer bukkit = this.getBukkitEntity();
++        if (!bukkit.hasInvertedVisibility()) {
++            return other.visibleByDefault;
++        }
++        return bukkit.canSee(other.getBukkitEntity());
++    }
++
++    public boolean canSee(ServerPlayer other) {
++        if (this == other) return true;
++        org.bukkit.craftbukkit.entity.CraftPlayer bukkit = this.getBukkitEntity();
++        if (!bukkit.hasInvertedVisibility()) {
++            return other.visibleByDefault;
++        }
++        return other.visibleByDefault ^ bukkit.isInvertedVisibility(other.getUUID());
++    }
++    // Paper end
+     // CraftBukkit end
+ }

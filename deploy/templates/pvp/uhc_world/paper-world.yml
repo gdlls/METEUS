@@ -1,0 +1,5 @@
+# METEUS (from MEPER HANDOVER 17.4): the UHC world is the only world with random ticks; grass
+# spreading is its largest single random-tick cost. One spread check in four is not visible in a game.
+_version: 31
+tick-rates:
+  grass-spread: 4

@@ -1,0 +1,10 @@
+--- /dev/null
++++ b/src/test/java/com/viaversion/viaversion/api/protocol/Protocol.java
+@@ -1,0 +_,7 @@
++package com.viaversion.viaversion.api.protocol;
++
++// MEPER - test stand-in (MeperViaMappingDedupTestSuite)
++public interface Protocol {
++
++    Object getMappingData();
++}

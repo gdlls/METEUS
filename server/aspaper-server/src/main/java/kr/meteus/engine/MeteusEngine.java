@@ -207,15 +207,14 @@ public final class MeteusEngine {
         return touched;
     }
 
+    /**
+     * Sends a section update to every player the chunk was sent to, exactly the players a normal block
+     * change reaches (their own view distance decides; a fixed radius missed players at the edge of a
+     * view distance of 10, 160 blocks).
+     */
     private static void send(ServerLevel level, int chunkX, int chunkZ, Packet<?> packet) {
-        double centerX = SectionPos.sectionToBlockCoord(chunkX) + 8.0;
-        double centerZ = SectionPos.sectionToBlockCoord(chunkZ) + 8.0;
-        for (ServerPlayer player : level.players()) {
-            double dx = player.getX() - centerX;
-            double dz = player.getZ() - centerZ;
-            if (dx * dx + dz * dz < 16384.0) { // 128 blocks, the view distance of every role
-                player.connection.send(packet);
-            }
+        for (ServerPlayer player : level.getChunkSource().chunkMap.getPlayers(new ChunkPos(chunkX, chunkZ), false)) {
+            player.connection.send(packet);
         }
     }
 

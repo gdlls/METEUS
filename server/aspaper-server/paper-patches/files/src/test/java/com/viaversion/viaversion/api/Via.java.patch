@@ -1,0 +1,18 @@
+--- /dev/null
++++ b/src/test/java/com/viaversion/viaversion/api/Via.java
+@@ -1,0 +_,15 @@
++package com.viaversion.viaversion.api;
++
++// MEPER - test stand-in for ViaVersion's API entry point (MeperViaMappingDedupTestSuite); the real plugin is never on the
++// test class path
++public final class Via {
++
++    public static ViaManager manager;
++
++    private Via() {
++    }
++
++    public static ViaManager getManager() {
++        return manager;
++    }
++}

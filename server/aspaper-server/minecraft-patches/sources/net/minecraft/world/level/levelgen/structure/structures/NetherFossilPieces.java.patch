@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/levelgen/structure/structures/NetherFossilPieces.java
++++ b/net/minecraft/world/level/levelgen/structure/structures/NetherFossilPieces.java
+@@ -79,7 +_,7 @@
+             ChunkPos chunkPos,
+             BlockPos pos
+         ) {
+-            BoundingBox boundingBox = this.template.getBoundingBox(this.placeSettings, this.templatePosition);
++            BoundingBox boundingBox = this.template().getBoundingBox(this.placeSettings, this.templatePosition); // MEPER - lazily loaded
+             box.encapsulate(boundingBox);
+             super.postProcess(level, structureManager, generator, random, box, chunkPos, pos);
+             this.placeDriedGhast(level, random, boundingBox, box);

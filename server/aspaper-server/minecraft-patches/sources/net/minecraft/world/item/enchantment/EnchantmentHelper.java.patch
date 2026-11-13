@@ -1,0 +1,43 @@
+--- a/net/minecraft/world/item/enchantment/EnchantmentHelper.java
++++ b/net/minecraft/world/item/enchantment/EnchantmentHelper.java
+@@ -131,7 +_,7 @@
+     private static void runIterationOnItem(ItemStack stack, EnchantmentHelper.EnchantmentVisitor visitor) {
+         ItemEnchantments itemEnchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+ 
+-        for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
++        for (Entry<Holder<Enchantment>> entry : itemEnchantments.leaf$entrySet()) { // Leaf - reduce enchantment allocations
+             visitor.accept(entry.getKey(), entry.getIntValue());
+         }
+     }
+@@ -142,7 +_,7 @@
+             if (itemEnchantments != null && !itemEnchantments.isEmpty()) {
+                 EnchantedItemInUse enchantedItemInUse = new EnchantedItemInUse(stack, slot, entity);
+ 
+-                for (Entry<Holder<Enchantment>> entry : itemEnchantments.entrySet()) {
++                for (Entry<Holder<Enchantment>> entry : itemEnchantments.leaf$entrySet()) { // Leaf - reduce enchantment allocations
+                     Holder<Enchantment> holder = entry.getKey();
+                     if (holder.value().matchingSlot(slot)) {
+                         visitor.accept(holder, entry.getIntValue(), enchantedItemInUse);
+@@ -271,7 +_,21 @@
+     }
+ 
+     public static void tickEffects(ServerLevel level, LivingEntity entity) {
+-        runIterationOnEquipment(entity, (enchantment, level1, item) -> enchantment.value().tick(level, level1, item, entity));
++        // MEPER start - every living entity walked all equipped enchantments each tick to find tick effects, which only
++        // soul speed has in vanilla. Items whose enchantments have none are skipped (tick() returns at once for them),
++        // so items that do have one get the same calls in the same order.
++        for (EquipmentSlot equipmentSlot : EquipmentSlot.VALUES) {
++            final ItemStack stack = entity.getItemBySlot(equipmentSlot);
++            if (stack.isEmpty()) {
++                continue;
++            }
++            final ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
++            if (enchantments == null || enchantments.isEmpty() || !enchantments.meper$hasTickEffects()) {
++                continue;
++            }
++            runIterationOnItem(stack, equipmentSlot, entity, (enchantment, level1, item) -> enchantment.value().tick(level, level1, item, entity));
++        }
++        // MEPER end
+     }
+ 
+     public static int getEnchantmentLevel(Holder<Enchantment> enchantment, LivingEntity entity) {

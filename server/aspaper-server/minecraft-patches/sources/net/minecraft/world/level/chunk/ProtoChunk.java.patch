@@ -1,0 +1,26 @@
+--- a/net/minecraft/world/level/chunk/ProtoChunk.java
++++ b/net/minecraft/world/level/chunk/ProtoChunk.java
+@@ -75,6 +_,23 @@
+         this.fluidTicks = fluidTicks;
+     }
+ 
++    // MEPER start - ImposterProtoChunk: share the wrapped chunk's storage, see ChunkAccess
++    ProtoChunk(
++        LevelChunk meperShareFrom,
++        ChunkPos chunkPos,
++        UpgradeData upgradeData,
++        ProtoChunkTicks<Block> blockTicks,
++        ProtoChunkTicks<Fluid> fluidTicks,
++        LevelHeightAccessor levelHeightAccessor,
++        PalettedContainerFactory containerFactory,
++        @Nullable BlendingData blendingData
++    ) {
++        super(chunkPos, upgradeData, levelHeightAccessor, containerFactory, 0L, null, blendingData, meperShareFrom);
++        this.blockTicks = blockTicks;
++        this.fluidTicks = fluidTicks;
++    }
++    // MEPER end
++
+     @Override
+     public TickContainerAccess<Block> getBlockTicks() {
+         return this.blockTicks;

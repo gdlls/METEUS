@@ -1,0 +1,10 @@
+--- a/src/main/java/org/bukkit/craftbukkit/Main.java
++++ b/src/main/java/org/bukkit/craftbukkit/Main.java
+@@ -23,6 +_,7 @@
+ 
+     public static void main(String[] args) {
+         if (System.getProperty("jdk.nio.maxCachedBufferSize") == null) System.setProperty("jdk.nio.maxCachedBufferSize", "262144"); // Paper - cap per-thread NIO cache size; https://www.evanjones.ca/java-bytebuffer-leak.html
++        io.papermc.paper.util.MeperJitWorkarounds.apply(); // MEPER - keep Netty's ReferenceCountUpdater#retryRelease0 away from C2 (JDK 25 compiler crash)
+         OptionParser parser = new OptionParser() {
+             {
+                 this.acceptsAll(asList("?", "help"), "Show the help");

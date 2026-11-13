@@ -1,0 +1,27 @@
+--- a/src/main/java/ca/spottedleaf/moonrise/common/util/MoonriseCommon.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/util/MoonriseCommon.java
+@@ -47,15 +_,21 @@
+         int workerThreads = configWorkerThreads;
+ 
+         if (workerThreads <= 0) {
+-            workerThreads = defaultWorkerThreads;
++            // MEPER start - never let the core count outrun the heap budget. On a 128-core host with
++            // a 3.5 GB heap the core-derived default is 32 workers, which spends the heap on worker
++            // buffers and makes the tick thread compete with chunk generation for memory bandwidth.
++            workerThreads = Math.min(defaultWorkerThreads, io.papermc.paper.util.MeperHardwareProfile.getRecommendedWorkerThreads());
++            // MEPER end
+         }
+ 
+-        final int ioThreads = Math.max(1, configIoThreads);
++        // MEPER start - the old default was 1 I/O thread; allow a small heap-aware pool instead.
++        final int ioThreads = configIoThreads > 0 ? configIoThreads : io.papermc.paper.util.MeperHardwareProfile.getRecommendedIoThreads();
++        // MEPER end
+ 
+         WORKER_POOL.adjustThreadCount(workerThreads);
+         IO_POOL.adjustThreadCount(ioThreads);
+ 
+-        LOGGER.info(PlatformHooks.get().getBrand() + " is using " + workerThreads + " worker threads, " + ioThreads + " I/O threads");
++        LOGGER.info(PlatformHooks.get().getBrand() + " is using " + workerThreads + " worker threads, " + ioThreads + " I/O threads (" + io.papermc.paper.util.MeperHardwareProfile.getMaxMemoryMb() + " MB heap)");
+     }
+ 
+     public static final long IO_QUEUE_HOLD_TIME = (long)(25.0e6); // 25ms

@@ -1,0 +1,39 @@
+--- a/net/minecraft/world/level/ChunkPos.java
++++ b/net/minecraft/world/level/ChunkPos.java
+@@ -55,19 +_,19 @@
+     public ChunkPos(int x, int z) {
+         this.x = x;
+         this.z = z;
+-        this.longKey = asLong(this.x, this.z); // Paper
++        this.longKey = asLong(this.x, this.z); // Paper // Leaf - Cache chunk key - diff on change
+     }
+ 
+     public ChunkPos(BlockPos pos) {
+         this.x = SectionPos.blockToSectionCoord(pos.getX());
+         this.z = SectionPos.blockToSectionCoord(pos.getZ());
+-        this.longKey = asLong(this.x, this.z); // Paper
++        this.longKey = asLong(this.x, this.z); // Paper // Leaf - Cache chunk key - diff on change
+     }
+ 
+     public ChunkPos(long packedPos) {
+         this.x = (int)packedPos;
+         this.z = (int)(packedPos >> 32);
+-        this.longKey = asLong(this.x, this.z); // Paper
++        this.longKey = asLong(this.x, this.z); // Paper // Leaf - Cache chunk key - diff on change
+     }
+ 
+     public static ChunkPos minFromRegion(int chunkX, int chunkZ) {
+@@ -91,11 +_,11 @@
+     }
+ 
+     public static long asLong(int x, int z) {
+-        return x & 4294967295L | (z & 4294967295L) << 32;
++        return x & 4294967295L | (z & 4294967295L) << 32; // Leaf - Cache chunk key - diff on change
+     }
+ 
+     public static long asLong(BlockPos pos) {
+-        return asLong(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
++        return ((pos.getX() >> 4) & 4294967295L) | (((pos.getZ() >> 4) & 4294967295L) << 32); // Leaf - Cache chunk key - inline
+     }
+ 
+     public static int getX(long chunkAsLong) {

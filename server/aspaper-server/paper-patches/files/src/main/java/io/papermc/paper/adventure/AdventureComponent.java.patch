@@ -1,0 +1,15 @@
+--- a/src/main/java/io/papermc/paper/adventure/AdventureComponent.java
++++ b/src/main/java/io/papermc/paper/adventure/AdventureComponent.java
+@@ -83,6 +_,12 @@
+ 
+     @Override
+     public boolean equals(final Object obj) {
++        // MEPER start - equal adventure trees serialize to equal vanilla trees; scoreboards and displays compare every
++        // re-sent line against the previous one, and the deep conversion of both sides dominated that comparison
++        if (obj == this || (obj instanceof AdventureComponent other && this.adventure.equals(other.adventure))) {
++            return true;
++        }
++        // MEPER end
+         return this.deepConverted().equals(obj);
+     }
+ }

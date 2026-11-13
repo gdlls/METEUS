@@ -1,0 +1,12 @@
+--- a/ca/spottedleaf/moonrise/patches/starlight/util/SaveUtil.java
++++ b/ca/spottedleaf/moonrise/patches/starlight/util/SaveUtil.java
+@@ -179,7 +_,8 @@
+                         // however, for compatibility we store chunks as unlit so vanilla
+                         // is forced to re-light them if it encounters our data. It's too much of a burden
+                         // to try and maintain compatibility with a broken and inferior skylight management system.
+-                        skyNibbles[y - minSection] = new SWMRNibbleArray(skyLight.clone(), sectionData.getIntOr(SKYLIGHT_STATE_TAG, 0)); // clone for data safety
++                        final byte[] skyBytes = SWMRNibbleArray.isAllFull(skyLight) ? SWMRNibbleArray.FULL_BYTES : skyLight.clone();
++                        skyNibbles[y - minSection] = new SWMRNibbleArray(skyBytes, sectionData.getIntOr(SKYLIGHT_STATE_TAG, 0)); // clone for data safety
+                     } else {
+                         skyNibbles[y - minSection] = new SWMRNibbleArray(null, sectionData.getIntOr(SKYLIGHT_STATE_TAG, 0));
+                     }

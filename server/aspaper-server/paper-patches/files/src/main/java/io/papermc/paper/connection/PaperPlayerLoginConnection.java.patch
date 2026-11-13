@@ -1,0 +1,11 @@
+--- a/src/main/java/io/papermc/paper/connection/PaperPlayerLoginConnection.java
++++ b/src/main/java/io/papermc/paper/connection/PaperPlayerLoginConnection.java
+@@ -39,7 +_,7 @@
+ 
+     @Override
+     public InetSocketAddress getClientAddress() {
+-        return (InetSocketAddress) this.packetListener.connection.getRemoteAddress();
++        return this.packetListener.connection.getRemoteAddress() instanceof InetSocketAddress inet ? inet : new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0); // MEPER - in-memory/unix-socket connections have no IP
+     }
+ 
+     @Override

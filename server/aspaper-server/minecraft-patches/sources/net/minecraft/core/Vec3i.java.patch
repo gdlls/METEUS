@@ -1,0 +1,11 @@
+--- a/net/minecraft/core/Vec3i.java
++++ b/net/minecraft/core/Vec3i.java
+@@ -48,7 +_,7 @@
+ 
+     @Override
+     public final int hashCode() { // Paper - Perf: Final for inline
+-        return (this.getY() + this.getZ() * 31) * 31 + this.getX();
++        return org.dreeam.leaf.util.Vec3iHasher.hash(this.x, this.y, this.z); // Leaf - Optimize Vec3i hashing
+     }
+ 
+     @Override

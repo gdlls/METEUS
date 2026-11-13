@@ -1,6 +1,23 @@
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -923,23 +_,50 @@
+@@ -412,6 +_,7 @@
+ 
+     protected void save(ServerPlayer player) {
+         if (!player.getBukkitEntity().isPersistent()) return; // CraftBukkit
++        player.meper$flushTimeStats(); // MEPER - pending time statistics are saved with the rest
+         player.lastSave = MinecraftServer.currentTick; // Paper - Incremental chunk and player saving
+         this.playerIo.save(player);
+         ServerStatsCounter serverStatsCounter = player.getStats(); // CraftBukkit
+@@ -516,7 +_,7 @@
+         for (int i = 0; i < this.players.size(); i++) {
+             ServerPlayer otherPlayer = this.players.get(i);
+ 
+-            if (otherPlayer.getBukkitEntity().canSee(player.getBukkitEntity())) {
++            if (otherPlayer.canSee(player)) {
+                 otherPlayer.connection.send(packet);
+             } else {
+                 otherPlayer.getBukkitEntity().onEntityRemove(player);
+@@ -923,23 +_,55 @@
      }
  
      public void broadcast(@Nullable Player except, double x, double y, double z, double radius, ResourceKey<Level> dimension, Packet<?> packet) {
@@ -26,6 +43,9 @@
 +        // player made this O(players^2) server-wide), and test the side-effect-free visibility
 +        // last instead of first. Same receivers, one packet each.
 +        final ServerLevel agcLevel = this.server.getLevel(dimension);
++        // Paper/MEPER - don't broadcast entity sounds to a receiver that cannot see the source entity
++        final Entity soundSource = packet instanceof net.minecraft.network.protocol.game.ClientboundSoundEntityPacket soundEntityPacket && agcLevel != null
++            ? agcLevel.getEntity(soundEntityPacket.getId()) : null;
 +        // Short-range sends (steps, block and item sounds, particles: 16 blocks x volume) only
 +        // look at the players listed for the source chunk in the level's SPAWN_RANGE map. That
 +        // map lists every player of the level whose 8-chunk square covers the chunk, and is
@@ -40,18 +60,19 @@
 +            }
 +            final ServerPlayer[] agcRaw = agcNearby.getRawDataUnchecked();
 +            for (int i = 0, len = agcNearby.size(); i < len; i++) {
-+                this.agcBroadcastTo(agcRaw[i], except, x, y, z, radius, dimension, packet);
++                this.agcBroadcastTo(agcRaw[i], except, soundSource, x, y, z, radius, dimension, packet);
 +            }
 +            return;
 +        }
 +        final List<ServerPlayer> agcCandidates = agcLevel != null ? agcLevel.players() : this.players;
 +        for (int i = 0; i < agcCandidates.size(); i++) {
-+            this.agcBroadcastTo(agcCandidates.get(i), except, x, y, z, radius, dimension, packet);
++            this.agcBroadcastTo(agcCandidates.get(i), except, soundSource, x, y, z, radius, dimension, packet);
 +        }
 +    }
 +
-+    private void agcBroadcastTo(final ServerPlayer serverPlayer, final @Nullable Player except, final double x, final double y,
-+                                final double z, final double radius, final ResourceKey<Level> dimension, final Packet<?> packet) {
++    private void agcBroadcastTo(final ServerPlayer serverPlayer, final @Nullable Player except, final @Nullable Entity soundSource,
++                                final double x, final double y, final double z, final double radius, final ResourceKey<Level> dimension,
++                                final Packet<?> packet) {
 +        if (serverPlayer == except || serverPlayer.level().dimension() != dimension) {
 +            return;
 +        }
@@ -60,7 +81,8 @@
 +        final double d2 = z - serverPlayer.getZ();
 +        // CraftBukkit - Test if player receiving packet can see the source of the packet
 +        if (d * d + d1 * d1 + d2 * d2 < radius * radius
-+            && (except == null || serverPlayer.getBukkitEntity().agcCanSee(except))) {
++            && (except == null || serverPlayer.canSee(except))
++            && (soundSource == null || serverPlayer.canSee(soundSource))) {
 +            serverPlayer.connection.send(packet);
 +        }
 +    }

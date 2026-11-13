@@ -1,0 +1,38 @@
+--- a/src/main/java/io/papermc/paper/util/IntervalledCounter.java
++++ b/src/main/java/io/papermc/paper/util/IntervalledCounter.java
+@@ -12,10 +_,15 @@
+     protected int head; // inclusive
+     protected int tail; // exclusive
+ 
++    // MEPER start - samples closer together than this are merged into one slot (at most ~128 live samples per window)
++    private final long meperBucket;
++    // MEPER end
++
+     public IntervalledCounter(final long interval) {
+         this.times = new long[INITIAL_SIZE];
+         this.counts = new long[INITIAL_SIZE];
+         this.interval = interval;
++        this.meperBucket = Math.max(0L, interval >> 7); // MEPER
+     }
+ 
+     public void updateCurrentTime() {
+@@ -57,6 +_,19 @@
+         if (currTime - this.minTime < 0) {
+             return;
+         }
++        // MEPER start - merge a sample into the newest slot when it is less than interval/128 after it. The packet limiter
++        // added one slot per packet, so a connection kept arrays sized for its largest burst (~55 KB each under load);
++        // a merged count expires with its slot, at most interval/128 early (under 0.8% of the window).
++        final int lastTail = this.tail;
++        if (lastTail != this.head) {
++            final int last = (lastTail == 0 ? this.times.length : lastTail) - 1;
++            if (currTime - this.times[last] < this.meperBucket) {
++                this.counts[last] += count;
++                this.sum += count;
++                return;
++            }
++        }
++        // MEPER end
+         int nextTail = (this.tail + 1) % this.times.length;
+         if (nextTail == this.head) {
+             this.resize();

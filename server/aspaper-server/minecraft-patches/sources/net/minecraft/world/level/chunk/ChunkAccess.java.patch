@@ -1,0 +1,88 @@
+--- a/net/minecraft/world/level/chunk/ChunkAccess.java
++++ b/net/minecraft/world/level/chunk/ChunkAccess.java
+@@ -71,17 +_,19 @@
+     protected @Nullable NoiseChunk noiseChunk;
+     protected final UpgradeData upgradeData;
+     protected @Nullable BlendingData blendingData;
+-    public final Map<Heightmap.Types, Heightmap> heightmaps = Maps.newEnumMap(Heightmap.Types.class);
++    public final Map<Heightmap.Types, Heightmap> heightmaps; // MEPER - assigned in the constructor, shared by an ImposterProtoChunk
+     // Paper - rewrite chunk system
+-    private final Map<Structure, StructureStart> structureStarts = Maps.newHashMap();
+-    private final Map<Structure, LongSet> structuresRefences = Maps.newHashMap();
+-    protected final Map<BlockPos, CompoundTag> pendingBlockEntities = Maps.newHashMap();
+-    public final Map<BlockPos, BlockEntity> blockEntities = new Object2ObjectOpenHashMap<>();
++    // MEPER start - zero-capacity fastutil maps for empty chunks; assigned in the constructor, shared by an ImposterProtoChunk
++    private final Map<Structure, StructureStart> structureStarts;
++    private final Map<Structure, LongSet> structuresRefences;
++    protected final Map<BlockPos, CompoundTag> pendingBlockEntities;
++    public final Map<BlockPos, BlockEntity> blockEntities;
++    // MEPER end - zero-capacity fastutil maps for empty chunks
+     protected final LevelHeightAccessor levelHeightAccessor;
+     protected final LevelChunkSection[] sections;
+     // CraftBukkit start - SPIGOT-6814: move to IChunkAccess to account for 1.17 to 1.18 chunk upgrading.
+     private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
+-    public org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer persistentDataContainer = new org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer(ChunkAccess.DATA_TYPE_REGISTRY);
++    public org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer persistentDataContainer; // MEPER - assigned in the constructor
+     // CraftBukkit end
+ 
+     // Paper start - rewrite chunk system
+@@ -144,14 +_,49 @@
+         LevelChunkSection @Nullable [] sections,
+         @Nullable BlendingData blendingData
+     ) {
++        this(chunkPos, upgradeData, levelHeightAccessor, containerFactory, inhabitedTime, sections, blendingData, null); // MEPER
++    }
++
++    // MEPER start - an ImposterProtoChunk delegates every section, post-processing, heightmap, structure, block entity and
++    // persistent data access to the chunk it wraps, so it shares that chunk's storage instead of allocating unused copies
++    // (one imposter is kept for every full chunk)
++    protected ChunkAccess(
++        ChunkPos chunkPos,
++        UpgradeData upgradeData,
++        LevelHeightAccessor levelHeightAccessor,
++        PalettedContainerFactory containerFactory,
++        long inhabitedTime,
++        LevelChunkSection @Nullable [] sections,
++        @Nullable BlendingData blendingData,
++        @Nullable ChunkAccess meperShareFrom
++    ) {
++        // MEPER end
+         this.locX = chunkPos.x; this.locZ = chunkPos.z; // Paper - reduce need for field lookups
+         this.chunkPos = chunkPos; this.coordinateKey = ChunkPos.asLong(locX, locZ); // Paper - cache long key
+         this.upgradeData = upgradeData;
+         this.levelHeightAccessor = levelHeightAccessor;
+-        this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
+         this.inhabitedTime = inhabitedTime;
+-        this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
+         this.blendingData = blendingData;
++        // MEPER start
++        if (meperShareFrom != null) {
++            this.sections = meperShareFrom.sections;
++            this.postProcessing = meperShareFrom.postProcessing;
++            this.heightmaps = meperShareFrom.heightmaps;
++            this.structureStarts = meperShareFrom.structureStarts;
++            this.structuresRefences = meperShareFrom.structuresRefences;
++            this.pendingBlockEntities = meperShareFrom.pendingBlockEntities;
++            this.blockEntities = meperShareFrom.blockEntities;
++            this.persistentDataContainer = meperShareFrom.persistentDataContainer;
++        } else {
++        this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
++        this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
++        this.heightmaps = Maps.newEnumMap(Heightmap.Types.class);
++        this.structureStarts = new Object2ObjectOpenHashMap<>(0);
++        this.structuresRefences = new Object2ObjectOpenHashMap<>(0);
++        this.pendingBlockEntities = new Object2ObjectOpenHashMap<>(0);
++        this.blockEntities = new Object2ObjectOpenHashMap<>(0);
++        this.persistentDataContainer = new org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer(ChunkAccess.DATA_TYPE_REGISTRY);
++        // MEPER end
+         // Paper - rewrite chunk system
+         if (sections != null) {
+             if (this.sections.length == sections.length) {
+@@ -162,6 +_,7 @@
+         }
+ 
+         this.replaceMissingSections(containerFactory, this.sections); // Paper - Anti-Xray - make it a non-static method
++        } // MEPER
+         // Paper start - rewrite chunk system
+         if (!((Object)this instanceof ImposterProtoChunk)) {
+             this.starlight$setBlockNibbles(ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(levelHeightAccessor));

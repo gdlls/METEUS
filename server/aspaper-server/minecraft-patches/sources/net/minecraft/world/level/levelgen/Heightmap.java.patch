@@ -1,0 +1,41 @@
+--- a/net/minecraft/world/level/levelgen/Heightmap.java
++++ b/net/minecraft/world/level/levelgen/Heightmap.java
+@@ -89,18 +_,31 @@
+                     return true;
+                 }
+             } else if (firstAvailable - 1 == y) {
+-                BlockPos.MutableBlockPos mutableBlockPos = new BlockPos.MutableBlockPos();
++                // MEPER start - fast downward scan skipping empty air sections & zero MutableBlockPos allocation
++                final int minY = this.chunk.getMinY();
++                final net.minecraft.world.level.chunk.LevelChunkSection[] sections = this.chunk.getSections();
++                final int minSection = this.chunk.getMinSectionY();
++                final int localX = x & 15;
++                final int localZ = z & 15;
+ 
+-                for (int i = y - 1; i >= this.chunk.getMinY(); i--) {
+-                    mutableBlockPos.set(x, i, z);
+-                    if (this.isOpaque.test(this.chunk.getBlockState(mutableBlockPos))) {
+-                        this.setHeight(x, z, i + 1);
+-                        return true;
++                for (int i = y - 1; i >= minY; i--) {
++                    final int secIndex = (i >> 4) - minSection;
++                    if (secIndex >= 0 && secIndex < sections.length) {
++                        final net.minecraft.world.level.chunk.LevelChunkSection sec = sections[secIndex];
++                        if (sec == null || sec.hasOnlyAir()) {
++                            i = (secIndex + minSection) << 4;
++                            continue;
++                        }
++                        if (this.isOpaque.test(sec.getBlockState(localX, i & 15, localZ))) {
++                            this.setHeight(x, z, i + 1);
++                            return true;
++                        }
+                     }
+                 }
+ 
+-                this.setHeight(x, z, this.chunk.getMinY());
++                this.setHeight(x, z, minY);
+                 return true;
++                // MEPER end
+             }
+ 
+             return false;

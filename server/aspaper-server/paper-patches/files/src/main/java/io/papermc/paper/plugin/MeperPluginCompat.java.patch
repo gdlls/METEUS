@@ -1,0 +1,90 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/plugin/MeperPluginCompat.java
+@@ -1,0 +_,87 @@
++package io.papermc.paper.plugin;
++
++import com.mojang.logging.LogUtils;
++import io.papermc.paper.plugin.provider.configuration.PaperPluginMeta;
++import io.papermc.paper.plugin.provider.configuration.type.DependencyConfiguration;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import org.slf4j.Logger;
++
++/**
++ * MEPER - server side compatibility glue for plugins that integrate with other plugins without declaring it.
++ *
++ * <p>meteus (Meteus) looks Citizens up reflectively while it enables, but its paper-plugin.yml declares no
++ * dependency. Without one, Paper is free to enable meteus first (Citizens is then "not installed" from its point of
++ * view) and the isolated Paper plugin class loader cannot see Citizens classes at all. Declaring an implicit, optional
++ * {@code load: BEFORE / join-classpath: true} dependency here fixes both, exactly as if the plugin had declared it.</p>
++ *
++ * <p>Extra pairs can be supplied with {@code -Dmeper.plugin-compat.soft-depends=plugin:dep1|dep2;other:dep3} and the
++ * whole feature can be turned off with {@code -Dmeper.plugin-compat=false}.</p>
++ */
++public final class MeperPluginCompat {
++
++    private static final Logger LOGGER = LogUtils.getClassLogger();
++
++    public static final boolean ENABLED = !"false".equalsIgnoreCase(System.getProperty("meper.plugin-compat"));
++
++    private static final Map<String, List<String>> DEFAULT_SOFT_DEPENDS = Map.of(
++        "meteus", List.of("Citizens")
++    );
++
++    /**
++     * Event classes that a catch-all {@code @EventHandler} (parameter type {@link org.bukkit.event.Event}) gets bound to.
++     * Bukkit cannot register such a handler (Event has no handler list) and used to reject the whole listener.
++     */
++    public static final List<String> CATCH_ALL_EVENT_CLASSES = List.of(
++        "net.citizensnpcs.api.event.NPCRightClickEvent",
++        "net.citizensnpcs.api.event.NPCLeftClickEvent"
++    );
++
++    private static final Map<String, List<String>> SOFT_DEPENDS = buildSoftDepends();
++
++    private MeperPluginCompat() {
++    }
++
++    private static Map<String, List<String>> buildSoftDepends() {
++        final Map<String, List<String>> ret = new LinkedHashMap<>(DEFAULT_SOFT_DEPENDS);
++        final String extra = System.getProperty("meper.plugin-compat.soft-depends");
++        if (extra == null || extra.isBlank()) {
++            return ret;
++        }
++        for (final String entry : extra.split(";")) {
++            final int idx = entry.indexOf(':');
++            if (idx <= 0 || idx == entry.length() - 1) {
++                LOGGER.warn("Ignoring malformed meper.plugin-compat.soft-depends entry '{}'", entry);
++                continue;
++            }
++            final String plugin = entry.substring(0, idx).trim();
++            final List<String> deps = new ArrayList<>(ret.getOrDefault(plugin, List.of()));
++            for (final String dep : entry.substring(idx + 1).split("\\|")) {
++                final String trimmed = dep.trim();
++                if (!trimmed.isEmpty() && !trimmed.equals(plugin) && !deps.contains(trimmed)) {
++                    deps.add(trimmed);
++                }
++            }
++            ret.put(plugin, List.copyOf(deps));
++        }
++        return ret;
++    }
++
++    public static void apply(final PaperPluginMeta meta) {
++        if (!ENABLED) {
++            return;
++        }
++        final List<String> deps = SOFT_DEPENDS.get(meta.getName());
++        if (deps == null) {
++            return;
++        }
++        for (final String dep : deps) {
++            // optional, dependency loads (and enables) first, and its classes are visible to the plugin
++            if (meta.addImplicitServerDependency(dep, new DependencyConfiguration(DependencyConfiguration.LoadOrder.BEFORE, false, true))) {
++                LOGGER.info("[MEPER] Plugin compat: '{}' will load after '{}' and can access its classes", meta.getName(), dep);
++            }
++        }
++    }
++}

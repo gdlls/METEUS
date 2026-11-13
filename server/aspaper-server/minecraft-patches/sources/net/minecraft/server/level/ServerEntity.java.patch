@@ -1,0 +1,175 @@
+--- a/net/minecraft/server/level/ServerEntity.java
++++ b/net/minecraft/server/level/ServerEntity.java
+@@ -68,7 +_,8 @@
+     private List<Entity> lastPassengers = com.google.common.collect.ImmutableList.of(); // Paper - optimize passenger checks
+     private boolean wasRiding;
+     private boolean wasOnGround;
+-    private @Nullable List<SynchedEntityData.DataValue<?>> trackedDataValues;
++    // MEPER - the full metadata snapshot is only needed when a player starts tracking. Computing it
++    // on pairing avoids scanning every data item and retaining a list on every metadata update.
+     private final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers; // Paper
+ 
+     public ServerEntity(ServerLevel level, Entity entity, int updateInterval, boolean trackDelta, ServerEntity.Synchronizer synchronizer, final Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers) { // Paper
+@@ -84,7 +_,6 @@
+         this.lastSentXRot = Mth.packDegrees(entity.getXRot());
+         this.lastSentYHeadRot = Mth.packDegrees(entity.getYHeadRot());
+         this.wasOnGround = entity.onGround();
+-        this.trackedDataValues = entity.getEntityData().getNonDefaultValues();
+     }
+ 
+     // Paper start - fix desync when a player is added to the tracker
+@@ -100,6 +_,43 @@
+             this.teleportDelay = 9999;
+         }
+         // Paper end - optimise collisions
++        // Paper start - fast path when no players are tracking this entity
++        if (this.trackedPlayers.isEmpty()) {
++            this.entity.updateDataBeforeSync();
++            this.positionCodec.setBase(this.entity.trackingPosition());
++            this.lastSentMovement = this.entity.getDeltaMovement();
++            this.lastSentYRot = Mth.packDegrees(this.entity.getYRot());
++            this.lastSentXRot = Mth.packDegrees(this.entity.getXRot());
++            this.lastSentYHeadRot = Mth.packDegrees(this.entity.getYHeadRot());
++            this.sendDirtyEntityData();
++            this.entity.needsSync = false;
++            this.forceStateResync = false;
++            this.tickCount++;
++            if (this.entity.hurtMarked) {
++                boolean cancelled = false;
++
++                if (this.entity instanceof ServerPlayer) {
++                    if (org.bukkit.event.player.PlayerVelocityEvent.getHandlerList().getRegisteredListeners().length > 0) {
++                        org.bukkit.entity.Player player = (org.bukkit.entity.Player) this.entity.getBukkitEntity();
++                        org.bukkit.util.Vector velocity = player.getVelocity();
++
++                        org.bukkit.event.player.PlayerVelocityEvent event = new org.bukkit.event.player.PlayerVelocityEvent(player, velocity.clone());
++                        if (!event.callEvent()) {
++                            cancelled = true;
++                        } else if (!velocity.equals(event.getVelocity())) {
++                            player.setVelocity(event.getVelocity());
++                        }
++                    }
++                }
++
++                this.entity.hurtMarked = false;
++                if (!cancelled && this.entity instanceof ServerPlayer player) {
++                    player.connection.send(new ClientboundSetEntityMotionPacket(this.entity));
++                }
++            }
++            return;
++        }
++        // Paper end
+         this.entity.updateDataBeforeSync();
+         List<Entity> passengers = this.entity.getPassengers();
+         if (!passengers.equals(this.lastPassengers)) {
+@@ -181,22 +_,29 @@
+                     packet = ClientboundEntityPositionSyncPacket.of(this.entity);
+                     flag3 = true;
+                     flag4 = true;
+-                } else if ((!flag2 || !flag) && !(this.entity instanceof AbstractArrow)) {
+-                    if (flag2) {
+-                        packet = new ClientboundMoveEntityPacket.Pos(this.entity.getId(), (short)l, (short)l1, (short)l2, this.entity.onGround());
+-                        flag3 = true;
+-                    } else if (flag) {
+-                        packet = new ClientboundMoveEntityPacket.Rot(this.entity.getId(), b, b1, this.entity.onGround());
+-                        flag4 = true;
+-                    }
++                    // Gale start - Airplane - better checking for useless move packets
+                 } else {
+-                    packet = new ClientboundMoveEntityPacket.PosRot(this.entity.getId(), (short)l, (short)l1, (short)l2, b, b1, this.entity.onGround());
+-                    flag3 = true;
+-                    flag4 = true;
++                    if (flag2 || flag || this.entity instanceof AbstractArrow) {
++                        if ((!flag2 || !flag) && !(this.entity instanceof AbstractArrow)) {
++                            if (flag2) {
++                                packet = new ClientboundMoveEntityPacket.Pos(this.entity.getId(), (short) l, (short) l1, (short) l2, this.entity.onGround());
++                                flag3 = true;
++                            } else if (flag) {
++                                packet = new ClientboundMoveEntityPacket.Rot(this.entity.getId(), b, b1, this.entity.onGround());
++                                flag4 = true;
++                            }
++                        } else {
++                            packet = new ClientboundMoveEntityPacket.PosRot(this.entity.getId(), (short) l, (short) l1, (short) l2, b, b1, this.entity.onGround());
++                            flag3 = true;
++                            flag4 = true;
++                        }
++                    }
+                 }
++                // Gale end - Airplane - better checking for useless move packets
+ 
+                 if (this.entity.needsSync || this.trackDelta || this.entity instanceof LivingEntity && ((LivingEntity)this.entity).isFallFlying()) {
+                     Vec3 deltaMovement = this.entity.getDeltaMovement();
++                    if (deltaMovement != this.lastSentMovement) { // SparklyPaper start - skip distanceToSqr call in ServerEntity#sendChanges if the delta movement hasn't changed
+                     double d = deltaMovement.distanceToSqr(this.lastSentMovement);
+                     if (d > 1.0E-7 || d > 0.0 && deltaMovement.lengthSqr() == 0.0) {
+                         this.lastSentMovement = deltaMovement;
+@@ -214,6 +_,7 @@
+                             this.synchronizer.sendToTrackingPlayers(new ClientboundSetEntityMotionPacket(this.entity.getId(), this.lastSentMovement));
+                         }
+                     }
++                    } // SparklyPaper end
+                 }
+ 
+                 if (packet != null) {
+@@ -249,18 +_,21 @@
+             boolean cancelled = false;
+ 
+             if (this.entity instanceof ServerPlayer) {
+-                org.bukkit.entity.Player player = (org.bukkit.entity.Player) this.entity.getBukkitEntity();
+-                org.bukkit.util.Vector velocity = player.getVelocity();
++                if (org.bukkit.event.player.PlayerVelocityEvent.getHandlerList().getRegisteredListeners().length > 0) {
++                    org.bukkit.entity.Player player = (org.bukkit.entity.Player) this.entity.getBukkitEntity();
++                    org.bukkit.util.Vector velocity = player.getVelocity();
+ 
+-                org.bukkit.event.player.PlayerVelocityEvent event = new org.bukkit.event.player.PlayerVelocityEvent(player, velocity.clone());
+-                if (!event.callEvent()) {
+-                    cancelled = true;
+-                } else if (!velocity.equals(event.getVelocity())) {
+-                    player.setVelocity(event.getVelocity());
++                    org.bukkit.event.player.PlayerVelocityEvent event = new org.bukkit.event.player.PlayerVelocityEvent(player, velocity.clone());
++                    if (!event.callEvent()) {
++                        cancelled = true;
++                    } else if (!velocity.equals(event.getVelocity())) {
++                        player.setVelocity(event.getVelocity());
++                    }
+                 }
+             }
+ 
+             if (cancelled) {
++                this.entity.hurtMarked = false; // Paper - Fix desync: reset hurtMarked even when PlayerVelocityEvent is cancelled
+                 return;
+             }
+             // CraftBukkit end
+@@ -306,7 +_,9 @@
+     }
+ 
+     public void addPairing(ServerPlayer player) {
+-        List<Packet<? super ClientGamePacketListener>> list = new ArrayList<>();
++        // MEPER - a pairing emits metadata, equipment, passengers and attribute packets; presize
++        // so the list does not grow through three array copies for every nearby player.
++        List<Packet<? super ClientGamePacketListener>> list = new ArrayList<>(8);
+         this.sendPairingData(player, list::add);
+         player.connection.send(new ClientboundBundlePacket(list));
+         this.entity.startSeenByPlayer(player);
+@@ -323,8 +_,11 @@
+ 
+         Packet<ClientGamePacketListener> addEntityPacket = this.entity.getAddEntityPacket(this);
+         consumer.accept(addEntityPacket);
+-        if (this.trackedDataValues != null) {
+-            consumer.accept(new ClientboundSetEntityDataPacket(this.entity.getId(), this.trackedDataValues));
++        // MEPER - build the initial metadata snapshot at pairing time instead of maintaining it on
++        // every dirty update. The snapshot is current and the entity keeps no retained list.
++        List<SynchedEntityData.DataValue<?>> trackedDataValues = this.entity.getEntityData().getNonDefaultValues();
++        if (trackedDataValues != null) {
++            consumer.accept(new ClientboundSetEntityDataPacket(this.entity.getId(), trackedDataValues));
+         }
+ 
+         if (this.entity instanceof LivingEntity livingEntity) {
+@@ -392,7 +_,6 @@
+         SynchedEntityData entityData = this.entity.getEntityData();
+         List<SynchedEntityData.DataValue<?>> list = entityData.packDirty();
+         if (list != null) {
+-            this.trackedDataValues = entityData.getNonDefaultValues();
+             this.synchronizer.sendToTrackingPlayersAndSelf(new ClientboundSetEntityDataPacket(this.entity.getId(), list));
+         }
+ 

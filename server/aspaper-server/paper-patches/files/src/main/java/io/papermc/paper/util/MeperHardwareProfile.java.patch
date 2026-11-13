@@ -1,0 +1,210 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/util/MeperHardwareProfile.java
+@@ -1,0 +_,207 @@
++package io.papermc.paper.util;
++
++import com.mojang.logging.LogUtils;
++import org.slf4j.Logger;
++
++/**
++ * MEPER heap-aware hardware budget.
++ *
++ * <p>Core count alone is a bad sizing signal for a Minecraft server. A dual EPYC 7532 host exposes
++ * 128 vCPUs, but a 3.5 GB process budget with a 2.5 GB max heap cannot feed 32 chunk workers,
++ * 60+ async scheduler threads and ~80 G1 GC threads without spending most of its time on thread
++ * stacks, per-worker buffers and allocation churn. The budgets below use both the core count and
++ * the real maximum heap, so the same jar stays sane on a small PVP box and on a large hub without
++ * a config switch.</p>
++ *
++ * <p>They are deliberately conservative. A PVP server keeps a small, hot working set (a
++ * pre-generated arena, clustered players), so extra workers mostly add memory pressure and
++ * context switching; they do not make the single tick thread faster. Explicit values in
++ * {@code paper-global.yml} always win - these numbers are only used for {@code -1} (auto).</p>
++ */
++public final class MeperHardwareProfile {
++
++    private static final Logger LOGGER = LogUtils.getLogger();
++
++    public enum CpuProfile {
++        RYZEN_HIGH_CLOCK("AMD Ryzen High-Clock (Boost Optimized)"),
++        DUAL_EPYC_MASSIVE_CORE("AMD EPYC Massive Multi-Core (Throughput Optimized)"),
++        BALANCED("Balanced Multi-Core");
++
++        private final String description;
++
++        CpuProfile(final String description) {
++            this.description = description;
++        }
++
++        public String getDescription() {
++            return this.description;
++        }
++    }
++
++    private static final int AVAILABLE_CORES = Runtime.getRuntime().availableProcessors();
++    private static final long MAX_MEMORY_MB = Runtime.getRuntime().maxMemory() / (1024L * 1024L);
++
++    // How much heap we are willing to reserve per concurrent worker. Chunk generation is the
++    // hungriest pool; the async scheduler mostly waits on I/O, and file I/O workers are cheap.
++    private static final long WORKER_HEAP_PER_THREAD_MB = 384L;
++    private static final long ASYNC_HEAP_PER_THREAD_MB = 384L;
++    private static final long IO_HEAP_PER_THREAD_MB = 1024L;
++
++    private static final int MAX_WORKER_THREADS = 32;
++    private static final int MAX_ASYNC_THREADS = 16;
++    private static final int MAX_IO_THREADS = 4;
++    private static final int MIN_NETTY_THREADS = 2;
++    private static final int MAX_NETTY_THREADS = 8;
++
++    private static final CpuProfile CPU_PROFILE = detectProfile(AVAILABLE_CORES);
++    private static final int RECOMMENDED_WORKER_THREADS = recommendedWorkerThreads(AVAILABLE_CORES, MAX_MEMORY_MB);
++    private static final int RECOMMENDED_ASYNC_THREADS = recommendedAsyncThreads(AVAILABLE_CORES, MAX_MEMORY_MB);
++    private static final int RECOMMENDED_IO_THREADS = recommendedIoThreads(MAX_MEMORY_MB);
++    private static final int RECOMMENDED_NETTY_THREADS = resolveNettyThreads(AVAILABLE_CORES, MAX_MEMORY_MB);
++    private static final boolean SIMD_SUPPORTED = detectSimd();
++
++    private MeperHardwareProfile() {
++    }
++
++    /**
++     * Chunk-system worker count. 128 cores and a 2.5 GB max heap yields 6 workers instead of 32,
++     * which keeps the worker pools (and their per-task allocations) inside the heap budget.
++     */
++    public static int recommendedWorkerThreads(final int cores, final long heapMb) {
++        return Math.min(coreWorkerDefault(cores), heapBudget(heapMb, WORKER_HEAP_PER_THREAD_MB, 2, MAX_WORKER_THREADS));
++    }
++
++    /** Async plugin scheduler count. Never grow this pool just because the host has many cores. */
++    public static int recommendedAsyncThreads(final int cores, final long heapMb) {
++        final int coreCap = Math.max(4, cores / 2);
++        return Math.min(coreCap, heapBudget(heapMb, ASYNC_HEAP_PER_THREAD_MB, 2, MAX_ASYNC_THREADS));
++    }
++
++    /** File I/O workers used for player data and plugin I/O; a handful is plenty. */
++    public static int recommendedIoThreads(final long heapMb) {
++        return heapBudget(heapMb, IO_HEAP_PER_THREAD_MB, 1, MAX_IO_THREADS);
++    }
++
++    /**
++     * Threads that encode chunk-section packets. Two is the cap inside a 4 GB heap: each thread
++     * keeps a stack plus the section buffer it is writing, and a 128 vCPU host must not grow this
++     * pool with the core count. Above 4 GB the cap is 4.
++     */
++    public static int recommendedChunkSendThreads(final int cores, final long heapMb) {
++        final int heapCap = heapMb <= 4096L ? 2 : 4;
++        final int fromCores = cores >= 32 ? 2 : 1;
++        return Math.max(1, Math.min(heapCap, fromCores));
++    }
++
++    /**
++     * Netty IO event loop count. Netty defaults to cores * 2 = 256 threads on a 128 vCPU host,
++     * allocating ~256 MB of thread stacks and ~1 GB of pooled thread cache off-heap while thrashing
++     * L3 cache. This method bounds the threads according to heap budget and core count.
++     */
++    public static int recommendedNettyThreads(final int cores, final long heapMb) {
++        final int defaultNettyThreads = Math.max(1, cores * 2);
++        final int heapCap;
++        if (heapMb <= 1536L) {
++            heapCap = 2;
++        } else if (heapMb <= 4096L) {
++            heapCap = 4;
++        } else {
++            heapCap = MAX_NETTY_THREADS;
++        }
++        return Math.max(MIN_NETTY_THREADS, Math.min(defaultNettyThreads, heapCap));
++    }
++
++    private static int resolveNettyThreads(final int cores, final long heapMb) {
++        final Integer explicit = Integer.getInteger("io.netty.eventLoopThreads");
++        if (explicit != null && explicit > 0) {
++            return explicit;
++        }
++        final int recommended = recommendedNettyThreads(cores, heapMb);
++        try {
++            System.setProperty("io.netty.eventLoopThreads", Integer.toString(recommended));
++        } catch (final SecurityException ignored) {
++        }
++        return recommended;
++    }
++
++    private static int coreWorkerDefault(final int cores) {
++        if (cores >= 32) {
++            return Math.min(48, Math.max(16, cores / 2));
++        }
++        if (cores <= 16) {
++            return Math.min(6, Math.max(2, cores / 2));
++        }
++        return Math.max(4, cores / 2);
++    }
++
++    private static int heapBudget(final long heapMb, final long mbPerThread, final int min, final int max) {
++        final long estimated = heapMb / mbPerThread;
++        return (int) Math.max(min, Math.min(max, estimated));
++    }
++
++    private static CpuProfile detectProfile(final int cores) {
++        if (cores >= 32) {
++            return CpuProfile.DUAL_EPYC_MASSIVE_CORE;
++        }
++        if (cores <= 16) {
++            return CpuProfile.RYZEN_HIGH_CLOCK;
++        }
++        return CpuProfile.BALANCED;
++    }
++
++    private static boolean detectSimd() {
++        try {
++            Class.forName("jdk.incubator.vector.VectorSpecies");
++            return true;
++        } catch (final Throwable ignored) {
++            return false;
++        }
++    }
++
++    public static CpuProfile getCpuProfile() {
++        return CPU_PROFILE;
++    }
++
++    public static int getAvailableCores() {
++        return AVAILABLE_CORES;
++    }
++
++    public static long getMaxMemoryMb() {
++        return MAX_MEMORY_MB;
++    }
++
++    public static int getRecommendedWorkerThreads() {
++        return RECOMMENDED_WORKER_THREADS;
++    }
++
++    public static int getRecommendedAsyncThreads() {
++        return RECOMMENDED_ASYNC_THREADS;
++    }
++
++    public static int getRecommendedIoThreads() {
++        return RECOMMENDED_IO_THREADS;
++    }
++
++    public static int getRecommendedNettyThreads() {
++        return RECOMMENDED_NETTY_THREADS;
++    }
++
++    public static boolean isSimdSupported() {
++        return SIMD_SUPPORTED;
++    }
++
++    /**
++     * Prints the detected hardware and the resulting pool budgets once at startup.
++     */
++    public static void printProfile() {
++        LOGGER.info("================================================================================");
++        LOGGER.info(" MAPER heap-aware budget");
++        LOGGER.info(" CPU: {} cores -> {}", AVAILABLE_CORES, CPU_PROFILE.getDescription());
++        LOGGER.info(" Heap: {} MB ({} MB per core)", MAX_MEMORY_MB, MAX_MEMORY_MB / Math.max(1, AVAILABLE_CORES));
++        LOGGER.info(" Pools: {} chunk workers, {} async threads, {} file I/O threads, {} Netty IO threads",
++            RECOMMENDED_WORKER_THREADS, RECOMMENDED_ASYNC_THREADS, RECOMMENDED_IO_THREADS, RECOMMENDED_NETTY_THREADS);
++        LOGGER.info(" SIMD: {}", SIMD_SUPPORTED ? "available" : "scalar fallback");
++        LOGGER.info(" Explicit paper-global.yml values override these automatic budgets.");
++        LOGGER.info("================================================================================");
++    }
++}

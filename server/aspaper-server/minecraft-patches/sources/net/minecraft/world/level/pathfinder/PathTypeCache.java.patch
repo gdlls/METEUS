@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/level/pathfinder/PathTypeCache.java
++++ b/net/minecraft/world/level/pathfinder/PathTypeCache.java
+@@ -37,6 +_,11 @@
+         }
+     }
+ 
++    public void clear() {
++        java.util.Arrays.fill(this.positions, 0L);
++        java.util.Arrays.fill(this.pathTypes, null);
++    }
++
+     private static int index(long packedPos) {
+         return (int)HashCommon.mix(packedPos) & 4095;
+     }

@@ -1,0 +1,53 @@
+--- a/ca/spottedleaf/dataconverter/minecraft/datatypes/MCTypeRegistry.java
++++ b/ca/spottedleaf/dataconverter/minecraft/datatypes/MCTypeRegistry.java
+@@ -60,24 +_,34 @@
+ 
+     public static final DynamicDataType DATACONVERTER_CUSTOM_TYPE_COMMAND = new DynamicDataType("DC_Custom/Command");
+ 
+-    static {
+-        LOGGER.info("Initialising converters for DataConverter...");
+-
+-        final long start = System.nanoTime();
+-        try {
+-            registerAll();
+-        } catch (final Throwable thr) {
+-            LOGGER.error(LogUtils.FATAL_MARKER, "Failed to register data converters", thr);
+-            throw new RuntimeException(thr);
++    // MEPER start - Lazy DataConverter: do not eagerly load ~200 converter classes when world data is up to date
++    private static volatile boolean initialized = false;
++
++    public static void init() {
++        // MEPER: No-op at startup; initialized lazily when legacy data is converted
++    }
++
++    public static void ensureInitialized() {
++        if (!initialized) {
++            synchronized (MCTypeRegistry.class) {
++                if (!initialized) {
++                    LOGGER.info("Initialising converters for DataConverter (legacy data detected)...");
++                    final long start = System.nanoTime();
++                    try {
++                        registerAll();
++                    } catch (final Throwable thr) {
++                        LOGGER.error(LogUtils.FATAL_MARKER, "Failed to register data converters", thr);
++                        throw new RuntimeException(thr);
++                    }
++                    final long end = System.nanoTime();
++                    final DecimalFormat oneDecimalFormat = new DecimalFormat("#,##0.0");
++                    LOGGER.info("Finished initialising converters for DataConverter in " + oneDecimalFormat.format((double)(end - start) / 1.0E6) + "ms");
++                    initialized = true;
++                }
++            }
+         }
+-        final long end = System.nanoTime();
+-
+-        final DecimalFormat oneDecimalFormat = new DecimalFormat("#,##0.0");
+-
+-        LOGGER.info("Finished initialising converters for DataConverter in " + oneDecimalFormat.format((double)(end - start) / 1.0E6) + "ms");
+     }
+-
+-    public static void init() {}
++    // MEPER end - Lazy DataConverter
+ 
+     private static void registerAll() {
+         // General notes:

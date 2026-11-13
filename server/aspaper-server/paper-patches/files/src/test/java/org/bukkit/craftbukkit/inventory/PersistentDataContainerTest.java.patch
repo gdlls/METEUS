@@ -1,0 +1,14 @@
+--- a/src/test/java/org/bukkit/craftbukkit/inventory/PersistentDataContainerTest.java
++++ b/src/test/java/org/bukkit/craftbukkit/inventory/PersistentDataContainerTest.java
+@@ -525,4 +_,11 @@
+         assertEquals("hi", arrayOfPDC[0].get(PersistentDataContainerTest.requestKey("a"), PersistentDataType.STRING));
+         assertEquals(2, arrayOfPDC[1].get(PersistentDataContainerTest.requestKey("a"), PersistentDataType.INTEGER));
+     }
++
++    @Test
++    public void testStructureStartClassInitialization() {
++        assertDoesNotThrow(() -> {
++            Class.forName("net.minecraft.world.level.levelgen.structure.StructureStart");
++        });
++    }
+ }

@@ -1,0 +1,87 @@
+--- a/net/minecraft/world/ticks/LevelTicks.java
++++ b/net/minecraft/world/ticks/LevelTicks.java
+@@ -44,6 +_,55 @@
+         }
+     };
+ 
++    // MEPER start - a container whose ticks are due but whose chunk does not block tick (loaded beyond simulation
++    // distance) stayed in nextTickForContainer and was looked up, peeked and tick-checked again every game tick.
++    // Such containers are parked here instead and handed back by the chunk holder when the chunk starts block
++    // ticking (NewChunkHolder#updateCurrentState), which is the only way the tick check can start passing.
++    private final it.unimi.dsi.fastutil.longs.LongOpenHashSet meper$parked = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
++
++    public void meper$unpark(final long packedChunkPos) {
++        if (this.meper$parked.isEmpty() || !this.meper$parked.remove(packedChunkPos)) {
++            return;
++        }
++        final LevelChunkTicks<T> container = this.allContainers.get(packedChunkPos);
++        final ScheduledTick<T> head = container == null ? null : container.peek();
++        if (head != null) {
++            this.nextTickForContainer.put(packedChunkPos, head.triggerTick());
++        }
++    }
++
++    public int meper$parkedCount() {
++        return this.meper$parked.size();
++    }
++
++    public int meper$scheduledContainerCount() {
++        return this.nextTickForContainer.size();
++    }
++
++    // debug census: parked containers whose chunk passes the tick check (must be 0 between ticks)
++    public int meper$countParkedPassing() {
++        int count = 0;
++        for (final it.unimi.dsi.fastutil.longs.LongIterator iterator = this.meper$parked.iterator(); iterator.hasNext();) {
++            if (this.tickCheck.test(iterator.nextLong())) {
++                ++count;
++            }
++        }
++        return count;
++    }
++
++    // debug census: containers holding a scheduled tick that are neither scanned nor parked (must be 0 between ticks)
++    public int meper$countUnscheduled() {
++        int count = 0;
++        for (final Long2ObjectMap.Entry<LevelChunkTicks<T>> entry : this.allContainers.long2ObjectEntrySet()) {
++            final long key = entry.getLongKey();
++            if (entry.getValue().peek() != null && !this.nextTickForContainer.containsKey(key) && !this.meper$parked.contains(key)) {
++                ++count;
++            }
++        }
++        return count;
++    }
++    // MEPER end
++
+     public LevelTicks(LongPredicate tickCheck) {
+         this.tickCheck = tickCheck;
+     }
+@@ -63,6 +_,7 @@
+         long packedChunkPos = chunkPos.toLong();
+         LevelChunkTicks<T> levelChunkTicks = this.allContainers.remove(packedChunkPos);
+         this.nextTickForContainer.remove(packedChunkPos);
++        this.meper$parked.remove(packedChunkPos); // MEPER - parked containers
+         if (levelChunkTicks != null) {
+             levelChunkTicks.setOnTickAdded(null);
+         }
+@@ -118,7 +_,10 @@
+                     } else if (this.tickCheck.test(longKey)) {
+                         objectIterator.remove();
+                         this.containersToTick.add(levelChunkTicks);
+-                    }
++                    } else { // MEPER start - park until the chunk block ticks, see meper$unpark
++                        objectIterator.remove();
++                        this.meper$parked.add(longKey);
++                    } // MEPER end
+                 }
+             }
+         }
+@@ -191,7 +_,7 @@
+     }
+ 
+     private void cleanupAfterTick() {
+-        this.toRunThisTick.clear();
++        //this.toRunThisTick.clear(); // Leaf - Avoid useless deque clear on LevelTicks#cleanupAfterTick - This method runs after toRunThisTick is polled so this is always empty
+         this.containersToTick.clear();
+         this.alreadyRunThisTick.clear();
+         this.toRunThisTickSet.clear();

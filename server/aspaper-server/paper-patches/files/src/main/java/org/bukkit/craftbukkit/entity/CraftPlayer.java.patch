@@ -55,7 +55,122 @@
      private final Set<UUID> unlistedEntities = new HashSet<>(); // Paper - Add Listing API for Player
      private static final WeakHashMap<Plugin, WeakReference<Plugin>> pluginWeakReferences = new WeakHashMap<>();
      private int hash = 0;
-@@ -2055,9 +_,28 @@
+@@ -1437,31 +_,37 @@
+ 
+     @Override
+     public void incrementStatistic(Statistic statistic) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         CraftStatistic.incrementStatistic(this.getHandle().getStats(), statistic, this.getHandle());
+     }
+ 
+     @Override
+     public void decrementStatistic(Statistic statistic) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         CraftStatistic.decrementStatistic(this.getHandle().getStats(), statistic, this.getHandle());
+     }
+ 
+     @Override
+     public int getStatistic(Statistic statistic) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         return CraftStatistic.getStatistic(this.getHandle().getStats(), statistic);
+     }
+ 
+     @Override
+     public void incrementStatistic(Statistic statistic, int amount) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         CraftStatistic.incrementStatistic(this.getHandle().getStats(), statistic, amount, this.getHandle());
+     }
+ 
+     @Override
+     public void decrementStatistic(Statistic statistic, int amount) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         CraftStatistic.decrementStatistic(this.getHandle().getStats(), statistic, amount, this.getHandle());
+     }
+ 
+     @Override
+     public void setStatistic(Statistic statistic, int newValue) {
++        this.getHandle().meper$flushTimeStats(); // MEPER - pending time statistics
+         CraftStatistic.setStatistic(this.getHandle().getStats(), statistic, newValue, this.getHandle());
+     }
+ 
+@@ -1863,6 +_,7 @@
+         invertedPlugins = new HashSet<>();
+         invertedPlugins.add(CraftPlayer.getPluginWeakReference(plugin));
+         this.invertedVisibilityEntities.put(entity.getUniqueId(), invertedPlugins);
++        io.papermc.paper.util.MeperTrackerVisibility.changed(); // MEPER - tracker visibility cache
+ 
+         return true;
+     }
+@@ -1873,7 +_,9 @@
+         Entity other = ((CraftEntity) entity).getHandle();
+         unregisterEntity(other);
+ 
+-        server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
++        if (PlayerHideEntityEvent.getHandlerList().getRegisteredListeners().length > 0) {
++            server.getPluginManager().callEvent(new PlayerHideEntityEvent(this, entity));
++        }
+     }
+     private void unregisterEntity(Entity other) {
+         // Paper end
+@@ -1898,6 +_,7 @@
+             return;
+         }
+ 
++        io.papermc.paper.util.MeperTrackerVisibility.changed(); // MEPER - tracker visibility cache
+         if (this.invertedVisibilityEntities.remove(entity.getUniqueId()) == null) {
+             this.untrackAndHideEntity(entity);
+         }
+@@ -1944,6 +_,7 @@
+             return false; // Some other plugins still want the entity inverted
+         }
+         this.invertedVisibilityEntities.remove(entity.getUniqueId());
++        io.papermc.paper.util.MeperTrackerVisibility.changed(); // MEPER - tracker visibility cache
+ 
+         return true;
+     }
+@@ -1972,7 +_,9 @@
+             entry.updatePlayer(this.getHandle());
+         }
+ 
+-        this.server.getPluginManager().callEvent(new PlayerShowEntityEvent(this, entity));
++        if (PlayerShowEntityEvent.getHandlerList().getRegisteredListeners().length > 0) {
++            this.server.getPluginManager().callEvent(new PlayerShowEntityEvent(this, entity));
++        }
+     }
+     // Paper start
+     @Override
+@@ -2014,6 +_,7 @@
+             return;
+         }
+ 
++        io.papermc.paper.util.MeperTrackerVisibility.changed(); // MEPER - tracker visibility cache
+         if (this.invertedVisibilityEntities.remove(entity.getUniqueId()) == null) {
+             this.trackAndShowEntity(entity);
+         }
+@@ -2047,17 +_,60 @@
+     // Paper end
+ 
+     public void onEntityRemove(Entity entity) {
+-        this.invertedVisibilityEntities.remove(entity.getUUID());
++        if (this.invertedVisibilityEntities.remove(entity.getUUID()) != null) { // MEPER - tracker visibility cache
++            io.papermc.paper.util.MeperTrackerVisibility.changed(); // MEPER - tracker visibility cache
++        } // MEPER - tracker visibility cache
++    }
++
++    public boolean hasInvertedVisibility() {
++        return !this.invertedVisibilityEntities.isEmpty();
++    }
++
++    public boolean isInvertedVisibility(UUID uuid) {
++        return this.invertedVisibilityEntities.containsKey(uuid);
+     }
+ 
+     @Override
+     public boolean canSee(Player player) {
++        if (this == player) return true;
++        if (player instanceof CraftPlayer other) {
++            return this.canSee(other);
++        }
          return this.canSee((org.bukkit.entity.Entity) player);
      }
  
@@ -73,15 +188,46 @@
 +        return entity.visibleByDefault ^ (this.agcMayBeInverted(id) && this.invertedVisibilityEntities.containsKey(id));
 +    }
 +
++    public boolean canSee(CraftPlayer other) {
++        if (this == other) return true;
++        if (this.invertedVisibilityEntities.isEmpty()) {
++            return other.getHandle().visibleByDefault;
++        }
++        return other.getHandle().visibleByDefault ^ this.invertedVisibilityEntities.containsKey(other.getHandle().getUUID());
++    }
++
      @Override
      public boolean canSee(org.bukkit.entity.Entity entity) {
 -        return this.equals(entity) || entity.isVisibleByDefault() ^ this.invertedVisibilityEntities.containsKey(entity.getUniqueId()); // SPIGOT-7312: Can always see self
-+        // METEUS AGC: the entity tracker asks this for every tracked entity and
-+        // player each tick; without any visibility override the map lookup
-+        // (UUID hash + probe) cannot change the answer, so skip it.
-+        if (this.invertedVisibilityEntities.isEmpty()) return this.equals(entity) || entity.isVisibleByDefault();
-+        final UUID agcId = entity.getUniqueId(); // METEUS AGC - filter before the map
-+        return this.equals(entity) || entity.isVisibleByDefault() ^ (this.agcMayBeInverted(agcId) && this.invertedVisibilityEntities.containsKey(agcId)); // SPIGOT-7312: Can always see self
++        if (this == entity) return true; // SPIGOT-7312: Can always see self
++        if (entity instanceof CraftPlayer other) {
++            return this.canSee(other);
++        }
++        if (this.invertedVisibilityEntities.isEmpty()) {
++            return entity.isVisibleByDefault();
++        }
++        return entity.isVisibleByDefault() ^ this.invertedVisibilityEntities.containsKey(entity.getUniqueId());
      }
  
      public boolean canSeePlayer(UUID uuid) {
+@@ -2417,6 +_,11 @@
+     public void disconnect() {
+         this.conversationTracker.abandonAllConversations();
+         this.perm.clearPermissions();
++        // The per-player board's viewer list is the only strong reference from the board back to this
++        // player. Quit must drop it, or the board and the player keep each other reachable.
++        if (this.server != null && this.server.scoreboardManager != null) {
++            this.server.scoreboardManager.removePlayer(this);
++        }
+     }
+ 
+     @Override
+@@ -3023,7 +_,7 @@
+ 
+         @Override
+         public InetSocketAddress getRawAddress() {
+-            return (InetSocketAddress) CraftPlayer.this.getHandle().connection.getRawAddress();
++            return CraftPlayer.this.getHandle().connection.getRawAddress() instanceof InetSocketAddress raw ? raw : null; // MEPER - in-memory/unix-socket connections have no IP
+         }
+ 
+         @Override

@@ -1,5 +1,160 @@
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
+@@ -317,6 +_,8 @@
+ 
+     private final ca.spottedleaf.moonrise.common.time.Schedule tickSchedule = new ca.spottedleaf.moonrise.common.time.Schedule(0L);
+ 
++
++
+     private long lastTickStart;
+     private long currentTickStart;
+     private long scheduledTickStart;
+@@ -345,11 +_,12 @@
+ 
+     private static double getTPS(final ca.spottedleaf.moonrise.common.time.TickData tickData, final long tickInterval) {
+         final Double avg = tickData.getTPSAverage(null, tickInterval);
++        final double maxTPS = 1.0E9 / (double)tickInterval; // MEPER - clamp TPS to target rate
+         if (avg == null) {
+-            return 1.0E9 / (double)tickInterval;
++            return maxTPS;
+         }
+ 
+-        return avg;
++        return Math.min(avg, maxTPS); // MEPER - clamp TPS to target rate
+     }
+ 
+     public double[] getTPS() {
+@@ -374,10 +_,11 @@
+ 
+     public double[] computeTPS() {
+         final long interval = this.tickRateManager().nanosecondsPerTick();
++        final double maxTPS = 1.0E9 / (double)interval; // MEPER - clamp TPS
+         return new double[] {
+-            getTPS(this.tickTimes1m, interval),
+-            getTPS(this.tickTimes5m, interval),
+-            getTPS(this.tickTimes15m, interval)
++            Math.min(getTPS(this.tickTimes1m, interval), maxTPS),
++            Math.min(getTPS(this.tickTimes5m, interval), maxTPS),
++            Math.min(getTPS(this.tickTimes15m, interval), maxTPS)
+         };
+     }
+     // Paper end - improve tick loop
+@@ -946,7 +_,7 @@
+ 
+         for (ServerLevel serverLevel : this.getAllLevels()) {
+             if (!suppressLogs) {
+-                LOGGER.info("Saving chunks for level '{}'/{}", serverLevel, serverLevel.dimension().identifier());
++                LOGGER.info("Processing chunks for level '{}'/{}", serverLevel, serverLevel.dimension().identifier());
+             }
+ 
+             serverLevel.save(null, flush, SharedConstants.DEBUG_DONT_SAVE_WORLD || serverLevel.noSave && !force, close); // Paper - add close param
+@@ -959,10 +_,14 @@
+         // CraftBukkit end
+         if (flush) {
+             for (ServerLevel serverLevel : this.getAllLevels()) {
+-                LOGGER.info("ThreadedAnvilChunkStorage ({}): All chunks are saved", serverLevel.getChunkSource().chunkMap.getStorageName());
++                if (io.papermc.paper.util.MeperWorldLifecycle.isDisposable(serverLevel)) {
++                    LOGGER.info("ThreadedAnvilChunkStorage ({}): disposable world, save skipped", serverLevel.getChunkSource().chunkMap.getStorageName());
++                } else {
++                    LOGGER.info("ThreadedAnvilChunkStorage ({}): All chunks are saved", serverLevel.getChunkSource().chunkMap.getStorageName());
++                }
+             }
+ 
+-            LOGGER.info("ThreadedAnvilChunkStorage: All dimensions are saved");
++            LOGGER.info("ThreadedAnvilChunkStorage: All dimensions processed");
+         }
+ 
+         return flag;
+@@ -1028,6 +_,9 @@
+             LOGGER.info("Saving players");
+             this.playerList.saveAll();
+             this.playerList.removeAll(this.isRestarting); // Paper
++            this.playerList.playerIo.flushAll(); // MEPER - Flush async player saving
++            net.minecraft.server.PlayerAdvancements.flushAll(); // MEPER - Flush async advancement saving
++            net.minecraft.stats.ServerStatsCounter.flushAll(); // MEPER - Flush async stat saving
+             try { Thread.sleep(100); } catch (InterruptedException ex) {} // CraftBukkit - SPIGOT-625 - give server at least a chance to send packets
+         }
+ 
+@@ -1254,12 +_,12 @@
+                 throw new IllegalStateException("Failed to initialize server");
+             }
+ 
+-            this.nextTickTimeNanos = Util.getNanos();
+-            this.initTickSchedule(); // Paper - improve tick loop
++            // MEPER - moved initTickSchedule to right before while (this.running) to eliminate startup catchup burst
+             this.statusIcon = this.loadStatusIcon().orElse(null);
+             this.status = this.buildServerStatus();
+ 
+             this.server.spark.enableBeforePlugins(); // Paper - spark
++            io.papermc.paper.util.MeperHardwareProfile.printProfile(); // MEPER - Self-tuning hardware profiler
+             // Spigot start
+             // Paper start
+             LOGGER.info("Running delayed init tasks");
+@@ -1289,6 +_,11 @@
+             }
+             // Paper end - Improve outdated version checking
+ 
++            // MEPER start - initialize tick schedule immediately before tick loop to prevent startup catchup bursts
++            this.nextTickTimeNanos = Util.getNanos();
++            this.initTickSchedule();
++            // MEPER end
++
+             while (this.running) {
+                 final long tickStart = System.nanoTime(); // Paper - improve tick loop
+                 long l; // Paper - improve tick loop - diff on change, expect this to be tick interval
+@@ -1300,10 +_,10 @@
+                     // Paper start - improve tick loop
+                     // handle catchup logic
+                     final long ticksBehind = Math.max(1L, this.tickSchedule.getPeriodsAhead(l, tickStart));
+-                    final long catchup = (long)Math.max(
+-                        1,
+-                        5 //ConfigHolder.getConfig().tickLoop.catchupTicks.getOrDefault(MoonriseConfig.TickLoop.DEFAULT_CATCHUP_TICKS).intValue()
+-                    );
++                    // MEPER start - keep Paper's catch-up budget. A limit of 1 cannot recover
++                    // small scheduling deficits and leaves /tps at 19.9 under light load.
++                    final long catchup = 5L;
++                    // MEPER end
+ 
+                     // adjust ticksBehind so that it is not greater-than catchup
+                     if (ticksBehind > catchup) {
+@@ -1497,6 +_,7 @@
+     @Override
+     public boolean pollTask() {
+         boolean flag = this.packetProcessor.executeSinglePacket() | this.pollTaskInternal(); // Paper - improve tick loop - process packets while waiting inbetween ticks
++        net.minecraft.network.Connection.meteusFlushAll(); // METEUS - answers to packets handled between ticks leave right away
+         this.mayHaveDelayedTasks = flag;
+         return flag;
+     }
+@@ -1523,6 +_,7 @@
+     public void doRunTask(TickTask task) {
+         Profiler.get().incrementCounter("runTask");
+         super.doRunTask(task);
++        net.minecraft.network.Connection.meteusFlushAll(); // METEUS - what a task sent leaves now, not at the next tick end
+     }
+ 
+     private Optional<ServerStatus.Favicon> loadStatusIcon() {
+@@ -1605,7 +_,11 @@
+         }
+ 
+         this.server.spark.tickStart(); // Paper - spark
+-        new com.destroystokyo.paper.event.server.ServerTickStartEvent(this.tickCount+1).callEvent(); // Paper - Server Tick Events
++        // MEPER start - Guard high-frequency ServerTickStartEvent
++        if (com.destroystokyo.paper.event.server.ServerTickStartEvent.getHandlerList().getRegisteredListeners().length > 0) {
++            new com.destroystokyo.paper.event.server.ServerTickStartEvent(this.tickCount + 1).callEvent(); // Paper - Server Tick Events
++        }
++        // MEPER end
+         this.tickCount++;
+         this.tickRateManager.tick();
+         this.tickChildren(hasTimeLeft);
+@@ -1614,6 +_,8 @@
+             this.status = this.buildServerStatus();
+         }
+ 
++
++
+         this.ticksUntilAutosave--;
+         // Paper start - Incremental chunk and player saving
+         final ProfilerFiller profiler = Profiler.get();
 @@ -1625,12 +_,16 @@
          final boolean fullSave = autosavePeriod > 0 && this.tickCount % autosavePeriod == 0;
          try {
@@ -23,3 +178,102 @@
                  }
              }
          } finally {
+@@ -1643,10 +_,20 @@
+         this.server.spark.executeMainThreadTasks(); // Paper - spark
+         // Paper start - Server Tick Events
+         long endTime = System.nanoTime();
+-        long remaining = this.nextTickTimeNanos - endTime;
+-        new com.destroystokyo.paper.event.server.ServerTickEndEvent(this.tickCount, ((double)(endTime - this.currentTickStart) / 1000000D), remaining).callEvent();
++        // MEPER start - Guard high-frequency ServerTickEndEvent
++        if (com.destroystokyo.paper.event.server.ServerTickEndEvent.getHandlerList().getRegisteredListeners().length > 0) {
++            long remaining = this.nextTickTimeNanos - endTime;
++            new com.destroystokyo.paper.event.server.ServerTickEndEvent(this.tickCount, ((double)(endTime - this.currentTickStart) / 1000000D), remaining).callEvent();
++        }
++        // MEPER end
+         // Paper end - Server Tick Events
++        net.minecraft.network.Connection.meteusFlushAll(); // METEUS - everything this tick sent, one write and flush per connection
+         this.server.spark.tickEnd(((double)(endTime - this.currentTickStart) / 1000000D)); // Paper - spark
++        // MEPER start - drop structure templates no world generation asked for in the last ten minutes
++        if (this.tickCount % 6000 == 0) {
++            this.structureTemplateManager.meper$evictIdleTemplates(java.util.concurrent.TimeUnit.MINUTES.toNanos(10L));
++        }
++        // MEPER end
+         profilerFiller.push("tallying");
+         long l = Util.getNanos() - nanos;
+         int i1 = this.tickCount % 100;
+@@ -1780,6 +_,9 @@
+         // Send time updates to everyone, it will get the right time from the world the player is in.
+         // Paper start - Perf: Optimize time updates
+         for (final ServerLevel level : this.getAllLevels()) {
++            if (level.players().isEmpty()) {
++                continue; // MEPER - skip time packet allocations for empty worlds
++            }
+             final boolean doDaylight = level.getGameRules().get(GameRules.ADVANCE_TIME);
+             final long dayTime = level.getDayTime();
+             long worldTime = level.getGameTime();
+@@ -1798,12 +_,16 @@
+             }
+         }
+ 
++        final boolean hasBlockPhysicsListeners = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // MEPER - hoist listener checks
++        final boolean hasEntityMoveListeners = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // MEPER - hoist listener checks
++        final boolean hasHopperListeners = org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length > 0; // MEPER - hoist listener checks
++
+         this.isIteratingOverLevels = true; // Paper - Throw exception on world create while being ticked
+         for (ServerLevel serverLevel : this.getAllLevels()) {
+-            serverLevel.hasPhysicsEvent = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - BlockPhysicsEvent
+-            serverLevel.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
++            serverLevel.hasPhysicsEvent = hasBlockPhysicsListeners; // Paper - BlockPhysicsEvent
++            serverLevel.hasEntityMoveEvent = hasEntityMoveListeners; // Paper - Add EntityMoveEvent
+             serverLevel.updateLagCompensationTick(); // Paper - lag compensation
+-            net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = serverLevel.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers
++            net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = serverLevel.paperConfig().hopper.disableMoveEvent || !hasHopperListeners; // Paper - Perf: Optimize Hoppers
+             profilerFiller.push(() -> serverLevel + " " + serverLevel.dimension().identifier());
+             /* Drop global time updates
+             if (this.tickCount % 20 == 0) {
+@@ -2223,6 +_,16 @@
+     }
+ 
+     @Override
++    public void execute(Runnable task) {
++        // MEPER start - Do not execute server main-thread tasks inline on worker/off-main threads during shutdown
++        if (this.isStopped() && !this.isSameThread()) {
++            return;
++        }
++        // MEPER end
++        super.execute(task);
++    }
++
++    @Override
+     public void executeIfPossible(Runnable task) {
+         if (this.isStopped()) {
+             throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
+@@ -2834,8 +_,18 @@
+         }
+     }
+ 
+-    public final java.util.concurrent.ExecutorService chatExecutor = java.util.concurrent.Executors.newCachedThreadPool(
+-        new com.google.common.util.concurrent.ThreadFactoryBuilder().setDaemon(true).setNameFormat("Async Chat Thread - #%d").setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(net.minecraft.server.MinecraftServer.LOGGER)).build()); // Paper
++    private static java.util.concurrent.ExecutorService createChatExecutor() {
++        final int maxThreads = Math.max(2, io.papermc.paper.util.MeperHardwareProfile.getRecommendedAsyncThreads());
++        final java.util.concurrent.ThreadPoolExecutor executor = new java.util.concurrent.ThreadPoolExecutor(
++            maxThreads, maxThreads, 60L, java.util.concurrent.TimeUnit.SECONDS,
++            new java.util.concurrent.ArrayBlockingQueue<>(2048),
++            new com.google.common.util.concurrent.ThreadFactoryBuilder().setDaemon(true).setNameFormat("Async Chat Thread - #%d").setUncaughtExceptionHandler(new net.minecraft.DefaultUncaughtExceptionHandlerWithName(net.minecraft.server.MinecraftServer.LOGGER)).build()
++        );
++        executor.allowCoreThreadTimeOut(true);
++        return executor;
++    }
++
++    public final java.util.concurrent.ExecutorService chatExecutor = createChatExecutor(); // Paper - bounded MEPER chat work
+     public final ChatDecorator improvedChatDecorator = new io.papermc.paper.adventure.ImprovedChatDecorator(this); // Paper - adventure
+ 
+     public ChatDecorator getChatDecorator() {
+@@ -2897,6 +_,7 @@
+         } else if (rule == GameRules.LOCATOR_BAR) {
+             // this.getAllLevels().forEach(serverLevel -> { // Paper - per-world game rules
+                 ServerWaypointManager waypointManager = serverLevel.getWaypointManager();
++                waypointManager.meper$locatorBarEnabled = (Boolean)value; // MEPER - cached game rule
+                 if ((Boolean)value) {
+                     serverLevel.players().forEach(waypointManager::updatePlayer);
+                 } else {

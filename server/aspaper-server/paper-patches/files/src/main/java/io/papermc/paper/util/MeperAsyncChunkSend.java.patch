@@ -1,0 +1,152 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/util/MeperAsyncChunkSend.java
+@@ -1,0 +_,149 @@
++package io.papermc.paper.util;
++
++import io.netty.buffer.Unpooled;
++import net.minecraft.network.FriendlyByteBuf;
++import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
++import net.minecraft.world.level.chunk.LevelChunk;
++import net.minecraft.world.level.chunk.LevelChunkSection;
++
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.RejectedExecutionException;
++import java.util.concurrent.atomic.AtomicInteger;
++
++/**
++ * Prepares the chunk-section payload of a level-chunk packet off the server thread.
++ *
++ * <p>The packet is queued with {@code ready == false}. Paper's connection queue already waits
++ * for that flag, so the tick thread does not block on the encode. The bytes match
++ * {@link #encode(LevelChunkSection[])}, which is the same write {@code ClientboundLevelChunkPacketData}
++ * used to do on the server thread.</p>
++ */
++public final class MeperAsyncChunkSend {
++    /** Placeholder until the worker installs the real section bytes. Never sent: the packet is not ready. */
++    public static final byte[] PENDING = new byte[0];
++
++    private static final int POOL_THREADS = MeperHardwareProfile.recommendedChunkSendThreads(
++        Runtime.getRuntime().availableProcessors(),
++        Runtime.getRuntime().maxMemory() / (1024L * 1024L)
++    );
++    private static final AtomicInteger THREAD_IDS = new AtomicInteger();
++    private static final ExecutorService POOL = Executors.newFixedThreadPool(POOL_THREADS, runnable -> {
++        final Thread thread = new Thread(runnable, "meper-chunk-send-" + THREAD_IDS.incrementAndGet());
++        thread.setDaemon(true);
++        return thread;
++    });
++
++    private MeperAsyncChunkSend() {
++    }
++
++    public static int poolSize() {
++        return POOL_THREADS;
++    }
++
++    /**
++     * Same bytes {@code ClientboundLevelChunkPacketData#extractChunkData} writes for an unmodified chunk.
++     * Runs on whichever thread calls it.
++     */
++    public static byte[] encode(final LevelChunkSection[] sections) {
++        int size = 0;
++        for (final LevelChunkSection section : sections) {
++            size += section.getSerializedSize();
++        }
++        final byte[] buffer = new byte[size];
++        if (size == 0) {
++            return buffer;
++        }
++        final FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(buffer));
++        buf.writerIndex(0);
++        int index = 0;
++        for (final LevelChunkSection section : sections) {
++            section.write(buf, null, index++);
++        }
++        if (buf.writerIndex() != buffer.length) {
++            throw new IllegalStateException("Didn't fill chunk buffer: expected " + buffer.length + " bytes, got " + buf.writerIndex());
++        }
++        return buffer;
++    }
++
++    /** Encode on the capped pool and return the bytes. Same result as {@link #encode}. */
++    public static byte[] encodeOffMain(final LevelChunkSection[] sections) {
++        if (Thread.currentThread().getName().startsWith("meper-chunk-send")) {
++            return encode(sections);
++        }
++        try {
++            return POOL.submit(() -> encode(sections)).get();
++        } catch (final InterruptedException interrupted) {
++            Thread.currentThread().interrupt();
++            return encode(sections);
++        } catch (final java.util.concurrent.ExecutionException failed) {
++            final Throwable cause = failed.getCause() == null ? failed : failed.getCause();
++            if (cause instanceof RuntimeException runtime) {
++                throw runtime;
++            }
++            throw new IllegalStateException(cause);
++        }
++    }
++
++    /**
++     * Fills {@code packet}'s section buffer on the pool, then marks the packet ready.
++     * The caller must have stored the packet's chunk data before this returns.
++     */
++    public static void completeSections(final ClientboundLevelChunkWithLightPacket packet, final LevelChunk chunk) {
++        completeSections(packet, chunk, null, null, null);
++    }
++
++    /**
++     * Also builds the packet's light data on the pool when {@code lightEngine} is given. Starlight publishes light as
++     * single-writer/multi-reader arrays that any thread may copy; a chunk unloading meanwhile yields no data, which
++     * falls back to an empty light section list for a chunk that is leaving the player's view anyway.
++     */
++    public static void completeSections(final ClientboundLevelChunkWithLightPacket packet, final LevelChunk chunk,
++                                        final net.minecraft.world.level.lighting.@org.jspecify.annotations.Nullable LevelLightEngine lightEngine,
++                                        final java.util.@org.jspecify.annotations.Nullable BitSet skyLight,
++                                        final java.util.@org.jspecify.annotations.Nullable BitSet blockLight) {
++        final net.minecraft.world.level.ChunkPos pos = chunk.getPos();
++        final Object lock = chunk.meperEncodeLock();
++        // Copy the section objects before the task is queued. Detach replaces the live array
++        // under the same lock, and must not turn this packet into air or an empty buffer.
++        final LevelChunkSection[] sections;
++        synchronized (lock) {
++            final LevelChunkSection[] live = chunk.getSections();
++            sections = java.util.Arrays.copyOf(live, live.length);
++        }
++        final Runnable task = () -> {
++            if (lightEngine != null) {
++                net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData light;
++                try {
++                    light = new net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData(pos, lightEngine, skyLight, blockLight);
++                } catch (final Throwable thr) {
++                    light = new net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData(pos, lightEngine, new java.util.BitSet(), new java.util.BitSet());
++                }
++                packet.meper$installLightData(light);
++            }
++            final byte[] bytes;
++            try {
++                synchronized (lock) {
++                    bytes = encode(sections);
++                }
++            } catch (final Throwable thr) {
++                thr.printStackTrace();
++                // Connection.processQueue leaves a not-ready packet at the head and then sends nothing else on that
++                // connection. PENDING is the not-ready placeholder, so install a distinct empty buffer and mark ready.
++                packet.getChunkData().installSectionBytes(new byte[0]);
++                packet.setReady(true);
++                return;
++            }
++            if (bytes == PENDING) {
++                return;
++            }
++            packet.getChunkData().installSectionBytes(bytes);
++            packet.setReady(true);
++        };
++        try {
++            POOL.execute(task);
++        } catch (final RejectedExecutionException rejected) {
++            task.run();
++        }
++    }
++}

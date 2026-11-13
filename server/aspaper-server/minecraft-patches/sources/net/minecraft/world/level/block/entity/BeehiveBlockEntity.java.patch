@@ -1,0 +1,24 @@
+--- a/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BeehiveBlockEntity.java
+@@ -214,6 +_,7 @@
+ 
+     public void storeBee(BeehiveBlockEntity.Occupant occupant) {
+         this.stored.add(new BeehiveBlockEntity.BeeData(occupant));
++        this.meper$wake(); // MEPER - a bee entered (or was loaded), the hive ticks to release it
+     }
+ 
+     private static boolean releaseOccupant(
+@@ -341,6 +_,13 @@
+             setChanged(level, pos, state);
+         }
+     }
++
++    // MEPER start - an empty hive has no occupant to tick or release; bees only enter through storeBee
++    @Override
++    public boolean meper$canSleep() {
++        return this.stored.isEmpty();
++    }
++    // MEPER end
+ 
+     public static void serverTick(Level level, BlockPos pos, BlockState state, BeehiveBlockEntity beehive) {
+         tickOccupants(level, pos, state, beehive.stored, beehive.savedFlowerPos);

@@ -1,0 +1,268 @@
+--- /dev/null
++++ b/src/main/java/io/papermc/paper/util/MeperViaMappingDedup.java
+@@ -1,0 +_,265 @@
++package io.papermc.paper.util;
++
++import com.mojang.logging.LogUtils;
++import java.lang.reflect.Field;
++import java.lang.reflect.Method;
++import java.lang.reflect.Modifier;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.HashMap;
++import java.util.IdentityHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import java.util.function.Function;
++import org.bukkit.Server;
++import org.bukkit.plugin.Plugin;
++import org.slf4j.Logger;
++
++/**
++ * MEPER - shares equal ViaVersion / ViaBackwards mapping identifiers.
++ * <p>
++ * Every protocol's mapping data keeps its own {@code Key} object for each identifier ({@code idToKey} /
++ * {@code mappedIdToKey}) and its own String keys ({@code stringToId} / {@code mappedStringToId}), loaded from per-version
++ * files: on this server 386,796 keys and as many Strings, for a few thousand distinct identifiers. Keys and Strings are
++ * immutable values compared with {@code equals} (keys of one concrete class by path), so once ViaVersion reports its
++ * mapping data loaded each array slot and map key is pointed at one shared instance per (key class, identifier).
++ * Nothing changes position or value: map keys are replaced by equal Strings in place (same hash), and a reader on a
++ * Netty thread sees either the old or the new, equal instance. Runs once on a short-lived background thread.
++ * <p>
++ * Reflection only (no compile dependency on ViaVersion); anything unexpected is logged and skipped.
++ * Disable with {@code -Dmeper.via-mapping-dedup=false}.
++ */
++public final class MeperViaMappingDedup {
++
++    private static final Logger LOGGER = LogUtils.getClassLogger();
++    private static final boolean ENABLED = !"false".equalsIgnoreCase(System.getProperty("meper.via-mapping-dedup"));
++    private static final boolean VERIFY = Boolean.getBoolean("meper.via-mapping-dedup.verify");
++    private static final int MAX_DEPTH = 3;
++    private static final long WAIT_LIMIT_MILLIS = 10L * 60L * 1000L;
++
++    private MeperViaMappingDedup() {
++    }
++
++    // Called once after the POSTWORLD plugins are enabled
++    public static void startAfterPluginsEnabled(final Server server) {
++        if (!ENABLED) {
++            return;
++        }
++        final Plugin via = server.getPluginManager().getPlugin("ViaVersion");
++        if (via == null || !via.isEnabled()) {
++            return;
++        }
++        final ClassLoader loader = via.getClass().getClassLoader();
++        final Thread thread = new Thread(() -> {
++            try {
++                run(loader);
++            } catch (final Throwable throwable) {
++                LOGGER.warn("[MEPER] Could not share ViaVersion mapping identifiers (skipped)", throwable);
++            }
++        }, "MEPER ViaVersion mapping dedup");
++        thread.setDaemon(true);
++        thread.setPriority(Thread.MIN_PRIORITY);
++        thread.start();
++    }
++
++    static void run(final ClassLoader loader) throws Exception { // package-private for MeperViaMappingDedupTestSuite
++        final Class<?> viaClass = Class.forName("com.viaversion.viaversion.api.Via", true, loader);
++        final Class<?> managerClass = Class.forName("com.viaversion.viaversion.api.ViaManager", true, loader);
++        final Class<?> protocolManagerClass = Class.forName("com.viaversion.viaversion.api.protocol.ProtocolManager", true, loader);
++        final Class<?> protocolClass = Class.forName("com.viaversion.viaversion.api.protocol.Protocol", true, loader);
++        final Class<?> keyClass = Class.forName("com.viaversion.viaversion.util.Key", true, loader);
++
++        final Method getManager = viaClass.getMethod("getManager");
++        final Method getProtocolManager = managerClass.getMethod("getProtocolManager");
++        final Method hasLoadedMappings = protocolManagerClass.getMethod("hasLoadedMappings");
++        final Method getProtocols = protocolManagerClass.getMethod("getProtocols");
++        final Method getMappingData = protocolClass.getMethod("getMappingData");
++        final Method path = keyClass.getMethod("path");
++
++        // ViaVersion loads mapping data on its own executor after enabling; wait until it reports completion
++        final long deadline = System.currentTimeMillis() + WAIT_LIMIT_MILLIS;
++        Object protocolManager;
++        while (true) {
++            protocolManager = getProtocolManager.invoke(getManager.invoke(null));
++            if ((Boolean)hasLoadedMappings.invoke(protocolManager)) {
++                break;
++            }
++            if (System.currentTimeMillis() > deadline) {
++                LOGGER.info("[MEPER] ViaVersion mapping data did not finish loading; identifier sharing skipped");
++                return;
++            }
++            Thread.sleep(1000L);
++        }
++
++        final long start = System.nanoTime();
++        final List<Object[]> keyArrays = new ArrayList<>();
++        final List<Object[]> stringKeyArrays = new ArrayList<>();
++        final List<Object> stringKeyMaps = new ArrayList<>();
++        final Set<Object> visited = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
++        for (final Object protocol : (Collection<?>)getProtocols.invoke(protocolManager)) {
++            final Object mappingData = getMappingData.invoke(protocol);
++            if (mappingData != null) {
++                collect(mappingData, 0, keyClass, visited, keyArrays, stringKeyArrays, stringKeyMaps);
++            }
++        }
++        // debug (-Dmeper.via-mapping-dedup.verify=true): snapshot every key slot and every map lookup to compare afterwards
++        final List<Object[]> keySnapshots = VERIFY ? new ArrayList<>() : null;
++        final List<int[]> lookupSnapshots = VERIFY ? new ArrayList<>() : null;
++        final Method getInt = VERIFY && !stringKeyMaps.isEmpty() ? findGetInt(stringKeyMaps.get(0).getClass()) : null;
++        if (VERIFY) {
++            for (final Object[] array : keyArrays) {
++                keySnapshots.add(array.clone());
++            }
++            for (int m = 0; m < stringKeyMaps.size(); ++m) {
++                lookupSnapshots.add(lookups(stringKeyMaps.get(m), stringKeyArrays.get(m), getInt));
++            }
++        }
++
++        // keys first, so the shared Strings are the paths of the shared keys
++        final Map<Class<?>, Map<Object, Object>> keysByClass = new HashMap<>();
++        final Map<String, String> strings = new HashMap<>();
++        final Function<Class<?>, Map<Object, Object>> newMap = clazz -> new HashMap<>();
++        long keySlots = 0L;
++        long keysReplaced = 0L;
++        for (final Object[] array : keyArrays) {
++            for (int i = 0; i < array.length; ++i) {
++                final Object key = array[i];
++                if (key == null) {
++                    continue;
++                }
++                ++keySlots;
++                final Map<Object, Object> shared = keysByClass.computeIfAbsent(key.getClass(), newMap);
++                final Object existing = shared.putIfAbsent(key, key);
++                if (existing == null) {
++                    final Object keyPath = path.invoke(key);
++                    if (keyPath instanceof String string) {
++                        strings.putIfAbsent(string, string);
++                    }
++                } else if (existing != key) {
++                    array[i] = existing;
++                    ++keysReplaced;
++                }
++            }
++        }
++        long stringsReplaced = 0L;
++        for (final Object[] array : stringKeyArrays) {
++            for (int i = 0; i < array.length; ++i) {
++                if (!(array[i] instanceof String string)) {
++                    continue;
++                }
++                final String existing = strings.putIfAbsent(string, string);
++                if (existing != null && existing != string) {
++                    array[i] = existing; // equal String, same hash: stays in its slot
++                    ++stringsReplaced;
++                }
++            }
++        }
++        long distinctKeys = 0L;
++        for (final Map<Object, Object> shared : keysByClass.values()) {
++            distinctKeys += shared.size();
++        }
++        LOGGER.info("[MEPER] Shared ViaVersion mapping identifiers: {} key slots -> {} distinct keys ({} replaced), {} map keys replaced by shared Strings ({} ms)",
++            keySlots, distinctKeys, keysReplaced, stringsReplaced, (System.nanoTime() - start) / 1_000_000L);
++        if (VERIFY) {
++            final Method original = keyClass.getMethod("original");
++            long mismatches = 0L;
++            long checked = 0L;
++            for (int a = 0; a < keyArrays.size(); ++a) {
++                final Object[] before = keySnapshots.get(a);
++                final Object[] after = keyArrays.get(a);
++                for (int i = 0; i < after.length; ++i) {
++                    ++checked;
++                    final Object oldKey = before[i];
++                    final Object newKey = after[i];
++                    if (oldKey == null ? newKey != null
++                        : newKey == null || oldKey.getClass() != newKey.getClass() || !oldKey.equals(newKey)
++                            || !original.invoke(oldKey).equals(original.invoke(newKey))) {
++                        ++mismatches;
++                    }
++                }
++            }
++            for (int m = 0; m < stringKeyMaps.size(); ++m) {
++                final int[] before = lookupSnapshots.get(m);
++                final int[] after = lookups(stringKeyMaps.get(m), stringKeyArrays.get(m), getInt);
++                checked += before.length;
++                if (!java.util.Arrays.equals(before, after)) {
++                    ++mismatches;
++                }
++            }
++            LOGGER.info("[MEPER] ViaVersion identifier sharing check: {} key slots and map lookups compared, {} mismatches", checked, mismatches);
++        }
++    }
++
++    // debug: looks every key of the map up again through a fresh, equal String (hash table integrity) and returns the values
++    private static int[] lookups(final Object map, final Object[] keys, final Method getInt) throws ReflectiveOperationException {
++        final int[] values = new int[keys.length];
++        for (int i = 0; i < keys.length; ++i) {
++            values[i] = keys[i] instanceof String string ? (Integer)getInt.invoke(map, new String(string)) : Integer.MIN_VALUE;
++        }
++        return values;
++    }
++
++    private static Method findGetInt(final Class<?> mapClass) throws NoSuchMethodException {
++        final Method method = mapClass.getMethod("getInt", Object.class);
++        method.setAccessible(true);
++        return method;
++    }
++
++    // Walks ViaVersion's own objects reachable from a protocol's mapping data (bounded depth) and collects key arrays and
++    // the key tables of String -> int open hash maps
++    private static void collect(final Object object, final int depth, final Class<?> keyClass, final Set<Object> visited,
++                                final List<Object[]> keyArrays, final List<Object[]> stringKeyArrays,
++                                final List<Object> stringKeyMaps) throws IllegalAccessException {
++        if (object == null || depth > MAX_DEPTH || !visited.add(object)) {
++            return;
++        }
++        final Class<?> clazz = object.getClass();
++        if (clazz.isArray()) {
++            if (object instanceof Object[] array && keyClass.isAssignableFrom(clazz.getComponentType())) {
++                keyArrays.add(array);
++            }
++            return;
++        }
++        final String name = clazz.getName();
++        if (name.endsWith(".Object2IntOpenHashMap")) {
++            final Field keys = findField(clazz, "key");
++            if (keys != null && keys.get(object) instanceof Object[] array) {
++                stringKeyArrays.add(array);
++                stringKeyMaps.add(object);
++            }
++            return;
++        }
++        if (!name.startsWith("com.viaversion.")) {
++            return;
++        }
++        for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
++            for (final Field field : current.getDeclaredFields()) {
++                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
++                    continue;
++                }
++                try {
++                    field.setAccessible(true);
++                } catch (final RuntimeException ex) {
++                    continue;
++                }
++                collect(field.get(object), depth + 1, keyClass, visited, keyArrays, stringKeyArrays, stringKeyMaps);
++            }
++        }
++    }
++
++    private static Field findField(final Class<?> clazz, final String name) {
++        for (Class<?> current = clazz; current != null && current != Object.class; current = current.getSuperclass()) {
++            try {
++                final Field field = current.getDeclaredField(name);
++                field.setAccessible(true);
++                return field;
++            } catch (final NoSuchFieldException ignored) {
++                // superclass
++            } catch (final RuntimeException ex) {
++                return null;
++            }
++        }
++        return null;
++    }
++}

@@ -111,6 +111,9 @@ def main():
     errors = [l for l in lines if re.search(r"(\bERROR\]|/ERROR\]|Exception|Error occurred while enabling)", l)
               and not any(a.search(l) for a in allow)]
     warns = [l for l in lines if "WARN]" in l]
+    # MEPER deployment checks (server/MEPER-IMPORT.md): the JDK 25 C2 crash workaround must be active.
+    if reached and not any("JIT workaround:" in l for l in lines):
+        errors.append("JIT workaround line missing (MeperJitWorkarounds did not install its C2 exclusion)")
     (instance / "boot-check.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"reached Done: {reached} ({boot_seconds:.1f}s), exit code {code}, errors {len(errors)}, warnings {len(warns)}")
     for line in errors[:40]:

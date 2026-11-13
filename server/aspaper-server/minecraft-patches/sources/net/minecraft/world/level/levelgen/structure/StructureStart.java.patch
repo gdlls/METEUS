@@ -1,0 +1,20 @@
+--- a/net/minecraft/world/level/levelgen/structure/StructureStart.java
++++ b/net/minecraft/world/level/levelgen/structure/StructureStart.java
+@@ -21,6 +_,9 @@
+ 
+ public final class StructureStart {
+     public static final String INVALID_START_ID = "INVALID";
++    // CraftBukkit start - initialize DATA_TYPE_REGISTRY before INVALID_START instantiation to avoid null registry
++    private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
++    // CraftBukkit end
+     public static final StructureStart INVALID_START = new StructureStart(null, new ChunkPos(0, 0), 0, new PiecesContainer(List.of()));
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final Structure structure;
+@@ -30,7 +_,6 @@
+     private volatile @Nullable BoundingBox cachedBoundingBox;
+ 
+     // CraftBukkit start
+-    private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
+     public org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer persistentDataContainer = new org.bukkit.craftbukkit.persistence.DirtyCraftPersistentDataContainer(StructureStart.DATA_TYPE_REGISTRY);
+     public org.bukkit.event.world.AsyncStructureGenerateEvent.Cause generationEventCause = org.bukkit.event.world.AsyncStructureGenerateEvent.Cause.WORLD_GENERATION;
+     // CraftBukkit end

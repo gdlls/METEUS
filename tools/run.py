@@ -331,7 +331,7 @@ def start_proxy(cfg, args, instances, secret, state):
     stdout = open(folder / "console.log", "w", encoding="utf-8")
     heap = cfg["proxy"]["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", *cfg["proxy"].get("jvmArgs", []),
-           "-jar", str((REPO / cfg["proxy"]["jar"]).resolve())]
+           *(getattr(args, "proxy_jvm", None) or []), "-jar", str((REPO / cfg["proxy"]["jar"]).resolve())]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=CREATE_FLAGS)
     state["processes"]["proxy"] = {"pid": proc.pid, "port": int(profile["bind"].rsplit(":", 1)[1]), "folder": str(folder),
@@ -661,6 +661,7 @@ def main():
     start.add_argument("--no-proxy", action="store_true")
     start.add_argument("--timeout", type=int, default=300)
     start.add_argument("--jvm", action="append", help="extra JVM argument for every started instance (repeatable)")
+    start.add_argument("--proxy-jvm", action="append", help="extra JVM argument for the proxy (repeatable)")
     stop = sub.add_parser("stop")
     stop.add_argument("--only")
     drain = sub.add_parser("drain", help="close an instance for new players")

@@ -1,0 +1,38 @@
+--- /dev/null
++++ b/src/test/java/com/viaversion/viaversion/api/data/TestFullMappings.java
+@@ -1,0 +_,35 @@
++package com.viaversion.viaversion.api.data;
++
++import com.viaversion.viaversion.util.Key;
++import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
++import java.util.List;
++import java.util.function.Function;
++
++// MEPER - test stand-in for ViaVersion's FullMappingsBase / mapping data (MeperViaMappingDedupTestSuite)
++public final class TestFullMappings {
++
++    public final Object2IntOpenHashMap<String> stringToId = new Object2IntOpenHashMap<>();
++    public final Key[] idToKey;
++    public final Key[] mappedIdToKey;
++
++    public TestFullMappings(final List<String> unmapped, final List<String> mapped, final Function<String, Key> keyFactory) {
++        this.stringToId.defaultReturnValue(-1);
++        this.idToKey = new Key[unmapped.size()];
++        for (int i = 0; i < unmapped.size(); ++i) {
++            final String identifier = new String(unmapped.get(i)); // a distinct String per file, like the real loader
++            this.stringToId.put(identifier, i);
++            this.idToKey[i] = keyFactory.apply(identifier);
++        }
++        this.mappedIdToKey = mapped.stream().map(s -> keyFactory.apply(new String(s))).toArray(Key[]::new);
++    }
++
++    public static final class Data {
++        public final TestFullMappings items;
++        public final TestFullMappings sounds;
++
++        public Data(final TestFullMappings items, final TestFullMappings sounds) {
++            this.items = items;
++            this.sounds = sounds;
++        }
++    }
++}

@@ -234,7 +234,12 @@ def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jf
     if bundled:
         args.append("--bundled")
     if jfr:
-        args.append("--jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true")
+        # Vanilla's own JFR hooks (per-packet network stats) switch on with any recording and would add
+        # a few percent of netty time that production never pays; leave them out of the measurement.
+        args.append("--jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true,"
+                    "minecraft.NetworkSummary#enabled=false,minecraft.PacketSent#enabled=false,"
+                    "minecraft.PacketReceived#enabled=false")
+        args.append("--proxy-jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true")
     print(run_py(*args).strip(), flush=True)
     target = ids.split(",")[-1]
     pids, root = state_pids()
@@ -262,6 +267,11 @@ def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jf
             subprocess.run([jcmd, str(pids[target]), "JFR.dump", "name=load", f"begin=-{int(elapsed)}s",
                             f"filename={out}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"recording: {out}", flush=True)
+            if "proxy" in pids:
+                proxy_out = root / "proxy" / "load.jfr"
+                subprocess.run([jcmd, str(pids["proxy"]), "JFR.dump", "name=load", f"begin=-{int(elapsed)}s",
+                                f"filename={proxy_out}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                print(f"recording: {proxy_out}", flush=True)
         bot_out, _ = bots.communicate(timeout=120)
         lines = [line for line in (bot_out or "").splitlines() if line.startswith("{")]
         bot_stats = json.loads(lines[-1]) if lines else {}

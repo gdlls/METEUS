@@ -1,0 +1,25 @@
+--- a/net/minecraft/world/level/chunk/Configuration.java
++++ b/net/minecraft/world/level/chunk/Configuration.java
+@@ -23,6 +_,22 @@
+         }
+     }
+ 
++    // MEPER start - a linear palette kept at 1-3 bits in memory while disk and network use the vanilla 4 bits.
++    // Block-state containers start at 4 bits so a section with 2-8 values used 2 KB for its storage; the codec already
++    // repacks between bitsInStorage and bitsInMemory (unpack/pack), and Data#write widens to bitsInStorage on the wire.
++    public record MeperCompact(Palette.Factory factory, @Override int bitsInMemory, @Override int bitsInStorage) implements Configuration {
++        @Override
++        public boolean alwaysRepack() {
++            return false;
++        }
++
++        @Override
++        public <T> Palette<T> createPalette(Strategy<T> strategy, List<T> values) {
++            return this.factory.create(this.bitsInMemory, values);
++        }
++    }
++    // MEPER end
++
+     public record Simple(Palette.Factory factory, int bits) implements Configuration {
+         @Override
+         public boolean alwaysRepack() {

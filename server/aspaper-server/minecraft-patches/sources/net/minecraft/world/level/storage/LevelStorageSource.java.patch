@@ -1,0 +1,26 @@
+--- a/net/minecraft/world/level/storage/LevelStorageSource.java
++++ b/net/minecraft/world/level/storage/LevelStorageSource.java
+@@ -68,6 +_,7 @@
+ import net.minecraft.world.level.dimension.LevelStem;
+ import net.minecraft.world.level.levelgen.WorldDimensions;
+ import net.minecraft.world.level.levelgen.WorldGenSettings;
++import net.minecraft.world.level.levelgen.WorldOptions;
+ import net.minecraft.world.level.validation.ContentValidationException;
+ import net.minecraft.world.level.validation.DirectoryValidator;
+ import net.minecraft.world.level.validation.ForbiddenSymlinkInfo;
+@@ -135,7 +_,14 @@
+     ) {
+         Dynamic<?> dynamic = RegistryOps.injectRegistryContext(levelData, registries);
+         Dynamic<?> dynamic1 = dynamic.get("WorldGenSettings").orElseEmptyMap();
+-        WorldGenSettings worldGenSettings = WorldGenSettings.CODEC.parse(dynamic1).getOrThrow();
++        WorldGenSettings worldGenSettings = WorldGenSettings.CODEC.parse(dynamic1).resultOrPartial(LOGGER::warn).orElseGet(() -> {
++            LOGGER.warn("WorldGenSettings missing or invalid in level.dat, generating default dimensions from world presets");
++            var holderLookup = registries.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET);
++            var ref = holderLookup.get(net.minecraft.world.level.levelgen.presets.WorldPresets.NORMAL)
++                .or(() -> holderLookup.listElements().findAny())
++                .orElseThrow(() -> new IllegalStateException("Invalid datapack contents: can't find default preset"));
++            return new WorldGenSettings(WorldOptions.defaultWithRandomSeed(), ref.value().createWorldDimensions());
++        });
+         LevelSettings levelSettings = LevelSettings.parse(dynamic, dataConfiguration);
+         WorldDimensions.Complete complete = worldGenSettings.dimensions().bake(levelStemRegistry);
+         Lifecycle lifecycle = complete.lifecycle().add(registries.allRegistriesLifecycle());

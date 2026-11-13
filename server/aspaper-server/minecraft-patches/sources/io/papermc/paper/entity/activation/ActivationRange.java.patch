@@ -1,0 +1,205 @@
+--- a/io/papermc/paper/entity/activation/ActivationRange.java
++++ b/io/papermc/paper/entity/activation/ActivationRange.java
+@@ -82,6 +_,13 @@
+ 
+     static AABB maxBB = new AABB(0, 0, 0, 0, 0, 0);
+ 
++    // MEPER start - zero-allocation scratch buffers
++    private static final ThreadLocal<java.util.List<Entity>> SCRATCH_ENTITIES =
++        ThreadLocal.withInitial(() -> new java.util.ArrayList<>(128));
++    private static final ThreadLocal<java.util.List<Player>> SCRATCH_COVERED_PLAYERS =
++        ThreadLocal.withInitial(() -> new java.util.ArrayList<>(16));
++    // MEPER end
++
+     /**
+      * These entities are excluded from Activation range checks.
+      *
+@@ -107,7 +_,7 @@
+             || entity instanceof LightningBolt
+             || entity instanceof PrimedTnt
+             || entity instanceof FallingBlockEntity
+-            || entity instanceof AbstractMinecart
++            || (entity instanceof AbstractMinecart && !(entity instanceof net.minecraft.world.entity.vehicle.minecart.MinecartChest || entity instanceof net.minecraft.world.entity.vehicle.minecart.Minecart)) // MEPER - plain and chest carts follow activation range (mineshafts); functional carts always tick
+             || entity instanceof AbstractBoat
+             || entity instanceof EndCrystal
+             || entity instanceof FireworkRocketEntity
+@@ -121,6 +_,9 @@
+      * @param world
+      */
+     public static void activateEntities(final Level world) {
++        if (world.players().isEmpty()) {
++            return;
++        }
+         final int miscActivationRange = world.spigotConfig.miscActivationRange;
+         final int raiderActivationRange = world.spigotConfig.raiderActivationRange;
+         final int animalActivationRange = world.spigotConfig.animalActivationRange;
+@@ -141,32 +_,85 @@
+         maxRange = Math.max(maxRange, villagerActivationRange);
+         maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
+ 
+-        for (final Player player : world.players()) {
+-            player.activatedTick = MinecraftServer.currentTick;
+-            if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+-                continue;
+-            }
+-
+-            final int worldHeight = world.getHeight();
+-            ActivationRange.maxBB = player.getBoundingBox().inflate(maxRange, worldHeight, maxRange);
+-            ActivationType.MISC.boundingBox = player.getBoundingBox().inflate(miscActivationRange, worldHeight, miscActivationRange);
+-            ActivationType.RAIDER.boundingBox = player.getBoundingBox().inflate(raiderActivationRange, worldHeight, raiderActivationRange);
+-            ActivationType.ANIMAL.boundingBox = player.getBoundingBox().inflate(animalActivationRange, worldHeight, animalActivationRange);
+-            ActivationType.MONSTER.boundingBox = player.getBoundingBox().inflate(monsterActivationRange, worldHeight, monsterActivationRange);
+-            ActivationType.WATER.boundingBox = player.getBoundingBox().inflate(waterActivationRange, worldHeight, waterActivationRange);
+-            ActivationType.FLYING_MONSTER.boundingBox = player.getBoundingBox().inflate(flyingActivationRange, worldHeight, flyingActivationRange);
+-            ActivationType.VILLAGER.boundingBox = player.getBoundingBox().inflate(villagerActivationRange, worldHeight, villagerActivationRange);
+-
+-            final List<Entity> entities = world.getEntities((Entity) null, ActivationRange.maxBB, e -> true);
+-            final boolean tickMarkers = world.paperConfig().entities.markers.tick;
+-            for (final Entity entity : entities) {
+-                if (!tickMarkers && entity instanceof Marker) {
++        // MEPER start - reuse scratch list for covered players
++        final List<Player> coveredPlayers;
++        if (world.players().size() > 4) {
++            coveredPlayers = SCRATCH_COVERED_PLAYERS.get();
++            coveredPlayers.clear();
++        } else {
++            coveredPlayers = null;
++        }
++        try {
++            final List<Entity> entities = SCRATCH_ENTITIES.get();
++            for (final Player player : world.players()) {
++                player.activatedTick = MinecraftServer.currentTick;
++                if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+                     continue;
+                 }
+ 
+-                ActivationRange.activateEntity(entity);
++                // Paper start - Optimize for clustered players
++                if (coveredPlayers != null) {
++                    boolean covered = false;
++                    for (int i = 0, size = coveredPlayers.size(); i < size; i++) {
++                        Player other = coveredPlayers.get(i);
++                        double dx = player.getX() - other.getX();
++                        double dz = player.getZ() - other.getZ();
++                        if (dx * dx + dz * dz < 64.0) {
++                            covered = true;
++                            break;
++                        }
++                    }
++                    if (covered) {
++                        continue;
++                    }
++                    coveredPlayers.add(player);
++                }
++                // Paper end
++
++                final int worldHeight = world.getHeight();
++                final int clusterMargin = (coveredPlayers != null) ? 8 : 0;
++                final AABB playerBB = player.getBoundingBox();
++                final double pMinX = playerBB.minX;
++                final double pMinY = playerBB.minY;
++                final double pMinZ = playerBB.minZ;
++                final double pMaxX = playerBB.maxX;
++                final double pMaxY = playerBB.maxY;
++                final double pMaxZ = playerBB.maxZ;
++
++                // Eliminate 7 AABB inflations via primitive updates
++                ActivationType.MISC.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, miscActivationRange + clusterMargin, worldHeight);
++                ActivationType.RAIDER.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, raiderActivationRange + clusterMargin, worldHeight);
++                ActivationType.ANIMAL.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, animalActivationRange + clusterMargin, worldHeight);
++                ActivationType.MONSTER.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, monsterActivationRange + clusterMargin, worldHeight);
++                ActivationType.WATER.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, waterActivationRange + clusterMargin, worldHeight);
++                ActivationType.FLYING_MONSTER.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, flyingActivationRange + clusterMargin, worldHeight);
++                ActivationType.VILLAGER.updateBounds(pMinX, pMinY, pMinZ, pMaxX, pMaxY, pMaxZ, villagerActivationRange + clusterMargin, worldHeight);
++
++                final double maxR = maxRange + clusterMargin;
++                ActivationRange.maxBB = new AABB(pMinX - maxR, pMinY - worldHeight, pMinZ - maxR, pMaxX + maxR, pMaxY + worldHeight, pMaxZ + maxR);
++
++                entities.clear();
++                try {
++                    world.getEntities((Entity) null, ActivationRange.maxBB, com.google.common.base.Predicates.alwaysTrue(), entities);
++                    final boolean tickMarkers = world.paperConfig().entities.markers.tick;
++                    for (int i = 0, len = entities.size(); i < len; ++i) {
++                        final Entity entity = entities.get(i);
++                        if (!tickMarkers && entity instanceof Marker) {
++                            continue;
++                        }
++
++                        ActivationRange.activateEntity(entity);
++                    }
++                } finally {
++                    entities.clear(); // Guaranteed clean-up
++                }
++            }
++        } finally {
++            if (coveredPlayers != null) {
++                coveredPlayers.clear(); // Prevent retaining player references
+             }
+         }
++        // MEPER end
+     }
+ 
+     /**
+@@ -180,9 +_,11 @@
+                 entity.activatedTick = MinecraftServer.currentTick;
+                 return;
+             }
+-            if (entity.activationType.boundingBox.intersects(entity.getBoundingBox())) {
++            // MEPER start - zero-allocation primitive intersection check
++            if (entity.activationType.intersects(entity.getBoundingBox())) {
+                 entity.activatedTick = MinecraftServer.currentTick;
+             }
++            // MEPER end
+         }
+     }
+ 
+@@ -209,11 +_,18 @@
+         if ((entity.activationType != ActivationType.WATER && entity.isInWater() && entity.isPushedByFluid())) {
+             return 100;
+         }
+-        if (!entity.onGround() || entity.getDeltaMovement().horizontalDistanceSqr() > 9.999999747378752E-6D) {
++        // MEPER start - a cart on rails never counts as on ground, which kept every resting mineshaft cart permanently
++        // immune and running its full track, collision and push logic each tick; a resting cart sleeps like a mob
++        final boolean restingCart = entity instanceof final AbstractMinecart cart && cart.isOnRails();
++        // A still entity without gravity or physics (plugin mannequins and stands, displays, interactions, markers) never
++        // lands either, so it was permanently immune; it follows the activation range like any resting entity
++        final boolean stillFloating = !restingCart && (entity.isNoGravity() || entity.noPhysics) && entity.getDeltaMovement().lengthSqr() < 1.0E-7D;
++        if ((!restingCart && !stillFloating && !entity.onGround()) || entity.getDeltaMovement().horizontalDistanceSqr() > 9.999999747378752E-6D) {
+             return 100;
+         }
++        // MEPER end
+         if (!(entity instanceof final AbstractArrow arrow)) {
+-            if ((!entity.onGround() && !isEntityThatFlies(entity))) {
++            if ((!entity.onGround() && !isEntityThatFlies(entity)) && !restingCart && !stillFloating) { // MEPER - resting carts and still floating entities sleep
+                 return 10;
+             }
+         } else if (!arrow.isInGround()) {
+@@ -221,7 +_,7 @@
+         }
+         // special cases.
+         if (entity instanceof final LivingEntity living) {
+-            if (living.onClimbable() || living.jumping || living.hurtTime > 0 || !living.activeEffects.isEmpty() || living.isFreezing()) {
++            if (living.onClimbableCached() || living.jumping || living.hurtTime > 0 || !living.activeEffects.isEmpty() || living.isFreezing()) { // Gale - Airplane - cache on climbable check - use cached
+                 return 1;
+             }
+             if (entity instanceof final Mob mob && mob.getTarget() != null) {
+@@ -294,13 +_,18 @@
+         }
+         // special case always immunities
+         // immunize brand-new entities, dead entities, and portal scenarios
+-        if (entity.defaultActivationState || entity.tickCount < 20 * 10 || !entity.isAlive() || (entity.portalProcess != null && !entity.portalProcess.hasExpired()) || entity.portalCooldown > 0) {
++        if (entity.defaultActivationState || (entity.tickCount < 20 * 10 && !entity.meper$loadedFromDisk) || !entity.isAlive() || (entity.portalProcess != null && !entity.portalProcess.hasExpired()) || entity.portalCooldown > 0) {
+             return true;
+         }
+         // immunize leashed entities
+         if (entity instanceof final Mob mob && mob.getLeashHolder() instanceof Player) {
+             return true;
+         }
++        // MEPER start - a ridden vehicle (now including plain/chest minecarts) must keep its physics running
++        if (entity.isVehicle()) {
++            return true;
++        }
++        // MEPER end
+ 
+         boolean isActive = entity.activatedTick >= MinecraftServer.currentTick;
+         entity.isTemporarilyActive = false;

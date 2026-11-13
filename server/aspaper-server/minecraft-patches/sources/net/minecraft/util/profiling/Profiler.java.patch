@@ -1,52 +1,36 @@
 --- a/net/minecraft/util/profiling/Profiler.java
 +++ b/net/minecraft/util/profiling/Profiler.java
-@@ -9,6 +_,15 @@
-     private static final ThreadLocal<TracyZoneFiller> TRACY_FILLER = ThreadLocal.withInitial(TracyZoneFiller::new);
-     private static final ThreadLocal<@Nullable ProfilerFiller> ACTIVE = new ThreadLocal<>();
-     private static final AtomicInteger ACTIVE_COUNT = new AtomicInteger();
-+    // METEUS AGC start - the server thread keeps a profiler active for every
-+    // tick, so each get() paid a ThreadLocal lookup (about 4% of a busy tick).
-+    // One immutable (thread, filler) pair answers the owning thread directly;
-+    // any other thread falls back to the ThreadLocal as before.
-+    private record ActiveOwner(Thread thread, ProfilerFiller filler) {
-+    }
-+
-+    private static volatile @Nullable ActiveOwner LAST_ACTIVE;
-+    // METEUS AGC end
- 
-     private Profiler() {
-     }
-@@ -24,6 +_,7 @@
+@@ -24,7 +_,12 @@
          } else {
              ProfilerFiller profilerFiller = decorateFiller(profiler);
              ACTIVE.set(profilerFiller);
-+            LAST_ACTIVE = new ActiveOwner(Thread.currentThread(), profilerFiller); // METEUS AGC
-             ACTIVE_COUNT.incrementAndGet();
+-            ACTIVE_COUNT.incrementAndGet();
++            // MEPER start - the server wraps every tick in use(InactiveProfiler) when nothing is recording. Counting
++            // that made every get() on every thread do a ThreadLocal lookup to find the same inactive profiler.
++            if (profilerFiller != InactiveProfiler.INSTANCE) {
++                ACTIVE_COUNT.incrementAndGet();
++            }
++            // MEPER end
              profilerFiller.startTick();
          }
-@@ -35,6 +_,12 @@
+     }
+@@ -35,7 +_,9 @@
              throw new IllegalStateException("Profiler was not active");
          } else {
              ACTIVE.remove();
-+            // METEUS AGC start
-+            ActiveOwner owner = LAST_ACTIVE;
-+            if (owner != null && owner.thread() == Thread.currentThread()) {
-+                LAST_ACTIVE = null;
+-            ACTIVE_COUNT.decrementAndGet();
++            if (profilerFiller != InactiveProfiler.INSTANCE) { // MEPER - only real profilers were counted
++                ACTIVE_COUNT.decrementAndGet();
 +            }
-+            // METEUS AGC end
-             ACTIVE_COUNT.decrementAndGet();
              profilerFiller.endTick();
          }
-@@ -45,7 +_,12 @@
+     }
+@@ -45,7 +_,8 @@
      }
  
      public static ProfilerFiller get() {
 -        return ACTIVE_COUNT.get() == 0 ? getDefaultFiller() : Objects.requireNonNullElseGet(ACTIVE.get(), Profiler::getDefaultFiller);
 +        if (ACTIVE_COUNT.get() == 0) return getDefaultFiller();
-+        // METEUS AGC start
-+        ActiveOwner owner = LAST_ACTIVE;
-+        if (owner != null && owner.thread() == Thread.currentThread()) return owner.filler();
-+        // METEUS AGC end
 +        return Objects.requireNonNullElseGet(ACTIVE.get(), Profiler::getDefaultFiller);
      }
  

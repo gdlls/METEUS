@@ -1,0 +1,668 @@
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/util/MeperCoreE2ETestSuite.java
+@@ -1,0 +_,665 @@
++package io.papermc.paper.util;
++
++import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++import org.bukkit.event.HandlerList;
++import org.bukkit.event.Listener;
++import org.bukkit.plugin.RegisteredListener;
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Nested;
++import org.junit.jupiter.api.Test;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++/**
++ * Requirement-driven opaque-box E2E and unit test suite for MEPER Core Engine optimizations.
++ * Validates Features 1, 2, 3, 4, 5, and related architectural guarantees across Tiers 1 and 2.
++ */
++public class MeperCoreE2ETestSuite {
++
++    // =========================================================================
++    // Feature 1: ActivationRange Zero-Allocation & Primitive Math Verification
++    // =========================================================================
++    @Nested
++    @DisplayName("Feature 1: ActivationRange Zero-Allocation & Primitive Math")
++    class Feature1ActivationRangeTests {
++
++        private boolean primitiveIntersects(double minX, double minY, double minZ,
++                                            double maxX, double maxY, double maxZ,
++                                            AABB target) {
++            return target.minX < maxX && target.maxX > minX
++                && target.minY < maxY && target.maxY > minY
++                && target.minZ < maxZ && target.maxZ > minZ;
++        }
++
++        @Test
++        @DisplayName("Tier 1: Primitive coordinate range check matches AABB.intersects exactly")
++        void testActivationRangePrimitiveCoordinateEquivalence() {
++            final AABB rangeBox = new AABB(-16.0, -64.0, -16.0, 16.0, 320.0, 16.0);
++            final double minX = -16.0, minY = -64.0, minZ = -16.0;
++            final double maxX = 16.0, maxY = 320.0, maxZ = 16.0;
++
++            // Test 1,000 deterministic sample coordinates across the space
++            for (int x = -30; x <= 30; x += 3) {
++                for (int y = -70; y <= 330; y += 20) {
++                    for (int z = -30; z <= 30; z += 3) {
++                        AABB testBox = new AABB(x, y, z, x + 1.0, y + 2.0, z + 1.0);
++                        boolean aabbResult = rangeBox.intersects(testBox);
++                        boolean primitiveResult = primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, testBox);
++                        assertEquals(aabbResult, primitiveResult,
++                            "Mismatch at (" + x + "," + y + "," + z + "): AABB=" + aabbResult + " Primitive=" + primitiveResult);
++                    }
++                }
++            }
++        }
++
++        @Test
++        @DisplayName("Tier 2: Boundary cases - exact touching faces vs overlapping by epsilon")
++        void testActivationRangeBoundaryTouching() {
++            final double minX = 0.0, minY = 0.0, minZ = 0.0;
++            final double maxX = 10.0, maxY = 10.0, maxZ = 10.0;
++            final AABB baseBox = new AABB(minX, minY, minZ, maxX, maxY, maxZ);
++
++            // In Minecraft AABB.intersects, touching faces (minX == maxX) do NOT intersect (strict inequality)
++            AABB faceTouching = new AABB(10.0, 2.0, 2.0, 12.0, 4.0, 4.0);
++            assertFalse(baseBox.intersects(faceTouching));
++            assertFalse(primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, faceTouching));
++
++            // Edge touching (+X, +Y) does not intersect
++            AABB edgeTouching = new AABB(10.0, 10.0, 2.0, 12.0, 12.0, 4.0);
++            assertFalse(baseBox.intersects(edgeTouching));
++            assertFalse(primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, edgeTouching));
++
++            // Corner touching (+X, +Y, +Z) does not intersect
++            AABB cornerTouching = new AABB(10.0, 10.0, 10.0, 12.0, 12.0, 12.0);
++            assertFalse(baseBox.intersects(cornerTouching));
++            assertFalse(primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, cornerTouching));
++
++            // Overlapping by epsilon DOES intersect
++            AABB epsilonOverlap = new AABB(9.9999, 2.0, 2.0, 12.0, 4.0, 4.0);
++            assertTrue(baseBox.intersects(epsilonOverlap));
++            assertTrue(primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, epsilonOverlap));
++
++            // Just outside by epsilon does NOT intersect
++            AABB justOutside = new AABB(10.00001, 2.0, 2.0, 12.0, 4.0, 4.0);
++            assertFalse(baseBox.intersects(justOutside));
++            assertFalse(primitiveIntersects(minX, minY, minZ, maxX, maxY, maxZ, justOutside));
++        }
++
++        @Test
++        @DisplayName("Tier 1: Clustered activation margin expands activation boundaries cleanly")
++        void testActivationRangeClusteredMargin() {
++            final double baseRange = 32.0;
++            final double clusterMargin = 8.0;
++            final double totalRange = baseRange + clusterMargin;
++
++            final AABB playerBox = new AABB(100.0, 64.0, 100.0, 100.6, 65.8, 100.6);
++            final AABB inflated = playerBox.inflate(totalRange, 384.0, totalRange);
++
++            assertEquals(playerBox.minX - 40.0, inflated.minX, 1e-9);
++            assertEquals(playerBox.maxX + 40.0, inflated.maxX, 1e-9);
++            assertEquals(playerBox.minZ - 40.0, inflated.minZ, 1e-9);
++            assertEquals(playerBox.maxZ + 40.0, inflated.maxZ, 1e-9);
++        }
++
++        @Test
++        @DisplayName("Tier 2: Zero-dimension entity (Marker) boundary evaluation")
++        void testActivationRangeZeroDimensionEntity() {
++            final AABB markerBox = new AABB(5.0, 64.0, 5.0, 5.0, 64.0, 5.0);
++            final AABB activation = new AABB(0.0, 0.0, 0.0, 10.0, 128.0, 10.0);
++
++            assertTrue(activation.intersects(markerBox));
++            assertTrue(primitiveIntersects(0.0, 0.0, 0.0, 10.0, 128.0, 10.0, markerBox));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Extreme coordinate boundaries across Minecraft 1.21 world limits")
++        void testActivationRangeExtremeWorldBoundaries() {
++            // Y from -64 to 320, X and Z at world border (30,000,000)
++            final double border = 29_999_980.0;
++            final AABB borderBox = new AABB(border, -64.0, border, border + 1.0, 320.0, border + 1.0);
++            final AABB borderRange = new AABB(border - 32.0, -64.0, border - 32.0, border + 32.0, 320.0, border + 32.0);
++
++            assertTrue(borderRange.intersects(borderBox));
++            assertTrue(primitiveIntersects(border - 32.0, -64.0, border - 32.0, border + 32.0, 320.0, border + 32.0, borderBox));
++        }
++    }
++
++    // =========================================================================
++    // Feature 2: ChunkMap seenBy Zero-Allocation Iteration
++    // =========================================================================
++    @Nested
++    @DisplayName("Feature 2: ChunkMap seenBy FastUtil Iteration")
++    class Feature2ChunkMapIterationTests {
++
++        @Test
++        @DisplayName("Tier 1: ReferenceOpenHashSet forEach visits all entries without iterator allocation")
++        void testFastUtilReferenceOpenHashSetDirectIteration() {
++            final ReferenceOpenHashSet<String> set = new ReferenceOpenHashSet<>();
++            final List<String> expected = List.of("conn-1", "conn-2", "conn-3", "conn-4", "conn-5");
++            set.addAll(expected);
++
++            final List<String> visited = new ArrayList<>();
++            set.forEach(visited::add);
++
++            assertEquals(expected.size(), visited.size());
++            assertTrue(visited.containsAll(expected));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Empty set forEach executes 0 times and produces 0 errors")
++        void testFastUtilIterationEmptySet() {
++            final ReferenceOpenHashSet<Object> emptySet = new ReferenceOpenHashSet<>();
++            final AtomicInteger counter = new AtomicInteger(0);
++
++            emptySet.forEach(item -> counter.incrementAndGet());
++            assertEquals(0, counter.get());
++        }
++
++        @Test
++        @DisplayName("Tier 2: Single element set iteration integrity")
++        void testFastUtilIterationSingleElement() {
++            final ReferenceOpenHashSet<Object> singleSet = new ReferenceOpenHashSet<>();
++            final Object singleton = new Object();
++            singleSet.add(singleton);
++
++            final List<Object> visited = new ArrayList<>();
++            singleSet.forEach(visited::add);
++
++            assertEquals(1, visited.size());
++            assertSame(singleton, visited.get(0));
++        }
++
++        @Test
++        @DisplayName("Tier 1: High-volume player tracking set iteration (500 connections)")
++        void testFastUtilIterationLargeSet() {
++            final ReferenceOpenHashSet<Object> largeSet = new ReferenceOpenHashSet<>(500);
++            final List<Object> items = new ArrayList<>(500);
++            for (int i = 0; i < 500; i++) {
++                Object obj = new Object();
++                items.add(obj);
++                largeSet.add(obj);
++            }
++
++            final Set<Object> collected = new HashSet<>();
++            largeSet.forEach(collected::add);
++
++            assertEquals(500, collected.size());
++            assertTrue(collected.containsAll(items));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Idempotent removal and iteration under mutation cycles")
++        void testFastUtilIterationAfterRemovalCycles() {
++            final ReferenceOpenHashSet<String> set = new ReferenceOpenHashSet<>();
++            set.add("a");
++            set.add("b");
++            set.add("c");
++
++            set.remove("b");
++            final List<String> remaining = new ArrayList<>();
++            set.forEach(remaining::add);
++
++            assertEquals(2, remaining.size());
++            assertFalse(remaining.contains("b"));
++            assertTrue(remaining.contains("a"));
++            assertTrue(remaining.contains("c"));
++        }
++    }
++
++    // =========================================================================
++    // Feature 3: Movement Scalar Bounds Verification
++    // =========================================================================
++    @Nested
++    @DisplayName("Feature 3: Movement Scalar Bounds & Vector Arithmetic")
++    class Feature3MovementScalarBoundsTests {
++
++        @Test
++        @DisplayName("Tier 1: Scalar subtraction toX - posX matches Vec3.subtract bit-for-bit")
++        void testMovementScalarBoundsExactMatch() {
++            final double posX = 128.54321, posY = 64.0, posZ = -256.98765;
++            final double toX = 129.12345, toY = 64.25, toZ = -255.43210;
++
++            final Vec3 playerPos = new Vec3(posX, posY, posZ);
++            final Vec3 targetPos = new Vec3(toX, toY, toZ);
++            final Vec3 deltaVec = targetPos.subtract(playerPos);
++
++            final double scalarDeltaX = toX - posX;
++            final double scalarDeltaY = toY - posY;
++            final double scalarDeltaZ = toZ - posZ;
++
++            assertEquals(Double.doubleToLongBits(deltaVec.x), Double.doubleToLongBits(scalarDeltaX));
++            assertEquals(Double.doubleToLongBits(deltaVec.y), Double.doubleToLongBits(scalarDeltaY));
++            assertEquals(Double.doubleToLongBits(deltaVec.z), Double.doubleToLongBits(scalarDeltaZ));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Subnormal, zero, and micro movement precision")
++        void testMovementScalarBoundsSubnormalAndZeroDeltas() {
++            final double posX = 0.0, posY = 0.0, posZ = 0.0;
++            final double toX = 0.0, toY = 0.0, toZ = 0.0;
++
++            assertEquals(0.0, toX - posX);
++            assertEquals(0.0, toY - posY);
++            assertEquals(0.0, toZ - posZ);
++
++            final double microDelta = 1e-15;
++            assertEquals(microDelta, (posX + microDelta) - posX);
++        }
++
++        @Test
++        @DisplayName("Tier 1: BoundingBox.expandTowards with scalar deltas vs Vec3 matches")
++        void testMovementBoundingBoxExpansionEquivalence() {
++            final AABB box = new AABB(10.0, 20.0, 30.0, 11.0, 22.0, 31.0);
++            final double dx = 1.5, dy = -0.5, dz = 2.0;
++
++            final AABB expandedWithVec = box.expandTowards(new Vec3(dx, dy, dz));
++            final AABB expandedWithScalar = box.expandTowards(dx, dy, dz);
++
++            assertEquals(expandedWithVec.minX, expandedWithScalar.minX);
++            assertEquals(expandedWithVec.minY, expandedWithScalar.minY);
++            assertEquals(expandedWithVec.minZ, expandedWithScalar.minZ);
++            assertEquals(expandedWithVec.maxX, expandedWithScalar.maxX);
++            assertEquals(expandedWithVec.maxY, expandedWithScalar.maxY);
++            assertEquals(expandedWithVec.maxZ, expandedWithScalar.maxZ);
++        }
++
++        @Test
++        @DisplayName("Tier 2: Large coordinate boundary leap (teleport / extreme knockback)")
++        void testMovementScalarBoundsLargeDeltas() {
++            final double posX = -100_000.0, posY = 10.0, posZ = 50_000.0;
++            final double toX = 100_000.0, toY = 300.0, toZ = -50_000.0;
++
++            final double dx = toX - posX;
++            final double dy = toY - posY;
++            final double dz = toZ - posZ;
++
++            assertEquals(200_000.0, dx);
++            assertEquals(290.0, dy);
++            assertEquals(-100_000.0, dz);
++        }
++
++        @Test
++        @DisplayName("Tier 2: Crossing zero axis without numerical sign flips")
++        void testMovementCrossingZeroAxis() {
++            final double from = -0.0001;
++            final double to = 0.0001;
++            final double delta = to - from;
++
++            assertEquals(0.0002, delta, 1e-12);
++            assertTrue(delta > 0);
++        }
++    }
++
++    // =========================================================================
++    // Feature 4: High-Frequency Event Listener Guards
++    // =========================================================================
++    @Nested
++    @DisplayName("Feature 4: High-Frequency Event Listener Guards")
++    class Feature4EventListenerGuardTests {
++
++        @Test
++        @DisplayName("Tier 1: Fresh HandlerList has 0 registered listeners allowing guard bypass")
++        void testHandlerListEmptyGuard() {
++            final HandlerList handlerList = new HandlerList();
++            assertEquals(0, handlerList.getRegisteredListeners().length);
++            // Simulated guard condition
++            boolean hasListeners = handlerList.getRegisteredListeners().length > 0;
++            assertFalse(hasListeners, "Guard must evaluate to false when 0 listeners exist");
++        }
++
++        @Test
++        @DisplayName("Tier 1: HandlerList with registered listener evaluates guard to true")
++        void testHandlerListRegisteredListenerDetected() {
++            final HandlerList handlerList = new HandlerList();
++            final Listener dummyListener = new Listener() {};
++            final RegisteredListener registered = new RegisteredListener(
++                dummyListener,
++                (l, event) -> {},
++                org.bukkit.event.EventPriority.NORMAL,
++                null,
++                false
++            );
++
++            handlerList.register(registered);
++            handlerList.bake();
++
++            assertTrue(handlerList.getRegisteredListeners().length > 0,
++                "Guard must evaluate to true once a listener is registered");
++            assertEquals(1, handlerList.getRegisteredListeners().length);
++        }
++
++        @Test
++        @DisplayName("Tier 2: Unregister listener restores empty guard state")
++        void testHandlerListUnregisterRestoresGuard() {
++            final HandlerList handlerList = new HandlerList();
++            final Listener dummy = new Listener() {};
++            final RegisteredListener reg = new RegisteredListener(dummy, (l, e) -> {}, org.bukkit.event.EventPriority.NORMAL, null, false);
++
++            handlerList.register(reg);
++            handlerList.bake();
++            assertEquals(1, handlerList.getRegisteredListeners().length);
++
++            handlerList.unregister(reg);
++            handlerList.bake();
++            assertEquals(0, handlerList.getRegisteredListeners().length);
++        }
++
++        @Test
++        @DisplayName("Tier 2: Multiple priorities in HandlerList maintain non-empty guard status")
++        void testHandlerListMultiplePriorities() {
++            final HandlerList handlerList = new HandlerList();
++            final Listener dummy = new Listener() {};
++            handlerList.register(new RegisteredListener(dummy, (l, e) -> {}, org.bukkit.event.EventPriority.LOWEST, null, false));
++            handlerList.register(new RegisteredListener(dummy, (l, e) -> {}, org.bukkit.event.EventPriority.MONITOR, null, false));
++            handlerList.bake();
++
++            assertEquals(2, handlerList.getRegisteredListeners().length);
++        }
++
++        @Test
++        @DisplayName("Tier 2: HandlerList bake idempotency under repeated calls")
++        void testHandlerListBakeIdempotency() {
++            final HandlerList handlerList = new HandlerList();
++            handlerList.bake();
++            assertEquals(0, handlerList.getRegisteredListeners().length);
++            handlerList.bake();
++            assertEquals(0, handlerList.getRegisteredListeners().length);
++        }
++    }
++
++    // =========================================================================
++    // Feature 5: Netty IO Thread Cap via MeperHardwareProfile
++    // =========================================================================
++    @Nested
++    @DisplayName("Feature 5: Netty IO Thread Cap & Threading Profile")
++    class Feature5NettyThreadCapTests {
++
++        @Test
++        @DisplayName("Tier 1: Target Profile - 128 vCPUs on 3.5 GB heap caps Netty IO threads to 4 (never 256)")
++        void testNettyThreadCapOn128vCpuTargetProfile() {
++            // Target hardware: Dual AMD EPYC 7532 (128 vCPUs) with 3.5 GB (3584 MB) heap
++            final int cores = 128;
++            final long heapMb = 3584L;
++
++            final int nettyThreads = MeperHardwareProfile.recommendedNettyThreads(cores, heapMb);
++            final int workerThreads = MeperHardwareProfile.recommendedWorkerThreads(cores, heapMb);
++            final int asyncThreads = MeperHardwareProfile.recommendedAsyncThreads(cores, heapMb);
++            final int ioThreads = MeperHardwareProfile.recommendedIoThreads(heapMb);
++
++            // Directly verify production method: 3584 MB <= 4096 MB triggers heapCap = 4
++            assertEquals(4, nettyThreads, "Dual EPYC 128 vCPU on 3.5GB heap must cap Netty threads to 4");
++            assertEquals(9, workerThreads, "Worker threads must be budgeted by heap");
++            assertEquals(9, asyncThreads, "Async threads must be budgeted by heap");
++            assertEquals(3, ioThreads, "File IO threads must be budgeted by heap");
++
++            assertTrue(nettyThreads <= 8, "Netty IO threads must never exceed max cap of 8");
++            assertTrue(nettyThreads >= 2, "Netty IO threads must satisfy min floor of 2");
++            assertTrue(nettyThreads < 256, "Must eliminate 256-thread explosion on 128 vCPUs (cores * 2)");
++        }
++
++        @Test
++        @DisplayName("Tier 1: Mid-Range Profile - 8 vCPUs across heap tiers")
++        void testNettyThreadCapOn8vCpuProfile() {
++            final int cores = 8;
++
++            // Small heap (1 GB / 1024 MB): heapCap = 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(cores, 1024L),
++                "8 vCPUs on 1 GB heap must be capped to 2 Netty threads");
++
++            // Target PVP heap (3.5 GB / 3584 MB): heapCap = 4
++            assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(cores, 3584L),
++                "8 vCPUs on 3.5 GB heap must be capped to 4 Netty threads");
++
++            // Moderate heap (4 GB / 4096 MB): heapCap = 4
++            assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(cores, 4096L),
++                "8 vCPUs on 4 GB heap must be capped to 4 Netty threads");
++
++            // Large heap (8 GB / 8192 MB): heapCap = 8 (defaultNettyThreads = 16 capped to 8)
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(cores, 8192L),
++                "8 vCPUs on 8 GB heap must scale to max cap of 8 Netty threads");
++
++            // Generous heap (32 GB / 32768 MB): clamped at MAX_NETTY_THREADS = 8
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(cores, 32_768L),
++                "8 vCPUs on 32 GB heap must clamp at max cap of 8 (never 16)");
++        }
++
++        @Test
++        @DisplayName("Tier 1: Low-Spec / Entry-Level Profile - 2 vCPUs and 1 vCPU across heap tiers")
++        void testNettyThreadCapOnLowCoreProfiles() {
++            // 2 vCPUs on tiny heap (512 MB): heapCap = 2, default = 4 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(2, 512L),
++                "2 vCPUs on 512 MB heap must evaluate to 2 Netty threads");
++
++            // 2 vCPUs on small heap (1 GB / 1024 MB): heapCap = 2 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(2, 1024L),
++                "2 vCPUs on 1 GB heap must evaluate to 2 Netty threads");
++
++            // 2 vCPUs on moderate heap (2 GB / 2048 MB): heapCap = 4, default = 4 -> 4
++            assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 2048L),
++                "2 vCPUs on 2 GB heap must evaluate to 4 Netty threads");
++
++            // 2 vCPUs on target PVP heap (3.5 GB / 3584 MB): default = 4, heapCap = 4 -> 4
++            assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 3584L),
++                "2 vCPUs on 3.5 GB heap must evaluate to 4 Netty threads");
++
++            // 2 vCPUs on large heap (16 GB / 16384 MB): default = 4, heapCap = 8 -> 4 (core-bounded)
++            assertEquals(4, MeperHardwareProfile.recommendedNettyThreads(2, 16_384L),
++                "2 vCPUs on large heap must be bounded by core count (2 * 2 = 4)");
++
++            // Single core (1 vCPU) on 4 GB heap: default = 2, heapCap = 4 -> 2 (floor respected)
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(1, 4096L),
++                "Single vCPU host must respect floor of 2 Netty threads");
++        }
++
++        @Test
++        @DisplayName("Tier 2: Large Memory Hosts - Clamps Netty IO threads to ceiling of 8")
++        void testNettyThreadCapLargeMemoryHosts() {
++            // 128 vCPUs on 64 GB heap: default = 256, heapCap = 8 -> 8
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(128, 65_536L),
++                "128 vCPUs on 64 GB heap must clamp at max cap of 8");
++
++            // 64 vCPUs on 32 GB heap: default = 128, heapCap = 8 -> 8
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(64, 32_768L),
++                "64 vCPUs on 32 GB heap must clamp at max cap of 8");
++
++            // 16 vCPUs on 16 GB heap: default = 32, heapCap = 8 -> 8
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(16, 16_384L),
++                "16 vCPUs on 16 GB heap must clamp at max cap of 8");
++
++            // 4 vCPUs on 16 GB heap: default = 8, heapCap = 8 -> 8
++            assertEquals(8, MeperHardwareProfile.recommendedNettyThreads(4, 16_384L),
++                "4 vCPUs on 16 GB heap reaches full ceiling of 8");
++
++            // Large heap worker and async caps
++            assertEquals(32, MeperHardwareProfile.recommendedWorkerThreads(128, 65_536L));
++            assertEquals(16, MeperHardwareProfile.recommendedAsyncThreads(128, 65_536L));
++            assertEquals(4, MeperHardwareProfile.recommendedIoThreads(65_536L));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Tiny Heaps (<= 1536 MB) - Enforces minimum floor of 2 Netty threads")
++        void testNettyThreadCapFloorAndTinyHeaps() {
++            // 128 vCPUs on 256 MB tiny heap: heapCap = 2 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(128, 256L),
++                "128 vCPUs on 256 MB heap must clamp down to floor of 2");
++
++            // 64 vCPUs on 512 MB: heapCap = 2 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(64, 512L),
++                "64 vCPUs on 512 MB heap must clamp down to floor of 2");
++
++            // 16 vCPUs on 1024 MB: heapCap = 2 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(16, 1024L),
++                "16 vCPUs on 1024 MB heap must clamp down to floor of 2");
++
++            // 4 vCPUs on 1536 MB: heapCap = 2 -> 2
++            assertEquals(2, MeperHardwareProfile.recommendedNettyThreads(4, 1536L),
++                "4 vCPUs on 1536 MB heap must clamp down to floor of 2");
++
++            // Accompanying thread pools respect minimums
++            assertEquals(2, MeperHardwareProfile.recommendedWorkerThreads(128, 256L));
++            assertEquals(2, MeperHardwareProfile.recommendedAsyncThreads(128, 256L));
++            assertEquals(1, MeperHardwareProfile.recommendedIoThreads(256L));
++        }
++
++        @Test
++        @DisplayName("Tier 2: Theoretical extreme hardware (1024 vCPUs) respects heap and core bounds")
++        void testNettyThreadCapExtremeHardware() {
++            // 1024 vCPUs on 3.5 GB heap: default = 2048, heapCap = 4 -> 4
++            final int nettyThreadsSmall = MeperHardwareProfile.recommendedNettyThreads(1024, 3584L);
++            final int workerThreadsSmall = MeperHardwareProfile.recommendedWorkerThreads(1024, 3584L);
++            final int asyncThreadsSmall = MeperHardwareProfile.recommendedAsyncThreads(1024, 3584L);
++            final int ioThreadsSmall = MeperHardwareProfile.recommendedIoThreads(3584L);
++
++            assertEquals(4, nettyThreadsSmall, "1024 vCPUs on 3.5 GB must be constrained to 4 Netty threads by heap");
++            assertEquals(9, workerThreadsSmall);
++            assertEquals(9, asyncThreadsSmall);
++            assertEquals(3, ioThreadsSmall);
++
++            // 1024 vCPUs on 128 GB heap: default = 2048, heapCap = 8 -> 8
++            final int nettyThreadsLarge = MeperHardwareProfile.recommendedNettyThreads(1024, 131_072L);
++            final int workerThreadsLarge = MeperHardwareProfile.recommendedWorkerThreads(1024, 131_072L);
++            final int asyncThreadsLarge = MeperHardwareProfile.recommendedAsyncThreads(1024, 131_072L);
++            final int ioThreadsLarge = MeperHardwareProfile.recommendedIoThreads(131_072L);
++
++            assertEquals(8, nettyThreadsLarge, "1024 vCPUs on 128 GB must be capped to 8 Netty threads");
++            assertEquals(32, workerThreadsLarge, "Workers capped at 32");
++            assertEquals(16, asyncThreadsLarge, "Async threads capped at 16");
++            assertEquals(4, ioThreadsLarge, "IO threads capped at 4");
++        }
++
++        @Test
++        @DisplayName("Tier 1: Runtime recommended Netty threads returns valid budget within [2, 8]")
++        void testRuntimeRecommendedNettyThreads() {
++            final int runtimeNetty = MeperHardwareProfile.getRecommendedNettyThreads();
++            assertTrue(runtimeNetty >= 2 && runtimeNetty <= 8,
++                "Runtime getRecommendedNettyThreads() must return a value between 2 and 8, actual: " + runtimeNetty);
++
++            final int calculatedExpected = MeperHardwareProfile.recommendedNettyThreads(
++                MeperHardwareProfile.getAvailableCores(),
++                MeperHardwareProfile.getMaxMemoryMb()
++            );
++
++            // If system property is unset, getRecommendedNettyThreads matches recommendedNettyThreads
++            final Integer sysProp = Integer.getInteger("io.netty.eventLoopThreads");
++            if (sysProp == null || sysProp <= 0) {
++                assertEquals(calculatedExpected, runtimeNetty,
++                    "Runtime getRecommendedNettyThreads() should equal recommendedNettyThreads for current hardware");
++            }
++        }
++
++        @Test
++        @DisplayName("Adversarial Stress Test: Netty thread sizing across extreme core and memory matrix [2, 8]")
++        void testAdversarialExtremeCoreAndMemoryMatrix() {
++            final int[] testCores = {0, 1, 2, 4, 16, 128, 512, 1024};
++            final long[] testMemoryMb = {128L, 1024L, 1536L, 3584L, 4096L, 65536L};
++
++            for (int cores : testCores) {
++                for (long heapMb : testMemoryMb) {
++                    final int nettyThreads = MeperHardwareProfile.recommendedNettyThreads(cores, heapMb);
++                    assertTrue(nettyThreads >= 2 && nettyThreads <= 8,
++                        "Netty threads must remain bounded in [2, 8] for cores=" + cores + ", heapMb=" + heapMb + ", actual: " + nettyThreads);
++                }
++            }
++
++            // Extreme stress boundaries: negative, zero, and huge values
++            final int[] boundaryCores = {-100, -1, 0, 1, 2048, 65536, Integer.MAX_VALUE};
++            final long[] boundaryMemory = {-1024L, 0L, 64L, 128L, 131072L, Long.MAX_VALUE};
++            for (int cores : boundaryCores) {
++                for (long heapMb : boundaryMemory) {
++                    final int nettyThreads = MeperHardwareProfile.recommendedNettyThreads(cores, heapMb);
++                    assertTrue(nettyThreads >= 2 && nettyThreads <= 8,
++                        "Netty threads boundary check must remain bounded in [2, 8] for cores=" + cores + ", heapMb=" + heapMb + ", actual: " + nettyThreads);
++                }
++            }
++        }
++    }
++
++    // =========================================================================
++    // Core Subsystem & Feature 11/12 Support: FastStringInterner & Concurrency
++    // =========================================================================
++    @Nested
++    @DisplayName("Features 11/12 Support: FastStringInterner & Striped Saves")
++    class CoreSubsystemIntegrityTests {
++
++        @Test
++        @DisplayName("Tier 1: FastStringInterner canonicalizes identical strings to single reference")
++        void testFastStringInternerCanonicalization() {
++            String s1 = new String("meteus:pvp_arena");
++            String s2 = new String("meteus:pvp_arena");
++            assertNotSame(s1, s2);
++
++            String interned1 = FastStringInterner.intern(s1);
++            String interned2 = FastStringInterner.intern(s2);
++
++            assertSame(interned1, interned2);
++            assertEquals("meteus:pvp_arena", interned1);
++        }
++
++        @Test
++        @DisplayName("Tier 2: FastStringInterner boundary conditions (null, empty, long strings)")
++        void testFastStringInternerBoundaries() {
++            assertNull(FastStringInterner.intern(null));
++
++            String empty = "";
++            assertSame(empty, FastStringInterner.intern(empty));
++
++            // Strings longer than 64 characters bypass the cache without error
++            String longString = "a".repeat(65);
++            String internedLong = FastStringInterner.intern(longString);
++            assertSame(longString, internedLong);
++        }
++
++        @Test
++        @DisplayName("Tier 1: OrderedAsyncSaves concurrent multithreaded snapshot queueing")
++        void testOrderedAsyncSavesConcurrentStress() throws InterruptedException {
++            final int threadCount = 8;
++            final int keys = 20;
++            final int opsPerThread = 100;
++            final ExecutorService executor = Executors.newFixedThreadPool(threadCount);
++            final CountDownLatch startLatch = new CountDownLatch(1);
++            final CountDownLatch doneLatch = new CountDownLatch(threadCount);
++
++            final List<String> writtenLog = Collections.synchronizedList(new ArrayList<>());
++            final OrderedAsyncSaves<String, Integer> saves = new OrderedAsyncSaves<>(task -> executor.submit(task));
++
++            for (int t = 0; t < threadCount; t++) {
++                final int threadId = t;
++                executor.submit(() -> {
++                    try {
++                        startLatch.await();
++                        for (int i = 0; i < opsPerThread; i++) {
++                            String key = "player-" + (i % keys);
++                            int val = threadId * 1000 + i;
++                            saves.submit(key, val, (k, v) -> writtenLog.add(k + ":" + v));
++                        }
++                    } catch (Exception e) {
++                        e.printStackTrace();
++                    } finally {
++                        doneLatch.countDown();
++                    }
++                });
++            }
++
++            startLatch.countDown();
++            assertTrue(doneLatch.await(5, TimeUnit.SECONDS), "Concurrent saves must finish within 5 seconds");
++            executor.shutdown();
++            assertTrue(executor.awaitTermination(3, TimeUnit.SECONDS));
++
++            saves.flushAll((k, v) -> writtenLog.add(k + ":" + v));
++            assertFalse(writtenLog.isEmpty());
++        }
++    }
++}

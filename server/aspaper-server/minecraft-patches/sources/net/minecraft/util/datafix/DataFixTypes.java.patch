@@ -1,0 +1,26 @@
+--- a/net/minecraft/util/datafix/DataFixTypes.java
++++ b/net/minecraft/util/datafix/DataFixTypes.java
+@@ -68,6 +_,11 @@
+     }
+ 
+     public <T> Dynamic<T> update(DataFixer fixer, Dynamic<T> input, int version, int newVersion) {
++        // MEPER start - skip DFU wrapping and dispatch when data is already on current/newer version
++        if (version >= newVersion) {
++            return input;
++        }
++        // MEPER end
+         return fixer.update(this.type, input, version, newVersion);
+     }
+ 
+@@ -76,6 +_,11 @@
+     }
+ 
+     public CompoundTag update(DataFixer fixer, CompoundTag tag, int version, int newVersion) {
++        // MEPER start - skip NbtOps Dynamic allocation and DFU dispatch when version >= newVersion
++        if (version >= newVersion) {
++            return tag;
++        }
++        // MEPER end
+         return (CompoundTag)this.update(fixer, new Dynamic<>(NbtOps.INSTANCE, tag), version, newVersion).getValue();
+     }
+ 

@@ -1,0 +1,26 @@
+--- a/net/minecraft/world/level/levelgen/structure/structures/ShipwreckPieces.java
++++ b/net/minecraft/world/level/levelgen/structure/structures/ShipwreckPieces.java
+@@ -148,7 +_,7 @@
+             } else {
+                 int i = level.getMaxY() + 1;
+                 int i1 = 0;
+-                Vec3i size = this.template.getSize();
++                Vec3i size = this.template().getSize(); // MEPER - lazily loaded
+                 Heightmap.Types types = this.isBeached ? Heightmap.Types.WORLD_SURFACE_WG : Heightmap.Types.OCEAN_FLOOR_WG;
+                 int i2 = size.getX() * size.getZ();
+                 if (i2 == 0) {
+@@ -171,12 +_,12 @@
+         }
+ 
+         public boolean isTooBigToFitInWorldGenRegion() {
+-            Vec3i size = this.template.getSize();
++            Vec3i size = this.template().getSize();
+             return size.getX() > 32 || size.getY() > 32;
+         }
+ 
+         public int calculateBeachedPosition(int maxHeight, RandomSource random) {
+-            return maxHeight - this.template.getSize().getY() / 2 - random.nextInt(3);
++            return maxHeight - this.template().getSize().getY() / 2 - random.nextInt(3);
+         }
+ 
+         public void adjustPositionHeight(int height) {

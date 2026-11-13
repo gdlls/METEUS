@@ -1,0 +1,207 @@
+--- a/src/main/java/io/papermc/paper/util/ObfHelper.java
++++ b/src/main/java/io/papermc/paper/util/ObfHelper.java
+@@ -87,45 +_,42 @@
+             final IMappingFile mappings = IMappingFile.load(mappingsInputStream); // Mappings are mojang->spigot
+             final Set<ClassMapping> classes = new HashSet<>();
+ 
+-            final StringPool pool = new StringPool();
++            // MEPER start - member mappings are kept per class as a deflated blob of the same key/value pairs and turned
++            // into maps only when reflection first asks for that class. As strings and maps for all ~7,700 classes they
++            // held ~11 MB for the server's lifetime, while only Spigot-mapped plugins' reflective lookups read them.
++            final java.util.zip.Deflater deflater = new java.util.zip.Deflater(java.util.zip.Deflater.DEFAULT_COMPRESSION);
++            try {
+             for (final IMappingFile.IClass cls : mappings.getClasses()) {
+-                final Map<String, String> methods = new HashMap<>();
+-                final Map<String, String> fields = new HashMap<>();
+-                final Map<String, String> strippedMethods = new HashMap<>();
+-
++                final StringBuilder members = new StringBuilder();
+                 for (final IMappingFile.IMethod methodMapping : cls.getMethods()) {
+-                    methods.put(
+-                            pool.string(methodKey(
+-                                    Objects.requireNonNull(methodMapping.getMapped()),
+-                                    Objects.requireNonNull(methodMapping.getMappedDescriptor())
+-                            )),
+-                            pool.string(Objects.requireNonNull(methodMapping.getOriginal()))
+-                    );
+-
+-                    strippedMethods.put(
+-                            pool.string(pool.string(strippedMethodKey(
+-                                    methodMapping.getMapped(),
+-                                    methodMapping.getDescriptor()
+-                            ))),
+-                            pool.string(methodMapping.getOriginal())
+-                    );
++                    ClassMapping.appendEntry(members, methodKey(
++                            Objects.requireNonNull(methodMapping.getMapped()),
++                            Objects.requireNonNull(methodMapping.getMappedDescriptor())
++                    ), Objects.requireNonNull(methodMapping.getOriginal()));
+                 }
++                members.append(ClassMapping.SECTION);
+                 for (final IMappingFile.IField field : cls.getFields()) {
+-                    fields.put(
+-                            pool.string(field.getMapped()),
+-                            pool.string(field.getOriginal())
+-                    );
++                    ClassMapping.appendEntry(members, field.getMapped(), field.getOriginal());
++                }
++                members.append(ClassMapping.SECTION);
++                for (final IMappingFile.IMethod methodMapping : cls.getMethods()) {
++                    ClassMapping.appendEntry(members, strippedMethodKey(
++                            methodMapping.getMapped(),
++                            methodMapping.getDescriptor()
++                    ), methodMapping.getOriginal());
+                 }
+ 
+                 final ClassMapping map = new ClassMapping(
+                         Objects.requireNonNull(cls.getMapped()).replace('/', '.'),
+                         Objects.requireNonNull(cls.getOriginal()).replace('/', '.'),
+-                        Map.copyOf(methods),
+-                        Map.copyOf(fields),
+-                        Map.copyOf(strippedMethods)
++                        ClassMapping.deflate(deflater, members)
+                 );
+                 classes.add(map);
+             }
++            } finally {
++                deflater.end();
++            }
++            // MEPER end
+ 
+             return Set.copyOf(classes);
+         } catch (final IOException ex) {
+@@ -145,12 +_,126 @@
+         return methodName + methodDescriptor;
+     }
+ 
+-    public record ClassMapping(
+-            String obfName,
+-            String mojangName,
+-            Map<String, String> methodsByObf,
+-            Map<String, String> fieldsByObf,
+-            // obf name with mapped desc to mapped name. return value is excluded from desc as reflection doesn't use it
+-            Map<String, String> strippedMethods
+-    ) {}
++    // MEPER start - was a record holding the three member maps for every class; now the maps are built from a deflated
++    // blob of the same entries on first use (methodsByObf, fieldsByObf and strippedMethods keep their contents and order)
++    public static final class ClassMapping {
++        static final char SECTION = '\u0001';
++        private static final char SEPARATOR = '\u0000';
++
++        private final String obfName;
++        private final String mojangName;
++        private final byte[] members; // deflated UTF-8: methods, SECTION, fields, SECTION, stripped methods; entries "key\0value\0"
++        private final int membersLength; // inflated length
++        private volatile @Nullable Members decoded;
++
++        private record Members(Map<String, String> methodsByObf, Map<String, String> fieldsByObf, Map<String, String> strippedMethods) {}
++
++        ClassMapping(final String obfName, final String mojangName, final byte[] members, final int membersLength) {
++            this.obfName = obfName;
++            this.mojangName = mojangName;
++            this.members = members;
++            this.membersLength = membersLength;
++        }
++
++        private ClassMapping(final String obfName, final String mojangName, final Object[] deflated) {
++            this(obfName, mojangName, (byte[])deflated[0], (Integer)deflated[1]);
++        }
++
++        static void appendEntry(final StringBuilder out, final String key, final String value) {
++            out.append(key).append(SEPARATOR).append(value).append(SEPARATOR);
++        }
++
++        static Object[] deflate(final java.util.zip.Deflater deflater, final CharSequence members) {
++            final byte[] raw = members.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
++            deflater.reset();
++            deflater.setInput(raw);
++            deflater.finish();
++            final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(Math.max(16, raw.length / 3));
++            final byte[] buffer = new byte[8192];
++            while (!deflater.finished()) {
++                final int n = deflater.deflate(buffer);
++                out.write(buffer, 0, n);
++            }
++            return new Object[] {out.toByteArray(), raw.length};
++        }
++
++        public String obfName() {
++            return this.obfName;
++        }
++
++        public String mojangName() {
++            return this.mojangName;
++        }
++
++        public Map<String, String> methodsByObf() {
++            return this.members().methodsByObf();
++        }
++
++        public Map<String, String> fieldsByObf() {
++            return this.members().fieldsByObf();
++        }
++
++        // obf name with mapped desc to mapped name. return value is excluded from desc as reflection doesn't use it
++        public Map<String, String> strippedMethods() {
++            return this.members().strippedMethods();
++        }
++
++        private Members members() {
++            Members decoded = this.decoded;
++            if (decoded == null) {
++                synchronized (this) {
++                    decoded = this.decoded;
++                    if (decoded == null) {
++                        decoded = this.decode();
++                        this.decoded = decoded;
++                    }
++                }
++            }
++            return decoded;
++        }
++
++        private Members decode() {
++            final byte[] raw = new byte[this.membersLength];
++            final java.util.zip.Inflater inflater = new java.util.zip.Inflater();
++            try {
++                inflater.setInput(this.members);
++                int off = 0;
++                while (off < raw.length) {
++                    final int n = inflater.inflate(raw, off, raw.length - off);
++                    if (n == 0 && (inflater.finished() || inflater.needsInput())) {
++                        break;
++                    }
++                    off += n;
++                }
++            } catch (final java.util.zip.DataFormatException ex) {
++                throw new IllegalStateException("Corrupt member mappings for " + this.mojangName, ex);
++            } finally {
++                inflater.end();
++            }
++            final String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
++            final String[] sections = text.split(String.valueOf(SECTION), -1);
++            return new Members(parse(sections[0]), parse(sections[1]), parse(sections[2]));
++        }
++
++        private static Map<String, String> parse(final String section) {
++            if (section.isEmpty()) {
++                return Map.of();
++            }
++            final Map<String, String> map = new HashMap<>();
++            int start = 0;
++            while (start < section.length()) {
++                final int keyEnd = section.indexOf(SEPARATOR, start);
++                final int valueEnd = section.indexOf(SEPARATOR, keyEnd + 1);
++                map.put(section.substring(start, keyEnd), section.substring(keyEnd + 1, valueEnd)); // same put order as before
++                start = valueEnd + 1;
++            }
++            return Map.copyOf(map);
++        }
++
++        @Override
++        public String toString() {
++            return "ClassMapping[obfName=" + this.obfName + ", mojangName=" + this.mojangName + "]";
++        }
++    }
++    // MEPER end
+ }

@@ -1,0 +1,35 @@
+--- a/net/minecraft/server/Bootstrap.java
++++ b/net/minecraft/server/Bootstrap.java
+@@ -67,30 +_,8 @@
+                 // CraftBukkit start
+                 // TODO Check what of this is needed, maybe report it to Mojira. if deemed relevant, move to the respective classes
+                 //  Used in CraftLegacy
+-                for (int i = 0; i <= 15; i++) {
+-                    net.minecraft.util.datafix.fixes.BlockStateData.register(
+-                        1008 + i,
+-                        new com.mojang.serialization.Dynamic<>(com.mojang.serialization.JavaOps.INSTANCE, java.util.Map.of(
+-                            "Name", "minecraft:oak_sign",
+-                            "Properties", java.util.Map.of("rotation", String.valueOf(i))
+-                        )).convert(net.minecraft.nbt.NbtOps.INSTANCE),
+-                        new com.mojang.serialization.Dynamic<>(com.mojang.serialization.JavaOps.INSTANCE, java.util.Map.of(
+-                            "Name", "minecraft:standing_sign",
+-                            "Properties", java.util.Map.of("rotation", String.valueOf(i))
+-                        )).convert(net.minecraft.nbt.NbtOps.INSTANCE)
+-                    );
+-                }
+-
+-                net.minecraft.util.datafix.fixes.BlockStateData.register(1440,
+-                    new com.mojang.serialization.Dynamic<>(com.mojang.serialization.JavaOps.INSTANCE, java.util.Map.of(
+-                        "Name", "minecraft:portal",
+-                        "Properties", java.util.Map.of("axis", "x")
+-                    )).convert(net.minecraft.nbt.NbtOps.INSTANCE),
+-                    new com.mojang.serialization.Dynamic<>(com.mojang.serialization.JavaOps.INSTANCE, java.util.Map.of(
+-                        "Name", "minecraft:portal",
+-                        "Properties", java.util.Map.of("axis", "x")
+-                    )).convert(net.minecraft.nbt.NbtOps.INSTANCE)
+-                );
++                // MEPER - the legacy sign/portal block state registrations moved into BlockStateData's static initializer, so the
++                // pre-1.13 flattening table (~15k NBT tags) is only built when legacy material or 1.12 data conversion uses it
+ 
+                 net.minecraft.util.datafix.fixes.ItemIdFix.ITEM_NAMES.put(409, "minecraft:prismarine_shard");
+                 net.minecraft.util.datafix.fixes.ItemIdFix.ITEM_NAMES.put(410, "minecraft:prismarine_crystals");

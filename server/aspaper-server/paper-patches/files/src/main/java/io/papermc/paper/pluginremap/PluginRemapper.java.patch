@@ -1,0 +1,11 @@
+--- a/src/main/java/io/papermc/paper/pluginremap/PluginRemapper.java
++++ b/src/main/java/io/papermc/paper/pluginremap/PluginRemapper.java
+@@ -431,7 +_,7 @@
+             4,
+             5L,
+             TimeUnit.SECONDS,
+-            ScalingThreadPool.createUnboundedQueue(),
++            ScalingThreadPool.createQueue(128),
+             new ThreadFactoryBuilder()
+                 .setNameFormat("Paper Plugin Remapper Thread - %1$d")
+                 .setUncaughtExceptionHandler(new DefaultUncaughtExceptionHandlerWithName(LOGGER))

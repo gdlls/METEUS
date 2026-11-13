@@ -1,0 +1,85 @@
+--- a/src/main/java/org/bukkit/craftbukkit/scheduler/CraftAsyncScheduler.java
++++ b/src/main/java/org/bukkit/craftbukkit/scheduler/CraftAsyncScheduler.java
+@@ -26,21 +_,36 @@
+ import com.destroystokyo.paper.ServerSchedulerReportingWrapper;
+ import com.google.common.util.concurrent.ThreadFactoryBuilder;
+ import org.bukkit.plugin.Plugin;
++import org.bukkit.Bukkit;
+ 
+ import java.util.ArrayList;
+ import java.util.Iterator;
+ import java.util.List;
+ import java.util.concurrent.Executor;
++import java.util.concurrent.ArrayBlockingQueue;
+ import java.util.concurrent.Executors;
+-import java.util.concurrent.SynchronousQueue;
++import java.util.concurrent.RejectedExecutionException;
+ import java.util.concurrent.ThreadPoolExecutor;
+ import java.util.concurrent.TimeUnit;
+ 
+ public class CraftAsyncScheduler extends CraftScheduler {
+ 
++    private static final int MAX_QUEUED_ASYNC_TASKS = 2048;
++    private static final java.util.concurrent.atomic.AtomicLong LAST_QUEUE_OVERLOAD_LOG_NANOS = new java.util.concurrent.atomic.AtomicLong();
++
++    // MEPER start - legacy Bukkit async tasks are the hot path for most PvP plugins. Keep the pool
++    // heap-aware instead of creating one thread per concurrent task (the old 4..MAX_VALUE pool
++    // could spawn hundreds of stacks on a 128-core host with a 3.5 GB heap).
++    // MEPER - keep the idle pool small but allow it to grow for bursty plugin I/O. Platform
++    // threads are created lazily (no prestart) and all of them time out after 30s, so a quiet
++    // server pays only for the work it actually runs.
++    private final int coreAsyncThreads = Math.max(2, io.papermc.paper.util.MeperHardwareProfile.getRecommendedAsyncThreads());
+     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(
+-            4, Integer.MAX_VALUE, 30L, TimeUnit.SECONDS, new SynchronousQueue<>(),
+-            new ThreadFactoryBuilder().setNameFormat("Craft Scheduler Thread - %1$d").build());
++        this.coreAsyncThreads,
++        Math.min(32, this.coreAsyncThreads * 2),
++        30L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_QUEUED_ASYNC_TASKS),
++        new ThreadFactoryBuilder().setNameFormat("Craft Scheduler Thread - %1$d").build());
++    // MEPER end
+     private final Executor management = Executors.newSingleThreadExecutor(new ThreadFactoryBuilder()
+             .setNameFormat("Craft Async Scheduler Management Thread").build());
+     private final List<CraftTask> temp = new ArrayList<>();
+@@ -48,7 +_,6 @@
+     CraftAsyncScheduler() {
+         super(true);
+         executor.allowCoreThreadTimeOut(true);
+-        executor.prestartAllCoreThreads();
+     }
+ 
+     @Override
+@@ -93,8 +_,32 @@
+     private boolean executeTask(CraftTask task) {
+         if (isValid(task)) {
+             this.runners.put(task.getTaskId(), task);
+-            this.executor.execute(new ServerSchedulerReportingWrapper(task));
+-            return true;
++            try {
++                this.executor.execute(new ServerSchedulerReportingWrapper(task));
++                return true;
++            } catch (RejectedExecutionException overloaded) {
++                // A repeating task is retried at its normal period by runTasks. Defer one-shot
++                // work by one tick so queue saturation never silently drops plugin tasks.
++                if (task.getPeriod() > 0) {
++                    return true;
++                }
++                this.runners.remove(task.getTaskId(), task);
++                if (!this.executor.isShutdown() && isValid(task)) {
++                    task.setNextRun(this.currentTick + 1);
++                    this.pending.add(task);
++                    long now = System.nanoTime();
++                    long previous = LAST_QUEUE_OVERLOAD_LOG_NANOS.get();
++                    if (now - previous >= TimeUnit.SECONDS.toNanos(30)
++                            && LAST_QUEUE_OVERLOAD_LOG_NANOS.compareAndSet(previous, now)) {
++                        Plugin owner = task.getOwner();
++                        Bukkit.getLogger().warning("[MEPER] Async scheduler is saturated; deferring plugin tasks by one tick (queue capacity "
++                                + MAX_QUEUED_ASYNC_TASKS + ", latest owner " + (owner != null ? owner.getName() : "unknown") + ").");
++                    }
++                } else {
++                    task.cancel0();
++                }
++                return false;
++            }
+         }
+         return false;
+     }

@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/level/levelgen/structure/structures/NetherFortressStructure.java
++++ b/net/minecraft/world/level/levelgen/structure/structures/NetherFortressStructure.java
+@@ -34,7 +_,19 @@
+         return Optional.of(new Structure.GenerationStub(blockPos, structurePiecesBuilder -> generatePieces(structurePiecesBuilder, context)));
+     }
+ 
++    // MEPER start - ported from Moonrise be446a321: NetherFortressPieces keeps its piece weights and their place counts in
++    // static arrays shared by every fortress, while STRUCTURE_STARTS runs on several chunk workers at once, so fortresses
++    // generating together sealed off early or extended abnormally. Fortresses are serialised with each other only.
++    private static final Object MEPER_GENERATION_LOCK = new Object();
++
+     private static void generatePieces(StructurePiecesBuilder builder, Structure.GenerationContext context) {
++        synchronized (MEPER_GENERATION_LOCK) {
++            meper$generatePieces(builder, context);
++        }
++    }
++
++    private static void meper$generatePieces(StructurePiecesBuilder builder, Structure.GenerationContext context) {
++    // MEPER end
+         NetherFortressPieces.StartPiece startPiece = new NetherFortressPieces.StartPiece(
+             context.random(), context.chunkPos().getBlockX(2), context.chunkPos().getBlockZ(2)
+         );

@@ -1,0 +1,29 @@
+--- a/net/minecraft/world/level/block/entity/TickingBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/TickingBlockEntity.java
+@@ -10,4 +_,26 @@
+     BlockPos getPos();
+ 
+     String getType();
++
++    // MEPER start - 1 if the owning chunk is block-ticking, 0 if not, -1 if this ticker does not know its chunk
++    default int meper$chunkTickState() {
++        return -1;
++    }
++
++    // true if this ticker moved itself to its chunk's parked list because the chunk stopped block ticking
++    default boolean meper$park() {
++        return false;
++    }
++
++    // true if this ticker's block entity is idle and the ticker went to sleep: the level drops it from its ticker list
++    // and BlockEntity#meper$wake re-adds it once something that can end the idle state happens
++    default boolean meper$trySleep() {
++        return false;
++    }
++
++    // clears the sleeping mark; true if this ticker was asleep and is still live, so the caller must re-add it
++    default boolean meper$wakeUp() {
++        return false;
++    }
++    // MEPER end
+ }

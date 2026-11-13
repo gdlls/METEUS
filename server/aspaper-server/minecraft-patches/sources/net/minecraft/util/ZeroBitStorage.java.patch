@@ -1,0 +1,67 @@
+--- a/net/minecraft/util/ZeroBitStorage.java
++++ b/net/minecraft/util/ZeroBitStorage.java
+@@ -6,6 +_,20 @@
+ 
+ public class ZeroBitStorage implements BitStorage {
+     public static final long[] RAW = new long[0];
++    // MEPER start - shared instances for standard sizes
++    public static final ZeroBitStorage INSTANCE_4096 = new ZeroBitStorage(4096);
++    public static final ZeroBitStorage INSTANCE_64 = new ZeroBitStorage(64);
++
++    public static ZeroBitStorage of(final int size) {
++        if (size == 4096) {
++            return INSTANCE_4096;
++        }
++        if (size == 64) {
++            return INSTANCE_64;
++        }
++        return new ZeroBitStorage(size);
++    }
++    // MEPER end - shared instances for standard sizes
+     private final int size;
+ 
+     public ZeroBitStorage(int size) {
+@@ -64,16 +_,37 @@
+     }
+ 
+     // Paper start - block counting
++    private static final it.unimi.dsi.fastutil.shorts.ShortArrayList ENTRIES_4096;
++    private static final it.unimi.dsi.fastutil.shorts.ShortArrayList ENTRIES_64;
++    static {
++        final short[] raw4096 = new short[4096];
++        for (int i = 0; i < 4096; ++i) {
++            raw4096[i] = (short)i;
++        }
++        ENTRIES_4096 = it.unimi.dsi.fastutil.shorts.ShortArrayList.wrap(raw4096, 4096);
++
++        final short[] raw64 = new short[64];
++        for (int i = 0; i < 64; ++i) {
++            raw64[i] = (short)i;
++        }
++        ENTRIES_64 = it.unimi.dsi.fastutil.shorts.ShortArrayList.wrap(raw64, 64);
++    }
++
+     @Override
+     public final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortArrayList> moonrise$countEntries() {
+         final int size = this.size;
+-
+-        final short[] raw = new short[size];
+-        for (int i = 0; i < size; ++i) {
+-            raw[i] = (short)i;
++        final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates;
++        if (size == 4096) {
++            coordinates = ENTRIES_4096;
++        } else if (size == 64) {
++            coordinates = ENTRIES_64;
++        } else {
++            final short[] raw = new short[size];
++            for (int i = 0; i < size; ++i) {
++                raw[i] = (short)i;
++            }
++            coordinates = it.unimi.dsi.fastutil.shorts.ShortArrayList.wrap(raw, size);
+         }
+-
+-        final it.unimi.dsi.fastutil.shorts.ShortArrayList coordinates = it.unimi.dsi.fastutil.shorts.ShortArrayList.wrap(raw, size);
+ 
+         final it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortArrayList> ret = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>(1);
+         ret.put(0, coordinates);

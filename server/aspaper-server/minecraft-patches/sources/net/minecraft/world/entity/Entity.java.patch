@@ -13,6 +13,141 @@
      public final RandomSource random = SHARED_RANDOM; // Paper - Share random for entities to make them more random
      public int tickCount;
      private int remainingFireTicks;
+@@ -336,7 +_,10 @@
+     public net.kyori.adventure.util.TriState visualFire = net.kyori.adventure.util.TriState.NOT_SET; // Paper - improve visual fire API
+     private @Nullable BlockState inBlockState = null;
+     public static final int MAX_MOVEMENTS_HANDELED_PER_TICK = 100;
+-    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
++    // MEPER - almost every entity records a single movement segment per tick. Preallocating 100
++    // slots costs ~1 KiB per entity (128 references), which is significant with thousands of
++    // arrows, items and players in dense PvP. Grow only when a tick actually needs more.
++    private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(8);
+     private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
+     private final LongSet visitedBlocks = new LongOpenHashSet();
+     private final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
+@@ -373,6 +_,8 @@
+     public long activatedTick = Integer.MIN_VALUE;
+     public boolean isTemporarilyActive;
+     public long activatedImmunityTick = Integer.MIN_VALUE;
++    public boolean meper$loadedFromDisk; // MEPER - read from saved data: already settled, so no brand-new activation immunity
++    public int meper$moveStamp; // MEPER - changes whenever setPosRaw moves the entity (tracker pair decisions are cached against it)
+ 
+     public void inactiveTick() {
+     }
+@@ -665,7 +_,7 @@
+     public void refreshEntityData(ServerPlayer to) {
+         List<SynchedEntityData.DataValue<?>> list = this.entityData.packAll(); // Paper - Update EVERYTHING not just not default
+ 
+-        if (to.getBukkitEntity().canSee(this.getBukkitEntity())) { // Paper
++        if (to.canSee(this)) { // Paper
+             to.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(this.getId(), list));
+         }
+     }
+@@ -674,7 +_,7 @@
+     // This method should only be used if the data of an entity could have become desynced
+     // due to interactions on the client.
+     public void resendPossiblyDesyncedEntityData(net.minecraft.server.level.ServerPlayer player) {
+-        if (player.getBukkitEntity().canSee(this.getBukkitEntity())) {
++        if (player.canSee(this)) {
+             ServerLevel world = (net.minecraft.server.level.ServerLevel)this.level();
+             net.minecraft.server.level.ChunkMap.TrackedEntity tracker = world == null ? null : world.getChunkSource().chunkMap.entityMap.get(this.getId());
+             if (tracker == null) {
+@@ -689,7 +_,7 @@
+ 
+     // This method allows you to specifically resend certain data accessor keys to the client
+     public void resendPossiblyDesyncedDataValues(List<EntityDataAccessor<?>> keys, ServerPlayer to) {
+-        if (!to.getBukkitEntity().canSee(this.getBukkitEntity())) {
++        if (!to.canSee(this)) {
+             return;
+         }
+ 
+@@ -865,7 +_,7 @@
+         }
+ 
+         if (this instanceof ServerPlayer) this.handlePortal(); // CraftBukkit - Moved up to postTick
+-        if (this.canSpawnSprintParticle()) {
++        if (this.level.isClientSide() && this.canSpawnSprintParticle()) { // MEPER - Level#addParticle does nothing on the server; it only looked up the block below and rolled the random
+             this.spawnSprintParticle();
+         }
+ 
+@@ -912,12 +_,14 @@
+     }
+ 
+     protected void computeSpeed() {
++        final Vec3 position = this.position(); // MEPER
+         if (this.lastKnownPosition == null) {
+-            this.lastKnownPosition = this.position();
++            this.lastKnownPosition = position;
+         }
+ 
+-        this.lastKnownSpeed = this.position().subtract(this.lastKnownPosition);
+-        this.lastKnownPosition = this.position();
++        // MEPER - setPosRaw only replaces the position object when it moves; an unmoved entity reuses the zero vector
++        this.lastKnownSpeed = position == this.lastKnownPosition ? Vec3.ZERO : position.subtract(this.lastKnownPosition);
++        this.lastKnownPosition = position;
+     }
+ 
+     public void setSharedFlagOnFire(boolean isOnFire) {
+@@ -1164,8 +_,15 @@
+             double d = vec3.lengthSqr();
+             if (d > 1.0E-7 || movement.lengthSqr() - d < 1.0E-7) {
+                 if (this.fallDistance != 0.0 && d >= 1.0) {
+-                    double min = Math.min(vec3.length(), 8.0);
+-                    Vec3 vec31 = this.position().add(vec3.normalize().scale(min));
++                    // Leaf start - optimize movement vector normalization
++                    Vec3 vec31;
++                    if (d > 64.0) {
++                        double scale = 8.0 / Math.sqrt(d);
++                        vec31 = this.position().add(vec3.x * scale, vec3.y * scale, vec3.z * scale);
++                    } else {
++                        vec31 = this.position().add(vec3.x, vec3.y, vec3.z);
++                    }
++                    // Leaf end - optimize movement vector normalization
+                     BlockHitResult blockHitResult = this.level()
+                         .clip(new ClipContext(this.position(), vec31, ClipContext.Block.FALLDAMAGE_RESETTING, ClipContext.Fluid.WATER, this));
+                     if (blockHitResult.getType() != HitResult.Type.MISS) {
+@@ -1245,8 +_,17 @@
+                     }
+                 }
+ 
+-                float blockSpeedFactor = this.getBlockSpeedFactor();
+-                this.setDeltaMovement(this.getDeltaMovement().multiply(blockSpeedFactor, 1.0, blockSpeedFactor));
++                // Gale start - skip negligible planar movement multiplication
++                Vec3 oldDeltaMovement = this.getDeltaMovement();
++                if (oldDeltaMovement.x < -1e-6 || oldDeltaMovement.x > 1e-6 || oldDeltaMovement.z < -1e-6 || oldDeltaMovement.z > 1e-6) {
++                    // Gale end - skip negligible planar movement multiplication
++                    float blockSpeedFactor = this.getBlockSpeedFactor();
++                    // Gale start - skip negligible planar movement multiplication
++                    if (blockSpeedFactor < 1 - 1e-6 || blockSpeedFactor > 1 + 1e-6) {
++                        this.setDeltaMovement(oldDeltaMovement.multiply(blockSpeedFactor, 1.0, blockSpeedFactor));
++                    }
++                }
++                // Gale end - skip negligible planar movement multiplication
+                 profilerFiller.pop();
+             }
+         }
+@@ -2292,6 +_,13 @@
+         if (!this.isPassengerOfSameVehicle(entity)) {
+             if (!entity.noPhysics && !this.noPhysics) {
+                 if (this.level.paperConfig().collisions.onlyPlayersCollide && !(entity instanceof ServerPlayer || this instanceof ServerPlayer)) return; // Paper - Collision option for requiring a player participant
++                // Paper start - Prevent push between players who cannot see each other
++                if (this instanceof ServerPlayer thisPlayer && entity instanceof ServerPlayer otherPlayer) {
++                    if (!thisPlayer.canSee(otherPlayer) || !otherPlayer.canSee(thisPlayer)) {
++                        return;
++                    }
++                }
++                // Paper end
+                 double d = entity.getX() - this.getX();
+                 double d1 = entity.getZ() - this.getZ();
+                 double max = Mth.absMax(d, d1);
+@@ -2668,6 +_,7 @@
+     }
+ 
+     public void load(ValueInput input) {
++        this.meper$loadedFromDisk = true; // MEPER
+         try {
+             Vec3 vec3 = input.read("Pos", Vec3.CODEC).orElse(Vec3.ZERO);
+             Vec3 vec31 = input.read("Motion", Vec3.CODEC).orElse(Vec3.ZERO);
 @@ -4740,6 +_,10 @@
      }
  
@@ -40,3 +175,46 @@
  
          // init chunks
          for (int currChunkZ = minChunkZ; currChunkZ <= maxChunkZ; ++currChunkZ) {
+@@ -4792,7 +_,11 @@
+         for (int currX = minBlockX; currX <= maxBlockX; ++currX) {
+             for (int currY = minBlockY; currY <= maxBlockY; ++currY) {
+                 for (int currZ = minBlockZ; currZ <= maxBlockZ; ++currZ) {
+-                    final FluidState fluidState = sections[(currX >> 4) + chunkLenX*(currZ >> 4) + chunkOffset][(currY >> 4) - minSection]
++                    final net.minecraft.world.level.chunk.LevelChunkSection section = sections[(currX >> 4) + chunkLenX*(currZ >> 4) + chunkOffset][(currY >> 4) - minSection]; // MEPER
++                    if (!section.meper$hasFluids()) {
++                        continue; // MEPER - no block of this section holds a fluid
++                    }
++                    final FluidState fluidState = section // MEPER
+                         .states.get((currX & 15) | ((currZ & 15) << 4) | ((currY & 15) << 8)).getFluidState();
+ 
+                     if (fluidState.isEmpty() || !fluidState.is(fluid)) {
+@@ -5035,10 +_,12 @@
+             synchronized (this.posLock) { // Paper - detailed watchdog information
+             this.position = new Vec3(x, y, z);
+             } // Paper - detailed watchdog information
++            ++this.meper$moveStamp; // MEPER
+             int floor = Mth.floor(x);
+             int floor1 = Mth.floor(y);
+             int floor2 = Mth.floor(z);
+-            if (floor != this.blockPosition.getX() || floor1 != this.blockPosition.getY() || floor2 != this.blockPosition.getZ()) {
++            final boolean meperBlockChanged = floor != this.blockPosition.getX() || floor1 != this.blockPosition.getY() || floor2 != this.blockPosition.getZ(); // MEPER - waypoints follow block positions
++            if (meperBlockChanged) { // MEPER
+                 this.blockPosition = new BlockPos(floor, floor1, floor2);
+                 this.inBlockState = null;
+                 if (SectionPos.blockToSectionCoord(floor) != this.chunkPosition.x || SectionPos.blockToSectionCoord(floor2) != this.chunkPosition.z) {
+@@ -5047,13 +_,13 @@
+             }
+ 
+             this.levelCallback.onMove();
+-            if (!this.firstTick && this.level instanceof ServerLevel serverLevel && !this.isRemoved()) {
++            if (meperBlockChanged && !this.firstTick && this.level instanceof ServerLevel serverLevel && !this.isRemoved() && serverLevel.getWaypointManager().meper$locatorBarEnabled) { // MEPER - only block moves, only while the locator bar is on
+                 if (this instanceof WaypointTransmitter waypointTransmitter && waypointTransmitter.isTransmittingWaypoint()) {
+                     serverLevel.getWaypointManager().updateWaypoint(waypointTransmitter);
+                 }
+ 
+                 if (this instanceof ServerPlayer serverPlayer && serverPlayer.isReceivingWaypoints() && serverPlayer.connection != null) {
+-                    serverLevel.getWaypointManager().updatePlayer(serverPlayer);
++                    serverLevel.getWaypointManager().meper$updateMovedReceiver(serverPlayer); // MEPER
+                 }
+             }
+             // Paper start - Fix MC-44654

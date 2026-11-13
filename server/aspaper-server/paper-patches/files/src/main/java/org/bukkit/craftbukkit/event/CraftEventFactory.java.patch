@@ -1,0 +1,18 @@
+--- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
++++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
+@@ -2171,6 +_,15 @@
+     }
+ 
+     public static io.papermc.paper.event.entity.EntityKnockbackEvent callEntityKnockbackEvent(CraftLivingEntity entity, Entity pusher, Entity attacker, io.papermc.paper.event.entity.EntityKnockbackEvent.Cause cause, double force, Vec3 knockback) {
++        if (org.bukkit.event.entity.EntityKnockbackEvent.getHandlerList().getRegisteredListeners().length == 0
++                && io.papermc.paper.event.entity.EntityKnockbackEvent.getHandlerList().getRegisteredListeners().length == 0) {
++            Vector apiKnockback = CraftVector.toBukkit(knockback);
++            if (attacker != null) {
++                return new com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent(entity, attacker.getBukkitEntity(), cause, (float) force, apiKnockback);
++            }
++            return new io.papermc.paper.event.entity.EntityKnockbackEvent(entity, cause, apiKnockback);
++        }
++
+         Vector apiKnockback = CraftVector.toBukkit(knockback);
+ 
+         final Vector currentVelocity = entity.getVelocity();

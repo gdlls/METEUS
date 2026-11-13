@@ -1,0 +1,19 @@
+--- a/src/main/java/ca/spottedleaf/moonrise/common/list/EntityList.java
++++ b/src/main/java/ca/spottedleaf/moonrise/common/list/EntityList.java
+@@ -27,6 +_,16 @@
+         return this.count;
+     }
+ 
++    /** Release the backing array once every entity has been saved or dropped. */
++    public void meperReleaseIfEmpty() {
++        if (this.count != 0) {
++            return;
++        }
++        this.entities = EMPTY_LIST;
++        this.entityToIndex.clear();
++        this.entityToIndex.trim();
++    }
++
+     public boolean contains(final Entity entity) {
+         return this.entityToIndex.containsKey(entity.getId());
+     }

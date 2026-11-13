@@ -1,0 +1,31 @@
+--- a/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
++++ b/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboardManager.java
+@@ -72,6 +_,15 @@
+ 
+         ServerPlayer serverPlayer = player.getHandle();
+ 
++        // MEPER start - Fast per-player scoreboard O(1) packet dispatch: maintain viewer references
++        if (oldBoard instanceof ServerScoreboard oldServerScoreboard) {
++            oldServerScoreboard.removeViewer(serverPlayer);
++        }
++        if (newBoard instanceof ServerScoreboard newServerScoreboard) {
++            newServerScoreboard.addViewer(serverPlayer);
++        }
++        // MEPER end
++
+         // Old objective tracking
+         HashSet<Objective> removed = new HashSet<>();
+         for (net.minecraft.world.scores.DisplaySlot displaySlot : net.minecraft.world.scores.DisplaySlot.values()) { // Paper - clear all display slots
+@@ -93,6 +_,12 @@
+ 
+     // CraftBukkit method
+     public void removePlayer(CraftPlayer player) {
++        // MEPER start - Fast per-player scoreboard O(1) packet dispatch: remove viewer
++        CraftScoreboard override = player.getScoreboardOverride();
++        if (override != null && override.getHandle() instanceof ServerScoreboard ssb) {
++            ssb.removeViewer(player.getHandle());
++        }
++        // MEPER end
+         player.setScoreboardOverride(null);
+     }
+ 

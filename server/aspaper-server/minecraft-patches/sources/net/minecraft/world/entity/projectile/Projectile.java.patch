@@ -1,0 +1,14 @@
+--- a/net/minecraft/world/entity/projectile/Projectile.java
++++ b/net/minecraft/world/entity/projectile/Projectile.java
+@@ -133,6 +_,11 @@
+         Entity owner = this.getOwner();
+         if (owner != null) {
+             AABB aabb = this.getBoundingBox().expandTowards(this.getDeltaMovement()).inflate(1.0);
++            // MEPER start - Fast-path non-riding owner without stream and lambda allocation
++            if (!owner.isPassenger() && !owner.isVehicle()) {
++                return !EntitySelector.CAN_BE_PICKED.test(owner) || !aabb.intersects(owner.getBoundingBox());
++            }
++            // MEPER end
+             return owner.getRootVehicle()
+                 .getSelfAndPassengers()
+                 .filter(EntitySelector.CAN_BE_PICKED)

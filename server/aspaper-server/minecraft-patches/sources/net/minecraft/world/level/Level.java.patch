@@ -1,0 +1,141 @@
+--- a/net/minecraft/world/level/Level.java
++++ b/net/minecraft/world/level/Level.java
+@@ -812,6 +_,14 @@
+      */
+     @Override
+     public Holder<Biome> getNoiseBiome(final int x, final int y, final int z) {
++        // MEPER start - a full chunk holds the same biome sections its proto view (ImposterProtoChunk) forwards to. The
++        // full chunk map is a single lookup; the BIOMES status lookup also reads the holder's ticket level and status
++        // completion. Precipitation, entity rain checks and location triggers all land here for full chunks.
++        final ChunkAccess full = this.moonrise$getFullChunkIfLoaded(x >> 2, z >> 2);
++        if (full != null) {
++            return full.getNoiseBiome(x, y, z);
++        }
++        // MEPER end
+         final ChunkAccess chunk = this.getChunk(x >> 2, z >> 2, ChunkStatus.BIOMES, false);
+ 
+         return chunk != null ? chunk.getNoiseBiome(x, y, z) : this.getUncachedNoiseBiome(x, y, z);
+@@ -888,8 +_,8 @@
+         for (int i = 0, len = entities.size(); i < len; ++i) {
+             Entity entity = entities.get(i);
+ 
+-            if (checkCanSee && source instanceof net.minecraft.server.level.ServerPlayer && entity instanceof net.minecraft.server.level.ServerPlayer
+-                && !((net.minecraft.server.level.ServerPlayer) source).getBukkitEntity().canSee(((net.minecraft.server.level.ServerPlayer) entity).getBukkitEntity())) {
++            if (checkCanSee && source instanceof net.minecraft.server.level.ServerPlayer spSource && entity instanceof net.minecraft.server.level.ServerPlayer spEntity
++                && !spSource.canSee(spEntity)) {
+                 continue;
+             }
+ 
+@@ -1397,32 +_,65 @@
+             this.pendingBlockEntityTickers.clear();
+         }
+ 
++        if (this.blockEntityTickers.isEmpty()) {
++            this.tickingBlockEntities = false;
++            this.spigotConfig.currentPrimedTnt = 0; // Spigot
++            return;
++        }
++
+         // Spigot start
+         boolean runsNormally = this.tickRateManager().runsNormally();
+ 
+         int tickedEntities = 0; // Paper - rewrite chunk system
+-        var toRemove = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<TickingBlockEntity>(); // Paper - Fix MC-117075; use removeAll
+-        toRemove.add(null); // Paper - Fix MC-117075
++        it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<TickingBlockEntity> toRemove = null; // MEPER - lazy allocation for zero-allocation tickBlockEntities
+         for (this.tileTickPosition = 0; this.tileTickPosition < this.blockEntityTickers.size(); this.tileTickPosition++) { // Paper - Disable tick limiters
+             TickingBlockEntity tickingBlockEntity = this.blockEntityTickers.get(this.tileTickPosition);
+             // Spigot end
+-            if (tickingBlockEntity.isRemoved()) {
++            if (tickingBlockEntity == null || tickingBlockEntity.isRemoved()) {
++                if (toRemove == null) {
++                    toRemove = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++                    toRemove.add(null);
++                }
+                 toRemove.add(tickingBlockEntity); // Paper - Fix MC-117075; use removeAll
+-            } else if (runsNormally && this.shouldTickBlocksAt(tickingBlockEntity.getPos())) {
++            } else if (runsNormally && this.meper$shouldTickBlockEntity(tickingBlockEntity)) { // MEPER
+                 tickingBlockEntity.tick();
++                // MEPER start - an idle block entity leaves the list until BlockEntity#meper$wake re-adds it
++                if (tickingBlockEntity.meper$trySleep()) {
++                    if (toRemove == null) {
++                        toRemove = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++                        toRemove.add(null);
++                    }
++                    toRemove.add(tickingBlockEntity);
++                }
++                // MEPER end
+                 // Paper start - rewrite chunk system
+                 if ((++tickedEntities & 7) == 0) {
+                     ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)(Level)(Object)this).moonrise$midTickTasks();
+                 }
+                 // Paper end - rewrite chunk system
++            } else if (runsNormally && tickingBlockEntity.meper$park()) { // MEPER - the chunk re-adds it when it block ticks again
++                if (toRemove == null) {
++                    toRemove = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++                    toRemove.add(null);
++                }
++                toRemove.add(tickingBlockEntity);
+             }
+         }
+-        this.blockEntityTickers.removeAll(toRemove); // Paper - Fix MC-117075
++        if (toRemove != null) {
++            this.blockEntityTickers.removeAll(toRemove); // Paper - Fix MC-117075
++        }
+ 
+         this.tickingBlockEntities = false;
+         this.spigotConfig.currentPrimedTnt = 0; // Spigot
+     }
+ 
++    // MEPER start - block entity tickers bound to a chunk already know whether it is block-ticking
++    private boolean meper$shouldTickBlockEntity(final TickingBlockEntity ticker) {
++        final int state = ticker.meper$chunkTickState();
++        return state >= 0 && this instanceof net.minecraft.server.level.ServerLevel ? state == 1 : this.shouldTickBlocksAt(ticker.getPos());
++    }
++    // MEPER end
++
+     public <T extends Entity> void guardEntityTick(Consumer<T> action, T entity) {
+         try {
+             action.accept(entity);
+@@ -1670,18 +_,19 @@
+         return this.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false);
+     }
+ 
++    // MEPER start - zero-allocation scratch getEntities overload
++    public void getEntities(@Nullable Entity entity, AABB boundingBox, Predicate<? super Entity> predicate, List<Entity> output) {
++        Profiler.get().incrementCounter("getEntities");
++        ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().getEntities(entity, boundingBox, output, predicate);
++        ca.spottedleaf.moonrise.common.PlatformHooks.get().addToGetEntities((Level)(Object)this, entity, boundingBox, predicate, output);
++    }
++    // MEPER end
++
+     @Override
+     public List<Entity> getEntities(@Nullable Entity entity, AABB boundingBox, Predicate<? super Entity> predicate) {
+-        Profiler.get().incrementCounter("getEntities");
+-        List<Entity> list = Lists.newArrayList();
+-
+         // Paper start - rewrite chunk system
+         final List<Entity> ret = new java.util.ArrayList<>();
+-
+-        ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemLevel)this).moonrise$getEntityLookup().getEntities(entity, boundingBox, ret, predicate);
+-
+-        ca.spottedleaf.moonrise.common.PlatformHooks.get().addToGetEntities((Level)(Object)this, entity, boundingBox, predicate, ret);
+-
++        this.getEntities(entity, boundingBox, predicate, ret);
+         return ret;
+         // Paper end - rewrite chunk system
+     }
+@@ -1812,6 +_,13 @@
+ 
+     public List<Entity> getPushableEntities(Entity entity, AABB boundingBox) {
+         return this.getEntities(entity, boundingBox, EntitySelector.pushableBy(entity));
++    }
++
++    public List<Entity> getPushableEntities(Entity entity, AABB boundingBox, int maxCount) {
++        if (maxCount <= 0) return java.util.Collections.emptyList();
++        final List<Entity> ret = new java.util.ArrayList<>(Math.min(maxCount, 16));
++        this.getEntities((EntityTypeTest<Entity, Entity>) null, boundingBox, EntitySelector.pushableBy(entity), ret, maxCount);
++        return ret;
+     }
+ 
+     public abstract @Nullable Entity getEntity(int id);
