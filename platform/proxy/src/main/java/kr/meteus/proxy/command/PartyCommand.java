@@ -23,6 +23,26 @@ public final class PartyCommand {
 
     private final MeteusProxy plugin;
 
+    /** Sub-command names with the Korean and short aliases of the PvP server. */
+    private static final java.util.Map<String, String> ALIASES = FriendCommands.aliases(
+        "create", "생성 만들기 new",
+        "invite", "초대 inv",
+        "accept", "수락 승낙",
+        "deny", "거절 reject",
+        "join", "참가 입장",
+        "leave", "나가기 탈퇴 quit",
+        "kick", "추방 강퇴",
+        "transfer", "위임 leader",
+        "disband", "해산 해체",
+        "public", "공개 open",
+        "private", "비공개 close",
+        "ff", "팀킬",
+        "list", "정보 상태 info 목록",
+        "chat", "채팅",
+        "menu", "메뉴 gui",
+        "battle", "배틀 전투",
+        "help", "도움말 ? 명령어");
+
     public PartyCommand(MeteusProxy plugin) {
         this.plugin = plugin;
     }
@@ -45,7 +65,8 @@ public final class PartyCommand {
                     return;
                 }
                 String arg1 = args.length > 1 ? args[1] : null;
-                switch (args[0].toLowerCase(Locale.ROOT)) {
+                String sub = ALIASES.getOrDefault(args[0].toLowerCase(Locale.ROOT), "");
+                switch (sub) {
                     case "create" -> create(player, arg1);
                     case "invite" -> withName(player, arg1, "/party invite <플레이어>", t -> invite(player, t));
                     case "accept" -> accept(player, arg1);
@@ -60,16 +81,29 @@ public final class PartyCommand {
                     case "transfer" -> withName(player, arg1, "/party transfer <플레이어>", t -> result(player, parties().transfer(player.getUniqueId(), t),
                         () -> notifyParty(player.getUniqueId(), "party.transferred", Messages.arg("name", name(t)))));
                     case "disband" -> disband(player);
-                    case "public" -> parties().of(player.getUniqueId()).ifPresentOrElse(p -> result(player,
-                        parties().setOpen(player.getUniqueId(), !p.open()), () -> notifyParty(player.getUniqueId(), !p.open() ? "party.now-public" : "party.now-private")),
-                        () -> plugin.send(player, "party.not-in-party"));
+                    case "public", "private" -> {
+                        // "public" toggles (as before), "private" closes the party.
+                        parties().of(player.getUniqueId()).ifPresentOrElse(p -> {
+                            boolean open = sub.equals("public") && !p.open();
+                            result(player, parties().setOpen(player.getUniqueId(), open),
+                                () -> notifyParty(player.getUniqueId(), open ? "party.now-public" : "party.now-private"));
+                        }, () -> plugin.send(player, "party.not-in-party"));
+                    }
                     case "ff" -> parties().of(player.getUniqueId()).ifPresentOrElse(p -> result(player,
                         parties().setFriendlyFire(player.getUniqueId(), !p.friendlyFire()),
                         () -> notifyParty(player.getUniqueId(), !p.friendlyFire() ? "party.ff-on" : "party.ff-off")),
                         () -> plugin.send(player, "party.not-in-party"));
                     case "list" -> list(player);
                     case "chat" -> chat(player, Commands.join(args, 1));
-                    default -> plugin.send(player, "common.usage", Messages.arg("usage", "/party <create|invite|accept|join|leave|kick|transfer|disband|public|ff|list|chat>"));
+                    case "menu" -> plugin.openScreen(player, "party");
+                    // Party battles are run by the PvP server: the command goes to the server the player is on.
+                    case "battle" -> player.spoofChatInput("/pb" + (args.length > 1 ? " " + Commands.join(args, 1) : ""));
+                    case "help" -> plugin.send(player, "party.help");
+                    default -> {
+                        // "/party Name" invites that player, as on the PvP server.
+                        if (args.length == 1 && args[0].length() >= 3) withName(player, args[0], "/party invite <플레이어>", t -> invite(player, t));
+                        else plugin.send(player, "party.help");
+                    }
                 }
             }
 

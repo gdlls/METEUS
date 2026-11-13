@@ -317,11 +317,12 @@ public final class FriendMenu extends Menu {
                     }
                 } else {
                     // 파티가 없으면 즉시 만들어 초대한다("클릭 한 번으로 초대").
-                    if (services.parties().partyOf(me) == null) {
+                    // METEUS - on the network the proxy's invite creates the party itself
+                    if (services.parties().partyOf(me) == null && !PartyService.networked()) {
                         services.parties().create(player);
                     }
                     PartyService.Outcome out = services.parties().invite(player, e.name());
-                    player.sendMessage(SocialText.party(partyMessage(out.status(), e.name())));
+                    if (!out.forwarded()) player.sendMessage(SocialText.party(partyMessage(out.status(), e.name())));
                     player.playSound(player, out.success() ? Sound.ENTITY_ITEM_PICKUP : Sound.ENTITY_VILLAGER_NO,
                             0.7f, 1.2f);
                 }

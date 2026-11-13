@@ -146,7 +146,8 @@ public final class ChatService implements Listener {
         }
         Component line = core.text().get("chat.format",
             Messages.styled("prefix", rank == Rank.DEFAULT ? "" : rank.prefix() + " "),
-            Messages.color("namecolor", rank.nameColor()),
+            // Network chat style (from the PvP server): rank tag, white name for ranks, grey for players.
+            Messages.color("namecolor", rank == Rank.DEFAULT ? "<gray>" : "<white>"),
             Messages.arg("name", profile.displayName()),
             Messages.arg("message", raw));
         Component shown = scope == null ? line : scopePrefix.append(line);

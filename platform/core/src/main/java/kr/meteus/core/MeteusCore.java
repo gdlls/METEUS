@@ -35,6 +35,7 @@ public final class MeteusCore extends JavaPlugin {
 
     private Messages text;
     private Database database;
+    private kr.meteus.common.db.DatabaseConfig databaseConfig;
     private PlayerRepository players;
     private PunishmentRepository punishments;
     private SocialRepository social;
@@ -76,6 +77,7 @@ public final class MeteusCore extends JavaPlugin {
         try {
             config = CoreConfig.load(serverFolder);
             text = Messages.load(getClassLoader(), getLogger()::warning, "meteus/lang/ko.properties", "meteus/lang/core.properties");
+            databaseConfig = config.database();
             database = Database.open(config.database(), "meteus-" + Meteus.instance());
             var migrations = Migrator.bundled();
             var applied = database.blocking(c -> Migrator.migrate(c, config.database().schema(), migrations));
@@ -103,6 +105,9 @@ public final class MeteusCore extends JavaPlugin {
         parties = new kr.meteus.core.net.PartyView();
         partyMenu = new kr.meteus.core.ui.PartyMenu(this);
         screens.put("party", partyMenu::open);
+        // /friend without arguments: the network's friend menu (the PvP server registers its plugin's).
+        kr.meteus.core.ui.FriendMenu friendMenu = new kr.meteus.core.ui.FriendMenu(this);
+        screens.put("friends", friendMenu::open);
         worlds = new kr.meteus.core.world.Worlds(this);
         npcs = new kr.meteus.core.world.Npcs(this);
         holograms = new kr.meteus.core.world.Holograms(this);
@@ -221,6 +226,9 @@ public final class MeteusCore extends JavaPlugin {
     public kr.meteus.core.stats.Leaderboards leaderboards() { return leaderboards; }
 
     public kr.meteus.core.parkour.Parkours parkours() { return parkours; }
+
+    /** The network database settings (modules that keep their own tables open their own pool with them). */
+    public kr.meteus.common.db.DatabaseConfig databaseConfig() { return databaseConfig; }
 
     private final java.util.List<java.util.function.Consumer<org.bukkit.entity.Player>> gameLeaveHooks = new java.util.concurrent.CopyOnWriteArrayList<>();
 

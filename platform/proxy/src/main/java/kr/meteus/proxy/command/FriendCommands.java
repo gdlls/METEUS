@@ -16,7 +16,34 @@ import kr.meteus.proxy.MeteusProxy;
 
 /** /friend, /block and /unblock. */
 public final class FriendCommands {
-    private static final List<String> SUBCOMMANDS = List.of("add", "accept", "deny", "remove", "list", "requests");
+    private static final List<String> SUBCOMMANDS = List.of("add", "accept", "deny", "cancel", "remove", "list", "requests",
+        "block", "unblock", "menu", "help");
+
+    /**
+     * Sub-command names with the Korean and short aliases of the PvP server (the network's friend
+     * commands follow the PvP server).
+     */
+    private static final java.util.Map<String, String> ALIASES = aliases(
+        "add", "추가 request 요청",
+        "accept", "수락 a 승낙",
+        "deny", "거절 reject d",
+        "cancel", "취소",
+        "remove", "삭제 delete del",
+        "list", "목록",
+        "requests", "요청목록 받은요청",
+        "block", "차단",
+        "unblock", "해제 차단해제",
+        "menu", "메뉴 gui",
+        "help", "도움말 ? 명령어");
+
+    static java.util.Map<String, String> aliases(String... pairs) {
+        java.util.Map<String, String> map = new java.util.HashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i]);
+            for (String alias : pairs[i + 1].split(" ")) map.put(alias, pairs[i]);
+        }
+        return java.util.Map.copyOf(map);
+    }
     private final MeteusProxy plugin;
 
     public FriendCommands(MeteusProxy plugin) {
@@ -32,24 +59,45 @@ public final class FriendCommands {
                     return;
                 }
                 String[] args = invocation.arguments();
-                String sub = args.length == 0 ? "list" : args[0].toLowerCase(Locale.ROOT);
+                if (args.length == 0) {
+                    plugin.openScreen(player, "friends"); // the server's friend menu (a chat list where there is none)
+                    return;
+                }
+                String typed = args[0].toLowerCase(Locale.ROOT);
+                String sub = ALIASES.get(typed);
+                if (sub == null) {
+                    // "/friend Name" adds that player, as on the PvP server.
+                    if (args.length == 1 && typed.length() >= 3) {
+                        withTarget(player, args[0], FriendCommands.this::add);
+                        return;
+                    }
+                    plugin.send(player, "friend.help");
+                    return;
+                }
                 switch (sub) {
                     case "list" -> list(player);
                     case "requests" -> requests(player);
-                    case "add", "accept", "deny", "remove" -> {
+                    case "menu" -> plugin.openScreen(player, "friends");
+                    case "help" -> plugin.send(player, "friend.help");
+                    case "accept" -> {
+                        if (args.length >= 2) withTarget(player, args[1], FriendCommands.this::accept);
+                        else acceptLatest(player);
+                    }
+                    case "add", "deny", "cancel", "remove", "block", "unblock" -> {
                         if (args.length < 2) {
                             plugin.send(player, "common.usage", Messages.arg("usage", "/friend " + sub + " <플레이어>"));
                             return;
                         }
                         withTarget(player, args[1], switch (sub) {
                             case "add" -> FriendCommands.this::add;
-                            case "accept" -> FriendCommands.this::accept;
                             case "deny" -> FriendCommands.this::deny;
+                            case "cancel" -> FriendCommands.this::cancel;
+                            case "block" -> FriendCommands.this::block;
+                            case "unblock" -> FriendCommands.this::unblock;
                             default -> FriendCommands.this::remove;
                         });
                     }
-                    default -> plugin.send(player, "common.usage",
-                        Messages.arg("usage", "/friend <add|accept|deny|remove|list|requests> [플레이어]"));
+                    default -> plugin.send(player, "friend.help");
                 }
             }
 
@@ -72,20 +120,41 @@ public final class FriendCommands {
                 plugin.send(player, "common.usage", Messages.arg("usage", "/block <플레이어>"));
                 return;
             }
-            withTarget(player, invocation.arguments()[0], (me, target) -> {
-                if (target.uuid().equals(me.getUniqueId())) {
-                    plugin.send(me, "block.self");
-                    return;
-                }
-                plugin.social().block(me.getUniqueId(), target.uuid()).thenAccept(done -> {
-                    if (done) {
-                        plugin.profiles().load(me.getUniqueId());
-                        plugin.invalidate("block", me.getUniqueId());
-                    }
-                    plugin.send(me, done ? "block.done" : "block.already", Messages.arg("name", target.name()));
-                }).exceptionally(fail(me));
-            });
+            withTarget(player, invocation.arguments()[0], this::block);
         };
+    }
+
+    private void block(Player me, PlayerRepository.NameEntry target) {
+        if (target.uuid().equals(me.getUniqueId())) {
+            plugin.send(me, "block.self");
+            return;
+        }
+        plugin.social().block(me.getUniqueId(), target.uuid()).thenAccept(done -> {
+            if (done) {
+                plugin.profiles().load(me.getUniqueId());
+                // A block also ends the friendship and pending requests: both sides re-read.
+                plugin.invalidate("block", me.getUniqueId());
+                plugin.invalidate("block", target.uuid());
+            }
+            plugin.send(me, done ? "block.done" : "block.already", Messages.arg("name", target.name()));
+        }).exceptionally(fail(me));
+    }
+
+    private void unblock(Player me, PlayerRepository.NameEntry target) {
+        plugin.social().unblock(me.getUniqueId(), target.uuid()).thenAccept(done -> {
+            if (done) {
+                plugin.profiles().load(me.getUniqueId());
+                plugin.invalidate("block", me.getUniqueId());
+                plugin.invalidate("block", target.uuid());
+            }
+            plugin.send(me, done ? "block.undone" : "block.not-blocked", Messages.arg("name", target.name()));
+        }).exceptionally(fail(me));
+    }
+
+    /** Friend data of both players changed: every server re-reads it (the PvP server caches it). */
+    private void changed(UUID a, UUID b) {
+        plugin.invalidate("friend", a);
+        plugin.invalidate("friend", b);
     }
 
     public SimpleCommand unblock() {
@@ -95,14 +164,7 @@ public final class FriendCommands {
                 plugin.send(player, "common.usage", Messages.arg("usage", "/unblock <플레이어>"));
                 return;
             }
-            withTarget(player, invocation.arguments()[0], (me, target) ->
-                plugin.social().unblock(me.getUniqueId(), target.uuid()).thenAccept(done -> {
-                    if (done) {
-                        plugin.profiles().load(me.getUniqueId());
-                        plugin.invalidate("block", me.getUniqueId());
-                    }
-                    plugin.send(me, done ? "block.undone" : "block.not-blocked", Messages.arg("name", target.name()));
-                }).exceptionally(fail(me)));
+            withTarget(player, invocation.arguments()[0], this::unblock);
         };
     }
 
@@ -132,6 +194,7 @@ public final class FriendCommands {
             return plugin.social().request(me.getUniqueId(), target.uuid()).thenAccept(result -> {
                 switch (result) {
                     case SENT -> {
+                        changed(me.getUniqueId(), target.uuid());
                         plugin.send(me, "friend.sent", Messages.arg("name", target.name()));
                         online.ifPresent(p -> plugin.send(p, "friend.received", Messages.arg("name", me.getUsername()),
                             Messages.click("accept", "/friend accept " + me.getUsername()), Messages.click("deny", "/friend deny " + me.getUsername())));
@@ -140,6 +203,7 @@ public final class FriendCommands {
                     case ALREADY_SENT -> plugin.send(me, "friend.already-sent");
                     case BLOCKED -> plugin.send(me, "friend.blocked");
                     case ACCEPTED_THEIRS -> {
+                        changed(me.getUniqueId(), target.uuid());
                         plugin.send(me, "friend.accepted", Messages.arg("name", target.name()));
                         online.ifPresent(p -> plugin.send(p, "friend.accepted", Messages.arg("name", me.getUsername())));
                     }
@@ -154,19 +218,44 @@ public final class FriendCommands {
                 plugin.send(me, "friend.no-request", Messages.arg("name", target.name()));
                 return;
             }
+            changed(me.getUniqueId(), target.uuid());
             plugin.send(me, "friend.accepted", Messages.arg("name", target.name()));
             plugin.proxy().getPlayer(target.uuid()).ifPresent(p -> plugin.send(p, "friend.accepted", Messages.arg("name", me.getUsername())));
         }).exceptionally(fail(me));
     }
 
+    /** "/friend accept" without a name: the most recent request (as on the PvP server). */
+    private void acceptLatest(Player me) {
+        plugin.social().incomingRequests(me.getUniqueId()).thenAccept(list -> {
+            if (list.isEmpty()) {
+                plugin.send(me, "friend.requests.empty");
+                return;
+            }
+            SocialRepository.Friend latest = list.getLast();
+            accept(me, new PlayerRepository.NameEntry(latest.uuid(), latest.name()));
+        }).exceptionally(fail(me));
+    }
+
     private void deny(Player me, PlayerRepository.NameEntry target) {
-        plugin.social().deny(me.getUniqueId(), target.uuid()).thenAccept(ok ->
-            plugin.send(me, ok ? "friend.denied" : "friend.no-request", Messages.arg("name", target.name()))).exceptionally(fail(me));
+        plugin.social().deny(me.getUniqueId(), target.uuid()).thenAccept(ok -> {
+            if (ok) changed(me.getUniqueId(), target.uuid());
+            plugin.send(me, ok ? "friend.denied" : "friend.no-request", Messages.arg("name", target.name()));
+        }).exceptionally(fail(me));
+    }
+
+    /** Takes back a request this player sent. */
+    private void cancel(Player me, PlayerRepository.NameEntry target) {
+        plugin.social().deny(target.uuid(), me.getUniqueId()).thenAccept(ok -> {
+            if (ok) changed(me.getUniqueId(), target.uuid());
+            plugin.send(me, ok ? "friend.cancelled" : "friend.no-outgoing", Messages.arg("name", target.name()));
+        }).exceptionally(fail(me));
     }
 
     private void remove(Player me, PlayerRepository.NameEntry target) {
-        plugin.social().remove(me.getUniqueId(), target.uuid()).thenAccept(ok ->
-            plugin.send(me, ok ? "friend.removed" : "friend.not-friends", Messages.arg("name", target.name()))).exceptionally(fail(me));
+        plugin.social().remove(me.getUniqueId(), target.uuid()).thenAccept(ok -> {
+            if (ok) changed(me.getUniqueId(), target.uuid());
+            plugin.send(me, ok ? "friend.removed" : "friend.not-friends", Messages.arg("name", target.name()));
+        }).exceptionally(fail(me));
     }
 
     private void list(Player me) {

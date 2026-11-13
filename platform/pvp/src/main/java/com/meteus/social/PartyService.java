@@ -30,14 +30,66 @@ public final class PartyService {
     public enum Status {
         OK, ALREADY_IN_PARTY, NOT_IN_PARTY, PARTY_FULL, NOT_LEADER, NOT_FOUND,
         TARGET_IN_PARTY, NO_INVITE, NOT_OPEN, SELF, ALREADY_INVITED,
-        LEADER_LEFT_DISBAND, TARGET_NOT_MEMBER, NO_CHANGE, INVITE_EXPIRED, BLOCKED;
+        LEADER_LEFT_DISBAND, TARGET_NOT_MEMBER, NO_CHANGE, INVITE_EXPIRED, BLOCKED,
+        /** METEUS: sent to the proxy, which owns parties and tells the players the result. */
+        FORWARDED;
 
         public boolean success() { return this == OK; }
     }
 
     public record Outcome(Status status, String target) {
         public boolean success() { return status.success(); }
+
+        /** METEUS: the proxy handles it (and its messages); callers show nothing of their own. */
+        public boolean forwarded() { return status == Status.FORWARDED; }
     }
+
+    // METEUS start - network parties
+    /**
+     * Set on the network: parties live on the proxy (one party across every server). This service then
+     * mirrors the proxy's parties ({@link #mirror}, {@link #unmirror}) for the game code that reads
+     * them, and party changes become proxy commands run as the player.
+     */
+    public static volatile java.util.function.BiConsumer<Player, String> network;
+
+    public static boolean networked() {
+        return network != null;
+    }
+
+    private static Outcome forward(Player player, String command, String target) {
+        network.accept(player, "party " + command);
+        return new Outcome(Status.FORWARDED, target);
+    }
+
+    /** The network's copy of one party (members in join order). Main thread. */
+    public void mirror(UUID partyId, UUID leaderId, Map<UUID, String> ordered, boolean open) {
+        if (ordered.isEmpty()) return;
+        Party party = parties.get(partyId);
+        if (party == null) {
+            party = new Party(partyId, leaderId, ordered.getOrDefault(leaderId, "알 수 없음"));
+            parties.put(partyId, party);
+        }
+        party.mirror(leaderId, ordered);
+        party.setOpen(open);
+        final Party mirrored = party;
+        byMember.entrySet().removeIf(e -> e.getValue() == mirrored && !ordered.containsKey(e.getKey()));
+        for (UUID member : ordered.keySet()) {
+            Party previous = byMember.put(member, party);
+            if (previous != null && previous != party) dropMember(previous, member);
+        }
+    }
+
+    /** This player is in no network party any more. Main thread. */
+    public void unmirror(UUID player) {
+        Party previous = byMember.remove(player);
+        if (previous != null) dropMember(previous, player);
+    }
+
+    private void dropMember(Party party, UUID member) {
+        party.remove(member);
+        if (party.size() == 0) parties.remove(party.id(), party);
+    }
+    // METEUS end
 
     private record Invite(UUID partyId, UUID inviterId, String inviterName,
                           UUID inviteeId, String inviteeName, long expiresAt) {}
@@ -65,6 +117,7 @@ public final class PartyService {
 
     public void start() {
         if (inviteTask != null) return;
+        if (networked()) return; // METEUS - invites live on the proxy
         // 1초마다 만료 초대 정리. 초대 건수는 많아야 수십 건이라 비용은 무시할 수 있다.
         inviteTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickInvites, 20L, 20L);
     }
@@ -133,6 +186,7 @@ public final class PartyService {
 
     public Outcome create(Player player) {
         if (partyOf(player) != null) return new Outcome(Status.ALREADY_IN_PARTY, null);
+        if (networked()) return forward(player, "create", player.getName()); // METEUS
         Party party = new Party(player.getUniqueId(), player.getName());
         parties.put(party.id(), party);
         byMember.put(player.getUniqueId(), party);
@@ -143,6 +197,11 @@ public final class PartyService {
     }
 
     public Outcome invite(Player inviter, String targetName) {
+        // METEUS - the proxy finds the player on any server and creates the party when there is none
+        if (networked()) {
+            if (targetName == null || targetName.isBlank()) return new Outcome(Status.NOT_FOUND, null);
+            return forward(inviter, "invite " + targetName.trim(), targetName.trim());
+        }
         Party party = partyOf(inviter);
         if (party == null) return new Outcome(Status.NOT_IN_PARTY, targetName);
         if (!party.isLeader(inviter.getUniqueId())) return new Outcome(Status.NOT_LEADER, targetName);
@@ -174,6 +233,7 @@ public final class PartyService {
     }
 
     public Outcome accept(Player player) {
+        if (networked()) return forward(player, "accept", null); // METEUS - invites live on the proxy
         Invite invite = invites.get(player.getUniqueId());
         if (invite == null) return new Outcome(Status.NO_INVITE, null);
         if (partyOf(player) != null) {
@@ -203,6 +263,7 @@ public final class PartyService {
     }
 
     public Outcome deny(Player player) {
+        if (networked()) return forward(player, "deny", null); // METEUS
         Invite invite = invites.remove(player.getUniqueId());
         if (invite == null) return new Outcome(Status.NO_INVITE, null);
         Player inviter = Bukkit.getPlayer(invite.inviterId());
@@ -220,6 +281,7 @@ public final class PartyService {
     public Outcome leave(Player player) {
         Party party = partyOf(player);
         if (party == null) return new Outcome(Status.NOT_IN_PARTY, null);
+        if (networked()) return forward(player, "leave", null); // METEUS
 
         if (party.isLeader(player.getUniqueId())) {
             disband(party, SocialText.party("<white>" + Text.escape(player.getName())
@@ -239,6 +301,7 @@ public final class PartyService {
         Party party = partyOf(leader);
         if (party == null) return new Outcome(Status.NOT_IN_PARTY, targetName);
         if (!party.isLeader(leader.getUniqueId())) return new Outcome(Status.NOT_LEADER, targetName);
+        if (networked()) return forward(leader, "kick " + targetName, targetName); // METEUS
 
         UUID targetId = findMemberByName(party, targetName);
         if (targetId == null) return new Outcome(Status.TARGET_NOT_MEMBER, targetName);
@@ -261,6 +324,7 @@ public final class PartyService {
         Party party = partyOf(leader);
         if (party == null) return new Outcome(Status.NOT_IN_PARTY, targetName);
         if (!party.isLeader(leader.getUniqueId())) return new Outcome(Status.NOT_LEADER, targetName);
+        if (networked()) return forward(leader, "transfer " + targetName, targetName); // METEUS
 
         UUID targetId = findMemberByName(party, targetName);
         if (targetId == null) return new Outcome(Status.TARGET_NOT_MEMBER, targetName);
@@ -275,12 +339,20 @@ public final class PartyService {
     public boolean toggleOpen(Player player) {
         Party party = partyOf(player);
         if (party == null) return false;
+        if (networked()) { // METEUS - the proxy switches it and tells the party
+            forward(player, party.isOpen() ? "private" : "public", null);
+            return !party.isOpen();
+        }
         party.setOpen(!party.isOpen());
         return party.isOpen();
     }
 
     public Outcome joinPublic(Player player, String leaderName) {
         if (partyOf(player) != null) return new Outcome(Status.ALREADY_IN_PARTY, leaderName);
+        if (networked()) { // METEUS
+            if (leaderName == null || leaderName.isBlank()) return new Outcome(Status.NOT_FOUND, leaderName);
+            return forward(player, "join " + leaderName.trim(), leaderName.trim());
+        }
         Party target = null;
         for (Party p : parties.values()) {
             String name = p.leaderName();
@@ -316,6 +388,11 @@ public final class PartyService {
 
     public void disband(Party party, Component notice) {
         if (party == null) return;
+        if (networked()) { // METEUS - only the leader can disband on the proxy
+            Player leader = Bukkit.getPlayer(party.leaderId());
+            if (leader != null) forward(leader, "disband", null);
+            return;
+        }
         parties.remove(party.id());
         for (UUID id : party.memberIds()) {
             // 다른 파티로 옮겨간 멤버의 매핑을 지우지 않도록 값까지 확인한다.
@@ -331,6 +408,9 @@ public final class PartyService {
 
     public void onQuit(Player player) {
         UUID uuid = player.getUniqueId();
+        // METEUS - leaving this server is not leaving the network: the proxy keeps the party and
+        // hands the lead over when the leader leaves the network.
+        if (networked()) return;
         // 이 플레이어가 보낸/받은 초대는 모두 무효.
         invites.remove(uuid);
         invites.entrySet().removeIf(e -> e.getValue().inviterId().equals(uuid));

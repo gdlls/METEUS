@@ -48,16 +48,23 @@ async function until (fn, ms = 10000) {
 
 const hubItem = bot => bot.inventory.slots[36]?.name
 const away = (bot, from) => bot.entity.position.distanceTo(from) > 30
+// The PvP plugin's lobby gives no items; its spawn is fixed.
+const PVP_LOBBY = { x: 10.5, y: 101, z: -90 }
+const inPvpLobby = bot => Math.hypot(bot.entity.position.x - PVP_LOBBY.x, bot.entity.position.z - PVP_LOBBY.z) < 8 && Math.abs(bot.entity.position.y - PVP_LOBBY.y) < 6
 
 ;(async () => {
-  // Forced host -> pvp-1 straight into the hub (iron sword in slot 0).
+  // Forced host -> pvp-1 straight into the PvP lobby.
   const a = await join('HubA', 'pvp.meteus.xgs.kr')
   await sleep(3000)
-  check(hubItem(a) === 'iron_sword', `lands in the PvP hub (slot0=${hubItem(a)})`)
+  a.chat('/agree')
+  await sleep(1500)
+  if (a.currentWindow) a.closeWindow(a.currentWindow)
+  check(inPvpLobby(a), `lands in the PvP lobby (at ${a.entity.position.floored()})`)
   const hub = a.entity.position.clone()
 
-  // Into an FFA arena: the player is moved far away from the hub spawn.
-  a.chat('/ffa sword')
+  // Into the practice arena: the player is moved far away from the lobby spawn.
+  a.physicsEnabled = true
+  a.chat('/ffa')
   const inFfa = await until(() => away(a, hub), 15000)
   check(inFfa, `join FFA (moved ${a.entity.position.distanceTo(hub).toFixed(1)} blocks from the hub)`)
 
@@ -65,8 +72,8 @@ const away = (bot, from) => bot.entity.position.distanceTo(from) > 30
   const logins = a.logins
   a.chat('/lobby')
   const back = await until(() => !away(a, hub), 15000)
-  check(back && a.logins === logins,
-    `stage 1: /lobby in an arena returns to the hub (relogins=${a.logins - logins})`)
+  check(back && inPvpLobby(a) && a.logins === logins,
+    `stage 1: /lobby in an arena returns to the PvP lobby (relogins=${a.logins - logins})`)
 
   // Stage 2: the same command from the hub hands the player to the proxy, which moves them to the lobby.
   a.chat('/lobby')

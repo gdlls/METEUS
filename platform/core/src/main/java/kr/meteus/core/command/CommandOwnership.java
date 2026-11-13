@@ -70,6 +70,33 @@ public final class CommandOwnership implements Listener {
                     + " released=" + report.released() + " uncollected=" + report.uncollected());
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             }))
+            // S21: lease and release a map's copy <count> times (one per tick), then "worlds" must
+            // report uncollected=0 (no world kept alive after release).
+            .then(io.papermc.paper.command.brigadier.Commands.literal("leasetest")
+                .then(io.papermc.paper.command.brigadier.Commands.argument("map", com.mojang.brigadier.arguments.StringArgumentType.word())
+                    .then(io.papermc.paper.command.brigadier.Commands.argument("count", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 500))
+                        .executes(ctx -> {
+                            String map = core.worlds().findMap(com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "map"));
+                            int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "count");
+                            if (map == null) {
+                                ctx.getSource().getSender().sendMessage("no such map");
+                                return 0;
+                            }
+                            int[] done = {0};
+                            org.bukkit.Bukkit.getScheduler().runTaskTimer(core, task -> {
+                                if (done[0] >= count) {
+                                    task.cancel();
+                                    core.getLogger().info("leasetest: " + count + " leases of " + map + " released");
+                                    return;
+                                }
+                                org.bukkit.World world = core.worlds().lease(map, "lt_" + done[0] + "_" + map.toLowerCase(java.util.Locale.ROOT));
+                                world.getChunkAt(0, 0).load();
+                                core.worlds().release(world);
+                                done[0]++;
+                            }, 1L, 1L);
+                            ctx.getSource().getSender().sendMessage("leasing " + count + " copies of " + map);
+                            return com.mojang.brigadier.Command.SINGLE_SUCCESS;
+                        }))))
             .then(io.papermc.paper.command.brigadier.Commands.literal("drain").executes(ctx -> {
                 org.bukkit.Bukkit.getScheduler().runTaskAsynchronously(core, () -> core.matches().drain());
                 ctx.getSource().getSender().sendMessage("draining");

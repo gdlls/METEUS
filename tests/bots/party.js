@@ -1,6 +1,6 @@
 // S04 (parties): create with a password, join by password, invite/accept, the party Dialog, the
-// members following their leader from the lobby to PvP, then party battles on PvP (random split,
-// tournament) ended by console kills, and disband clearing every server's copy.
+// members following their leader from the lobby to PvP, then a random split party battle of the PvP
+// plugin ended by console kills, and disband clearing every server's copy.
 // node party.js <host> <port>
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
@@ -102,49 +102,39 @@ async function until (fn, ms) {
   await sleep(3000)
   for (const bot of [a, b, c]) bot.physicsEnabled = true
 
-  // Party battle: random split, ended by killing one whole team.
-  let from = [a, b, c].map(x => x.lines.length)
-  a.chat('/partyfight split sword')
-  const cards = await until(() => [a, b, c].every((x, i) => x.lines.slice(from[i]).some(l => l.includes('랜덤 팀전'))), 6000)
-  check(cards, 'split battle card shown to every member')
-  const team = x => x.lines.find(l => l.includes('랜덤 팀전') && (l.includes('레드') || l.includes('블루'))) || ''
-  const red = [a, b, c].filter(x => team(x).includes('레드'))
-  const blue = [a, b, c].filter(x => team(x).includes('블루'))
-  check(red.length + blue.length === 3 && red.length >= 1 && blue.length >= 1, `teams split (red ${red.map(x => x.username)}, blue ${blue.map(x => x.username)})`)
-  await sleep(4000) // 3-2-1
-  const losers = red.length <= blue.length ? red : blue
-  for (const x of losers) cmd('pvp-1', `kill ${x.username}`)
-  const ended = await until(() => a.lines.slice(from[0]).some(l => l.includes('파티 대결 종료')), 8000)
-  check(ended, `split battle ends when a team is out (${losers.map(x => x.username)} killed)`)
-  const winners = [a, b, c].filter(x => !losers.includes(x))
+  // On PvP the party is the PvP plugin's party (its copy of the proxy's): a random split battle.
+  for (const bot of [a, b, c]) bot.chat('/agree')
   await sleep(1500)
-  check(winners.every(x => x.titles.some(t => t.includes('승') && t.includes('리'))) && losers.every(x => x.titles.some(t => t.includes('패배'))),
-    'victory / defeat titles')
-  await sleep(4000) // back to the hub
-
-  // Tournament with three: one match, a bye, the final.
-  from = [a, b, c].map(x => x.lines.length)
-  a.chat('/partyfight tournament sword')
-  check(await expect(a, '토너먼트가 시작', from[0]), 'tournament starts')
-  let champion = null
-  for (let match = 0; match < 3 && !champion; match++) {
-    const line = await expect(a, '다음 매치', a.lines.length - 3, 12000)
-    if (!line) break
-    const m = line.match(/다음 매치: (\S+) VS (\S+)/)
-    if (!m) break
-    await sleep(4500)
-    cmd('pvp-1', `kill ${m[2]}`)
-    champion = await expect(a, '최종 우승', from[0], 6000)
+  for (const bot of [a, b, c]) if (bot.currentWindow) bot.closeWindow(bot.currentWindow)
+  let from = [a, b, c].map(x => x.lines.length)
+  const titleFrom = [a, b, c].map(x => x.titles.length)
+  // The bots stand still in the arena (console kills decide it): without this mineflayer falls through
+  // chunks it has not received yet and the plugin counts that as leaving the arena.
+  for (const bot of [a, b, c]) bot.physicsEnabled = false
+  a.chat('/pb random')
+  check(await until(() => [a, b, c].every((x, i) => x.lines.slice(from[i]).some(l => l.includes('랜덤 팀전') && l.includes('시작'))), 8000),
+    'random split battle starts for every member (the PvP plugin sees the party)')
+  check(await until(() => [a, b, c].every((x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('시작!'))), 30000) // the first battle after a boot may build its arena first,
+    'countdown ends with 시작! for every member')
+  const won = (x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('승리!'))
+  const lost = (x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('패배'))
+  const ended = () => [a, b, c].some((x, i) => won(x, i) || lost(x, i))
+  for (const x of [c, b]) {
+    if (ended()) break
+    cmd('pvp-1', `kill ${x.username}`)
+    await until(ended, 4000)
   }
-  if (!champion) champion = await expect(a, '최종 우승', from[0], 12000)
-  check(champion, `tournament crowns a champion (${champion})`)
-  check(a.lines.slice(from[0]).some(l => l.includes('부전승')), 'odd player gets a bye')
-  await sleep(4000)
+  check(ended(), 'the battle ends when a team is out (console kills)')
+  if (!ended()) for (const x of [a, b, c]) console.log(`--- ${x.username}:`, x.lines.slice(-8).join(' | ').slice(0, 900), '|| titles', x.titles.slice(-4).join(' ').slice(0, 400))
+  await sleep(1000)
+  check([a, b, c].some(won) && [a, b, c].some(lost) && [a, b, c].every((x, i) => won(x, i) || lost(x, i)), 'victory / defeat titles')
+  await sleep(5000) // back to the lobby
+  for (const bot of [a, b, c]) bot.physicsEnabled = true
 
   // Disband: every server drops its copy.
   await step('disband reaches members', b, () => a.chat('/party disband'), '해체')
   await sleep(500)
-  await step('PvP no longer sees the party', a, () => a.chat('/partyfight split sword'), '파티에 속해있지 않습니다')
+  await step('PvP no longer sees the party', a, () => a.chat('/pb random'), '먼저 파티를')
   const errors = cmd('pvp-1', 'meteuscore commands').includes('Exception')
   check(!errors, 'no exception reported by the PvP console')
 

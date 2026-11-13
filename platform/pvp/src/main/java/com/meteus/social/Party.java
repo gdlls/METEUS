@@ -17,16 +17,30 @@ import java.util.UUID;
  */
 public final class Party {
 
-    private final UUID id = UUID.randomUUID();
+    private final UUID id;
     private volatile UUID leader;
     private final Map<UUID, String> members = new LinkedHashMap<>();
     private volatile boolean open;
     private final long createdAt = System.currentTimeMillis();
 
     Party(UUID leaderId, String leaderName) {
+        this(UUID.randomUUID(), leaderId, leaderName);
+    }
+
+    // METEUS start - network parties: the proxy's party id, members and leader mirrored here
+    Party(UUID id, UUID leaderId, String leaderName) {
+        this.id = id;
         this.leader = leaderId;
         this.members.put(leaderId, leaderName);
     }
+
+    /** Replaces members (in join order) and leader with the network's copy. */
+    synchronized void mirror(UUID leaderId, Map<UUID, String> ordered) {
+        members.clear();
+        members.putAll(ordered);
+        this.leader = leaderId;
+    }
+    // METEUS end
 
     public UUID id() { return id; }
     public UUID leaderId() { return leader; }

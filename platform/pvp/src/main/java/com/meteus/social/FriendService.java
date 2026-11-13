@@ -42,6 +42,10 @@ public final class FriendService {
     /** 대기 중인 친구 요청 1건. */
     public record Request(UUID uuid, String name, long ts) {}
 
+    /** METEUS: one player's relations as read from storage (blocks null when there are none). */
+    public record Snapshot(Map<UUID, Friend> friends, Map<UUID, Request> incoming,
+                           Map<UUID, Request> outgoing, Map<UUID, Friend> blocks) {}
+
     public enum Status {
         OK, MUTUAL, SELF, NOT_FOUND, ALREADY_FRIENDS, BLOCKED,
         ALREADY_REQUESTED, NO_REQUEST, FRIEND_LIMIT, REQUEST_LIMIT, NOT_BLOCKED;
@@ -99,91 +103,38 @@ public final class FriendService {
      * 실패하면 캐시를 비우고 loaded 표시를 되돌려 다음 접속에서 재시도한다.
      */
     public void load(UUID uuid, String name) {
+        load(uuid, name, false);
+    }
+
+    /**
+     * METEUS: the proxy or another server changed this player's relations: read them again (database
+     * thread). Only for players whose relations are cached here.
+     */
+    public void refresh(UUID uuid) {
+        if (uuid != null && loaded.contains(uuid)) load(uuid, null, true);
+    }
+
+    private void load(UUID uuid, String name, boolean force) {
         if (uuid == null) return;
         final long ticket;
         final long mutSeen;
         synchronized (loadPublishLock) {
-            if (loaded.contains(uuid)) return;
+            if (force ? !loaded.contains(uuid) : loaded.contains(uuid)) return;
             ticket = loadEpoch.merge(uuid, 1L, Long::sum);
             mutSeen = mutationStamp.getOrDefault(uuid, 0L);
         }
         try {
             long expireBefore = System.currentTimeMillis() - config.friendRequestExpireHours() * 3_600_000L;
 
-            Map<UUID, Friend> f = new ConcurrentHashMap<>();
-            try (Connection conn = db.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(
-                         "SELECT uuid_a, uuid_b, name_a, name_b, since FROM friend_links WHERE uuid_a = ? OR uuid_b = ?")) {
-                ps.setString(1, uuid.toString());
-                ps.setString(2, uuid.toString());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        boolean selfIsA = uuid.toString().equals(rs.getString("uuid_a"));
-                        UUID other = UUID.fromString(selfIsA ? rs.getString("uuid_b") : rs.getString("uuid_a"));
-                        String otherName = selfIsA ? rs.getString("name_b") : rs.getString("name_a");
-                        f.put(other, new Friend(other, otherName == null ? "알 수 없음" : otherName, rs.getLong("since")));
-                    }
-                }
-            }
-
-            Map<UUID, Request> in = new ConcurrentHashMap<>();
-            List<UUID> expired = new ArrayList<>();
-            try (Connection conn = db.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(
-                         "SELECT from_uuid, from_name, ts FROM friend_requests WHERE to_uuid = ?")) {
-                ps.setString(1, uuid.toString());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        UUID from = UUID.fromString(rs.getString("from_uuid"));
-                        long ts = rs.getLong("ts");
-                        if (ts < expireBefore) {
-                            expired.add(from);
-                            continue;
-                        }
-                        String fromName = rs.getString("from_name");
-                        in.put(from, new Request(from, fromName == null ? "알 수 없음" : fromName, ts));
-                    }
-                }
-            }
-            // 만료된 요청은 (from -> uuid) 방향 행을 지워야 한다. 인자를 뒤집으면
-            // 반대 방향의 살아 있는 요청이 대신 삭제되어 요청이 영구히 사라진다.
-            for (UUID from : expired) deleteRequest(from, uuid);
-
-            Map<UUID, Request> out = new ConcurrentHashMap<>();
-            List<UUID> expiredOut = new ArrayList<>();
-            try (Connection conn = db.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(
-                         "SELECT to_uuid, to_name, ts FROM friend_requests WHERE from_uuid = ?")) {
-                ps.setString(1, uuid.toString());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        UUID to = UUID.fromString(rs.getString("to_uuid"));
-                        long ts = rs.getLong("ts");
-                        if (ts < expireBefore) {
-                            expiredOut.add(to);
-                            continue;
-                        }
-                        String toName = rs.getString("to_name");
-                        out.put(to, new Request(to, toName == null ? "알 수 없음" : toName, ts));
-                    }
-                }
-            }
-            for (UUID to : expiredOut) deleteRequest(uuid, to);
-
-            Map<UUID, Friend> b = null;
-            try (Connection conn = db.getConnection();
-                 PreparedStatement ps = conn.prepareStatement(
-                         "SELECT blocked_uuid, blocked_name, ts FROM player_blocks WHERE uuid = ?")) {
-                ps.setString(1, uuid.toString());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        if (b == null) b = new ConcurrentHashMap<>();
-                        UUID blocked = UUID.fromString(rs.getString("blocked_uuid"));
-                        String blockedName = rs.getString("blocked_name");
-                        b.put(blocked, new Friend(blocked, blockedName == null ? "알 수 없음" : blockedName, rs.getLong("ts")));
-                    }
-                }
-            }
+            // METEUS start - on the network the relations live in the shared tables (proxy and every server)
+            Snapshot snapshot = db.dialect() == Database.Dialect.POSTGRES
+                    ? com.meteus.platform.NetworkFriends.load(db, uuid, expireBefore, this::deleteRequest)
+                    : loadLocal(uuid, expireBefore);
+            Map<UUID, Friend> f = snapshot.friends();
+            Map<UUID, Request> in = snapshot.incoming();
+            Map<UUID, Request> out = snapshot.outgoing();
+            Map<UUID, Friend> b = snapshot.blocks();
+            // METEUS end
             Runnable hook = beforeCachePublish;
             if (hook != null) hook.run();
             synchronized (loadPublishLock) {
@@ -211,6 +162,85 @@ public final class FriendService {
             }
             throw new IllegalStateException("친구 데이터 로드 실패: " + uuid, t);
         }
+    }
+
+    /** METEUS: the plugin's own SQLite tables (its test suites); moved out of load unchanged. */
+    private Snapshot loadLocal(UUID uuid, long expireBefore) throws SQLException {
+        Map<UUID, Friend> f = new ConcurrentHashMap<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT uuid_a, uuid_b, name_a, name_b, since FROM friend_links WHERE uuid_a = ? OR uuid_b = ?")) {
+            ps.setString(1, uuid.toString());
+            ps.setString(2, uuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    boolean selfIsA = uuid.toString().equals(rs.getString("uuid_a"));
+                    UUID other = UUID.fromString(selfIsA ? rs.getString("uuid_b") : rs.getString("uuid_a"));
+                    String otherName = selfIsA ? rs.getString("name_b") : rs.getString("name_a");
+                    f.put(other, new Friend(other, otherName == null ? "알 수 없음" : otherName, rs.getLong("since")));
+                }
+            }
+        }
+
+        Map<UUID, Request> in = new ConcurrentHashMap<>();
+        List<UUID> expired = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT from_uuid, from_name, ts FROM friend_requests WHERE to_uuid = ?")) {
+            ps.setString(1, uuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    UUID from = UUID.fromString(rs.getString("from_uuid"));
+                    long ts = rs.getLong("ts");
+                    if (ts < expireBefore) {
+                        expired.add(from);
+                        continue;
+                    }
+                    String fromName = rs.getString("from_name");
+                    in.put(from, new Request(from, fromName == null ? "알 수 없음" : fromName, ts));
+                }
+            }
+        }
+        // 만료된 요청은 (from -> uuid) 방향 행을 지워야 한다. 인자를 뒤집으면
+        // 반대 방향의 살아 있는 요청이 대신 삭제되어 요청이 영구히 사라진다.
+        for (UUID from : expired) deleteRequest(from, uuid);
+
+        Map<UUID, Request> out = new ConcurrentHashMap<>();
+        List<UUID> expiredOut = new ArrayList<>();
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT to_uuid, to_name, ts FROM friend_requests WHERE from_uuid = ?")) {
+            ps.setString(1, uuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    UUID to = UUID.fromString(rs.getString("to_uuid"));
+                    long ts = rs.getLong("ts");
+                    if (ts < expireBefore) {
+                        expiredOut.add(to);
+                        continue;
+                    }
+                    String toName = rs.getString("to_name");
+                    out.put(to, new Request(to, toName == null ? "알 수 없음" : toName, ts));
+                }
+            }
+        }
+        for (UUID to : expiredOut) deleteRequest(uuid, to);
+
+        Map<UUID, Friend> b = null;
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT blocked_uuid, blocked_name, ts FROM player_blocks WHERE uuid = ?")) {
+            ps.setString(1, uuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    if (b == null) b = new ConcurrentHashMap<>();
+                    UUID blocked = UUID.fromString(rs.getString("blocked_uuid"));
+                    String blockedName = rs.getString("blocked_name");
+                    b.put(blocked, new Friend(blocked, blockedName == null ? "알 수 없음" : blockedName, rs.getLong("ts")));
+                }
+            }
+        }
+        return new Snapshot(f, in, out, b);
     }
 
     private void bumpMutation(UUID uuid) {
@@ -431,6 +461,7 @@ public final class FriendService {
     }
 
     private boolean blockedOneWayInDb(UUID owner, UUID target) {
+        if (db.dialect() == Database.Dialect.POSTGRES) return com.meteus.platform.NetworkFriends.blocked(db, owner, target, false); // METEUS
         String sql = "SELECT 1 FROM player_blocks WHERE uuid = ? AND blocked_uuid = ? LIMIT 1";
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -445,6 +476,7 @@ public final class FriendService {
     }
 
     private boolean blockedInDb(UUID a, UUID b) {
+        if (db.dialect() == Database.Dialect.POSTGRES) return com.meteus.platform.NetworkFriends.blocked(db, a, b, true); // METEUS
         String sql = "SELECT 1 FROM player_blocks WHERE (uuid = ? AND blocked_uuid = ?) "
                 + "OR (uuid = ? AND blocked_uuid = ?) LIMIT 1";
         try (Connection conn = db.getConnection();
@@ -500,6 +532,8 @@ public final class FriendService {
             if (target != null) {
                 target.sendMessage(msg);
                 target.playSound(target, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
+            } else {
+                com.meteus.platform.Network.tell(targetId, msg); // METEUS - the target is on another server
             }
             from.playSound(from, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
             return new Outcome(Status.MUTUAL, targetName);
@@ -525,6 +559,8 @@ public final class FriendService {
         if (target != null) {
             target.sendMessage(SocialText.friendRequest(fromName));
             target.playSound(target, Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.4f);
+        } else {
+            com.meteus.platform.Network.tell(targetId, SocialText.friendRequest(fromName)); // METEUS
         }
         return new Outcome(Status.OK, targetName);
     }
@@ -555,6 +591,9 @@ public final class FriendService {
             requester.sendMessage(Text.mini(SocialText.PREFIX + "<white>" + Text.escape(me.getName())
                     + "</white><gray>님이 친구 요청을 </gray><green>수락</green><gray>했습니다.</gray>"));
             requester.playSound(requester, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.5f);
+        } else { // METEUS - the requester is on another server
+            com.meteus.platform.Network.tell(pick.uuid(), Text.mini(SocialText.PREFIX + "<white>" + Text.escape(me.getName())
+                    + "</white><gray>님이 친구 요청을 </gray><green>수락</green><gray>했습니다.</gray>"));
         }
         return new Outcome(Status.OK, pick.name());
     }
@@ -768,12 +807,17 @@ public final class FriendService {
     }
 
     private void insertFriend(UUID a, String aName, UUID b, String bName, long since) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.insertFriend(db, a, b, since));
+            return;
+        }
         UUID na = normalizeA(a, b);
         UUID nb = normalizeB(a, b);
         String nnA = na.equals(a) ? aName : bName;
         String nnB = na.equals(a) ? bName : aName;
         db.runAsync(() -> {
-            String sql = "INSERT OR REPLACE INTO friend_links(uuid_a, uuid_b, name_a, name_b, since) VALUES(?,?,?,?,?)";
+            String sql = "INSERT INTO friend_links(uuid_a, uuid_b, name_a, name_b, since) VALUES(?,?,?,?,?)"
+                    + " ON CONFLICT(uuid_a, uuid_b) DO UPDATE SET name_a = excluded.name_a, name_b = excluded.name_b, since = excluded.since"; // METEUS - portable upsert
             try (Connection conn = db.getConnection();
                  PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, na.toString());
@@ -790,6 +834,10 @@ public final class FriendService {
     }
 
     private void deleteFriend(UUID a, UUID b) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.deleteFriend(db, a, b));
+            return;
+        }
         UUID na = normalizeA(a, b);
         UUID nb = normalizeB(a, b);
         db.runAsync(() -> {
@@ -807,9 +855,14 @@ public final class FriendService {
     }
 
     private void insertRequest(UUID from, String fromName, UUID to, String toName, long ts) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.insertRequest(db, from, to, ts));
+            return;
+        }
         db.runAsync(() -> {
-            String sql = "INSERT OR REPLACE INTO friend_requests(from_uuid, from_name, to_uuid, to_name, ts) "
-                    + "VALUES(?,?,?,?,?)";
+            String sql = "INSERT INTO friend_requests(from_uuid, from_name, to_uuid, to_name, ts) "
+                    + "VALUES(?,?,?,?,?)"
+                    + " ON CONFLICT(from_uuid, to_uuid) DO UPDATE SET from_name = excluded.from_name, to_name = excluded.to_name, ts = excluded.ts"; // METEUS - portable upsert
             try (Connection conn = db.getConnection();
                  PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, from.toString());
@@ -826,6 +879,10 @@ public final class FriendService {
     }
 
     private void deleteRequest(UUID from, UUID to) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.deleteRequest(db, from, to));
+            return;
+        }
         db.runAsync(() -> {
             try (Connection conn = db.getConnection();
                  PreparedStatement ps = conn.prepareStatement(
@@ -841,9 +898,14 @@ public final class FriendService {
     }
 
     private void insertBlock(UUID owner, String ownerName, UUID target, String targetName, long ts) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.insertBlock(db, owner, target, ts));
+            return;
+        }
         db.runAsync(() -> {
-            String sql = "INSERT OR REPLACE INTO player_blocks(uuid, name, blocked_uuid, blocked_name, ts) "
-                    + "VALUES(?,?,?,?,?)";
+            String sql = "INSERT INTO player_blocks(uuid, name, blocked_uuid, blocked_name, ts) "
+                    + "VALUES(?,?,?,?,?)"
+                    + " ON CONFLICT(uuid, blocked_uuid) DO UPDATE SET name = excluded.name, blocked_name = excluded.blocked_name, ts = excluded.ts"; // METEUS - portable upsert
             try (Connection conn = db.getConnection();
                  PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setString(1, owner.toString());
@@ -860,6 +922,10 @@ public final class FriendService {
     }
 
     private void deleteBlock(UUID owner, UUID target) {
+        if (db.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's shared tables
+            db.runAsync(() -> com.meteus.platform.NetworkFriends.deleteBlock(db, owner, target));
+            return;
+        }
         db.runAsync(() -> {
             try (Connection conn = db.getConnection();
                  PreparedStatement ps = conn.prepareStatement(
@@ -889,6 +955,8 @@ public final class FriendService {
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (p.getName().equalsIgnoreCase(name)) return p.getUniqueId();
         }
+        UUID network = com.meteus.platform.Network.findUuid(name); // METEUS - anyone who played on the network
+        if (network != null) return network;
         try {
             OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(name);
             if (cached != null) return cached.getUniqueId();
@@ -899,6 +967,8 @@ public final class FriendService {
     public static String resolveName(UUID uuid, String fallback) {
         Player online = Bukkit.getPlayer(uuid);
         if (online != null) return online.getName();
+        String network = com.meteus.platform.Network.findName(uuid); // METEUS
+        if (network != null) return network;
         try {
             OfflinePlayer off = Bukkit.getOfflinePlayer(uuid);
             if (off != null && off.getName() != null) return off.getName();

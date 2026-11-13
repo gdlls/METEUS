@@ -42,7 +42,15 @@ public final class NameTags implements Listener {
         return String.format("m%02d%s", 99 - rank.precedence(), player.getUniqueId().toString().substring(0, 8));
     }
 
+    private volatile boolean disabled;
+
+    /** A game module that sets name tags and the tab list itself (the PvP plugin) turns these off. */
+    public void disable() {
+        disabled = true;
+    }
+
     public void refresh(Player player) {
+        if (disabled) return;
         core.profiles().find(player.getUniqueId()).ifPresent(profile -> {
             Rank rank = profile.rank();
             Scoreboard board = board();

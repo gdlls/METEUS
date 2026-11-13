@@ -99,24 +99,12 @@ def run_once(iteration: int, total: int, skip_unit: bool):
         run_bot("cosmetics.js", "CosBot")
         run_bot("party.js")
         run_bot("arrival.js", "ArrBot")
-        run_bot("duel.js")
+        # S08: the PvP plugin (rules, chat style, practice fight and kill log, creeper kit TNT)
+        run_bot("pvp.js")
         run_bot("ranking.js", "RnkBot")
-        run_bot("ffa.js")
-        run_bot("combo.js")
-        run_bot("versus.js")
-        run_bot("kiteditor.js", "KitBot")
-        run_bot("vanilla.js", "VanBot")
         run_bot("client_matrix.js")
-
-        # S21: 50x arena lease & release
-        run_py("cmd", "pvp-1", "pvparenas 50", label="S21 lease & release 50 PvP arenas")
-        time.sleep(4.5)
-        worlds_out = run_py("cmd", "pvp-1", "meteuscore worlds", label="S21 check uncollected worlds").strip()
-        print("  " + worlds_out, flush=True)
-        if "uncollected=0" not in worlds_out:
-            raise SystemExit(f"S21 FAILED: {worlds_out}")
-        print("  PASS S21 50x arena lease/release (uncollected=0)", flush=True)
-
+        # S23: friends, parties and blocks between the PvP plugin and the network
+        run_bot("pvp_social.js")
         run_bot("social.js")
         run_bot("routing.js")
         # S22: two stage /lobby (arena -> PvP hub -> METEUS lobby)
@@ -147,6 +135,15 @@ def run_once(iteration: int, total: int, skip_unit: bool):
         run([sys.executable, str(REPO / "tests" / "check_commands.py")], label="S17 check_commands (lobby-1, skywars-1)")
         run_bot("skywars.js")
         run_bot("swteam.js")
+
+        # S21: 50x map lease & release through the core (no world kept alive after release)
+        run_py("cmd", "skywars-1", "meteuscore leasetest mushroom 50", label="S21 lease & release 50 map copies")
+        time.sleep(4.5)
+        worlds_out = run_py("cmd", "skywars-1", "meteuscore worlds", label="S21 check uncollected worlds").strip()
+        print("  " + worlds_out, flush=True)
+        if "uncollected=0" not in worlds_out:
+            raise SystemExit(f"S21 FAILED: {worlds_out}")
+        print("  PASS S21 50x map lease/release (uncollected=0)", flush=True)
         check_logs(["lobby-1", "skywars-1"])
     finally:
         run_py("stop", label="Phase C stop")

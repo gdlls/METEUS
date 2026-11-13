@@ -182,7 +182,7 @@ public final class PlayerDataService {
 
             // 4. 일일/월간 킬 순위 (기록이 있을 때만)
             if (dKills > 0) {
-                String rankSql = "SELECT COUNT(*) FROM (SELECT killer_uuid, COUNT(*) as c FROM kill_log WHERE ts >= ? GROUP BY killer_uuid HAVING c > ?)";
+                String rankSql = "SELECT COUNT(*) FROM (SELECT killer_uuid, COUNT(*) AS c FROM kill_log WHERE ts >= ? GROUP BY killer_uuid HAVING COUNT(*) > ?) AS t" /* METEUS - portable */;
                 try (PreparedStatement ps = c.prepareStatement(rankSql)) {
                     ps.setLong(1, todayStart);
                     ps.setInt(2, dKills);
@@ -192,7 +192,7 @@ public final class PlayerDataService {
                 }
             }
             if (mKills > 0) {
-                String rankSql = "SELECT COUNT(*) FROM (SELECT killer_uuid, COUNT(*) as c FROM kill_log WHERE ts >= ? GROUP BY killer_uuid HAVING c > ?)";
+                String rankSql = "SELECT COUNT(*) FROM (SELECT killer_uuid, COUNT(*) AS c FROM kill_log WHERE ts >= ? GROUP BY killer_uuid HAVING COUNT(*) > ?) AS t" /* METEUS - portable */;
                 try (PreparedStatement ps = c.prepareStatement(rankSql)) {
                     ps.setLong(1, monthStart);
                     ps.setInt(2, mKills);
@@ -204,7 +204,7 @@ public final class PlayerDataService {
             // 데스 순위는 킬과 같은 동순위 규칙(더 많은 사람 수 + 1). victim_uuid 로 세지 않으면
             // 전적 GUI 의 하루/한달 데스 순위가 기록이 있어도 0 으로 남는다.
             if (dDeaths > 0) {
-                String rankSql = "SELECT COUNT(*) FROM (SELECT victim_uuid, COUNT(*) as c FROM kill_log WHERE ts >= ? GROUP BY victim_uuid HAVING c > ?)";
+                String rankSql = "SELECT COUNT(*) FROM (SELECT victim_uuid, COUNT(*) AS c FROM kill_log WHERE ts >= ? GROUP BY victim_uuid HAVING COUNT(*) > ?) AS t" /* METEUS - portable */;
                 try (PreparedStatement ps = c.prepareStatement(rankSql)) {
                     ps.setLong(1, todayStart);
                     ps.setInt(2, dDeaths);
@@ -214,7 +214,7 @@ public final class PlayerDataService {
                 }
             }
             if (mDeaths > 0) {
-                String rankSql = "SELECT COUNT(*) FROM (SELECT victim_uuid, COUNT(*) as c FROM kill_log WHERE ts >= ? GROUP BY victim_uuid HAVING c > ?)";
+                String rankSql = "SELECT COUNT(*) FROM (SELECT victim_uuid, COUNT(*) AS c FROM kill_log WHERE ts >= ? GROUP BY victim_uuid HAVING COUNT(*) > ?) AS t" /* METEUS - portable */;
                 try (PreparedStatement ps = c.prepareStatement(rankSql)) {
                     ps.setLong(1, monthStart);
                     ps.setInt(2, mDeaths);

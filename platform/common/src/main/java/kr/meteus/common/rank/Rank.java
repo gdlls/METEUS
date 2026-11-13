@@ -11,6 +11,7 @@ import java.util.Optional;
  * <p>Perk numbers are the PvP values. {@link #coinMultiplier()} carries the SkyWarsReloaded VIP
  * multipliers (x2/x3/x4/x5/x10), which map onto VIP..MASTER.</p>
  */
+// Staff and creator tags follow the PvP server (the network's chat style).
 public enum Rank {
     //            prefix MiniMessage                                   cost  guild friends disc nick gcol rcol fly party prec mult
     DEFAULT("", "<gray>", 0, 25, 40, 0, false, false, false, false, 30, 0, 1),
@@ -19,10 +20,10 @@ public enum Rank {
     DIAMOND("<gradient:#00ACC1:#B2EBF2><bold>DIAMOND</bold></gradient>", "<dark_aqua>", 16900, 70, 120, 15, true, true, false, true, 60, 30, 4),
     ELITE("<gradient:#F57F17:#FFD54F><bold>ELITE</bold></gradient>", "<yellow>", 24900, 100, 150, 20, true, true, false, true, 80, 40, 5),
     MASTER("<gradient:#6A1B9A:#BA68C8><bold>MASTER</bold></gradient>", "<dark_purple>", 34900, 150, 300, 25, true, true, true, true, 100, 50, 10),
-    YOUTUBER("<gradient:#C62828:#EF9A9A><bold>YOUTUBER</bold></gradient>", "<red>", -1, 300, 1000, 50, true, true, true, true, 300, 60, 10),
-    MODERATOR("<gradient:#1B5E20:#81C784><bold>MODERATOR</bold></gradient>", "<dark_green>", -1, 200, 1000, 100, true, true, true, true, 100, 70, 10),
-    ADMIN("<gradient:#B71C1C:#E57373><bold>ADMIN</bold></gradient>", "<dark_red>", -1, 200, 1000, 100, true, true, true, true, 100, 80, 10),
-    OWNER("<gradient:#FF4444:#FF7777><bold>OWNER</bold></gradient>", "<dark_red>", -1, 200, 1000, 100, true, true, true, true, 100, 90, 10);
+    YOUTUBER("<gradient:#FF1A1A:#FF7070><bold>YOUTUBER</bold></gradient>", "<red>", -1, 300, 1000, 50, true, true, true, true, 300, 60, 10),
+    MODERATOR("<gradient:#33FF55:#B8FFC4><bold>MODERATOR</bold></gradient>", "<dark_green>", -1, 200, 1000, 100, true, true, true, true, 100, 70, 10),
+    ADMIN("<gradient:#3DB8FF:#D6F1FF><bold>ADMIN</bold></gradient>", "<dark_red>", -1, 200, 1000, 100, true, true, true, true, 100, 80, 10),
+    OWNER("<gradient:#FFEB84:#FFB908><bold>OWNER</bold></gradient>", "<dark_red>", -1, 200, 1000, 100, true, true, true, true, 100, 90, 10);
 
     private final String prefix;
     private final String nameColor;

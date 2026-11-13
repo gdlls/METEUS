@@ -4,7 +4,19 @@
 작업 트리(미커밋 변경 포함, 2026-11-12 23:23 상태)를 파일 단위 1:1로 가져온 것이다. METEUS에 맞춘 변경은 가능한 한
 `com.meteus.platform` 연결 계층에 모으고, 원본 파일을 고친 곳은 `// METEUS` 주석을 단다.
 
-원본이 바뀌면 `python tools/sync_pvp.py`가 아래 해시(가져온 시점)를 기준으로 3방향 병합한다.
+Base commit: `bd9d69d` (가져온 원본 그대로인 커밋. MineSkin 키 한 줄만 비움 — 키는 `deploy/secrets/mineskin.key`)
+
+원본이 바뀌면 `python tools/sync_pvp.py --dry-run`으로 바뀐 파일을 보고, `python tools/sync_pvp.py`로 3방향 병합한다
+(기준 = 위 커밋의 파일, 원본 = 지금의 `MEPER/weirdhubplugin`, 우리 = 지금의 `platform/pvp`). 충돌은 표시를 남기고 목록으로
+알려 준다. 병합 후 `gradlew :pvp:verifyPlugin`(플러그인 스위트 16개)과 PvP 봇 시나리오를 돌리고 커밋한 뒤, 그 커밋을 위
+"Base commit"에 적는다. 아래 해시는 가져온 시점의 원본 파일 기록이다(참고용).
+
+METEUS가 원본 파일을 고친 곳(모두 `// METEUS` 주석): `MeteusPlugin`(DB·연결 계층 배선, 네트워크에서 끄는 리스너),
+`data/Database`(PostgreSQL 방언·규칙 동의 공유), `data/PlayerDataService`·`ranked/RankedRepository`·`rank/RankRepository`·
+`staff/MuteRepository`·`staff/MuteService`(이식 가능한 SQL, 네트워크 랭크·뮤트), `social/FriendService`(네트워크 친구 테이블·
+다른 서버 알림), `social/Party`·`social/PartyService`(프록시 파티 사본·전달), `gui/FriendMenu`·`gui/PartyMenu`(전달된 동작의
+메시지는 프록시가 보냄), `game/FFAManager`(버그 수정 D48: 파티 배틀 참가자를 허브 대기자로 보지 않음 — 원본에도 보낼 수정),
+`resources/paper-plugin.yml`(MeteusCore 의존), `resources/config.yml`(키 제거). 삭제: `MeteusLoader`.
 
 | 파일 | sha256(앞 16자리) |
 |---|---|

@@ -1,9 +1,16 @@
 name: meteus
 version: '${version}'
 main: com.meteus.MeteusPlugin
-loader: com.meteus.MeteusLoader
-api-version: '1.21'
-description: Kit FFA (meteus) - mutual-consent 1v1 kit duels, no lobby, flat arenas.
+api-version: '1.21.11'
+description: METEUS PvP (로비 · 난투장 UHC · POT · 연습장 · 랭크전 · 파티 배틀)
+# METEUS: libraries (HikariCP, the PostgreSQL driver) come from MeteusCore, so no runtime
+# library loader; the core also gives profiles, ranks, the proxy link and routing.
+dependencies:
+  server:
+    MeteusCore:
+      load: BEFORE
+      required: true
+      join-classpath: true
 folia-supported: false
 authors:
   - meteus

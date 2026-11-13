@@ -55,7 +55,20 @@ public final class Sidebars implements Listener {
     public Sidebars(MeteusCore core) {
         this.core = core;
         this.provider = new DefaultBoard(core);
-        Bukkit.getScheduler().runTaskTimer(core, this::refreshAll, 5L, 5L);
+        task = Bukkit.getScheduler().runTaskTimer(core, this::refreshAll, 5L, 5L);
+    }
+
+    private org.bukkit.scheduler.BukkitTask task;
+
+    /**
+     * Turns the network sidebar off on this server for good: a game module that draws its own
+     * scoreboard (the PvP plugin) calls this, so two sidebars do not fight over the display slot.
+     */
+    public void disable() {
+        if (task == null) return;
+        task.cancel();
+        task = null;
+        for (Player player : Bukkit.getOnlinePlayers()) hide(player);
     }
 
     /** Replaces the content provider (a game module registers its own on enable). */

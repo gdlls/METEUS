@@ -23,6 +23,7 @@ public final class MuteRepository {
     }
 
     public Map<UUID, MuteEntry> loadAll() throws SQLException {
+        if (database.dialect() == Database.Dialect.POSTGRES) return com.meteus.platform.NetworkMutes.all(database); // METEUS
         String sql = "SELECT uuid, name, until, reason, staff_name, created_at FROM chat_mutes";
         Map<UUID, MuteEntry> out = new HashMap<>();
         try (Connection conn = database.getConnection();
@@ -38,8 +39,14 @@ public final class MuteRepository {
 
     public void save(MuteEntry entry) throws SQLException {
         if (entry == null || entry.uuid() == null) return;
-        String sql = "INSERT OR REPLACE INTO chat_mutes(uuid, name, until, reason, staff_name, created_at)"
-                + " VALUES(?, ?, ?, ?, ?, ?)";
+        if (database.dialect() == Database.Dialect.POSTGRES) { // METEUS - the network's punishments
+            com.meteus.platform.NetworkMutes.save(database, entry);
+            return;
+        }
+        String sql = "INSERT INTO chat_mutes(uuid, name, until, reason, staff_name, created_at)"
+                + " VALUES(?, ?, ?, ?, ?, ?)"
+                + " ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, until = excluded.until, reason = excluded.reason,"
+                + " staff_name = excluded.staff_name, created_at = excluded.created_at"; // METEUS - portable upsert
         try (Connection conn = database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, entry.uuid().toString());
@@ -65,6 +72,15 @@ public final class MuteRepository {
 
     private void delete(UUID uuid, Long until) {
         if (uuid == null) return;
+        if (database.dialect() == Database.Dialect.POSTGRES) { // METEUS - an expired punishment ends by itself
+            if (until != null) return;
+            try {
+                com.meteus.platform.NetworkMutes.lift(database, uuid);
+            } catch (SQLException e) {
+                log.warning("[뮤트] 해제 실패(" + uuid + "): " + e.getMessage());
+            }
+            return;
+        }
         String sql = until == null
                 ? "DELETE FROM chat_mutes WHERE uuid = ?"
                 : "DELETE FROM chat_mutes WHERE uuid = ? AND until = ?";
@@ -76,6 +92,11 @@ public final class MuteRepository {
         } catch (SQLException e) {
             log.warning("[뮤트] 삭제 실패(" + uuid + "): " + e.getMessage());
         }
+    }
+
+    /** METEUS: one player's active mute on the network (null when there is none). */
+    public MuteEntry loadNetwork(UUID uuid) throws SQLException {
+        return com.meteus.platform.NetworkMutes.of(database, uuid);
     }
 
     private static MuteEntry read(ResultSet rs) throws SQLException {

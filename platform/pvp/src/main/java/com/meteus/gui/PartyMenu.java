@@ -262,7 +262,7 @@ public final class PartyMenu extends Menu {
     private void handleNoPartyClick(int slot) {
         if (slot == SLOT_CREATE) {
             PartyService.Outcome out = services.parties().create(player);
-            if (out.success()) {
+            if (out.success() || out.forwarded()) { // METEUS - forwarded: the proxy creates it
                 player.closeInventory();
                 Bukkit.getScheduler().runTask(services.plugin(), () -> {
                     if (player.isOnline()) openFresh();
@@ -282,6 +282,10 @@ public final class PartyMenu extends Menu {
             if (index < openParties.size()) {
                 Party target = openParties.get(index);
                 PartyService.Outcome out = services.parties().joinPublic(player, target.leaderName());
+                if (out.forwarded()) { // METEUS - the proxy joins and tells the party
+                    player.closeInventory();
+                    return;
+                }
                 player.sendMessage(SocialText.party(out.success()
                         ? "<white>" + Text.escape(target.leaderName()) + "</white><gray>님의 파티에 참가했습니다.</gray>"
                         : "<red>파티에 참가하지 못했습니다. (" + out.status() + ")</red>"));
@@ -307,7 +311,7 @@ public final class PartyMenu extends Menu {
                     input -> {
                         if (!player.isOnline()) return;
                         PartyService.Outcome out = services.parties().invite(player, input);
-                        player.sendMessage(SocialText.party(describe(out.status(), input)));
+                        if (!out.forwarded()) player.sendMessage(SocialText.party(describe(out.status(), input))); // METEUS
                         player.playSound(player, out.success() ? Sound.ENTITY_ITEM_PICKUP : Sound.ENTITY_VILLAGER_NO,
                                 0.7f, 1.2f);
                         openFresh();
@@ -321,7 +325,7 @@ public final class PartyMenu extends Menu {
                 return;
             }
             boolean open = services.parties().toggleOpen(player);
-            player.sendMessage(SocialText.party(open
+            if (!PartyService.networked()) player.sendMessage(SocialText.party(open // METEUS - the proxy tells the party
                     ? "<green>파티를 공개로 전환했습니다.</green> <gray>이제 누구나 </gray><white>/파티 참가 "
                       + Text.escape(player.getName()) + "</white><gray> 으로 참가할 수 있습니다.</gray>"
                     : "<gray>파티를 비공개로 전환했습니다.</gray>"));
@@ -357,7 +361,10 @@ public final class PartyMenu extends Menu {
         }
         if (slot == SLOT_LEAVE) {
             PartyService.Outcome out = services.parties().leave(player);
-            if (out.success() || out.status() == PartyService.Status.LEADER_LEFT_DISBAND) {
+            if (out.forwarded()) { // METEUS
+                player.playSound(player, Sound.ENTITY_ITEM_BREAK, 0.7f, 1f);
+                player.closeInventory();
+            } else if (out.success() || out.status() == PartyService.Status.LEADER_LEFT_DISBAND) {
                 player.sendMessage(SocialText.party("<gray>파티에서 나왔습니다.</gray>"));
                 player.playSound(player, Sound.ENTITY_ITEM_BREAK, 0.7f, 1f);
                 player.closeInventory();
@@ -386,14 +393,14 @@ public final class PartyMenu extends Menu {
             }
             if (rightClick) {
                 PartyService.Outcome out = services.parties().kick(player, targetName);
-                player.sendMessage(SocialText.party(out.success()
+                if (!out.forwarded()) player.sendMessage(SocialText.party(out.success() // METEUS
                         ? "<white>" + Text.escape(targetName) + "</white><gray>님을 추방했습니다.</gray>"
                         : "<red>추방하지 못했습니다. (" + out.status() + ")</red>"));
                 player.playSound(player, out.success() ? Sound.ENTITY_ITEM_BREAK : Sound.ENTITY_VILLAGER_NO,
                         0.7f, 1f);
             } else {
                 PartyService.Outcome out = services.parties().transfer(player, targetName);
-                player.sendMessage(SocialText.party(out.success()
+                if (!out.forwarded()) player.sendMessage(SocialText.party(out.success() // METEUS
                         ? "<white>" + Text.escape(targetName) + "</white><gray>님에게 파티장을 위임했습니다.</gray>"
                         : "<red>위임하지 못했습니다. (" + out.status() + ")</red>"));
                 player.playSound(player, out.success() ? Sound.ENTITY_PLAYER_LEVELUP : Sound.ENTITY_VILLAGER_NO,

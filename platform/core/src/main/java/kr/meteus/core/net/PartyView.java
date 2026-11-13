@@ -25,7 +25,8 @@ public final class PartyView {
 
     private final Map<UUID, Party> byPlayer = new ConcurrentHashMap<>();
 
-    public void update(JsonObject json) {
+    /** Applies a party change; returns the players whose party it changed (old and new members). */
+    public java.util.Set<UUID> update(JsonObject json) {
         List<UUID> members = json.getAsJsonArray("members").asList().stream().map(JsonElement::getAsString).map(UUID::fromString).toList();
         Map<UUID, String> names = new HashMap<>();
         if (json.has("names") && json.get("names").isJsonObject()) {
@@ -36,12 +37,32 @@ public final class PartyView {
         }
         Party party = new Party(UUID.fromString(json.get("id").getAsString()), UUID.fromString(json.get("leader").getAsString()), members,
             names, json.get("max").getAsInt(), json.get("open").getAsBoolean(), json.get("ff").getAsBoolean(), json.get("password").getAsBoolean());
-        byPlayer.values().removeIf(p -> p.id().equals(party.id()));
+        java.util.Set<UUID> affected = new java.util.HashSet<>(members);
+        byPlayer.entrySet().removeIf(e -> {
+            if (!e.getValue().id().equals(party.id())) return false;
+            affected.add(e.getKey());
+            return true;
+        });
         members.forEach(m -> byPlayer.put(m, party));
+        return affected;
     }
 
-    public void clear(JsonObject json) {
-        json.getAsJsonArray("players").forEach(e -> byPlayer.remove(UUID.fromString(e.getAsString())));
+    /** Players who left their party (or whose party ended); returns them. */
+    public java.util.Set<UUID> clear(JsonObject json) {
+        java.util.Set<UUID> affected = new java.util.HashSet<>();
+        json.getAsJsonArray("players").forEach(e -> {
+            UUID uuid = UUID.fromString(e.getAsString());
+            byPlayer.remove(uuid);
+            affected.add(uuid);
+        });
+        return affected;
+    }
+
+    /** Every party the network has (one entry per party). */
+    public java.util.Collection<Party> all() {
+        Map<UUID, Party> unique = new HashMap<>();
+        for (Party p : byPlayer.values()) unique.putIfAbsent(p.id(), p);
+        return unique.values();
     }
 
     public Optional<Party> of(UUID player) {

@@ -16,8 +16,16 @@ import java.util.logging.Logger;
 
 public final class Database {
 
+    /**
+     * METEUS: the network keeps the PvP data in PostgreSQL (schema {@code pvp}, shared by every PvP
+     * instance); the plugin's own test suites still use an SQLite file. The data statements are written
+     * so both run them (ON CONFLICT upserts); table definitions go through {@link #ddl(String)}.
+     */
+    public enum Dialect { SQLITE, POSTGRES }
+
     private final Logger log;
     private HikariDataSource dataSource;
+    private volatile Dialect dialect = Dialect.SQLITE;
     /** SQLite 파일 위치. 폴더가 런타임에 사라져도 다음 연결 시점에 다시 만들 수 있도록 보관한다. */
     private volatile java.io.File dbFile;
     /** 저장소를 새로 만들었으면 true — 다음 연결에서 테이블을 다시 만든다. */
@@ -74,6 +82,58 @@ public final class Database {
 
     public Database(Logger log) {
         this.log = log;
+    }
+
+    public Dialect dialect() {
+        return this.dialect;
+    }
+
+    /**
+     * METEUS: opens the pool on the network's PostgreSQL. Tables live in {@code schema} (created when
+     * missing); the search path also reaches the network schema for shared tables.
+     */
+    public void initPostgres(String jdbcUrl, String user, String password, String schema, String networkSchema, int poolSize) {
+        this.dialect = Dialect.POSTGRES;
+        this.dbFile = null;
+        schemaPending.set(false);
+        try (Connection c = java.sql.DriverManager.getConnection(jdbcUrl, user, password);
+             Statement st = c.createStatement()) {
+            st.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
+        } catch (SQLException e) {
+            log.severe("[Meteus] Cannot create schema " + schema + ": " + e.getMessage());
+        }
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(jdbcUrl);
+        config.setUsername(user);
+        config.setPassword(password);
+        config.setPoolName("meteus-pvp");
+        config.setMaximumPoolSize(Math.max(2, poolSize));
+        config.setMinimumIdle(1);
+        // Same reasoning as the SQLite pool: a login must not wait long for a connection.
+        config.setConnectionTimeout(3_000);
+        config.setIdleTimeout(600_000);
+        config.setMaxLifetime(1_800_000);
+        config.setConnectionInitSql("SET search_path TO " + schema + ", " + networkSchema);
+        config.addDataSourceProperty("reWriteBatchedInserts", "true");
+        config.addDataSourceProperty("tcpKeepAlive", "true");
+        config.setInitializationFailTimeout(-1);
+        dataSource = new HikariDataSource(config);
+        createTables();
+    }
+
+    /**
+     * A table definition written for SQLite, in the active dialect. PostgreSQL gets 64-bit integers
+     * (SQLite INTEGER is 64-bit; epoch milliseconds overflow a PostgreSQL INTEGER), double precision
+     * for REAL (SQLite REAL is a double), identity columns and idempotent column additions.
+     */
+    public String ddl(String sqlite) {
+        if (this.dialect != Dialect.POSTGRES) return sqlite;
+        String sql = sqlite.replaceAll("(?i)INTEGER\\s+PRIMARY\\s+KEY\\s+AUTOINCREMENT", "BIGSERIAL PRIMARY KEY");
+        sql = sql.replaceAll("(?i)\\bINTEGER\\b", "BIGINT");
+        sql = sql.replaceAll("(?i)\\bREAL\\b", "DOUBLE PRECISION");
+        sql = sql.replaceAll("(?i)\\bBLOB\\b", "BYTEA");
+        sql = sql.replaceAll("(?i)ALTER\\s+TABLE\\s+(\\w+)\\s+ADD\\s+COLUMN\\s+(?!IF)", "ALTER TABLE $1 ADD COLUMN IF NOT EXISTS ");
+        return sql;
     }
 
     public void init(String absolutePath) {
@@ -278,7 +338,7 @@ public final class Database {
 
     private void exec(Statement st, String sql, boolean required) {
         try {
-            st.execute(sql);
+            st.execute(ddl(sql)); // METEUS - DDL per dialect
         } catch (SQLException e) {
             if (required) {
                 log.severe("[Meteus] DDL failed: " + e.getMessage());
@@ -290,9 +350,15 @@ public final class Database {
     public boolean hasAcceptedRules(java.util.UUID uuid) {
         if (uuid == null) return false;
         String sql = "SELECT 1 FROM rules_accepted WHERE uuid = ? LIMIT 1";
+        // METEUS - agreed once on the network counts (player.rules_agreed_at)
+        if (dialect == Dialect.POSTGRES) {
+            sql = "SELECT 1 FROM rules_accepted WHERE uuid = ? UNION ALL"
+                    + " SELECT 1 FROM player WHERE uuid = CAST(? AS uuid) AND rules_agreed_at IS NOT NULL LIMIT 1";
+        }
         try (Connection conn = getConnection();
              java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
+            if (dialect == Dialect.POSTGRES) ps.setString(2, uuid.toString());
             try (java.sql.ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }
@@ -304,13 +370,21 @@ public final class Database {
 
     public void setRulesAccepted(java.util.UUID uuid, String name, long ts) {
         if (uuid == null) return;
-        String sql = "INSERT OR REPLACE INTO rules_accepted (uuid, name, accepted_at) VALUES (?, ?, ?)";
+        String sql = "INSERT INTO rules_accepted (uuid, name, accepted_at) VALUES (?, ?, ?)"
+                + " ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, accepted_at = excluded.accepted_at"; // METEUS - portable upsert
         try (Connection conn = getConnection();
              java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
             ps.setString(2, name != null ? name : "");
             ps.setLong(3, ts);
             ps.executeUpdate();
+            if (dialect == Dialect.POSTGRES) { // METEUS - the network's record of it
+                try (java.sql.PreparedStatement net = conn.prepareStatement(
+                        "UPDATE player SET rules_agreed_at = now() WHERE uuid = CAST(? AS uuid) AND rules_agreed_at IS NULL")) {
+                    net.setString(1, uuid.toString());
+                    net.executeUpdate();
+                }
+            }
         } catch (SQLException e) {
             log.warning("[Meteus] Failed to save rules_accepted for " + uuid + ": " + e.getMessage());
         }
@@ -323,6 +397,13 @@ public final class Database {
              java.sql.PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
             ps.executeUpdate();
+            if (dialect == Dialect.POSTGRES) { // METEUS - a reset asks again everywhere
+                try (java.sql.PreparedStatement net = conn.prepareStatement(
+                        "UPDATE player SET rules_agreed_at = NULL WHERE uuid = CAST(? AS uuid)")) {
+                    net.setString(1, uuid.toString());
+                    net.executeUpdate();
+                }
+            }
         } catch (SQLException e) {
             log.warning("[Meteus] Failed to delete rules_accepted for " + uuid + ": " + e.getMessage());
         }
@@ -331,9 +412,9 @@ public final class Database {
     public Connection getConnection() throws SQLException {
         long now = System.currentTimeMillis();
         if (now < failFastUntil) {
-            throw new SQLException("meteus-SQLite - database temporarily unavailable (fail-fast)");
+            throw new SQLException("meteus database temporarily unavailable (fail-fast)");
         }
-        ensureStorage();
+        if (this.dialect == Dialect.SQLITE) ensureStorage(); // METEUS - only a file database can vanish
         try {
             Connection conn = dataSource.getConnection();
             failFastUntil = 0L;

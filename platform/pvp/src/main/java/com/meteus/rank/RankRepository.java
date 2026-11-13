@@ -42,6 +42,21 @@ public final class RankRepository {
                 if (entry != null) out.put(entry.uuid(), entry);
             }
         }
+        // METEUS start - the rank itself is the network's (player_rank); this table keeps the operator flag
+        if (database.dialect() == Database.Dialect.POSTGRES) {
+            Map<UUID, Map.Entry<Rank, String>> network = com.meteus.platform.NetworkRanks.all(database);
+            Map<UUID, Entry> merged = new HashMap<>();
+            for (Entry local : out.values()) {
+                Map.Entry<Rank, String> net = network.getOrDefault(local.uuid(), Map.entry(Rank.DEFAULT, ""));
+                merged.put(local.uuid(), com.meteus.platform.NetworkRanks.overlay(local, local.uuid(), net));
+            }
+            for (Map.Entry<UUID, Map.Entry<Rank, String>> e : network.entrySet()) {
+                merged.computeIfAbsent(e.getKey(), id -> com.meteus.platform.NetworkRanks.overlay(null, id, e.getValue()));
+            }
+            merged.values().removeIf(java.util.Objects::isNull);
+            return merged;
+        }
+        // METEUS end
         return out;
     }
 
@@ -52,15 +67,19 @@ public final class RankRepository {
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, uuid.toString());
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? read(rs) : null;
+                Entry local = rs.next() ? read(rs) : null;
+                if (database.dialect() != Database.Dialect.POSTGRES) return local; // METEUS
+                return com.meteus.platform.NetworkRanks.overlay(local, uuid, com.meteus.platform.NetworkRanks.of(database, uuid));
             }
         }
     }
 
     public void save(Entry entry) throws SQLException {
         if (entry == null || entry.uuid() == null || entry.rank() == null) return;
-        String sql = "INSERT OR REPLACE INTO player_ranks(uuid, name, rank, op_granted, updated_at, updated_by)"
-                + " VALUES(?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO player_ranks(uuid, name, rank, op_granted, updated_at, updated_by)"
+                + " VALUES(?, ?, ?, ?, ?, ?)"
+                + " ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, rank = excluded.rank, op_granted = excluded.op_granted,"
+                + " updated_at = excluded.updated_at, updated_by = excluded.updated_by"; // METEUS - portable upsert
         try (Connection conn = database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, entry.uuid().toString());
@@ -71,6 +90,8 @@ public final class RankRepository {
             ps.setString(6, entry.updatedBy() != null ? entry.updatedBy() : "");
             ps.executeUpdate();
         }
+        // METEUS - the same rank on the whole network (and every server hears about it)
+        if (database.dialect() == Database.Dialect.POSTGRES) com.meteus.platform.NetworkRanks.save(database, entry.uuid(), entry.rank());
     }
 
     /**

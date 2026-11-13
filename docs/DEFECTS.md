@@ -55,6 +55,8 @@
 | D45 | P1 | 미니게임 | 단독 미니게임 서버 기동 시 힌트 없이 접속한 플레이어(파티원 등)가 허브로 이동하지 못하고 공허 월드에 고립 (`BbListener.java`, `TntListener.java`, `BridgeListener.java`) | `-Dmeteus.arcade.default`만 확인하고 `Meteus.role()` 미확인 | 수정: `Meteus.role().equals("<role>")` 가드 추가로 단독 서버 접속자 전원 각 게임 허브로 즉시 배정 | 빌드 검증 | 닫힘 |
 | D46 | P2 | 코어 | 탭리스트 서버 이름에 단독 미니게임 역할의 한글 표기 누락 (`TabList.java`) | `ROLE_NAMES` 매핑 누락 | 수정: `bridge`("더 브릿지"), `buildbattle`("빌드 배틀"), `tntrun`("TNT 런") 한글명 추가 | 빌드 검증 | 닫힘 |
 | D47 | P1 | 실행 | 루트 `start-all.bat`, `stop-network.bat`, `status-network.bat` 실행 시 레거시 1.8 스크립트(`scripts/start-network.ps1`) 호출로 실행 실패 | 레거시 스크립트 잔존 | 수정: 최신 `meteus/tools/run.ps1`(`run.py`)로 위임하여 단일 배치 실행 완결 | 배치 실행 검증 | 닫힘 |
+| D48 | P1 | PvP(원본 플러그인) | 파티 배틀 시작 직후 전원 "아레나 이탈" 탈락 → 무승부 (봇 S04에서 재현, 원본 MEPER 코드도 같음) | 연습장 1초 점검이 배틀 참가자를 "허브 대기자"로 보고 격리 셀 좌표를 "허브 밖"으로 판정해 허브로 되돌림 (`FFAManager.isWaitingInHub`) | 수정: 허브 대기 판정에서 파티 배틀 참가자 제외 (원본에도 같은 수정 필요 — `platform/pvp/UPSTREAM.md`) | S04 | 해결 |
+| D49 | P2 | 프록시 | 같은 틱에 명령 두 개를 보내면 두 번째가 백엔드로 넘어가 "알 수 없는 명령" (봇에서 재현, 간격을 두면 정상) | Velocity 명령 처리 순서 | 열림: 원인 확인 중 (사람 입력 속도에선 드묾) | — | 열림 |
 
 ## 새 코드 점검 목록 (전수 확인 완료)
 

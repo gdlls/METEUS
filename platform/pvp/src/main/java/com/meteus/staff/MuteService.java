@@ -77,6 +77,21 @@ public final class MuteService {
         purgeTask = Bukkit.getScheduler().runTaskTimer(plugin, this::purgeExpired, 20L * 60, 20L * 60);
     }
 
+    /**
+     * METEUS: the proxy or another server muted or unmuted this player: read the network's mute again
+     * (database thread).
+     */
+    public void refresh(UUID uuid) {
+        if (uuid == null) return;
+        try {
+            MuteEntry entry = repository.loadNetwork(uuid);
+            if (entry == null) active.remove(uuid);
+            else active.put(uuid, entry);
+        } catch (SQLException e) {
+            plugin.getLogger().warning("[뮤트] 다시 읽기 실패(" + uuid + "): " + e.getMessage());
+        }
+    }
+
     public void shutdown() {
         if (purgeTask != null) purgeTask.cancel();
         purgeTask = null;

@@ -23,6 +23,13 @@ public final class LinkHandlers implements LinkServer.Listener {
 
     public Map<String, LinkConnection.Handler> handlers() {
         return Map.of("transfer", this::transfer, "invalidate", this::invalidate, "console", this::console, "run", this::run,
+            "notify", LinkConnection.sync((connection, message) -> {
+                // A server's chat message for a player who is on another server (friend requests from the PvP menus).
+                plugin.proxy().getPlayer(UUID.fromString(message.body().get("uuid").getAsString())).ifPresent(player ->
+                    player.sendMessage(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()
+                        .deserialize(message.body().get("json").getAsString())));
+                return null;
+            }),
             "rejoin", this::rejoin, "status", LinkConnection.sync((connection, message) -> {
                 LinkServer.Peer peer = plugin.link().peer(connection);
                 if (peer != null) plugin.backends().status(peer.instance(), message.body());

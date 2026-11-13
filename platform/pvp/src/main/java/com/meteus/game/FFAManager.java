@@ -1506,7 +1506,10 @@ public final class FFAManager {
 
     public boolean isWaitingInHub(Player player) {
         if (player == null || !player.isOnline()) return false;
-        return arena.isArenaWorld(player.getWorld()) && !isInFight(player) && !isSpectating(player);
+        // METEUS fix: a party battle runs in an isolated cell of the same arena world. Counting its
+        // players as "waiting in the hub" made the 1 s hub check pull them back to the hub ("walked
+        // out of the hub"), and the battle ended at once with everyone out for leaving the arena.
+        return arena.isArenaWorld(player.getWorld()) && !isInFight(player) && !isSpectating(player) && !inPartyBattle(player);
     }
 
     public boolean areOpponents(Player a, Player b) {

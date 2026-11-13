@@ -53,7 +53,7 @@ public final class RankedRepository {
     /** @return 이번 기동에서 v2 시스템이 처음 초기화됐으면 true */
     public boolean createSchema() throws SQLException {
         try (Connection c = database.getConnection(); Statement st = c.createStatement()) {
-            st.executeUpdate("""
+            st.executeUpdate(database.ddl("""
                 CREATE TABLE IF NOT EXISTS ranked_kit_rating (
                     uuid TEXT NOT NULL,
                     kit TEXT NOT NULL,
@@ -70,10 +70,10 @@ public final class RankedRepository {
                     last_played INTEGER NOT NULL,
                     PRIMARY KEY (uuid, kit)
                 )
-            """);
-            st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rkr_kit_rating ON ranked_kit_rating(kit, rating DESC)");
-            st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rkr_kit_last ON ranked_kit_rating(kit, last_played DESC)");
-            st.executeUpdate("""
+            """)); // METEUS - DDL per dialect
+            st.executeUpdate(database.ddl("CREATE INDEX IF NOT EXISTS idx_rkr_kit_rating ON ranked_kit_rating(kit, rating DESC)"));
+            st.executeUpdate(database.ddl("CREATE INDEX IF NOT EXISTS idx_rkr_kit_last ON ranked_kit_rating(kit, last_played DESC)"));
+            st.executeUpdate(database.ddl("""
                 CREATE TABLE IF NOT EXISTS ranked_profile (
                     uuid TEXT PRIMARY KEY,
                     overall_state INTEGER NOT NULL DEFAULT -1,
@@ -81,8 +81,8 @@ public final class RankedRepository {
                     peak_overall_rating REAL NOT NULL DEFAULT 0,
                     updated_at INTEGER NOT NULL DEFAULT 0
                 )
-            """);
-            st.executeUpdate("""
+            """)); // METEUS - DDL per dialect
+            st.executeUpdate(database.ddl("""
                 CREATE TABLE IF NOT EXISTS ranked_thresholds (
                     scope TEXT NOT NULL,
                     boundary INTEGER NOT NULL,
@@ -90,8 +90,8 @@ public final class RankedRepository {
                     updated_at INTEGER NOT NULL,
                     PRIMARY KEY (scope, boundary)
                 )
-            """);
-            st.executeUpdate("""
+            """)); // METEUS - DDL per dialect
+            st.executeUpdate(database.ddl("""
                 CREATE TABLE IF NOT EXISTS ranked_match_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts INTEGER NOT NULL,
@@ -103,11 +103,11 @@ public final class RankedRepository {
                     l_before REAL, l_rd_before REAL, l_after REAL,
                     expected REAL, multiplier REAL, flags TEXT
                 )
-            """);
-            st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rml_ts ON ranked_match_log(ts DESC)");
-            st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rml_winner ON ranked_match_log(winner_uuid, ts DESC)");
-            st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rml_loser ON ranked_match_log(loser_uuid, ts DESC)");
-            st.executeUpdate("CREATE TABLE IF NOT EXISTS ranked_meta (key TEXT PRIMARY KEY, value TEXT)");
+            """)); // METEUS - DDL per dialect
+            st.executeUpdate(database.ddl("CREATE INDEX IF NOT EXISTS idx_rml_ts ON ranked_match_log(ts DESC)"));
+            st.executeUpdate(database.ddl("CREATE INDEX IF NOT EXISTS idx_rml_winner ON ranked_match_log(winner_uuid, ts DESC)"));
+            st.executeUpdate(database.ddl("CREATE INDEX IF NOT EXISTS idx_rml_loser ON ranked_match_log(loser_uuid, ts DESC)"));
+            st.executeUpdate(database.ddl("CREATE TABLE IF NOT EXISTS ranked_meta (key TEXT PRIMARY KEY, value TEXT)"));
         }
         String version = meta("schema_version");
         if (version == null) {

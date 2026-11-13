@@ -99,7 +99,10 @@ public final class MeteusPlugin extends JavaPlugin {
         // Paper 1.21.11 단일 타겟: Bukkit Scoreboard 기반 DisplayService 사용 (NMS 불필요).
 
         database = new Database(getLogger());
-        database.init(new File(getDataFolder(), config.storageFile()).getAbsolutePath());
+        // METEUS: the PvP data is shared by every PvP instance of the network: PostgreSQL schema "pvp"
+        // (the shared network schema is on the search path), with the core's database settings.
+        kr.meteus.common.db.DatabaseConfig db = kr.meteus.core.MeteusCore.get().databaseConfig();
+        database.initPostgres(db.url(), db.user(), db.password(), "pvp", db.schema(), Math.max(4, db.poolSize()));
 
         dataService = new PlayerDataService(database, this);
         dataService.start();
@@ -158,7 +161,8 @@ public final class MeteusPlugin extends JavaPlugin {
         leaderboardService.init();
 
         imageMotdService = new com.meteus.motd.ImageMotdService(this);
-        imageMotdService.reload();
+        // METEUS - players see the proxy's server list entry, never this server's: no banner to load
+        if (database.dialect() != com.meteus.data.Database.Dialect.POSTGRES) imageMotdService.reload();
 
         // --- 친구 / 파티 / 파티 배틀 ---
         // 배틀은 기존 격리 셀을 빌려 쓰므로 ArenaService.init() 이후에 만든다.
@@ -185,6 +189,9 @@ public final class MeteusPlugin extends JavaPlugin {
         });
         socialServices = new com.meteus.social.SocialServices(this, friendService, partyService,
                 chatService, battleService, kitRegistry, socialConfig, socialVisibility);
+        // METEUS - parties from the proxy, friends/ranks/mutes in the network's tables, network menus
+        com.meteus.platform.NetworkBridge.install(this, database, socialServices, rankService, muteService);
+        com.meteus.platform.NetworkBridge.lobbyDecide(this, ffaManager, combatTagService, lobbyService);
         partyService.start();
         battleService.init();
         // 차단 관계 가시성 재조정: 파티/팀/경기 상태가 언제 바뀌든 1초 안에 자가 복구된다.
@@ -211,7 +218,9 @@ public final class MeteusPlugin extends JavaPlugin {
         pm.registerEvents(protectionListener, this);
         pm.registerEvents(new com.meteus.listener.SocialListener(socialServices), this);
         pm.registerEvents(new com.meteus.rank.RankConnectionListener(rankService), this);
-        pm.registerEvents(new com.meteus.rank.RankChatListener(rankService), this);
+        // METEUS - on the network the core writes chat lines in this same style (rank tag, name, message)
+        // and keeps the nickname; the plugin's renderer would replace the core's line.
+        if (!com.meteus.platform.Network.active()) pm.registerEvents(new com.meteus.rank.RankChatListener(rankService), this);
         // 뮤트 집행 리스너는 SocialListener 보다 먼저 등록해 LOWEST 우선순위로 채팅을 선점한다.
         pm.registerEvents(new com.meteus.staff.StaffChatListener(this, muteService), this);
         pm.registerEvents(battleService, this);
@@ -219,7 +228,7 @@ public final class MeteusPlugin extends JavaPlugin {
         pm.registerEvents(new com.meteus.listener.ChatPromptListener(this), this);
         com.meteus.listener.CommandBlockListener.setFriends(friendService);
         pm.registerEvents(new com.meteus.listener.CommandBlockListener(), this);
-        pm.registerEvents(new com.meteus.listener.PingListener(this, config, imageMotdService), this);
+        if (!com.meteus.platform.Network.active()) pm.registerEvents(new com.meteus.listener.PingListener(this, config, imageMotdService), this); // METEUS - the proxy answers pings
         pm.registerEvents(new com.meteus.listener.LobbyListener(lobbyService, uhcService, potService, rankedService, ffaManager, combatTagService), this);
         pm.registerEvents(new com.meteus.listener.UhcPotCombatListener(uhcService, potService, combatTagService, dataService), this);
         pm.registerEvents(new com.meteus.uhc.UHCProtectionListener(uhcService), this);
@@ -306,6 +315,7 @@ public final class MeteusPlugin extends JavaPlugin {
             com.meteus.gui.KitEditorMenu.finishOnQuit(player);
         }
         if (scoreboardTask != null && !scoreboardTask.isCancelled()) scoreboardTask.cancel();
+        com.meteus.platform.NetworkBridge.uninstall(); // METEUS
         if (creeperKitTag != null) {
             creeperKitTag.shutdown();
             creeperKitTag = null;

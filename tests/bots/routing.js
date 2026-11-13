@@ -81,14 +81,14 @@ async function until (fn, ms = 10000) {
   // S02: forced host pvp.meteus.xgs.kr -> pvp-1
   const b = await join('RtB', 'pvp.meteus.xgs.kr')
   await sleep(2500)
-  check(b.inventory.slots[36]?.name === 'iron_sword',
-    `S02: forced host pvp.meteus.xgs.kr routed directly to pvp-1 (slot0=${b.inventory.slots[36]?.name})`)
+  const pvpLobby = Math.hypot(b.entity.position.x - 10.5, b.entity.position.z + 90) < 8 // the PvP plugin's lobby spawn
+  check(pvpLobby, `S02: forced host pvp.meteus.xgs.kr routed directly to pvp-1 (at ${b.entity.position.floored()})`)
 
   // S03: regular player /server denied, /lobby moves from pvp-1 to lobby-1
   const loginsBefore = b.logins
   b.chat('/server lobby-1')
   await sleep(1500)
-  check(b.logins === loginsBefore && b.inventory.slots[36]?.name === 'iron_sword',
+  check(b.logins === loginsBefore && Math.hypot(b.entity.position.x - 10.5, b.entity.position.z + 90) < 8,
     'S03: regular player /server is denied and does not switch servers')
 
   b.chat('/lobby')

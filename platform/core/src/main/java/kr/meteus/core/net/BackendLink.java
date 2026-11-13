@@ -43,7 +43,10 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
         this.softCap = config.softCap();
         Map<String, LinkConnection.Handler> handlers = Map.of(
             "invalidate", LinkConnection.sync((connection, message) -> {
-                core.profiles().reload(UUID.fromString(message.body().get("uuid").getAsString()));
+                UUID uuid = UUID.fromString(message.body().get("uuid").getAsString());
+                core.profiles().reload(uuid);
+                String kind = message.body().has("kind") ? message.body().get("kind").getAsString() : "";
+                changed(kind, java.util.Set.of(uuid));
                 return null;
             }),
             "network", LinkConnection.sync((connection, message) -> {
@@ -51,11 +54,11 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
                 return null;
             }),
             "party", LinkConnection.sync((connection, message) -> {
-                core.parties().update(message.body());
+                changed("party", core.parties().update(message.body()));
                 return null;
             }),
             "party.clear", LinkConnection.sync((connection, message) -> {
-                core.parties().clear(message.body());
+                changed("party", core.parties().clear(message.body()));
                 return null;
             }),
             "open", LinkConnection.sync((connection, message) -> {
@@ -167,6 +170,28 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
         });
     }
 
+    /** Tells this server's modules (on the main thread) that shared data of these players changed. */
+    private void changed(String kind, java.util.Set<UUID> players) {
+        if (players.isEmpty() || !core.isEnabled()) return;
+        Bukkit.getScheduler().runTask(core, () -> Bukkit.getPluginManager().callEvent(new NetworkChangeEvent(kind, players)));
+    }
+
+    /**
+     * Sends a chat message to a player wherever they are on the network (the proxy delivers it); used
+     * for players who are not on this server.
+     */
+    public void tell(UUID uuid, net.kyori.adventure.text.Component message) {
+        Player here = Bukkit.getPlayer(uuid);
+        if (here != null) {
+            here.sendMessage(message);
+            return;
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("uuid", uuid.toString());
+        body.addProperty("json", net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(message));
+        client.send("notify", body);
+    }
+
     /** Registers a control-link message handled by this server (see {@link LinkClient#on}). */
     public void on(String type, LinkConnection.Handler handler) {
         client.on(type, handler);
@@ -174,7 +199,7 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
 
     /**
      * Tells the proxy (and through it every server) that cached data of a player changed:
-     * {@code settings}, {@code mute}, {@code rank}, {@code block}.
+     * {@code settings}, {@code mute}, {@code rank}, {@code block}, {@code friend}.
      */
     public void invalidate(String kind, UUID uuid) {
         JsonObject body = new JsonObject();
@@ -182,6 +207,7 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
         body.addProperty("uuid", uuid.toString());
         if (!client.send("invalidate", body)) {
             core.profiles().reload(uuid); // at least this server sees the change while the link is down
+            changed(kind, java.util.Set.of(uuid));
         }
     }
 

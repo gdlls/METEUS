@@ -89,8 +89,9 @@ async function testVersion (version, idx) {
   // Connect to PvP game server via forcedHost
   const pvpBot = await connectBot(`${name}P`, version, 'pvp.meteus.xgs.kr')
   await sleep(1200)
-  check(pvpBot.inventory.slots.some(s => s?.name === 'iron_sword' || s?.name === 'diamond_sword'),
-    `${version}: joined PvP server with hub hotbar`)
+  // The PvP plugin's lobby (fixed spawn, no items; the rules window opens on a first visit).
+  check(Math.hypot(pvpBot.entity.position.x - 10.5, pvpBot.entity.position.z + 90) < 8,
+    `${version}: joined the PvP server's lobby (at ${pvpBot.entity.position.floored()})`)
   pvpBot.quit()
   await sleep(800)
 }

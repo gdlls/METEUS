@@ -1,102 +1,131 @@
-// S19 (Database outage recovery): two bots enter a ranked PvP duel; once the fight starts, PostgreSQL is
-// stopped right before the duel ends. Verifies that pvp-1 stays up and spools the match to
-// spool/matches/<matchId>.json, and that once PostgreSQL is started again, MatchRecorder drains the spool
-// into net.match and net.rating without data loss.
+// S19 (Database outage on the PvP server): two players fight in the practice hub; PostgreSQL is stopped
+// while they fight and the fight ends during the outage. pvp-1 stays up and the players stay connected;
+// once PostgreSQL is back, the PvP plugin's pending stats (kills/deaths, flushed every 5 s and kept dirty
+// while the database is away) reach pvp.player_stats without loss.
 // node db_outage.js <host> <port>
 const path = require('node:path')
-const fs = require('node:fs')
 const { execFileSync } = require('node:child_process')
 const runtime = process.env.METEUS_BOT_RUNTIME || path.join(process.env.USERPROFILE, 'meteus-runtime', 'bot-runtime')
 const mineflayer = require(path.join(runtime, 'node_modules', 'mineflayer'))
-
 const [host, port] = process.argv.slice(2)
-const repo = path.resolve(__dirname, '..', '..')
 const pgCtl = path.join(process.env.USERPROFILE, 'meteus-runtime', 'postgresql-18.4', 'pgsql', 'bin', 'pg_ctl.exe')
 const pgData = path.join(process.env.USERPROFILE, 'meteus-runtime', 'pgdata')
 const pgLog = path.join(process.env.USERPROFILE, 'meteus-runtime', 'logs', 'postgresql.log')
-const spoolDir = path.join(process.env.USERPROFILE, 'meteus-runtime', 'network', 'pvp-1', 'spool', 'matches')
 const results = []
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-const env = { ...process.env, PYTHONIOENCODING: 'utf-8', MSYS_NO_PATHCONV: '1' }
-const cmd = (target, text) => execFileSync('python', [path.join(repo, 'tools', 'run.py'), 'cmd', target, text], { encoding: 'utf-8', env })
 const psql = sql => execFileSync(path.join(process.env.USERPROFILE, 'meteus-runtime', 'postgresql-18.4', 'pgsql', 'bin', 'psql.exe'),
   ['-h', '127.0.0.1', '-U', 'meteus', '-d', 'meteus', '-At', '-c', sql], { encoding: 'utf-8' }).trim()
+const pgStart = () => { try { execFileSync(pgCtl, ['start', '-D', pgData, '-l', pgLog, '-w', '-t', '30'], { stdio: 'ignore' }) } catch {} }
 
 function join (name) {
   return new Promise((resolve, reject) => {
     const bot = mineflayer.createBot({ host, port: Number(port), username: name, version: '1.21.11', auth: 'offline', fakeHost: 'pvp.meteus.xgs.kr' })
     bot.lines = []
-    bot.titles = []
+    bot.bars = []
+    bot.kicked = false
     bot.on('message', m => bot.lines.push(m.toString()))
-    bot._client.on('set_title_text', p => bot.titles.push(JSON.stringify(p.text)))
+    bot._client.on('action_bar', p => bot.bars.push(JSON.stringify(p.text)))
+    bot._client.on('set_action_bar_text', p => bot.bars.push(JSON.stringify(p.text)))
+    bot.on('end', () => { bot.kicked = true })
     bot.once('spawn', () => resolve(bot))
-    bot.once('kicked', r => reject(new Error('kicked ' + JSON.stringify(r))))
+    bot.once('kicked', r => reject(new Error(name + ' kicked ' + JSON.stringify(r))))
     bot.once('error', reject)
   })
 }
 
-async function until (fn, ms) {
-  const start = Date.now()
-  while (Date.now() - start < ms) {
-    try { if (fn()) return true } catch {}
-    await sleep(250)
+async function until (fn, ms = 10000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (fn()) return true
+    await sleep(200)
   }
   return false
 }
 
-function spooledFiles () {
-  if (!fs.existsSync(spoolDir)) return []
-  return fs.readdirSync(spoolDir).filter(f => f.endsWith('.json'))
+async function hit (bot, enemyName) {
+  const end = Date.now() + 8000
+  while (Date.now() < end) {
+    const enemy = bot.players[enemyName]?.entity
+    if (!enemy) { await sleep(200); continue }
+    await bot.lookAt(enemy.position.offset(0, 1.6, 0), true)
+    if (bot.entity.position.distanceTo(enemy.position) < 2.8) {
+      bot.clearControlStates()
+      bot.attack(enemy)
+      return true
+    }
+    bot.setControlState('forward', true)
+    await sleep(150)
+  }
+  bot.clearControlStates()
+  return false
 }
 
-;(async () => {
-  // Clean any old spool files first
-  for (const f of spooledFiles()) fs.unlinkSync(path.join(spoolDir, f))
-  const matchesBefore = Number(psql("select count(*) from net.match where mode='pvp:ranked'"))
-
-  const a = await join('OutA')
-  const b = await join('OutB')
-  await sleep(1500)
-  a.chat('/queue sword')
-  await sleep(800)
-  b.chat('/queue sword')
-  check(await until(() => a.lines.some(l => l.includes('상대: OutB')), 6000), 'OutA and OutB matched in ranked Sword duel')
-  await sleep(3600) // wait for 3-2-1 FIGHT!
-  check(a.titles.some(t => t.includes('FIGHT')), 'duel is live (FIGHT!)')
-
-  // Stop PostgreSQL right before the match ends
-  execFileSync(pgCtl, ['stop', '-D', pgData, '-m', 'fast', '-w', '-t', '30'], { stdio: 'ignore' })
-  try {
-    // OutB disconnects during live duel -> OutA wins, MatchRecorder fails DB write and spools to disk
-    b.quit()
-    check(await until(() => a.lines.some(l => l.includes('듀얼에서 승리')), 6000), 'duel finished normally while PostgreSQL was down')
-    check(await until(() => spooledFiles().length >= 1, 15000), `match spooled to disk (${spooledFiles().join(', ')})`)
-    check(/loaded=/.test(cmd('pvp-1', 'meteuscore worlds')), 'pvp-1 server remained healthy and responsive during DB outage')
-  } finally {
-    // Always bring PostgreSQL back up
-    execFileSync(pgCtl, ['start', '-D', pgData, '-l', pgLog, '-w', '-t', '30'], { stdio: 'ignore' })
+async function fight (bot, enemyName, over) {
+  while (!over()) {
+    const enemy = bot.players[enemyName]?.entity
+    if (enemy) {
+      await bot.lookAt(enemy.position.offset(0, 1.6, 0), true)
+      const d = bot.entity.position.distanceTo(enemy.position)
+      bot.setControlState('forward', d > 2.5)
+      if (d < 3.2) bot.attack(enemy)
+    }
+    await sleep(500)
   }
+  bot.clearControlStates()
+}
 
-  // Trigger drain (or wait for periodic drain) and verify the spooled match is written to PostgreSQL
-  await sleep(1000)
-  cmd('pvp-1', 'meteuscore drain')
-  check(await until(() => spooledFiles().length === 0, 15000), 'spool directory drained after PostgreSQL recovery')
-  check(await until(() => Number(psql("select count(*) from net.match where mode='pvp:ranked'")) > matchesBefore, 10000),
-    'spooled match persisted to net.match in PostgreSQL')
+const stats = () => psql("select coalesce(sum(kills),0) || '/' || coalesce(sum(deaths),0) from pvp.player_stats where name in ('DbA','DbB')")
 
-  a.quit()
+;(async () => {
+  const a = await join('DbA')
+  const b = await join('DbB')
+  await sleep(2500)
+  for (const bot of [a, b]) bot.chat('/agree')
+  await sleep(1500)
+  for (const bot of [a, b]) if (bot.currentWindow) bot.closeWindow(bot.currentWindow)
+  a.chat('/ffa')
+  await sleep(500)
+  b.chat('/ffa')
+  await sleep(2500)
+  await sleep(6000) // the join-time stats rows are written
+  const before = stats()
+  const [killsBefore] = before.split('/').map(Number)
+
+  await hit(a, 'DbB')
+  await sleep(600)
+  await hit(b, 'DbA')
+  check(await until(() => a.bars.concat(b.bars).some(l => l.includes('전투 시작')), 5000), 'practice fight starts')
+
+  // PostgreSQL goes away mid-fight.
+  execFileSync(pgCtl, ['stop', '-D', pgData, '-m', 'fast', '-w', '-t', '30'], { stdio: 'ignore' })
+  const killLine = () => a.lines.concat(b.lines).find(l => l.includes('살해') || l.includes('처치'))
+  await Promise.race([Promise.all([fight(a, 'DbB', () => !!killLine()), fight(b, 'DbA', () => !!killLine())]), sleep(60000)])
+  check(!!killLine(), `the fight ends during the outage (${killLine()})`)
+  await sleep(7000) // at least one stats flush fails while the database is down
+  a.chat('/ffa')
+  await sleep(1500)
+  check(!a.kicked && !b.kicked && a.entity && b.entity, 'pvp-1 stays up and both players stay connected')
+
+  // Back: the pending stats are written.
+  pgStart()
+  const recovered = await until(() => {
+    try { return Number(stats().split('/')[0]) > killsBefore } catch { return false }
+  }, 30000)
+  check(recovered, `the kill reaches pvp.player_stats once PostgreSQL is back (${before} -> ${stats()})`)
+
+  for (const bot of [a, b]) bot.quit()
   results.forEach(r => console.log(r))
   setTimeout(() => process.exit(results.some(r => r.startsWith('FAIL')) ? 1 : 0), 500)
 })().catch(e => {
-  try { execFileSync(pgCtl, ['start', '-D', pgData, '-l', pgLog, '-w', '-t', '30'], { stdio: 'ignore' }) } catch {}
+  pgStart()
   results.forEach(r => console.log(r))
   console.log('ERROR', e.message)
   process.exit(3)
 })
 setTimeout(() => {
-  try { execFileSync(pgCtl, ['start', '-D', pgData, '-l', pgLog, '-w', '-t', '30'], { stdio: 'ignore' }) } catch {}
+  pgStart()
   results.forEach(r => console.log(r))
   console.log('TIMEOUT')
   process.exit(4)
-}, 120000)
+}, 150000)

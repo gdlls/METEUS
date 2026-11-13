@@ -1,0 +1,21 @@
+# AutoIgnite 설정 - datapacks copy.zip (cpvp) 기본값 그대로
+tnt:
+  # 데이터팩 #tntfuse = 20틱 (1초)
+  fuse-ticks: 20
+  # 데이터팩 #tntrise: 점화된 TNT가 원래 블록보다 이만큼(블록 단위) 높은 지점에서 시작
+  rise: 0.5
+  # 데이터팩 #tntrise: 점화된 TNT가 위로 점프 (Motion y=0.2, 좌우 ±0.02)
+  jump: true
+  # 좌우 드리프트 폭(0.001 단위). 0이면 데이터팩 #tntdrift 0과 같은 "직진"
+  drift-range: 20
+  # false로 두면 설치한 TNT가 점화되지 않습니다 (설치/회수만 허용)
+  auto-prime: true
+
+creeper:
+  # 데이터팩 #fuse = 20틱 (1초)
+  fuse-ticks: 20
+  # Paper 실측 보정: 실제 폭발까지 틱 = max - 4 (swell 진입에 4틱 소모).
+  # true면 이 플러그인이 +4 보정해서 설정한 틱 그대로 폭발. false면 원시값 사용.
+  paper-fuse-offset: true
+  # 보정치 (paper-fuse-offset: true일 때만 적용, 기본 4)
+  fuse-offset-ticks: 4

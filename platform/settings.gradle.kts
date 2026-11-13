@@ -20,6 +20,7 @@ include("probe")
 // Game and hub modules.
 include("lobby")
 include("pvp")
+include("creper")
 include("bedwars")
 include("skywars")
 include("bridge")

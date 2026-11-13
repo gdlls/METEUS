@@ -150,6 +150,44 @@ public final class SocialRepository {
         }
     }
 
+    /** A player on one of the friend menu's tabs: since when, and the skin from their last login (heads). */
+    public record Relation(UUID uuid, String name, java.time.Instant at, String skinValue, String skinSignature) {}
+
+    /** Everything the friend menu shows, in one transaction. */
+    public record Relations(List<Relation> friends, List<Relation> incoming, List<Relation> outgoing, List<Relation> blocked) {}
+
+    public CompletableFuture<Relations> relations(UUID me) {
+        return db.query(c -> new Relations(
+            relations(c, """
+                SELECT p.uuid, p.name, f.since, p.skin_value, p.skin_signature FROM friend f
+                JOIN player p ON p.uuid = CASE WHEN f.a = ? THEN f.b ELSE f.a END
+                WHERE f.a = ? OR f.b = ? ORDER BY p.name_lower""", me, me, me),
+            relations(c, """
+                SELECT p.uuid, p.name, r.created_at, p.skin_value, p.skin_signature FROM friend_request r
+                JOIN player p ON p.uuid = r.from_uuid WHERE r.to_uuid = ? ORDER BY r.created_at DESC""", me),
+            relations(c, """
+                SELECT p.uuid, p.name, r.created_at, p.skin_value, p.skin_signature FROM friend_request r
+                JOIN player p ON p.uuid = r.to_uuid WHERE r.from_uuid = ? ORDER BY r.created_at DESC""", me),
+            relations(c, """
+                SELECT p.uuid, p.name, b.created_at, p.skin_value, p.skin_signature FROM block b
+                JOIN player p ON p.uuid = b.blocked WHERE b.blocker = ? ORDER BY p.name_lower""", me)));
+    }
+
+    private static List<Relation> relations(Connection c, String sql, Object... args) throws SQLException {
+        List<Relation> list = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    java.sql.Timestamp at = rs.getTimestamp(3);
+                    list.add(new Relation(rs.getObject(1, UUID.class), rs.getString(2), at == null ? null : at.toInstant(),
+                        rs.getString(4), rs.getString(5)));
+                }
+            }
+        }
+        return list;
+    }
+
     private static List<Friend> names(Connection c, String sql, Object... args) throws SQLException {
         List<Friend> list = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(sql)) {
