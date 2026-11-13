@@ -1,12 +1,22 @@
-name: MeteusPvp
+name: meteus
 version: '${version}'
-main: kr.meteus.pvp.MeteusPvp
-api-version: '1.21.11'
-description: METEUS PvP (FFA · 랭크 듀얼 · 친선 듀얼)
-authors: [METEUS]
-dependencies:
-  server:
-    MeteusCore:
-      load: BEFORE
-      required: true
-      join-classpath: true
+main: com.meteus.MeteusPlugin
+loader: com.meteus.MeteusLoader
+api-version: '1.21'
+description: Kit FFA (meteus) - mutual-consent 1v1 kit duels, no lobby, flat arenas.
+folia-supported: false
+authors:
+  - meteus
+permissions:
+  meteus.admin:
+    description: Kit admin and debug commands
+    default: op
+  meteus.staff:
+    description: 운영진 명령(/staff) — 채팅 금지 (MODERATOR 이상 랭크에 자동 부여)
+    default: false
+  meteus.staff.mute:
+    description: /staff mute · /staff unmute 전용 권한
+    default: false
+  meteus.owner:
+    description: 최고 관리자 전용 — 랭크 계층 검사 면제
+    default: false
