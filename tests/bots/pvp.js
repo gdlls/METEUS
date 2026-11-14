@@ -166,6 +166,10 @@ const inHub = bot => Math.abs(bot.entity.position.x) < 40 && Math.abs(bot.entity
       if (primed++ === 0) setTimeout(() => { left = count(a, 'tnt') }, 350)
     }
     a.on('entitySpawn', onSpawn)
+    // The creeper kit fights in an isolated cell (thousands of blocks out); right after a boot the cell
+    // may still be building, so wait until the player is there before picking a block to place on.
+    await until(() => Math.abs(a.entity.position.x) > 500 || Math.abs(a.entity.position.z) > 500, 30000)
+    await sleep(500)
     const feet = a.entity.position.floored()
     const ref = [new Vec3(2, -1, 0), new Vec3(-2, -1, 0), new Vec3(0, -1, 2), new Vec3(0, -1, -2)]
       .map(o => a.blockAt(feet.plus(o))).find(bl => bl && bl.boundingBox === 'block' && a.blockAt(bl.position.offset(0, 1, 0))?.name === 'air')

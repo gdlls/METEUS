@@ -43,28 +43,40 @@
       "mode": "pvp:mace"
     },
     {
-      "id": "pvp:crystal",
-      "game": "pvp",
-      "title": "PvP CRYSTAL",
-      "mode": "pvp:crystal"
-    },
-    {
       "id": "pvp:vanilla",
       "game": "pvp",
       "title": "PvP Vanilla",
       "mode": "pvp:vanilla"
     },
     {
-      "id": "pvp:onehit",
-      "game": "pvp",
-      "title": "PvP OneHit",
-      "mode": "pvp:onehit"
-    },
-    {
       "id": "pvp:sumo",
       "game": "pvp",
       "title": "PvP Sumo",
       "mode": "pvp:sumo"
+    },
+    {
+      "id": "pvp:classic",
+      "game": "pvp",
+      "title": "PvP Classic",
+      "mode": "pvp:classic"
+    },
+    {
+      "id": "pvp:boxing",
+      "game": "pvp",
+      "title": "PvP Boxing",
+      "mode": "pvp:boxing"
+    },
+    {
+      "id": "pvp:bow",
+      "game": "pvp",
+      "title": "PvP Bow",
+      "mode": "pvp:bow"
+    },
+    {
+      "id": "pvp:creeper",
+      "game": "pvp",
+      "title": "PvP Creeper",
+      "mode": "pvp:creeper"
     },
     {
       "id": "pvp:combo",

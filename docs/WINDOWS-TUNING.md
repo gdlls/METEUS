@@ -1,0 +1,64 @@
+# 윈도우 운영 호스트 구성
+
+대상: 라이젠 7 7700(8코어 16스레드) · DDR5 64GB · SK하이닉스 P41 · 윈도우. 한 대에서 프록시 1 + 게임 서버 15 +
+PostgreSQL을 돌린다. 시스템·보안 설정은 METEUS가 바꾸지 않는다 — 아래 스크립트를 운영자가 직접 실행한다.
+
+## 1. 네트워크 구성 (`deploy/network.json`)
+
+`start-prod.bat`(= `python tools/run.py start --profile prod --bundled`)은 `devOnly`도 `onDemand`도 아닌 인스턴스 15대를 띄운다.
+
+| 역할 | 대수 | 소프트 정원 | 최대 | 힙 | 합계(소프트) |
+|---|---|---|---|---|---|
+| lobby | 4 | 120 | 200 | 2G | 480 |
+| pvp | 3 | 200 | 300 | 4G | 600 |
+| bedwars | 3 | 160 | 250 | 3G | 480 |
+| skywars | 2 | 120 | 200 | 2.5G | 240 |
+| arcade (브릿지·빌드배틀·TNT런) | 3 | 120 | 200 | 2.5G | 360 |
+| **합계** | **15** | | | **41.5G** | **2,160** |
+
+- 역할별 기본값은 `roleDefaults`, 인스턴스는 다른 점만 적는다. 단독 미니게임 서버(`bridge-1`·`buildbattle-1`·`tntrun-1`)는
+  `"start": "onDemand"` 예비로, 필요할 때 `python tools/run.py start --only bridge-1` 처럼 이름으로 띄운다.
+- 프록시는 정원 미만인 서버를 순서대로 채운다(소프트 정원 → 최대 정원). 인원이 흩어지지 않아 매치가 빨리 잡힌다.
+- 프록시 힙 2G, PostgreSQL은 별도 설정(shared_buffers 2~4GB 권장).
+
+### 프로세스 설정 (실행기가 자동 적용)
+
+| 항목 | 값 | 이유 |
+|---|---|---|
+| `backendCpus` | 4 (`-XX:ActiveProcessorCount=4`) | JVM 15개가 각자 16코어인 줄 알고 GC·JIT 스레드를 만들면 호스트가 스레드로 넘친다. 메인 스레드 성능과는 무관 |
+| 프록시 | `-XX:ActiveProcessorCount=8` | 프록시는 연결 2000개의 Netty 입출력이 몰리는 곳 |
+| `highPriorityProfiles` | prod → 우선순위 "보통 초과" | 같은 호스트의 다른 프로그램보다 게임 서버가 먼저. 시스템보다 위는 아님 |
+| `cdsProfiles` | prod → 클래스 아카이브 | Paperclip을 한 번 풀어(`runtime/_server`) 클래스 경로로 직접 띄우고, 인스턴스마다 `meteus.jsa`를 쓴다. 첫 실행(서버 JAR·JDK·JVM 옵션이 바뀐 뒤)은 기록하느라 부팅이 느리고 정지 때 아카이브를 쓴다(~15초). 이후 부팅 17.8초 → 약 11.6초, 서버당 메모리 약 400MB 감소(MEPER 실측) |
+| Velocity `compression-level` | 2 (기존 4) | 윈도우용 Velocity에는 네이티브 압축이 없다(자바 구현). 레벨 2는 압축률 차이가 작고 CPU는 크게 줄어든다 |
+
+## 2. 호스트 조정 스크립트 (`tools/windows-tuning.ps1`)
+
+관리자 PowerShell에서:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\windows-tuning.ps1          # 바꿀 내용과 현재 값만 보기
+powershell -ExecutionPolicy Bypass -File tools\windows-tuning.ps1 -Apply   # 적용
+```
+
+| 항목 | 내용 | 되돌리기 |
+|---|---|---|
+| 전원 계획 | 고성능 + 프로세서 최소 100% (부스트 클럭 유지, 틱 지연 감소) | 제어판 → 전원 옵션에서 "균형 조정" 선택 |
+| Defender 예외 | `%USERPROFILE%\meteus-runtime`(월드·로그·DB), `java.exe`·`javaw.exe`·`postgres.exe` — 월드 저장·DB 쓰기마다 실시간 검사가 끼면 디스크 지연이 틱으로 번진다 | `Remove-MpPreference -ExclusionPath <경로>` / `-ExclusionProcess <이름>` |
+| 방화벽 | `METEUS proxy` 규칙: 25565/TCP 인바운드만 허용. 백엔드(25611~)·제어 링크(25600)·RCON·DB는 127.0.0.1에만 묶여 있다 | `Remove-NetFirewallRule -DisplayName "METEUS proxy"` |
+| 큰 페이지 권한 | 현재 사용자에게 "메모리에 페이지 잠금" 부여(로그아웃 후 적용). JVM이 쓰려면 `jvmFlags`에 `-XX:+UseLargePages` 추가 — 힙 15개 41.5G를 큰 페이지로 잡으면 TLB 미스가 줄지만, 연속 메모리가 부족하면 JVM이 경고 후 일반 페이지로 돈다 | 로컬 보안 정책(secpol.msc) → 사용자 권한 할당 → 메모리에 페이지 잠금에서 제거 |
+
+## 3. 운영 명령
+
+```
+python tools/run.py start --profile prod --bundled        # 전체 기동 (start-prod.bat)
+python tools/run.py supervise --interval 5                 # 감독자: 죽거나 멈춘 서버 재시작(멈춤은 스레드 덤프 후)
+python tools/run.py drain pvp-2                            # 신규 유입 차단, 경기 끝나면 비움
+python tools/run.py restart --rolling --wait               # 유저를 내쫓지 않고 순서대로 전체 갱신
+python tools/run.py stop                                   # 전체 정지(프록시는 콘솔 종료, 서버는 비운 뒤 정지)
+```
+
+## 4. 확인
+
+- 기동 후 각 서버 `logs/latest.log`에 `JIT workaround: C2 excludes ...`가 있어야 한다(JDK 25 크래시 우회, `tools/boot_check.py`가 확인).
+- `python tools/run.py status`로 15대 모두 `OPEN`인지 본다.
+- 첫 CDS 기록 실행 뒤에는 한 번 정상 정지(`run.py stop`)해야 아카이브가 저장된다. 강제 종료하면 다음 기동이 다시 기록한다.

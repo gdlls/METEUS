@@ -60,6 +60,8 @@ def wait_for(predicate, timeout: float, step: float = 1.0):
 class Bots:
     def __init__(self, count: int, prefix: str, start: int = 0):
         self.stats_file = runner.load_config()["runtimeRoot"] / f"failover-{prefix}.json"
+        # A file left by an earlier run would be read until these bots write their first numbers.
+        self.stats_file.unlink(missing_ok=True)
         self.proc = subprocess.Popen([sys.executable, "-I", str(TOOLS / "loadbots.py"), "--count", str(count),
                                       "--start", str(start), "--prefix", prefix, "--mode", "idle", "--ramp", "0.5",
                                       "--duration", "900", "--stats-file", str(self.stats_file)],

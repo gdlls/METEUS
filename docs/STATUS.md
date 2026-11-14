@@ -11,6 +11,31 @@
 | P6 클라이언트·안티치트·콘텐츠 | 완료 |
 | P7 출시 | 완료 |
 
+## v5 기록 — 2000명 다중 서버 · PvP 플러그인 통합 (2026-11-12~13)
+
+계획: 다중 서버 안정화 → 엔진(MEPER 흡수·전송 묶기) → PvP를 PvP 플러그인(`com.meteus`)으로 교체 → 플랫폼 비용 → 버그 점검 → 윈도우 운영 구성 → 최종 검증. 브랜치 `v5-scale`.
+
+| 단계 | 내용 | 커밋 |
+|---|---|---|
+| P1 다중 서버 | 동적 등록, 1초 상태 보고·5초 무응답/고MSPT 제외, 정원까지 채우는 배정 + 좌석 예약, 막히지 않는 제어 링크(송신 큐·핑·읽기 제한), 서버 장애 시 로비 대피, 재연결 재동기화, 비우기·순차 재시작·감독자, `start-prod.bat`/`start-test.bat` 분리. 장애 훈련 11/11 | `0c8a53b` |
+| P2 엔진 | paperRef를 MEPER 기준으로, MEPER 패치 0034~0050·`Meper*` 흡수(JDK 25 C2 크래시 우회 포함), 메인 스레드 전송 묶기(연결당 틱마다 작업 1개·flush 1회, `-Dmeteus.net.batch=false`로 끔), Netty FastThreadLocalThread, PvP 역할은 생존형 월드 유지, 블록 갱신을 청크 시청자 전원에게 | `e38daaa` |
+| P3 PvP | PvP 플러그인 원본 1:1 이식(`bd9d69d`) 후 네트워크 연결(`6153e0b`): 친구·차단은 `net` 공용 테이블, 파티는 프록시 사본, 랭크 4종·뮤트·규칙 동의 공유, `/friend`·`/party`가 플러그인 화면, 2단계 `/lobby`, 로비 NPC 모드 힌트, Creper 모듈, 원본 버그 D48 수정, 새 봇 시나리오(`pvp.js`·`pvp_social.js`) | `bd9d69d` `6153e0b` |
+| P4 플랫폼 비용 | 사이드바 줄을 값마다 한 번만 만들어 공유(초당 4회×인원의 MiniMessage 파싱 제거), 로비 역할에서 Grim 제외(로비는 이동 검사를 전부 면제 중), 네트워크 친구 메뉴(core) | 이번 커밋 |
+| P5 버그 | D50 MatchRecorder(독이 든 경기 1건이 스풀 전체를 막음), D51 Profiles(미입장 항목 누수·푸시 직후 변경), D60 프록시 재시작 후 사라진 파티가 백엔드에 남음, D61 치장 상태 경합, P1·P2에서 고친 D52~D59 기록 | 이번 커밋 |
+| P6 윈도우 운영 | 15대 구성(`roleDefaults`, 소프트 정원 합계 2,160), 백엔드 `ActiveProcessorCount=4`·프록시 8, 운영 시 우선순위 "보통 초과", CDS 클래스 아카이브 기동(이 PC lobby-1 부팅 8.1초 → 5.7초), Velocity 압축 레벨 2·프록시 힙 2G, `docs/WINDOWS-TUNING.md` + `tools/windows-tuning.ps1`(사람이 실행) | 이번 커밋 |
+| P7 검증 | 아래 | 이번 커밋 |
+
+### P7 결과
+
+- 빌드·단위: 번들 빌드 성공, 플랫폼 `check`(common·core 단위 + PvP 플러그인 스위트 16개) 통과, 서버 `:core:check :module-runtime:check` 통과.
+- 봇 스위트: `python tests/run_all.py --runs 2 --skip-unit` **연속 2회 모두 통과(546 PASS, 실패 0, 각 단계 로그 ERROR 0)** — PvP 신규 시나리오(`pvp.js` 13, `pvp_social.js` 10), 파티(PvP 파티 배틀 포함) 18, S19 DB 장애, S21 SkyWars 경기 2판 + 임대 50회 뒤 미회수 0.
+  - 도중에 찾아 고친 것: S21을 SkyWars로 옮기자 드러난 월드 누수 두 가지 — 대화창 콜백이 경기 객체를 15분간 잡음(D62, core `Menus`), MEPER 트래커 가시성 캐시가 아무도 없는 월드에서 나간 플레이어를 계속 잡음(엔진 `ChunkMap`, D62와 같은 S21로 확인).
+  - 실패했다가 원인이 환경이었던 것: 호스트에 다른 프로그램(Rust 빌드)이 몰린 시각의 서버 이동 21초·시작 직후 감시 경고 — 봇의 서버 이동 대기를 30초로 늘림.
+- 장애 훈련 `tests/failover.py` **11/11**(시험 도구의 통계 파일 결함 D65 수정 후).
+- CDS 기동: lobby-1 기록 실행 24.7초(아카이브 185MB) → 아카이브 사용 5.7초, 일반 기동 8.1초.
+- 성능(1회, `docs/PERF.md`): 로비 120명 12.5ms → **6.34ms**, 서버 CPU 2.6 → **1.1코어**. PvP 150명 최악 밀집 교전 34.9ms → **13.5ms**(로케이터 바 D64·DB 풀 D63 수정 후). **2000명 환산에서는 프록시 하나(패킷 단위 처리)와 CPU 합계가 7700 한 대의 용량을 넘는다** — 프록시 분할·밀도 조정·리눅스 네이티브가 다음 결정 과제.
+- 남은 것: 실제 클라이언트 10분 점검(`docs/OPERATIONS.md` 5절, 바닐라 킷 편집기 포함), 2000명 실측(이 PC로는 불가), 파티 화면의 PvP 스타일 통일(친구 화면만 통일됨), BedWars·SkyWars·Arcade 부하 측정, MineSkin 키 재발급.
+
 ## P0 기록
 
 - 2026-10-05 백업: `%USERPROFILE%\meteus-backup\p0-20261005\` — `maps.zip`(slime 259 + lobby2 + PvP 월드, 409파일), `configs.zip`(플러그인 설정·역할 설정·ops·velocity, 2,058파일), `our-sources.zip`(PvP·네트워크·프록시·26.2 AGC 코드와 패치·scripts·tests, 1,952파일), `agc-asp-uncommitted.patch` + `agc-asp-untracked.zip`(커밋 안 된 수정 55 + 미추적 23, HEAD `ca59fc9`), `meteus-db.dump`(PostgreSQL). `SHA256SUMS.txt` 전부 OK, zip 무결성 검사 OK.
@@ -235,7 +260,8 @@ egisterMovementRules) — PlayerMoveEvent 0회화. 현재 로비는 바닐라 �
 
 ### P8-16 최종 검수 (13라운드)
 
-egisterMovementRules까지 포함한 **최종 빌드**로 전체 봇 스위트를 재실행했다.
+
+egisterMovementRules까지 포함한 **최종 빌드**로 전체 봇 스위트를 재실행했다.
 
 ```
 python tests\run_all.py --skip-unit

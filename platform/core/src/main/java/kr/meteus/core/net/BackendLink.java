@@ -92,6 +92,9 @@ public final class BackendLink implements AutoCloseable, org.bukkit.event.Listen
                 @Override
                 public void connected(LinkConnection connection) {
                     core.getLogger().info("Control link to the proxy is up");
+                    // The proxy sends every current party right after this (before any other message
+                    // is read); parties it no longer has (a restarted proxy has none) must not stay.
+                    changed("party", core.parties().reset());
                     // A restarted proxy has forgotten this server's rejoin seats: tell it again.
                     long now = System.currentTimeMillis();
                     seats.forEach((uuid, until) -> {

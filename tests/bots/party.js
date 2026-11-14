@@ -114,7 +114,8 @@ async function until (fn, ms) {
   a.chat('/pb random')
   check(await until(() => [a, b, c].every((x, i) => x.lines.slice(from[i]).some(l => l.includes('랜덤 팀전') && l.includes('시작'))), 8000),
     'random split battle starts for every member (the PvP plugin sees the party)')
-  check(await until(() => [a, b, c].every((x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('시작!'))), 30000) // the first battle after a boot may build its arena first,
+  // The first battle after a boot may build its arena first: up to 30 s.
+  check(await until(() => [a, b, c].every((x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('시작!'))), 30000),
     'countdown ends with 시작! for every member')
   const won = (x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('승리!'))
   const lost = (x, i) => x.titles.slice(titleFrom[i]).some(t => t.includes('패배'))

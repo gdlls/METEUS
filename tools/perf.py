@@ -228,7 +228,7 @@ def state_pids() -> dict:
 
 
 def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jfr: bool, procs: int,
-                 bundled: bool, warmup: int = 30, ramp: float = 0.1) -> dict:
+                 bundled: bool, warmup: int = 30, ramp: float = 0.1, virtual_host: str = "") -> dict:
     run_py("stop")
     args = ["start", "--profile", "test", "--only", ids]
     if bundled:
@@ -249,6 +249,8 @@ def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jf
                "--duration", str(join_time + warmup + seconds + 20)]
     if command:
         bot_cmd += ["--command", command]
+    if virtual_host:
+        bot_cmd += ["--virtual-host", virtual_host]
     bots = subprocess.Popen(bot_cmd, cwd=REPO, env=ENV, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     try:
         time.sleep(join_time + warmup)
@@ -300,6 +302,7 @@ def main():
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--mode", choices=["idle", "wander", "fight"], default="wander")
     parser.add_argument("--command", default="")
+    parser.add_argument("--virtual-host", default="", help="handshake address for the bots (forced host)")
     parser.add_argument("--procs", type=int, default=2)
     parser.add_argument("--jfr", action="store_true")
     parser.add_argument("--bundled", action="store_true")
@@ -311,7 +314,7 @@ def main():
         results["bots"] = measure_bots(args.only or "pvp-1", args.count, args.seconds)
     if args.kind == "load":
         results["load"] = measure_load(args.only or "lobby-1", args.count, args.mode, args.seconds, args.command,
-                                       args.jfr, args.procs, args.bundled)
+                                       args.jfr, args.procs, args.bundled, virtual_host=args.virtual_host)
     if args.kind in ("move", "all"):
         results["move"] = measure_move(args.only or "lobby-1,pvp-1")
     print("\n== summary ==", flush=True)

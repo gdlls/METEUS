@@ -128,7 +128,7 @@ class Bot:
         self.entities: dict[int, tuple[float, float, float]] = {}
         self.health = 20.0
         self.ticks = 0
-        self.command_sent = False
+        self.commands_sent = 0
         self.rng = random.Random(index)
 
     # ------------------------------------------------------------ io
@@ -155,7 +155,7 @@ class Bot:
         try:
             self.reader, self.writer = await asyncio.open_connection(self.args.host, self.args.port)
             self.stats["connected"] += 1
-            await self.send(0x00, varint(self.args.protocol) + string(self.args.host)
+            await self.send(0x00, varint(self.args.protocol) + string(self.args.virtual_host or self.args.host)
                             + struct.pack(">H", self.args.port) + varint(2))
             await self.send(0x00, string(self.name) + uuid.uuid3(uuid.NAMESPACE_OID, self.name).bytes)
             tasks = [asyncio.create_task(self.read_loop()), asyncio.create_task(self.tick_loop())]
@@ -311,9 +311,11 @@ class Bot:
     async def tick(self):
         self.ticks += 1
         mode = self.args.mode
-        if self.args.command and not self.command_sent and self.ticks >= self.args.command_delay * 20:
-            self.command_sent = True
-            await self.send(SB_CHAT_COMMAND, string(self.args.command.lstrip("/")))
+        # --command "a;b": the commands one after another, 1.5 s apart (e.g. "/agree;/ffa" on the PvP server).
+        commands = [c.strip() for c in self.args.command.split(";") if c.strip()] if self.args.command else []
+        if self.commands_sent < len(commands) and self.ticks >= (self.args.command_delay + 1.5 * self.commands_sent) * 20:
+            await self.send(SB_CHAT_COMMAND, string(commands[self.commands_sent].lstrip("/")))
+            self.commands_sent += 1
             self.stats["commands"] += 1
         moved = False
         if mode in ("wander", "fight"):
@@ -411,6 +413,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=25565)
+    parser.add_argument("--virtual-host", default="", help="address in the handshake (a forced host, e.g. pvp.meteus.xgs.kr)")
     parser.add_argument("--count", type=int, default=50)
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--prefix", default="Load")
@@ -447,6 +450,8 @@ def main():
                "--ramp", str(args.ramp), "--view-distance", str(args.view_distance), "--protocol", str(args.protocol)]
         if args.command:
             cmd += ["--command", args.command]
+        if args.virtual_host:
+            cmd += ["--virtual-host", args.virtual_host]
         if args.stats_file:
             cmd += ["--stats-file", f"{args.stats_file}.{p}"]
         procs.append(subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8"))

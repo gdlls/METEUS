@@ -88,7 +88,7 @@ async function toTntRun (bot) {
   bot.physicsEnabled = false
   const logins = bot.logins
   click(bot, games.actions[5]) // BedWars, SkyWars, PvP, The Bridge, Build Battle, TNT Run (no modes: straight there)
-  await until(() => bot.logins > logins, 15000)
+  await until(() => bot.logins > logins, 30000) // a slow host can take ~20 s for the switch
   await sleep(2500)
   bot.physicsEnabled = true
 }

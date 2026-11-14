@@ -93,7 +93,7 @@ async function toBedWars (bot, mode) {
   bot.physicsEnabled = false
   const logins = bot.logins
   click(bot, m.actions[mode])
-  await until(() => bot.logins > logins, 15000)
+  await until(() => bot.logins > logins, 30000) // a slow host can take ~20 s for the switch
   await sleep(2500)
   bot.physicsEnabled = true
 }

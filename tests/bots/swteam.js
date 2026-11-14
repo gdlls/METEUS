@@ -58,7 +58,7 @@ const cage = bot => bot.blockAt(bot.entity.position.offset(0, -0.5, 0))?.name
     bot.physicsEnabled = false
     const logins = bot.logins
     cmd('proxy', `send ${bot.username} skywars-1`)
-    await until(() => bot.logins > logins, 15000)
+    await until(() => bot.logins > logins, 30000) // a slow host can take ~20 s for the switch
   }
   await sleep(3000)
   for (const bot of [a, b, c, d]) bot.physicsEnabled = true

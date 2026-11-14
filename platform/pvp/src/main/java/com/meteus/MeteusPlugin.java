@@ -102,7 +102,10 @@ public final class MeteusPlugin extends JavaPlugin {
         // METEUS: the PvP data is shared by every PvP instance of the network: PostgreSQL schema "pvp"
         // (the shared network schema is on the search path), with the core's database settings.
         kr.meteus.common.db.DatabaseConfig db = kr.meteus.core.MeteusCore.get().databaseConfig();
-        database.initPostgres(db.url(), db.user(), db.password(), "pvp", db.schema(), Math.max(4, db.poolSize()));
+        // A login burst runs several queries per player (rank, friends, stats, rules, ranked) on async threads:
+        // 4 connections ran out at ~10 joins per second (3 s waits, ranks not loaded). 12 per PvP server keeps
+        // the network well under PostgreSQL's 200 (15 servers x 4 core + 3 x 12 + proxy 8).
+        database.initPostgres(db.url(), db.user(), db.password(), "pvp", db.schema(), Math.max(12, db.poolSize()));
 
         dataService = new PlayerDataService(database, this);
         dataService.start();

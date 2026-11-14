@@ -90,7 +90,7 @@ async function toBedWars (bot, mode = 5) {
   bot.physicsEnabled = false // the proxy is about to move the bot
   const logins = bot.logins
   click(bot, m.actions[mode]) // hub, solo, doubles, 3v3v3v3, 4v4v4v4, 1v1
-  await until(() => bot.logins > logins, 15000)
+  await until(() => bot.logins > logins, 30000) // a slow host can take ~20 s for the switch
   await sleep(2500)
   bot.physicsEnabled = true
 }

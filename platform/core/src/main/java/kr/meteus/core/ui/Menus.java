@@ -59,7 +59,32 @@ public final class Menus implements Listener {
         return new DialogBuilder(title);
     }
 
+    /**
+     * The actions of each player's open dialog. Paper keeps a dialog button's callback until it is used
+     * or expires (15 min here), and a game's buttons reach the game and its world: a match world that
+     * was released stayed in memory that long. The callback Paper keeps only reaches a relay, emptied
+     * when the player opens another dialog, changes worlds (the game is over or left) or quits.
+     */
+    private final java.util.Map<java.util.UUID, List<java.util.concurrent.atomic.AtomicReference<BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView>>>> live =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void forget(java.util.UUID player) {
+        var relays = live.remove(player);
+        if (relays != null) relays.forEach(r -> r.set(null));
+    }
+
+    @EventHandler
+    public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent event) {
+        forget(event.getPlayer().getUniqueId());
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        forget(event.getPlayer().getUniqueId());
+    }
+
     public final class DialogBuilder {
+        private final List<java.util.concurrent.atomic.AtomicReference<BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView>>> relays = new ArrayList<>();
         private final Component title;
         private final List<DialogBody> body = new ArrayList<>();
         private final List<DialogInput> inputs = new ArrayList<>();
@@ -88,7 +113,7 @@ public final class Menus implements Listener {
 
         /** A button; {@code action} runs on the main thread with the clicking player and the inputs. */
         public DialogBuilder button(Component label, Component tooltip, int width, BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView> action) {
-            buttons.add(ActionButton.create(label, tooltip, width, callback(action)));
+            buttons.add(ActionButton.create(label, tooltip, width, callback(action, relays)));
             return this;
         }
 
@@ -99,7 +124,7 @@ public final class Menus implements Listener {
 
         /** An exit button with an action; it also runs when the dialog is closed with Escape. */
         public DialogBuilder exit(Component label, BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView> action) {
-            this.exit = ActionButton.create(label, null, 150, callback(action));
+            this.exit = ActionButton.create(label, null, 150, callback(action, relays));
             return this;
         }
 
@@ -116,13 +141,20 @@ public final class Menus implements Listener {
         }
 
         public void open(Player player) {
-            player.showDialog(build());
+            Dialog dialog = build();
+            forget(player.getUniqueId()); // the previous dialog is gone from the screen
+            if (!relays.isEmpty()) live.put(player.getUniqueId(), List.copyOf(relays));
+            player.showDialog(dialog);
         }
     }
 
-    private static DialogAction callback(BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView> action) {
+    private static DialogAction callback(BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView> action,
+                                         List<java.util.concurrent.atomic.AtomicReference<BiConsumer<Player, io.papermc.paper.dialog.DialogResponseView>>> relays) {
+        var relay = new java.util.concurrent.atomic.AtomicReference<>(action);
+        relays.add(relay);
         return DialogAction.customClick((response, audience) -> {
-            if (audience instanceof Player player) action.accept(player, response);
+            var current = relay.get();
+            if (current != null && audience instanceof Player player) current.accept(player, response);
         }, ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(15)).build());
     }
 

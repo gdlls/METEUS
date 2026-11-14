@@ -30,12 +30,22 @@ public final class Profiles implements Listener {
 
     private record Pushed(PlayerRecord record, PunishmentRepository.Punishment mute, Set<UUID> blocked, long at) {}
 
+    /** A profile loaded at pre-login for a player who has not joined yet. */
+    private record Pending(Profile profile, long at) {}
+
     private final MeteusCore core;
     private final PlayerRepository players;
     private final PunishmentRepository punishments;
     private final SocialRepository social;
     private final Map<UUID, Profile> online = new ConcurrentHashMap<>();
-    private final Map<UUID, Profile> pending = new ConcurrentHashMap<>();
+    private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
+    /**
+     * Players whose data changed after their profile was loaded for this login (between pre-login and
+     * join): they are read again right after joining instead of playing with the old rank or mute.
+     */
+    private final Set<UUID> staleAtJoin = ConcurrentHashMap.newKeySet();
+    /** When the proxy last said a player who is not here changed (a pre-login may be reading right now). */
+    private final Map<UUID, Long> changedAt = new ConcurrentHashMap<>();
     /** Profiles the proxy pushed over the control link just before routing the player here. */
     private final Map<UUID, Pushed> pushed = new ConcurrentHashMap<>();
 
@@ -84,10 +94,18 @@ public final class Profiles implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        // Logins that never reached the join (refused later, connection lost) and pushes for players
+        // who never arrived would otherwise stay in memory for good.
+        long now = System.currentTimeMillis();
+        pending.values().removeIf(p -> now - p.at() > PUSH_MAX_AGE_MS);
+        pushed.values().removeIf(p -> now - p.at() > PUSH_MAX_AGE_MS);
+        changedAt.values().removeIf(at -> now - at > PUSH_MAX_AGE_MS);
         try {
             Profile profile = load(event.getUniqueId());
             if (profile == null) throw new IllegalStateException("no player row for " + event.getUniqueId());
-            pending.put(event.getUniqueId(), profile);
+            pending.put(event.getUniqueId(), new Pending(profile, now));
+            Long changed = changedAt.remove(event.getUniqueId());
+            if (changed != null && changed >= now) staleAtJoin.add(event.getUniqueId()); // changed while we read
         } catch (Exception e) {
             core.getLogger().warning("Could not load the profile of " + event.getName() + ": " + e);
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, core.text().get("common.storage-unavailable"));
@@ -98,13 +116,15 @@ public final class Profiles implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         event.joinMessage(null); // servers show their own (lobby) join messages; friends hear it from the proxy
-        Profile profile = pending.remove(player.getUniqueId());
-        if (profile == null) { // should not happen; never let a player play without a profile
+        Pending entry = pending.remove(player.getUniqueId());
+        if (entry == null) { // should not happen; never let a player play without a profile
             player.kick(core.text().get("common.storage-unavailable"));
             return;
         }
+        Profile profile = entry.profile();
         online.put(player.getUniqueId(), profile);
         Bukkit.getPluginManager().callEvent(new ProfileChangeEvent(player, profile, true));
+        if (staleAtJoin.remove(player.getUniqueId())) reload(player.getUniqueId());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -118,12 +138,21 @@ public final class Profiles implements Listener {
         online.remove(uuid);
         pending.remove(uuid);
         pushed.remove(uuid);
+        staleAtJoin.remove(uuid);
+        changedAt.remove(uuid);
         if (core.link() != null) core.link().forget(uuid);
     }
 
     /** Reloads an online player's profile (after the proxy said it changed) and fires the change event. */
     public CompletableFuture<Profile> reload(UUID uuid) {
-        if (!online.containsKey(uuid)) return CompletableFuture.completedFuture(null);
+        if (!online.containsKey(uuid)) {
+            // Not here (yet): a push waiting for this player is out of date, and a login in progress
+            // reads the profile again once the player has joined.
+            pushed.remove(uuid);
+            changedAt.put(uuid, System.currentTimeMillis());
+            if (pending.containsKey(uuid)) staleAtJoin.add(uuid);
+            return CompletableFuture.completedFuture(null);
+        }
         return loadFresh(uuid).thenCompose(loaded -> core.onMain(() -> {
             Profile profile = online.get(uuid);
             Player player = Bukkit.getPlayer(uuid);

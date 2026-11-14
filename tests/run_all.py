@@ -136,7 +136,9 @@ def run_once(iteration: int, total: int, skip_unit: bool):
         run_bot("skywars.js")
         run_bot("swteam.js")
 
-        # S21: 50x map lease & release through the core (no world kept alive after release)
+        # S21: 50x map lease & release through the core (no world kept alive after release). The match
+        # worlds of the two games above count too: the last one is released 15 s after its end.
+        time.sleep(20)
         run_py("cmd", "skywars-1", "meteuscore leasetest mushroom 50", label="S21 lease & release 50 map copies")
         time.sleep(4.5)
         worlds_out = run_py("cmd", "skywars-1", "meteuscore worlds", label="S21 check uncollected worlds").strip()

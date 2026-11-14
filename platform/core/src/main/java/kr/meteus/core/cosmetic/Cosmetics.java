@@ -196,16 +196,22 @@ public final class Cosmetics implements Listener {
                 Cosmetic c = byId.get(id);
                 if (c != null && c.type().key().equals(type)) state.equipped.put(c.type(), c);
             });
-            if (Bukkit.getPlayer(uuid) != null) {
+            // On the main thread, where quit runs: a player who left while this loaded gets no state
+            // (it was put from the database thread before, and could outlive the quit).
+            if (!core.isEnabled()) return;
+            Bukkit.getScheduler().runTask(core, () -> {
+                Player p = Bukkit.getPlayer(uuid);
+                if (p == null) return;
                 states.put(uuid, state);
-                Bukkit.getScheduler().runTask(core, () -> {
-                    Player p = Bukkit.getPlayer(uuid);
-                    if (p != null) applyWearables(p);
-                });
-            }
+                applyWearables(p);
+            });
         }).thenCompose(v -> core.stats().counters(uuid, "skywars")).thenAccept(counters -> {
-            State state = states.get(uuid);
-            if (state != null) state.levels.put("skywars", skyWarsLevel(counters.getOrDefault("xp", 0L)));
+            int level = skyWarsLevel(counters.getOrDefault("xp", 0L));
+            if (!core.isEnabled()) return;
+            Bukkit.getScheduler().runTask(core, () -> {
+                State state = states.get(uuid);
+                if (state != null) state.levels.put("skywars", level);
+            });
         }).exceptionally(error -> {
             core.getLogger().warning("Could not load cosmetics of " + uuid + ": " + error);
             return null;

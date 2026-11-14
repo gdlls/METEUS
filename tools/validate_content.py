@@ -69,7 +69,9 @@ MAPS = {p.stem for p in (CONTENT / "maps").glob("*.slime")}
 NETWORK = json.loads((REPO / "deploy" / "network.json").read_text(encoding="utf-8"))
 ROLES = {i["role"] for i in NETWORK.get("instances", [])}
 RANKS = set(re.findall(r"^\s{4}([A-Z_]+)\(", source("common/src/main/java/kr/meteus/common/rank/Rank.java"), re.M))
-KITS = {k.lower() for k in re.findall(r"^\s{4}([A-Z_]+)\(\"", source("pvp/src/main/java/kr/meteus/pvp/Kit.java"), re.M)}
+# The PvP plugin's kits (its menu order); the network boards pvp:<kit> show their ranked ratings.
+_order = re.search(r"DISPLAY_ORDER = List\.of\(([^)]*)\)", source("pvp/src/main/java/com/meteus/kit/KitRegistry.java"), re.S)
+KITS = {k.lower() for k in re.findall(r'"([A-Z_]+)"', _order.group(1))} if _order else set()
 ITEMS = registry("items")
 PARTICLES = registry("particles")
 if ITEMS is None:
@@ -90,7 +92,8 @@ if lobby:
     game_ids = {m.lower() for m in re.findall(r"^\s{4}([A-Z]+)\(\"", source("lobby/src/main/java/kr/meteus/lobby/Game.java"), re.M)}
     menus = cases(source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java"), "case \"menu\"") if "case \"menu\"" in source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java") else set()
     menus = menus or set(re.findall(r'case "([a-z]+)" -> menus\.', source("lobby/src/main/java/kr/meteus/lobby/MeteusLobby.java")))
-    pvp_modes = cases(source("pvp/src/main/java/kr/meteus/pvp/PvpMenus.java"), "void arrive(")
+    # Lobby NPC modes the PvP plugin's network bridge maps to its own commands (arrival hints pvp:<mode>).
+    pvp_modes = set(re.findall(r'case "pvp:([a-z]+)"', source("pvp/src/main/java/com/meteus/platform/NetworkBridge.java")))
     seen_ids = set()
     for npc in lobby["npcs"]:
         where = f"lobby npc {npc['id']}"
@@ -107,7 +110,7 @@ if lobby:
                 err(f"{where}: no '{role}' server in deploy/network.json")
             mode = action.get("mode")
             if game == "pvp" and mode and mode not in pvp_modes:
-                err(f"{where}: PvP does not handle arrival mode '{mode}' (PvpMenus.arrive handles {sorted(pvp_modes)})")
+                err(f"{where}: PvP does not handle arrival mode '{mode}' (NetworkBridge.onJoin handles {sorted(pvp_modes)})")
         elif action.get("type") == "menu":
             if action.get("menu") not in menus:
                 err(f"{where}: lobby has no menu '{action.get('menu')}' (has {sorted(menus)})")

@@ -9,6 +9,18 @@ const bot = mineflayer.createBot({ host, port: Number(port), username: name, ver
 const results = []
 const check = (ok, label) => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}`)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+const { execFileSync } = require('node:child_process')
+const psql = sql => execFileSync(path.join(process.env.USERPROFILE, 'meteus-runtime', 'postgresql-18.4', 'pgsql', 'bin', 'psql.exe'),
+  ['-h', '127.0.0.1', '-U', 'meteus', '-d', 'meteus', '-At', '-c', sql], { encoding: 'utf-8' }).trim()
+// The fight wins board is filled from the PvP server's match history once a minute: wait for its leader.
+async function winsLeader () {
+  for (let i = 0; i < 40; i++) {
+    const top = psql("select p.name from net.stat_counter s join net.player p using (uuid) where s.mode = 'pvp' and s.stat = 'duel_wins' order by s.value desc, p.name limit 1")
+    if (top) return top
+    await sleep(2000)
+  }
+  return ''
+}
 // Board order as the server builds it: content/leaderboards.json, then one board per parkour course, then endless parkour.
 const content = path.resolve(__dirname, '..', '..', 'content')
 const boards = require(path.join(content, 'leaderboards.json')).boards.map(b => b.title)
@@ -47,6 +59,7 @@ function nextDialog (ms = 6000) {
 
 bot.once('spawn', async () => {
   try {
+    const leader = await winsLeader()
     await sleep(2000)
     let d = nextDialog()
     bot.chat('/ranking')
@@ -74,11 +87,11 @@ bot.once('spawn', async () => {
     }
     check(wins.text.includes('PvP 듀얼 승리'), `reached the duel wins board (${WINS}/${N})`)
     if (process.env.DEBUG) console.log(wins.text.slice(wins.text.indexOf('body'), wins.text.indexOf('body') + 600))
-    check(/"(object|player)":/.test(wins.text) && wins.text.includes('DuelA'), 'entries carry player heads')
+    check(leader && /"(object|player)":/.test(wins.text) && wins.text.includes(leader), `entries carry player heads (leader ${leader})`)
     const found = nextDialog()
-    click(wins.actions[1], { search: 'DuelA' })
+    click(wins.actions[1], { search: leader })
     const f = await found
-    check(f.text.includes('검색') && f.text.includes('DuelA'), 'search finds a player\'s line')
+    check(f.text.includes('검색') && f.text.includes(leader), 'search finds a player\'s line')
   } catch (e) {
     results.push('FAIL ' + e.message)
   }

@@ -31,6 +31,7 @@ import org.bukkit.event.Listener;
  *       server changes them, the plugin's caches re-read the players concerned.</li>
  *   <li>The network's /friend and /party (owned by the proxy) open this plugin's menus here.</li>
  *   <li>The plugin draws its own sidebar, name tags and tab names, so the core's are turned off here.</li>
+ *   <li>The network leaderboards get the PvP records ({@link NetworkLeaderboards}).</li>
  * </ul>
  */
 public final class NetworkBridge implements Listener {
@@ -58,7 +59,25 @@ public final class NetworkBridge implements Listener {
         core.screen("party", player -> new PartyMenu(social, player).open(player));
         NetworkBridge bridge = new NetworkBridge(plugin, social, ranks, mutes);
         Bukkit.getPluginManager().registerEvents(bridge, plugin);
+        leaderboards = new NetworkLeaderboards(plugin, database);
+        leaderboards.start();
         for (PartyView.Party party : core.parties().all()) bridge.mirror(party);
+        for (org.bukkit.World world : Bukkit.getWorlds()) noLocatorBar(world);
+    }
+
+    /**
+     * The locator bar (1.21.6+ player dots on the experience bar) is off in every world of the network
+     * (the core's worlds, and the PvP server's before this plugin). The server keeps a connection per
+     * pair of players and recomputes it on every move: with the PvP hub's crowd that was over a tenth of
+     * the tick. Off here too, the PvP server looks as it did on the network before.
+     */
+    private static void noLocatorBar(org.bukkit.World world) {
+        world.setGameRule(org.bukkit.GameRules.LOCATOR_BAR, false);
+    }
+
+    @EventHandler
+    public void onWorldLoad(org.bukkit.event.world.WorldLoadEvent event) {
+        noLocatorBar(event.getWorld());
     }
 
     /**
@@ -102,7 +121,11 @@ public final class NetworkBridge implements Listener {
         });
     }
 
+    private static NetworkLeaderboards leaderboards;
+
     public static void uninstall() {
+        if (leaderboards != null) leaderboards.stop();
+        leaderboards = null;
         PartyService.network = null;
         Network.stop();
     }

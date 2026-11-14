@@ -41,6 +41,13 @@ TEMPLATES = REPO / "deploy" / "templates"
 SECRETS = REPO / "deploy" / "secrets"
 CREATE_FLAGS = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
                 | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+# Windows priority class for the production network ("above normal": the game servers win against other
+# programs on the host, but not against the system itself).
+ABOVE_NORMAL = getattr(subprocess, "ABOVE_NORMAL_PRIORITY_CLASS", 0)
+
+
+def create_flags(cfg, profile: str) -> int:
+    return CREATE_FLAGS | (ABOVE_NORMAL if profile in cfg.get("highPriorityProfiles", []) else 0)
 # role -> plugin data folder filled from content/<role>/data
 PLUGIN_DATA = {"bedwars": "MeteusBedWars"}
 VOID_WORLD = ('{"layers"\\:[{"block"\\:"minecraft\\:air","height"\\:1}],"biome"\\:"minecraft\\:the_void"}')
@@ -51,6 +58,13 @@ VOID_WORLD = ('{"layers"\\:[{"block"\\:"minecraft\\:air","height"\\:1}],"biome"\
 def load_config():
     data = json.loads(CONFIG.read_text(encoding="utf-8"))
     data["runtimeRoot"] = Path(os.path.expandvars(data["runtimeRoot"]))
+    # An instance only states what differs from its role's defaults (heap, caps).
+    defaults = data.get("roleDefaults", {})
+    for inst in data["instances"]:
+        for key, value in defaults.get(inst["role"], {}).items():
+            inst.setdefault(key, value)
+        inst.setdefault("heapMb", 2048)
+        inst.setdefault("maxPlayers", 200)
     return data
 
 
@@ -221,12 +235,65 @@ def start_instance(cfg, inst, args, secret, state):
     if args.profile == "test":
         # Loopback-only offline test network: bots are exempt from the anticheat there (never in prod).
         cmd.append("-Dmeteus.testNetwork=true")
-    cmd += ["-jar", str((REPO / cfg["serverJar"]).resolve()), "--nogui"]
+    if cfg.get("backendCpus"):
+        # 15 JVMs on one host each sized their GC and JIT thread pools for every core of it.
+        cmd.insert(1, f"-XX:ActiveProcessorCount={cfg['backendCpus']}")
+    cmd += launch_args(cfg, args, folder, cmd) + ["--nogui"]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            creationflags=CREATE_FLAGS)
+                            creationflags=create_flags(cfg, args.profile))
     state["processes"][inst["id"]] = {"pid": proc.pid, "port": inst["port"], "rconPort": inst["port"] + 1000,
                                       "rconPassword": rcon_password, "folder": str(folder), "role": inst["role"]}
     print(f"started {inst['id']} (pid {proc.pid}, port {inst['port']})")
+
+
+def paperclip_classpath(cfg) -> tuple[str, str] | None:
+    """The server jar unpacked once (Paperclip's patch-only run) into runtimeRoot/_server: the class path
+    and main class to start it without Paperclip's own class loader, which a class archive cannot cover."""
+    import zipfile
+    jar = (REPO / cfg["serverJar"]).resolve()
+    root = cfg["runtimeRoot"] / "_server"
+    root.mkdir(parents=True, exist_ok=True)
+    stamp = root / "jar.stamp"
+    mark = f"{jar.stat().st_size}:{jar.stat().st_mtime_ns}"
+    if not stamp.exists() or stamp.read_text(encoding="utf-8") != mark:
+        shutil.rmtree(root / "versions", ignore_errors=True)
+        r = subprocess.run([cfg["java"], "-Dpaperclip.patchonly=true", "-jar", str(jar)], cwd=root, capture_output=True)
+        if r.returncode != 0:
+            print(f"paperclip patch-only run failed ({r.returncode}); starting with -jar")
+            return None
+        stamp.write_text(mark, encoding="utf-8")
+    with zipfile.ZipFile(jar) as z:
+        def paths(name, folder):
+            lines = z.read(name).decode("utf-8").splitlines()
+            return [str(root / folder / line.split("\t")[2]) for line in lines if line.count("\t") >= 2]
+        cp = paths("META-INF/versions.list", "versions") + paths("META-INF/libraries.list", "libraries")
+        main = z.read("META-INF/main-class").decode("utf-8").strip()
+    return os.pathsep.join(cp), main
+
+
+def launch_args(cfg, args, folder: Path, cmd: list[str]) -> list[str]:
+    """How the server jar is started. With "cds" on for the profile: from the unpacked class path with a
+    class archive per instance (the first run after a jar, JVM or flag change records it at stop, later
+    boots map it: MEPER measured 17.8 s -> 11.6 s and ~400 MB less memory per server)."""
+    jar = ["-jar", str((REPO / cfg["serverJar"]).resolve())]
+    if args.profile not in cfg.get("cdsProfiles", []) and not getattr(args, "cds", False):
+        return jar
+    unpacked = paperclip_classpath(cfg)
+    if unpacked is None:
+        return jar
+    classpath, main = unpacked
+    archive = folder / "meteus.jsa"
+    ident = folder / "meteus.jsa.jvm"
+    version = subprocess.run([cfg["java"], "-version"], capture_output=True, text=True).stderr.strip()
+    jvm_id = version + " " + " ".join(cmd[1:]) + " " + (cfg["runtimeRoot"] / "_server" / "jar.stamp").read_text(encoding="utf-8")
+    if archive.exists() and ident.exists() and ident.read_text(encoding="utf-8") == jvm_id:
+        cds = [f"-XX:SharedArchiveFile={archive}"]
+    else:
+        archive.unlink(missing_ok=True)
+        ident.write_text(jvm_id, encoding="utf-8")
+        cds = [f"-XX:ArchiveClassesAtExit={archive}", "-Xlog:cds=error"]
+        print(f"{folder.name}: recording the class archive during this run (written at stop)")
+    return ["--enable-native-access=ALL-UNNAMED", *cds, "-cp", classpath, main]
 
 
 def wait_ready(cfg, ids, timeout=300):
@@ -286,7 +353,7 @@ try = [{", ".join(f'"{l}"' for l in entry)}]
 
 [advanced]
 compression-threshold = 256
-compression-level = 4
+compression-level = {cfg["proxy"].get("compressionLevel", 2)}
 login-ratelimit = {profile.get("loginRatelimit", 3000)}
 connection-timeout = 5000
 read-timeout = 30000
@@ -333,7 +400,7 @@ def start_proxy(cfg, args, instances, secret, state):
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", *cfg["proxy"].get("jvmArgs", []),
            *(getattr(args, "proxy_jvm", None) or []), "-jar", str((REPO / cfg["proxy"]["jar"]).resolve())]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            creationflags=CREATE_FLAGS)
+                            creationflags=create_flags(cfg, args.profile))
     state["processes"]["proxy"] = {"pid": proc.pid, "port": int(profile["bind"].rsplit(":", 1)[1]), "folder": str(folder),
                                    "role": "proxy", "profile": args.profile}
     print(f"started proxy (pid {proc.pid}, {profile['bind']}, online-mode={profile['onlineMode']})")
@@ -356,7 +423,8 @@ def start_proxy(cfg, args, instances, secret, state):
 
 def selected(cfg, only):
     if not only:
-        return [i for i in cfg["instances"] if not i.get("devOnly")]  # dev instances start only by name
+        # dev instances and spares ("start": "onDemand") start only by name
+        return [i for i in cfg["instances"] if not i.get("devOnly") and i.get("start") != "onDemand"]
     wanted = set(only.split(","))
     return [i for i in cfg["instances"] if i["id"] in wanted]
 
@@ -452,7 +520,8 @@ def stop_instances(cfg, state, names, drain=True):
             rcon(info["rconPort"], info["rconPassword"], "stop")
         except OSError as exc:
             print(f"{name}: RCON failed ({exc})")
-    deadline = time.time() + 120
+    # A server recording its class archive writes it while stopping (~15 s more).
+    deadline = time.time() + 150
     for name in names:
         info = state["processes"].get(name)
         if not info:
@@ -662,6 +731,7 @@ def main():
     start.add_argument("--timeout", type=int, default=300)
     start.add_argument("--jvm", action="append", help="extra JVM argument for every started instance (repeatable)")
     start.add_argument("--proxy-jvm", action="append", help="extra JVM argument for the proxy (repeatable)")
+    start.add_argument("--cds", action="store_true", help="class archive launch for this run whatever the profile")
     stop = sub.add_parser("stop")
     stop.add_argument("--only")
     drain = sub.add_parser("drain", help="close an instance for new players")
@@ -676,11 +746,13 @@ def main():
     restart.add_argument("--bundled", action="store_true")
     restart.add_argument("--timeout", type=int, default=300)
     restart.add_argument("--jvm", action="append")
+    restart.add_argument("--cds", action="store_true")
     supervise = sub.add_parser("supervise")
     supervise.add_argument("--profile", default="test", choices=["prod", "test"])
     supervise.add_argument("--bundled", action="store_true")
     supervise.add_argument("--interval", type=int, default=5)
     supervise.add_argument("--jvm", action="append")
+    supervise.add_argument("--cds", action="store_true")
     sub.add_parser("status")
     cmd = sub.add_parser("cmd", help="run a console command on the proxy or an instance")
     cmd.add_argument("target")

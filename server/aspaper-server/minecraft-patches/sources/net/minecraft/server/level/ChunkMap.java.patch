@@ -115,6 +115,14 @@
              }
              if (this.playerIsCloseEnoughForSpawning(serverPlayer, chunkPos, blockRange)) {
                  // Paper end - PlayerNaturallySpawnCreaturesEvent
+@@ -1031,6 +_,7 @@
+ 
+             for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
+                 trackedEntity.removePlayer(serverPlayer);
++                trackedEntity.meteus$forgetPlayer(serverPlayer); // METEUS - MEPER visibility cache
+             }
+         }
+ 
 @@ -1042,6 +_,23 @@
      }
  
@@ -139,7 +147,7 @@
      private void newTrackerTick() {
          final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
  
-@@ -1212,12 +_,226 @@
+@@ -1212,12 +_,242 @@
          final Entity entity;
          private final int range;
          SectionPos lastSectionPos;
@@ -263,6 +271,22 @@
 +            java.util.Arrays.fill(this.meper$visiblePlayers, 0, this.meper$visiblePlayerCount, null);
 +            this.meper$visiblePlayerCount = 0;
 +        }
++
++        // METEUS start - a player who leaves this level must not stay in the visibility cache. The cache is
++        // rebuilt every 32 ticks while players are around, but a level nobody is in no longer updates its
++        // trackers, so the last players kept their ServerPlayer (and through it the level they moved to,
++        // e.g. a released match world) reachable until someone came back.
++        void meteus$forgetPlayer(final ServerPlayer player) {
++            for (int i = 0; i < this.meper$visiblePlayerCount; ++i) {
++                if (this.meper$visiblePlayers[i] == player) {
++                    this.meper$clearVisiblePlayers();
++                    this.meper$pairsValid = false;
++                    this.meper$visibilityEpoch = Integer.MIN_VALUE; // rebuilt on the next update
++                    return;
++                }
++            }
++        }
++        // METEUS end
 +        // MEPER end
 +
 +        // MEPER start - skip unchanged tracker pairs. For an entity with the default broadcastToPlayer (always true) the

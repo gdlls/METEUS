@@ -1,5 +1,5 @@
 {
-  "comment": "Instances of the network on one host. tools/run.py reads this file.",
+  "comment": "Instances of the network on one host. tools/run.py reads this file. The production start (no --only) launches every instance that is not devOnly or onDemand: 15 servers, about 2,160 players at the soft caps.",
   "runtimeRoot": "%USERPROFILE%\\meteus-runtime\\network",
   "serverJar": "server/aspaper-server/build/libs/aspaper-paperclip-1.21.11-R0.1-SNAPSHOT-mojmap.jar",
   "devModulesDir": "platform/build/modules",
@@ -20,18 +20,32 @@
   ],
   "proxy": {
     "jar": "vendor/proxy/velocity.jar",
-    "heapMb": 1024,
-    "jvmArgs": ["-XX:+AlwaysPreTouch", "-XX:MaxGCPauseMillis=20"],
+    "heapMb": 2048,
+    "jvmArgs": [
+      "-XX:ActiveProcessorCount=8",
+      "-XX:+AlwaysPreTouch",
+      "-XX:MaxGCPauseMillis=20"
+    ],
     "profiles": {
-      "prod": { "bind": "0.0.0.0:25565", "onlineMode": true },
-      "test": { "bind": "127.0.0.1:25565", "onlineMode": false, "loginRatelimit": 0 }
+      "prod": {
+        "bind": "0.0.0.0:25565",
+        "onlineMode": true
+      },
+      "test": {
+        "bind": "127.0.0.1:25565",
+        "onlineMode": false,
+        "loginRatelimit": 0
+      }
     },
     "lobbySoftCap": 120,
     "forcedHosts": {
       "pvp.meteus.xgs.kr": "pvp"
-    }
+    },
+    "compressionLevel": 2
   },
-  "control": { "port": 25600 },
+  "control": {
+    "port": 25600
+  },
   "database": {
     "url": "jdbc:postgresql://127.0.0.1:5432/meteus",
     "user": "meteus",
@@ -46,18 +60,170 @@
     }
   },
   "instances": [
-    { "id": "lobby-1",   "role": "lobby",   "port": 25611, "heapMb": 2048, "maxPlayers": 200 },
-    { "id": "lobby-2",   "role": "lobby",   "port": 25612, "heapMb": 2048, "maxPlayers": 200 },
-    { "id": "pvp-1",     "role": "pvp",     "port": 25621, "heapMb": 3072, "maxPlayers": 300 },
-    { "id": "bedwars-1", "role": "bedwars", "port": 25631, "heapMb": 3072, "maxPlayers": 250 },
-    { "id": "bedwars-2", "role": "bedwars", "port": 25632, "heapMb": 3072, "maxPlayers": 250 },
-    { "id": "skywars-1",     "role": "skywars",     "port": 25641, "heapMb": 2560, "maxPlayers": 200 },
-    { "id": "arcade-1",      "role": "arcade",      "port": 25651, "heapMb": 2560, "maxPlayers": 200 },
-    { "id": "bridge-1",      "role": "bridge",      "port": 25652, "heapMb": 2048, "maxPlayers": 200 },
-    { "id": "buildbattle-1", "role": "buildbattle", "port": 25661, "heapMb": 2048, "maxPlayers": 200 },
-    { "id": "tntrun-1",      "role": "tntrun",      "port": 25671, "heapMb": 2048, "maxPlayers": 200 },
-    { "id": "build",         "role": "build",       "port": 25681, "heapMb": 2048, "maxPlayers": 20, "devOnly": true },
-    { "id": "dev-1",     "role": "dev",     "port": 25691, "heapMb": 2048, "maxPlayers": 20, "devOnly": true,
-      "jvmArgs": ["-Dmeteus.probe.gcWaitSeconds=60"] }
-  ]
+    {
+      "id": "lobby-1",
+      "role": "lobby",
+      "port": 25611
+    },
+    {
+      "id": "lobby-2",
+      "role": "lobby",
+      "port": 25612
+    },
+    {
+      "id": "lobby-3",
+      "role": "lobby",
+      "port": 25613
+    },
+    {
+      "id": "lobby-4",
+      "role": "lobby",
+      "port": 25614
+    },
+    {
+      "id": "pvp-1",
+      "role": "pvp",
+      "port": 25621
+    },
+    {
+      "id": "pvp-2",
+      "role": "pvp",
+      "port": 25622
+    },
+    {
+      "id": "pvp-3",
+      "role": "pvp",
+      "port": 25623
+    },
+    {
+      "id": "bedwars-1",
+      "role": "bedwars",
+      "port": 25631
+    },
+    {
+      "id": "bedwars-2",
+      "role": "bedwars",
+      "port": 25632
+    },
+    {
+      "id": "bedwars-3",
+      "role": "bedwars",
+      "port": 25633
+    },
+    {
+      "id": "skywars-1",
+      "role": "skywars",
+      "port": 25641
+    },
+    {
+      "id": "skywars-2",
+      "role": "skywars",
+      "port": 25642
+    },
+    {
+      "id": "arcade-1",
+      "role": "arcade",
+      "port": 25651
+    },
+    {
+      "id": "arcade-2",
+      "role": "arcade",
+      "port": 25653
+    },
+    {
+      "id": "arcade-3",
+      "role": "arcade",
+      "port": 25654
+    },
+    {
+      "id": "bridge-1",
+      "role": "bridge",
+      "port": 25652,
+      "start": "onDemand"
+    },
+    {
+      "id": "buildbattle-1",
+      "role": "buildbattle",
+      "port": 25661,
+      "start": "onDemand"
+    },
+    {
+      "id": "tntrun-1",
+      "role": "tntrun",
+      "port": 25671,
+      "start": "onDemand"
+    },
+    {
+      "id": "build",
+      "role": "build",
+      "port": 25681,
+      "devOnly": true
+    },
+    {
+      "id": "dev-1",
+      "role": "dev",
+      "port": 25691,
+      "devOnly": true,
+      "jvmArgs": [
+        "-Dmeteus.probe.gcWaitSeconds=60"
+      ]
+    }
+  ],
+  "backendCpus": 4,
+  "highPriorityProfiles": [
+    "prod"
+  ],
+  "cdsProfiles": [
+    "prod"
+  ],
+  "roleDefaults": {
+    "lobby": {
+      "heapMb": 2048,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "pvp": {
+      "heapMb": 4096,
+      "softCap": 200,
+      "maxPlayers": 300
+    },
+    "bedwars": {
+      "heapMb": 3072,
+      "softCap": 160,
+      "maxPlayers": 250
+    },
+    "skywars": {
+      "heapMb": 2560,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "arcade": {
+      "heapMb": 2560,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "bridge": {
+      "heapMb": 2048,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "buildbattle": {
+      "heapMb": 2048,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "tntrun": {
+      "heapMb": 2048,
+      "softCap": 120,
+      "maxPlayers": 200
+    },
+    "build": {
+      "heapMb": 2048,
+      "maxPlayers": 20
+    },
+    "dev": {
+      "heapMb": 2048,
+      "maxPlayers": 20
+    }
+  }
 }

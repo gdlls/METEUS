@@ -17,18 +17,22 @@ METEUS 네트워크는 **단일 ASP(AdvancedSlimePaper) 1.21.11 서버 JAR 하�
 
 ```
 Velocity :25565 (online-mode=true, modern forwarding) — MeteusProxy
-   │ 제어 링크 127.0.0.1:25600 (HMAC-SHA256 인증, 길이 접두 JSON)
-   ├─ lobby-1..2   (role=lobby)    : core + lobby (코스/무한 파쿠르 내장, 읽기 전용 lobby2 공유)
-   ├─ pvp-1        (role=pvp)      : core + pvp (FFA, 랭크/친선/커스텀 듀얼, 파티 대결, 12킷)
-   ├─ bedwars-1..2 (role=bedwars)  : core + bedwars (MULTIARENA, bwlobby + 아레나 32종 슬롯 복제)
-   ├─ skywars-1    (role=skywars)  : core + skywars (swlobby7 + 맵 8종 슬롯 복제)
-   ├─ arcade-1     (role=arcade)   : core + bridge + buildbattle + tntrun (게임별 로비 + 슬롯 복제)
-   └─ build        (role=build)    : core + worldedit (운영진 맵 편집 전용, 일반 라우팅 제외)
-PostgreSQL 127.0.0.1:5432 (스키마: net)
+   │ 제어 링크 127.0.0.1:25600 (HMAC-SHA256, 길이 접두 JSON, 연결별 송신 큐·2초 핑·10초 읽기 제한)
+   │   백엔드는 인사하면 동적 등록되고 1초마다 상태(STARTING/OPEN/DRAINING/STOPPING·인원·MSPT)를 보고
+   ├─ lobby-1..4    (role=lobby)    : core + lobby
+   ├─ pvp-1..3      (role=pvp)      : core + pvp(PvP 플러그인 `meteus`, com.meteus) + creper
+   ├─ bedwars-1..3  (role=bedwars)  : core + bedwars
+   ├─ skywars-1..2  (role=skywars)  : core + skywars
+   ├─ arcade-1..3   (role=arcade)   : core + bridge + buildbattle + tntrun
+   ├─ bridge-1 · buildbattle-1 · tntrun-1 : 단독 예비(onDemand, 이름으로 기동)
+   └─ build         (role=build)    : core + worldedit (운영진 맵 편집 전용, 일반 라우팅 제외)
+PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP 플러그인 전용)
 ```
 
+- 운영 15대 구성·정원·힙은 `deploy/network.json`(`roleDefaults`), 윈도우 호스트 설정은 `docs/WINDOWS-TUNING.md`.
 - 모든 백엔드 인스턴스는 `127.0.0.1`에만 바인드하며 `network-compression-threshold=-1`(루프백 무압축, Velocity에서 1회 압축), `view-distance=10`, `simulation-distance=10`으로 실행된다.
-- 공개 역할(`lobby`, `pvp`, `bedwars`, `skywars`, `arcade`)은 모두 `viaversion`, `viabackwards`, `grim`을 함께 로드한다.
+- 공개 게임 역할(`pvp`, `bedwars`, `skywars`, `arcade`)은 `viaversion`, `viabackwards`, `grim`을 함께 로드한다. 로비는 경쟁 요소가 없어 이동 검사를 전부 면제하므로 Grim 없이 Via만 로드한다.
+- 배정: 프록시가 열린(OPEN) 서버 중 소프트 정원 미만인 서버를 순서대로 채우고(이동 중 인원은 좌석 예약으로 계산), 다 차면 최대 정원까지, 그래도 없으면 안내 메시지로 거절한다. 서버가 죽거나 멈추면 그 서버 유저는 로비로 대피한다(`KickedFromServerEvent`).
 
 ---
 
@@ -57,7 +61,8 @@ PostgreSQL 127.0.0.1:5432 (스키마: net)
 | `proxy` | Velocity 플러그인(`MeteusProxy`): 로그인 밴 차단, 프로필·스킨 서명 저장, 랭크 권한(`velocity.*` 일반 유저 차단), 강제 호스트(`pvp.meteus.xgs.kr`) 및 로비 소프트 상한(120명) 라우팅, 파티·친구·귓말(`/msg`, `/r`)·차단(`/block`)·제재(`/ban`, `/mute`, `/kick`)·신고(`/report`, `/reports`)·리조인(`/rejoin`)·콘솔 `/rank`, 제어 링크 서버(`25600`) |
 | `core` | 모든 백엔드 서버의 기반 플러그인(`MeteusCore`, `join-classpath: true`): 프로필/랭크/OP 동기화, 패킷 기반 사이드바(`Sidebars`)·이름표(`NameTags`)·탭 리스트(`TabList`)·토스트(`Toasts`), 1.21.6+ 네이티브 `Dialog` 빌더 및 기본 거부 상자 GUI(`Menus`), 치장(`Cosmetics`, 14개 카테고리 256종), 통합 리더보드(`Leaderboards`), 코스 파쿠르(`Parkours`) 및 무한 파쿠르(`Endless`), 퀘스트(`Quests`), 슬라임 월드 임대/반납 및 누수 감지기(`Worlds`), Mannequin NPC(`Npcs`) 및 TextDisplay 홀로그램(`Holograms`), Grim 연동 브리지(`Anticheat`), 매치 스풀러(`MatchRecorder`), 프록시 소유 명령 제거기(`CommandOwnership`) |
 | `lobby` | 메인 로비(`lobby2`): 12개 Mannequin NPC(실시간 인원 표시), 홀로그램, 핫바(통합 메뉴·게임 선택·플레이어 숨기기), 런치패드·더블점프(Grim 일시 면제 연동), 월드 보호 |
-| `pvp` | PvP 서버(`pvp_lobby`, `pvp_kit_arena` + 슬롯 복제 듀얼/스모 아레나): 12개 킷(콤보 포함), FFA, 랭크/친선/커스텀 듀얼, 파티 대결(랜덤 팀·개인전·토너먼트·파티 대 파티), 내 인벤토리 기반 킷 편집기 및 바닐라 킷 편집기 |
+| `pvp` | PvP 플러그인 `meteus`(`MEPER/weirdhubplugin`, 패키지 `com.meteus`)를 파일 단위 1:1로 이식: 로비(lobby.schem)·난투장(UHC 오픈월드)·POT·연습장(14킷, 서로 때리면 전투)·랭크전(Glicko-2, LT5~HT1)·파티 배틀(내전·대항전·리그)·전적·킷 편집기. 저장은 PostgreSQL `pvp` 스키마. 연결 계층 `com.meteus.platform`: 친구·요청·차단은 `net` 공용 테이블, 파티는 프록시 파티의 사본(변경은 프록시 명령), PvP 랭크 4종(YOUTUBER·MODERATOR·ADMIN·OWNER)은 네트워크 랭크, 뮤트는 네트워크 제재, 변경마다 `invalidate`로 다른 서버에 알림. 로비 NPC 모드(ffa·unranked·ranked·party) 도착 힌트, 2단계 `/lobby`(`lobby.decide`), 네트워크 리더보드 동기화(1분, 한 대만). 원본 추적은 `platform/pvp/UPSTREAM.md` + `tools/sync_pvp.py` |
+| `creper` | 크리퍼 킷 자동 점화(`MEPER/creper` Creper 1.0.0 소스 그대로): `cpvp_kit` 태그가 붙은 플레이어가 놓은 TNT는 점화된 TNT 하나로, 킷 알의 크리퍼는 즉시 점화. 태그는 PvP 플러그인 `CreeperKitTag`가 킷을 실제로 쓰는 동안만 붙인다 |
 | `bedwars` | BedWars1058 25.2 기반 1.21.11 단일 브리지 이식: `bwlobby` 게임 로비(NPC 7, 홀로그램 3), 32개 아레나 슬롯 복제, 네트워크 지갑/통계/파티/리조인/퀘스트 연동, 내장 애드온(GenSplit, Sponge, AntiDrop, TeamSelector, Compass, PopUpTowers), 파이어볼·TNT 점프 시 Grim 일시 면제 |
 | `skywars` | SkyWarsReloaded 5.6.29 규칙 자체 구현: `swlobby7` 로비, 8개 맵 슬롯 복제, 유리 케이지(치장 연동, 해제 시 Grim 일시 면제), 6종 투표(상자·체력·시간·날씨·효과·킷), 상자 채우기, 이벤트, 관전·팀 채팅, 도발·투사체 궤적 |
 | `bridge` | TheBridge 규칙 자체 구현: `tblobby` 로비, 12개 아레나(1v1~4v4) 슬롯 복제, 케이지 라운드·포털 득점·선승제, 레벨 해금 킷 9종 |

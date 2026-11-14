@@ -58,6 +58,16 @@ public final class PartyView {
         return affected;
     }
 
+    /**
+     * Forgets every party (the control link reconnected: the proxy sends all current parties again,
+     * and a restarted proxy has none). Returns the players who were in one.
+     */
+    public java.util.Set<UUID> reset() {
+        java.util.Set<UUID> players = new java.util.HashSet<>(byPlayer.keySet());
+        byPlayer.keySet().removeAll(players);
+        return players;
+    }
+
     /** Every party the network has (one entry per party). */
     public java.util.Collection<Party> all() {
         Map<UUID, Party> unique = new HashMap<>();
