@@ -40,7 +40,85 @@ SOURCE_EDITS = {
         "        // the last loader can both get here; the second caller has nothing left to do.\n"
         "        if (mappingsLoaded) {\n            return;\n        }\n",
     )],
+    "grim": [(
+        # Floodgate's org.geysermc:common snapshot is no longer in any repository (and was never cached). Grim only
+        # calls FloodgateApi.isFloodgatePlayer; Guava and jsr305 came to its compile class path through that module
+        # (compile only: Paper provides Guava at run time), so they are named directly.
+        "common/build.gradle.kts",
+        "    compileOnly(libs.floodgate.api)\n",
+        "    compileOnly(libs.floodgate.api) {\n"
+        "        exclude(group = \"org.geysermc\", module = \"common\") // METEUS: that snapshot is gone\n"
+        "    }\n"
+        "    compileOnly(\"com.google.guava:guava:33.3.1-jre\") // METEUS: came through org.geysermc:common\n"
+        "    compileOnly(\"com.google.code.findbugs:jsr305:3.0.2\") // METEUS: came through org.geysermc:common\n",
+    ), (
+        # the overlaid PacketEvents encoder (vendor/overlays/grim) is compiled here and needs Netty like common does
+        "bukkit/build.gradle.kts",
+        "    compileOnly(libs.paper.api)\n",
+        "    compileOnly(libs.paper.api)\n    compileOnly(libs.netty) // METEUS: overlaid PacketEvents encoder\n",
+    ), (
+        "common/src/main/java/ac/grim/grimac/manager/CheckManager.java",
+        "".join(line + "\n" for line in [
+            "    public void onPacketSend(final PacketSendEvent packet) {",
+            "        for (PacketCheck check : prePredictionChecksValues) {",
+            "            check.onPacketSend(packet);",
+            "        }",
+            "        for (PacketCheck check : packetChecksValues) {",
+            "            check.onPacketSend(packet);",
+            "        }",
+            "        for (PostPredictionCheck check : postPredictionChecksValues) {",
+            "            check.onPacketSend(packet);",
+            "        }",
+            "        for (BlockPlaceCheck check : blockPlaceChecksValues) {",
+            "            check.onPacketSend(packet);",
+            "        }",
+            "        for (BlockBreakCheck check : blockBreakChecksValues) {",
+            "            check.onPacketSend(packet);",
+            "        }",
+            "    }",
+        ]),
+        "".join(line + "\n" for line in [
+            "    // METEUS: outbound checks routed per packet type, same order (ac.grim.grimac.utils.meteus.MeteusSendRouting)",
+            "    private ac.grim.grimac.utils.meteus.MeteusSendRouting.CheckRoutes meteusSendChecks;",
+            "",
+            "    public void onPacketSend(final PacketSendEvent packet) {",
+            "        ac.grim.grimac.utils.meteus.MeteusSendRouting.CheckRoutes routes = this.meteusSendChecks;",
+            "        if (routes == null) {",
+            "            routes = this.meteusSendChecks = new ac.grim.grimac.utils.meteus.MeteusSendRouting.CheckRoutes(",
+            "                prePredictionChecksValues, packetChecksValues, postPredictionChecksValues, blockPlaceChecksValues, blockBreakChecksValues);",
+            "        }",
+            "        routes.send(packet);",
+            "    }",
+        ]),
+    )],
 }
+MANIFEST_SEP = "\n"
+
+# Whole files laid over a vendor source tree before its build (vendor/overlays/<id>/<path in the tree>): new files,
+# or replacements of library classes the vendor shades (its own classes win in its shaded jar). The files copied by the
+# previous run are listed in <source>/.meteus-overlay and removed first, so dropping an overlay drops its file.
+OVERLAYS = REPO / "vendor" / "overlays"
+
+
+def apply_overlay(vendor_id: str, source: Path):
+    manifest = source / ".meteus-overlay"
+    if manifest.exists():
+        for rel in manifest.read_text(encoding="utf-8").splitlines():
+            (source / rel).unlink(missing_ok=True)
+        manifest.unlink()
+    root = OVERLAYS / vendor_id
+    if not root.is_dir():
+        return
+    copied = []
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            rel = path.relative_to(root).as_posix()
+            target = source / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            copied.append(rel)
+    manifest.write_text(MANIFEST_SEP.join(copied) + MANIFEST_SEP, encoding="utf-8")
+    print(f"{vendor_id}: overlay {len(copied)} files")
 
 
 def apply_source_edits(vendor_id: str, source: Path):
@@ -81,6 +159,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true", help="only collect already built jars")
+    parser.add_argument("--only", help="build only these vendors (comma separated); the others are collected as built")
     args = parser.parse_args()
 
     prepare_sources()
@@ -90,7 +169,8 @@ def main():
     for vendor_id, (folder, task, pattern) in VENDORS.items():
         source = WORK / folder
         apply_source_edits(vendor_id, source)
-        if not args.skip_build:
+        apply_overlay(vendor_id, source)
+        if not args.skip_build and (not args.only or vendor_id in args.only.split(",")):
             run([str(source / ("gradlew.bat" if os.name == "nt" else "gradlew")), "--console=plain", *task], source)
         jars = sorted(p for p in source.glob(pattern) if "sources" not in p.name and "unshaded" not in p.name)
         if len(jars) != 1:
