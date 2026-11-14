@@ -81,3 +81,35 @@ PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP �
 - **매치·레이팅·통계·파쿠르·퀘스트**: `match`, `match_participant`, `rating`, `stat_counter`, `parkour_best`, `quest_progress`, `bw_quickbuy`, `bw_level`
 
 매치 종료 시 DB가 일시적으로 응답하지 않으면 `MatchRecorder`가 `spool/matches/<matchId>.json`에 원자적으로 기록하고 30초 주기(및 다음 기동 시)로 재시도해 데이터 유실과 서버 중단을 방지한다.
+
+---
+
+## 6. 전송 경로 (v6)
+
+패킷 하나마다 Netty 파이프라인 전체를 지나던 것을 "플러시 단위 바이트 묶음"으로 바꿨다. 유저에게 가는 바이트열(내용·순서·틱)은 그대로다.
+
+```
+[게임 서버] 메인 스레드: 연결별 묶음(틱 끝·작업 끝) ─┐
+  트래커 방송 → 공유 인코딩(패킷 객체·로케일당 1회)     │  MeteusWire: 아는 핸들러만 있으면
+                                                    ├─ 수집기 버퍼에 직접 인코딩 (ViaVersion 카운트, PacketEvents 탭)
+  플러그인·안티치트가 파이프라인에 쓴 패킷 ───────────┘  아니면 기존 파이프라인 → 같은 수집기
+  MeteusFrameCollector("prepender"): 플러시까지 모든 프레임을 한 버퍼에 → 소켓 쓰기 1회
+        │ 루프백 TCP (무압축)
+[Velocity, velocity-meteus.jar]
+  MinecraftDecoder: 프록시가 해석하지 않는 패킷은 한 번 읽은 만큼 묶음(MeteusFrameBatch)으로 넘김
+  MinecraftCompressorAndLengthEncoder: 플러시까지 모든 프레임을 한 버퍼에(1KB+ 압축 결과는 내용 SHA-256으로 재사용)
+  AES-NI CFB8 암호화(윈도우) → 유저
+```
+
+| 장치 | 위치 | 끄는 스위치 |
+|---|---|---|
+| 프레임 수집기 | `server/aspaper-server/src/main/java/kr/meteus/engine/net/MeteusFrameCollector.java` | `-Dmeteus.wire.collect=false` |
+| 묶음 빠른 경로 | `kr/meteus/engine/net/MeteusWire.java` | `-Dmeteus.wire.fast=false` |
+| 공유 인코딩 | `kr/meteus/engine/net/MeteusSharedEncode.java` | `-Dmeteus.wire.share=false` |
+| 레지스트리 동기화 재사용 | `SynchronizeRegistriesTask` | `-Dmeteus.registrySync.cache=false` |
+| 청크 패킷 캐시 | `LevelChunk#getOrCreateSharedChunkPacket`, `kr/meteus/engine/MeteusChunkPacketCache.java` | `-Dmeteus.chunkcache=false` |
+| 트래커 여유 거리 생략 | `ChunkMap.TrackedEntity` | `-Dmeteus.tracker.margin=false` |
+| Grim/PacketEvents 탭·종류별 분배 | `vendor/overlays/grim/**`, `docs/GRIM-FASTPATH.md` | `-Dmeteus.grim.fast=false` |
+| 프록시 묶음 릴레이·프레이머·압축 캐시·AES-NI | `proxy-patch/**`, `tools/proxy_patch.py` | `-Dmeteus.proxy.relay/collect/zcache/nativeCipher=false`, 통째로 `run.py start --proxy-stock` |
+
+검증: `MeteusWireTestSuite`(엔진, 바닐라 파이프라인과 바이트 일치), `proxy-patch/test/ProxyWireCheck.java`(순정·교체 프록시 출력 바이트 일치, 압축·AES 포함), `tests/run_all.py --verify`(서버가 빠른 경로마다 느린 경로와 대조해 다르면 ERROR: 공유 인코딩·청크 캐시·Grim 분배·트래커).

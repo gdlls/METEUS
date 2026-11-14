@@ -228,9 +228,13 @@ def state_pids() -> dict:
 
 
 def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jfr: bool, procs: int,
-                 bundled: bool, warmup: int = 30, ramp: float = 0.1, virtual_host: str = "") -> dict:
+                 bundled: bool, warmup: int = 30, ramp: float = 0.1, virtual_host: str = "",
+                 jvm: list[str] | None = None, proxy_stock: bool = False) -> dict:
     run_py("stop")
     args = ["start", "--profile", "test", "--only", ids]
+    args += [f"--jvm={flag}" for flag in (jvm or [])]
+    if proxy_stock:
+        args.append("--proxy-stock")
     if bundled:
         args.append("--bundled")
     if jfr:
@@ -306,6 +310,8 @@ def main():
     parser.add_argument("--procs", type=int, default=2)
     parser.add_argument("--jfr", action="store_true")
     parser.add_argument("--bundled", action="store_true")
+    parser.add_argument("--jvm", action="append", help="extra server JVM flag (repeatable), e.g. a switch to compare against")
+    parser.add_argument("--proxy-stock", action="store_true", help="Velocity as shipped instead of the METEUS proxy")
     args = parser.parse_args()
     results = {}
     if args.kind in ("idle", "all"):
@@ -314,7 +320,8 @@ def main():
         results["bots"] = measure_bots(args.only or "pvp-1", args.count, args.seconds)
     if args.kind == "load":
         results["load"] = measure_load(args.only or "lobby-1", args.count, args.mode, args.seconds, args.command,
-                                       args.jfr, args.procs, args.bundled, virtual_host=args.virtual_host)
+                                       args.jfr, args.procs, args.bundled, virtual_host=args.virtual_host,
+                                       jvm=args.jvm, proxy_stock=args.proxy_stock)
     if args.kind in ("move", "all"):
         results["move"] = measure_move(args.only or "lobby-1,pvp-1")
     print("\n== summary ==", flush=True)

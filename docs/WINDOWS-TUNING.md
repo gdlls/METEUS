@@ -30,6 +30,8 @@ PostgreSQL을 돌린다. 시스템·보안 설정은 METEUS가 바꾸지 않는�
 | `highPriorityProfiles` | prod → 우선순위 "보통 초과" | 같은 호스트의 다른 프로그램보다 게임 서버가 먼저. 시스템보다 위는 아님 |
 | `cdsProfiles` | prod → 클래스 아카이브 | Paperclip을 한 번 풀어(`runtime/_server`) 클래스 경로로 직접 띄우고, 인스턴스마다 `meteus.jsa`를 쓴다. 첫 실행(서버 JAR·JDK·JVM 옵션이 바뀐 뒤)은 기록하느라 부팅이 느리고 정지 때 아카이브를 쓴다(~15초). 이후 부팅 17.8초 → 약 11.6초, 서버당 메모리 약 400MB 감소(MEPER 실측) |
 | Velocity `compression-level` | 2 (기존 4) | 윈도우용 Velocity에는 네이티브 압축이 없다(자바 구현). 레벨 2는 압축률 차이가 작고 CPU는 크게 줄어든다 |
+| 프록시 JAR | `vendor/proxy/velocity-meteus.jar` (v6) | 순정 Velocity 4.1.1에 교체 클래스를 넣은 빌드(`tools/proxy_patch.py`): 백엔드 패킷 묶음 릴레이, 플러시당 한 버퍼로 프레임·압축, 같은 내용의 큰 패킷은 압축 결과 재사용, **AES-NI 암호화**(윈도우에 네이티브가 없던 부분, 이 PC 자바 51MB/s → 90MB/s). 시작 로그에 `AES-NI (METEUS, Windows x86_64) ciphers`가 보여야 한다. 문제 시 `run.py start --proxy-stock` |
+| GC 로그 | 서버마다 `logs/gc.log` (20MB × 5 순환) | 틱 끝자락 지연이 보이면 MSPT보다 GC 정지를 먼저 확인한다 |
 
 ## 2. 호스트 조정 스크립트 (`tools/windows-tuning.ps1`)
 

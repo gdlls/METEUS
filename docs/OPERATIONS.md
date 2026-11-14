@@ -101,3 +101,9 @@ python tools/run.py cmd pvp-1 "meteuscore anticheat <닉네임>"
 2. **Dialog 메뉴**: `1.21.11`에서 네이티브 대화창 레이아웃·버튼·입력창 확인, `1.20.4`에서 ViaBackwards 상자 GUI 대체 화면 확인.
 3. **PvP(`pvp-1`, 플러그인 `meteus`)**: 첫 접속 규칙 동의 창 → `/동의`; 로비(lobby.schem)·NPC 5종(마네킹)·리더보드 홀로그램; `/friend`·`/party`가 플러그인 화면(4탭·머리)으로 열리는지; 연습장에서 서로 때려 전투 시작, 결과; **바닐라 킷 편집기**(원본에서도 실제 화면 확인 전 — 다계층 편집기의 아이템 배치·저장·되돌리기를 꼭 확인); 크리퍼 킷으로 TNT를 놓으면 점화된 TNT 1개·아이템 1개 감소, 킷을 바꾸거나 로비로 가면 다시 일반 TNT; 1대1 스폰이 마주 보는지; 전체 채팅이 `ADMIN 이름: 내용` 모양인지; 난투장 사망 시 아이템이 떨어지지 않는지; 다른 서버 친구에게 친구 요청이 가는지.
 4. **BedWars / SkyWars / Arcade**: 각 게임 로비(`bwlobby`, `swlobby7`, `tblobby`, `nice`, `tntlobby1`)의 상위 10명 홀로그램 및 파쿠르 발판 동작.
+5. **v6 전송 경로(정품 접속으로)**: 봇은 오프라인·Grim 면제라 아래는 사람 눈으로만 확인된다.
+   - 정품 계정으로 접속(프록시 AES-NI 암호화 경로): 접속·서버 이동·재접속이 끊기지 않는지.
+   - PvP 연습장·난투장에서 1~2분 교전: Grim 알림·셋백·넉백 이상이 없는지(`/grim alerts` 켠 운영진 계정으로).
+   - 사람이 붐비는 로비에서 다른 유저 움직임이 끊기거나 늦게 나타나지 않는지, 멀리 갔다가 돌아왔을 때 유저가 다시 보이는지(트래커).
+   - 서버 이동 직후 청크·조명이 깨지지 않는지, BedWars 블록 설치/파괴·SkyWars 눈 날씨 뒤 다른 유저가 들어와도 블록이 맞는지(청크 패킷 캐시).
+   - 이상하면 해당 장치만 끄고 다시 본다: `-Dmeteus.wire.fast=false`(서버 묶음 경로), `-Dmeteus.grim.fast=false`(Grim 분배), `-Dmeteus.chunkcache=false`, `-Dmeteus.tracker.margin=false`, 프록시는 `run.py start --proxy-stock`(순정 Velocity).
