@@ -278,7 +278,18 @@ public final class MeteusWire {
                 } else {
                     final int id = peekVarInt(scratch);
                     if (((IntPredicate) step).test(id)) {
-                        ((ToIntBiFunction<ByteBuf, Consumer<Runnable>>) step).applyAsInt(scratch, this.afterWrite);
+                        try {
+                            if (((ToIntBiFunction<ByteBuf, Consumer<Runnable>>) step).applyAsInt(scratch, this.afterWrite) != 0) {
+                                // it started holding writes while handling: its event did not run, so the packet
+                                // and the rest of the batch queue in the pipeline behind it
+                                this.rest = true;
+                                return NORMAL_REST;
+                            }
+                        } catch (final Throwable t) {
+                            // the pipeline would have failed this write: its void promise reports the error
+                            this.channel.pipeline().fireExceptionCaught(t);
+                            return DONE;
+                        }
                         if (!scratch.isReadable()) {
                             return DONE; // cancelled by a packet listener
                         }
