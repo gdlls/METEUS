@@ -148,15 +148,34 @@ async function toTntRun (bot) {
   check(await until(() => saw(a, '무한 파쿠르 시작', from), 5000), 'infinite parkour started')
   await sleep(1500)
   check(a.inventory.slots.some(s => s?.name === 'chest') && a.inventory.slots.some(s => s?.name === 'red_bed'), 'parkour items (block selector, quit)')
-  const feet = a.entity.position.floored()
-  const palette = /mossy_cobblestone|nether_bricks|quartz_block|oak_planks|_wool|red_sandstone|stone_bricks|^bricks/
+  // The jump blocks come from the palette in content (every group: wool, cherry, copper, deep dark, ...).
+  const endless = JSON.parse(fs.readFileSync(path.join(repo, 'content', 'parkour-endless.json'), 'utf-8'))
+  const paletteBlocks = new Set(endless.palette.flatMap(e => e.blocks.map(b => b.toLowerCase())))
+  const palette = { test: name => paletteBlocks.has(name) }
   // ajParkour's next block: 2-3 blocks away along x or z, at most one up or down from the block under the bot.
-  const under = feet.offset(0, -1, 0)
-  const next = a.findBlocks({ matching: bl => palette.test(bl.name), maxDistance: 6, count: 40 })
-    .map(p => new Vec3(p.x, p.y, p.z))
-    .filter(p => (p.x === under.x) !== (p.z === under.z) && Math.abs(p.x - under.x) + Math.abs(p.z - under.z) <= 3 &&
-      Math.abs(p.x - under.x) + Math.abs(p.z - under.z) >= 2 && Math.abs(p.y - under.y) <= 1)
-    .sort((p, q) => p.distanceTo(under) - q.distanceTo(under))[0]
+  // The bot came back to tntlobby1 a moment ago and its chunks may still be arriving (75 a second): look again
+  // until the column holding the next block has loaded, as a player would see it appear.
+  const findNext = () => {
+    const under = a.entity.position.floored().offset(0, -1, 0)
+    return a.findBlocks({ matching: bl => palette.test(bl.name), maxDistance: 6, count: 40 })
+      .map(p => new Vec3(p.x, p.y, p.z))
+      .filter(p => (p.x === under.x) !== (p.z === under.z) && Math.abs(p.x - under.x) + Math.abs(p.z - under.z) <= 3 &&
+        Math.abs(p.x - under.x) + Math.abs(p.z - under.z) >= 2 && Math.abs(p.y - under.y) <= 1)
+      .sort((p, q) => p.distanceTo(under) - q.distanceTo(under))[0]
+  }
+  let next = findNext()
+  for (let waited = 0; !next && waited < 6000; waited += 250) {
+    await sleep(250)
+    next = findNext()
+  }
+  if (!next) {
+    // what the client has around it, to tell a missing chunk from a missing block
+    const pos = a.entity.position.floored()
+    const near = a.findBlocks({ matching: bl => palette.test(bl.name), maxDistance: 10, count: 60 }).map(p => `${p.x},${p.y},${p.z}`)
+    const under = a.blockAt(pos.offset(0, -1, 0))
+    console.log(`DIAG bot at ${pos} under=${under ? under.name : 'unloaded'} palette blocks within 10: ${near.join(' ') || 'none'}`)
+    console.log('DIAG server: ' + cmd('arcade-1', `execute in minecraft:tntlobby1 run data get entity TrA Pos`).trim())
+  }
   check(next, `next jump block shown (${next})`)
   if (next) cmd('arcade-1', `execute in minecraft:tntlobby1 run tp TrA ${next.x + 0.5} ${next.y + 1.3} ${next.z + 0.5}`)
   check(await until(() => a.bars.some(l => l.includes('점수') && l.includes('"1"')), 4000), `jump scored (${a.bars.slice(-1)[0]?.slice(0, 120)})`)
