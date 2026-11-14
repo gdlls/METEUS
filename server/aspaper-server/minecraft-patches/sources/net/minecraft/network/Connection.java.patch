@@ -1,6 +1,6 @@
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -390,6 +_,84 @@
+@@ -390,6 +_,115 @@
          }
      }
  
@@ -54,9 +54,7 @@
 +                return;
 +            }
 +            try {
-+                for (final Packet<?> packet : packets) {
-+                    channel.write(packet, channel.voidPromise());
-+                }
++                kr.meteus.engine.net.MeteusWire.writeAll(channel, packets); // each packet through the pipeline, or straight into its frame buffer
 +                channel.flush();
 +            } catch (final Exception e) {
 +                LOGGER.error("NetworkException: {}", this.getPlayer(), e);
@@ -68,6 +66,39 @@
 +        } else {
 +            channel.eventLoop().execute(write);
 +        }
++    }
++
++    /**
++     * Main thread: whether {@link #meteusBroadcast} may take this packet for every recipient of a broadcast (the
++     * entity tracker sends one packet object to everyone who sees the entity). These are the conditions under which
++     * {@link #send} would batch it, checked once for all recipients.
++     */
++    public static boolean meteusBroadcastable(final Packet<?> packet) {
++        return METEUS_BATCH && io.papermc.paper.util.MCUtil.isMainThread() && !packet.isTerminal() && !packet.hasFinishListener() && packet.isReady()
++            && (packet.getExtraPackets() == null || packet.getExtraPackets().isEmpty())
++            && !(packet instanceof net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket);
++    }
++
++    /**
++     * Main thread, a packet {@link #meteusBroadcastable} accepted: batches it the way {@link #send} would and returns
++     * true, or returns false for the caller to use {@link #send} (not connected yet or any more, queued sends, not
++     * playing).
++     */
++    public boolean meteusBroadcast(final Packet<?> packet) {
++        if (this.isPending || !this.pendingActions.isEmpty() || !this.isConnected()) {
++            return false;
++        }
++        final PacketListener listener = this.packetListener;
++        if (listener == null || listener.protocol() != ConnectionProtocol.PLAY) {
++            return false;
++        }
++        packet.onPacketDispatch(this.getPlayer());
++        this.meteusBatch.add(packet);
++        if (!this.meteusDirty) {
++            this.meteusDirty = true;
++            METEUS_DIRTY.add(this);
++        }
++        return true;
 +    }
 +
 +    /** Main thread, at the end of a tick or of a task: writes every connection's batch. */
@@ -111,6 +142,14 @@
          if (this.isConnected()) {
              this.flush();
          } else {
+@@ -700,6 +_,7 @@
+     }
+ 
+     private static ChannelOutboundHandler createFrameEncoder(boolean memoryOnly) {
++        if (!memoryOnly && kr.meteus.engine.net.MeteusFrameCollector.ENABLED) return new kr.meteus.engine.net.MeteusFrameCollector(); // METEUS - frames collected per flush
+         return (ChannelOutboundHandler)(memoryOnly ? new LocalFrameEncoder() : new Varint21LengthFieldPrepender());
+     }
+ 
 @@ -825,7 +_,7 @@
                      /* Player was logged in, either game listener or configuration listener */
                      final com.mojang.authlib.GameProfile profile = commonPacketListener.getOwner();

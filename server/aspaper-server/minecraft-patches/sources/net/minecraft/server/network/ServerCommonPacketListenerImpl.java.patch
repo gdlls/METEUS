@@ -1,0 +1,19 @@
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -311,6 +_,16 @@
+         this.send(packet, null);
+     }
+ 
++    // METEUS start - broadcast fast entry: what send(packet) does for a packet Connection.meteusBroadcastable accepted
++    // (not a spawn position, not terminal, batched when the connection can take it); false = use send(packet)
++    public final boolean meteusBroadcast(final Packet<?> packet) {
++        if (this.processedDisconnect) {
++            return true; // send() drops it
++        }
++        return this.connection.meteusBroadcast(packet);
++    }
++    // METEUS end
++
+     public void send(Packet<?> packet, @Nullable ChannelFutureListener sendListener) {
+         // CraftBukkit start
+         if (packet == null || this.processedDisconnect) { // Spigot

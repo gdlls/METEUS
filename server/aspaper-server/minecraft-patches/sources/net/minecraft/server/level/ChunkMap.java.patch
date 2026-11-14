@@ -147,7 +147,7 @@
      private void newTrackerTick() {
          final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
  
-@@ -1212,12 +_,242 @@
+@@ -1212,12 +_,246 @@
          final Entity entity;
          private final int range;
          SectionPos lastSectionPos;
@@ -162,10 +162,12 @@
 +                if (this.size == 0) {
 +                    return;
 +                }
++                final boolean batch = net.minecraft.network.Connection.meteusBroadcastable(packet); // METEUS - one check for all recipients
 +                final Object[] key = this.key;
 +                for (int pos = this.n; pos-- != 0;) {
 +                    final Object obj = key[pos];
 +                    if (obj instanceof ServerPlayerConnection conn) {
++                        if (batch && conn instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener && listener.meteusBroadcast(packet)) continue; // METEUS
 +                        conn.send(packet);
 +                    }
 +                }
@@ -175,10 +177,12 @@
 +                if (this.size == 0) {
 +                    return;
 +                }
++                final boolean batch = net.minecraft.network.Connection.meteusBroadcastable(packet); // METEUS - one check for all recipients
 +                final Object[] key = this.key;
 +                for (int pos = this.n; pos-- != 0;) {
 +                    final Object obj = key[pos];
 +                    if (obj instanceof ServerPlayerConnection conn && filter.test(conn.getPlayer())) {
++                        if (batch && conn instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl listener && listener.meteusBroadcast(packet)) continue; // METEUS
 +                        conn.send(packet);
 +                    }
 +                }

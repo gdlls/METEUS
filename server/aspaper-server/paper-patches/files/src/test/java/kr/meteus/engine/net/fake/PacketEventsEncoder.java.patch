@@ -1,0 +1,113 @@
+--- /dev/null
++++ b/src/test/java/kr/meteus/engine/net/fake/PacketEventsEncoder.java
+@@ -1,0 +_,110 @@
++package kr.meteus.engine.net.fake;
++
++import io.netty.buffer.ByteBuf;
++import io.netty.channel.ChannelHandlerContext;
++import io.netty.channel.ChannelOutboundHandlerAdapter;
++import io.netty.channel.ChannelPromise;
++import io.netty.util.ReferenceCountUtil;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.function.Consumer;
++import java.util.function.IntPredicate;
++import java.util.function.ToIntBiFunction;
++
++/**
++ * Stand-in for the PacketEvents encoder of the anticheat, in both of its forms: as a pipeline handler (what the
++ * normal path runs) and as the tap {@code MeteusWire} calls. A packet listener sees every packet id in
++ * {@link #interested}; it can cancel a packet, rewrite it, or write a packet of its own into the pipeline first (the
++ * anticheat's transaction ping) - through {@code channel().write}, from the tail, like PacketEvents does.
++ */
++public final class PacketEventsEncoder extends ChannelOutboundHandlerAdapter implements ToIntBiFunction<ByteBuf, Consumer<Runnable>>, IntPredicate {
++    public final IntPredicate interested;
++    public final IntPredicate cancel;
++    public final IntPredicate rewrite;
++    public final IntPredicate inject;
++    public boolean hold;
++    public final List<String> afterSend = new ArrayList<>();
++    private ChannelHandlerContext ctx;
++    private boolean injecting;
++
++    public PacketEventsEncoder(final IntPredicate interested, final IntPredicate cancel, final IntPredicate rewrite, final IntPredicate inject) {
++        this.interested = interested;
++        this.cancel = cancel;
++        this.rewrite = rewrite;
++        this.inject = inject;
++    }
++
++    @Override
++    public void handlerAdded(final ChannelHandlerContext ctx) {
++        this.ctx = ctx;
++    }
++
++    @Override
++    public boolean test(final int packetId) {
++        return this.interested.test(packetId);
++    }
++
++    @Override
++    public int applyAsInt(final ByteBuf buf, final Consumer<Runnable> afterWrite) {
++        if (buf == null || this.hold) {
++            return this.hold ? 1 : 0;
++        }
++        this.handle(buf, afterWrite);
++        return 0;
++    }
++
++    @Override
++    public void write(final ChannelHandlerContext ctx, final Object msg, final ChannelPromise promise) throws Exception {
++        if (this.hold) {
++            throw new IllegalStateException("the test never holds on the normal path");
++        }
++        if (msg instanceof ByteBuf buf && this.interested.test(peek(buf))) {
++            final ChannelPromise real = promise.unvoid();
++            this.handle(buf, task -> real.addListener(f -> task.run()));
++            if (!buf.isReadable()) {
++                ReferenceCountUtil.release(buf);
++                real.trySuccess();
++                return;
++            }
++            ctx.write(buf, real);
++            return;
++        }
++        ctx.write(msg, promise);
++    }
++
++    private void handle(final ByteBuf buf, final Consumer<Runnable> afterWrite) {
++        final int id = peek(buf);
++        if (this.inject.test(id) && !this.injecting) {
++            this.injecting = true; // the injected packet passes this handler too, as the anticheat's own ping does
++            try {
++                final ByteBuf ping = this.ctx.alloc().buffer();
++                ping.writeByte(0x37); // any id; content marks which packet it preceded
++                ping.writeInt(id);
++                this.ctx.channel().write(ping);
++            } finally {
++                this.injecting = false;
++            }
++        }
++        if (this.cancel.test(id)) {
++            buf.clear();
++            return;
++        }
++        if (this.rewrite.test(id)) {
++            buf.writeByte(0x7F); // appended marker byte
++        }
++        afterWrite.accept(() -> this.afterSend.add("after " + id));
++    }
++
++    private static int peek(final ByteBuf buf) {
++        int value = 0;
++        int index = buf.readerIndex();
++        for (int shift = 0; shift < 35 && index < buf.writerIndex(); shift += 7) {
++            final byte b = buf.getByte(index++);
++            value |= (b & 127) << shift;
++            if ((b & 128) == 0) {
++                return value;
++            }
++        }
++        return -1;
++    }
++}

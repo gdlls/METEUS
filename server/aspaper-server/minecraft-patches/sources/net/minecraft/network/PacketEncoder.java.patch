@@ -1,15 +1,91 @@
 --- a/net/minecraft/network/PacketEncoder.java
 +++ b/net/minecraft/network/PacketEncoder.java
-@@ -23,7 +_,11 @@
+@@ -23,8 +_,12 @@
          PacketType<? extends Packet<? super T>> packetType = packet.type();
  
          try {
 -            ADVENTURE_LOCALE.set(channelHandlerContext.channel().attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get()); // Paper - adventure; set player's locale
+-            this.protocolInfo.codec().encode(byteBuf, packet);
 +            // METEUS: this runs for every outbound packet of every player. Setting the thread local
 +            // writes a map entry per packet; the locale only changes when a client changes its
 +            // language, so skip the write when the value is already the one we want.
 +            final java.util.Locale locale = channelHandlerContext.channel().attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get();
 +            if (ADVENTURE_LOCALE.get() != locale) ADVENTURE_LOCALE.set(locale); // Paper - adventure; set player's locale
-             this.protocolInfo.codec().encode(byteBuf, packet);
++            this.meteusEncodeBody(packet, locale, byteBuf); // METEUS - encode once per broadcast
              int i = byteBuf.readableBytes();
              if (LOGGER.isDebugEnabled()) {
+                 LOGGER.debug(
+@@ -50,6 +_,73 @@
+             ProtocolSwapHandler.handleOutboundTerminalPacket(channelHandlerContext, packet);
+         }
+     }
++
++    // METEUS start - encode once per broadcast (kr.meteus.engine.net.MeteusSharedEncode) and the batch fast path
++    // (kr.meteus.engine.net.MeteusWire)
++    public ProtocolInfo<T> meteusProtocolInfo() {
++        return this.protocolInfo;
++    }
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private void meteusEncodeBody(final Packet<?> packet, final java.util.Locale locale, final ByteBuf out) {
++        final net.minecraft.network.codec.StreamCodec codec = this.protocolInfo.codec();
++        if (!kr.meteus.engine.net.MeteusSharedEncode.shareable(packet)) {
++            codec.encode(out, packet);
++            return;
++        }
++        final int from = out.writerIndex();
++        if (kr.meteus.engine.net.MeteusSharedEncode.writeKept(packet, locale, out)) {
++            if (kr.meteus.engine.net.MeteusWire.VERIFY) {
++                this.meteusVerifyKept(codec, packet, out, from);
++            }
++            return;
++        }
++        codec.encode(out, packet);
++        kr.meteus.engine.net.MeteusSharedEncode.keep(packet, locale, out, from, out.writerIndex());
++    }
++
++    private static final java.util.Set<Class<?>> METEUS_VERIFY_REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
++
++    @SuppressWarnings({"unchecked", "rawtypes"})
++    private void meteusVerifyKept(final net.minecraft.network.codec.StreamCodec codec, final Packet<?> packet, final ByteBuf out, final int from) {
++        final ByteBuf fresh = io.netty.buffer.Unpooled.buffer();
++        try {
++            codec.encode(fresh, packet);
++            final int length = out.writerIndex() - from;
++            if (fresh.readableBytes() != length || !io.netty.buffer.ByteBufUtil.equals(fresh, 0, out, from, length)) {
++                if (METEUS_VERIFY_REPORTED.add(packet.getClass())) {
++                    LOGGER.error("[METEUS] wire verify: the kept encoding of {} differs from a fresh encode", packet.getClass().getName());
++                }
++                out.writerIndex(from);
++                out.writeBytes(fresh);
++            }
++        } finally {
++            fresh.release();
++        }
++    }
++
++    /**
++     * The batch fast path's encode: what {@link #encode} does for a play packet that encodes without error (the
++     * locale, the bytes, the debug log and the profiler hook), into {@code out}. Returns the length, or -1 when the
++     * packet is too large (nothing reported: the caller sends it the normal way, which reports it). Throws what the
++     * codec throws.
++     */
++    public int meteusEncodeFast(final io.netty.channel.Channel channel, final Packet<?> packet, final ByteBuf out) {
++        final java.util.Locale locale = channel.attr(io.papermc.paper.adventure.PaperAdventure.LOCALE_ATTRIBUTE).get();
++        if (ADVENTURE_LOCALE.get() != locale) ADVENTURE_LOCALE.set(locale); // Paper - adventure; set player's locale
++        this.meteusEncodeBody(packet, locale, out);
++        final int length = out.readableBytes();
++        if (length > MAX_PACKET_SIZE || (length > MAX_FINAL_PACKET_SIZE && packet.hasLargePacketFallback())) {
++            return -1;
++        }
++        final PacketType<?> packetType = packet.type();
++        if (LOGGER.isDebugEnabled()) {
++            LOGGER.debug(Connection.PACKET_SENT_MARKER, "OUT: [{}:{}] {} -> {} bytes", this.protocolInfo.id().id(), packetType, packet.getClass().getName(), length);
++        }
++        JvmProfiler.INSTANCE.onPacketSent(this.protocolInfo.id(), packetType, channel.remoteAddress(), length);
++        return length;
++    }
++    // METEUS end
+ 
+     // Paper start
+     // packet size is encoded into 3-byte varint
