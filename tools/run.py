@@ -375,6 +375,18 @@ enabled = false
     (folder / "forwarding.secret").write_text(secret, encoding="utf-8")
 
 
+def proxy_jar(cfg, args) -> Path:
+    """The METEUS proxy build (tools/proxy_patch.py), or Velocity as shipped with --proxy-stock or when it is not built."""
+    jar = (REPO / cfg["proxy"]["jar"]).resolve()
+    stock = (REPO / cfg["proxy"].get("stockJar", "vendor/proxy/velocity.jar")).resolve()
+    if getattr(args, "proxy_stock", False):
+        return stock
+    if not jar.exists():
+        print(f"proxy: {jar.name} not built (python tools/proxy_patch.py); starting {stock.name}")
+        return stock
+    return jar
+
+
 def start_proxy(cfg, args, instances, secret, state):
     profile = cfg["proxy"]["profiles"][args.profile]
     proxy_port = int(profile["bind"].rsplit(":", 1)[1])
@@ -398,7 +410,7 @@ def start_proxy(cfg, args, instances, secret, state):
     stdout = open(folder / "console.log", "w", encoding="utf-8")
     heap = cfg["proxy"]["heapMb"]
     cmd = [cfg["java"], f"-Xms{heap}M", f"-Xmx{heap}M", "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", *cfg["proxy"].get("jvmArgs", []),
-           *(getattr(args, "proxy_jvm", None) or []), "-jar", str((REPO / cfg["proxy"]["jar"]).resolve())]
+           *(getattr(args, "proxy_jvm", None) or []), "-jar", str(proxy_jar(cfg, args))]
     proc = subprocess.Popen(cmd, cwd=folder, stdout=stdout, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                             creationflags=create_flags(cfg, args.profile))
     state["processes"]["proxy"] = {"pid": proc.pid, "port": int(profile["bind"].rsplit(":", 1)[1]), "folder": str(folder),
@@ -731,6 +743,7 @@ def main():
     start.add_argument("--timeout", type=int, default=300)
     start.add_argument("--jvm", action="append", help="extra JVM argument for every started instance (repeatable)")
     start.add_argument("--proxy-jvm", action="append", help="extra JVM argument for the proxy (repeatable)")
+    start.add_argument("--proxy-stock", action="store_true", help="start Velocity as shipped instead of the METEUS proxy build")
     start.add_argument("--cds", action="store_true", help="class archive launch for this run whatever the profile")
     stop = sub.add_parser("stop")
     stop.add_argument("--only")

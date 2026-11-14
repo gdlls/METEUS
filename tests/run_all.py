@@ -36,8 +36,14 @@ def run(cmd: list[str], cwd: Path = REPO, label: str = "") -> str:
     return proc.stdout or ""
 
 
+# --verify: every started server double-checks its fast paths (shared encodings, chunk packet cache, anticheat
+# fast dispatch) against the slow path and logs an ERROR on any difference, which check_logs then fails on.
+VERIFY_JVM: list[str] = []
+
+
 def run_py(*args: str, label: str = "") -> str:
-    return run([sys.executable, str(REPO / "tools" / "run.py"), *args], label=label)
+    extra = [f"--jvm={flag}" for flag in VERIFY_JVM] if args and args[0] == "start" else []
+    return run([sys.executable, str(REPO / "tools" / "run.py"), *args, *extra], label=label)
 
 
 def run_bot(script: str, *args: str) -> str:
@@ -88,6 +94,12 @@ def run_once(iteration: int, total: int, skip_unit: bool):
         gradle_srv = str(REPO / "server" / ("gradlew.bat" if os.name == "nt" else "gradlew"))
         run([gradle_srv, ":core:check", ":module-runtime:check"],
             cwd=REPO / "server", label="Server JUnit suite (core + module-runtime)")
+        run([gradle_srv, ":aspaper-server:test", "--tests", "kr.meteus.engine.net.*"],
+            cwd=REPO / "server", label="Engine wire equivalence (MeteusWireTestSuite)")
+        run([sys.executable, str(REPO / "tools" / "proxy_patch.py")], label="Build the METEUS proxy")
+        run(["java", "--enable-native-access=ALL-UNNAMED", str(REPO / "proxy-patch" / "test" / "ProxyWireCheck.java"),
+             str(REPO / "vendor" / "proxy" / "velocity.jar"), str(REPO / "vendor" / "proxy" / "velocity-meteus.jar")],
+            label="Proxy wire equivalence (stock vs METEUS proxy)")
 
     # 3. Phase A: lobby-1 + pvp-1 (bundled)
     try:
@@ -182,7 +194,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--skip-unit", action="store_true")
+    parser.add_argument("--verify", action="store_true", help="servers cross-check their fast paths (slower)")
     args = parser.parse_args()
+    if args.verify:
+        VERIFY_JVM.extend(["-Dmeteus.wire.verify=true", "-Dmeteus.chunkcache.verify=true", "-Dmeteus.grim.verify=true"])
     for i in range(1, args.runs + 1):
         run_once(i, args.runs, args.skip_unit)
 

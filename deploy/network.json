@@ -19,7 +19,8 @@
     "-Dfile.encoding=UTF-8"
   ],
   "proxy": {
-    "jar": "vendor/proxy/velocity.jar",
+    "jar": "vendor/proxy/velocity-meteus.jar",
+    "stockJar": "vendor/proxy/velocity.jar",
     "heapMb": 2048,
     "jvmArgs": [
       "-XX:ActiveProcessorCount=8",

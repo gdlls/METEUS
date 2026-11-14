@@ -15,6 +15,10 @@ if ($BuildVendor) {
 }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+Write-Host "==> [1b/3] Building the METEUS proxy (vendor/proxy/velocity-meteus.jar)..."
+python "$PSScriptRoot\proxy_patch.py"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 Write-Host "==> [2/3] Building platform modules & proxy plugin (strict roles)..."
 Push-Location "$repo\platform"
 try {
