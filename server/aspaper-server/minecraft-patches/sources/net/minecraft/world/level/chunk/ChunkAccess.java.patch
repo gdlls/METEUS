@@ -51,10 +51,8 @@
          this.chunkPos = chunkPos; this.coordinateKey = ChunkPos.asLong(locX, locZ); // Paper - cache long key
          this.upgradeData = upgradeData;
          this.levelHeightAccessor = levelHeightAccessor;
--        this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
-         this.inhabitedTime = inhabitedTime;
--        this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
-         this.blendingData = blendingData;
++        this.inhabitedTime = inhabitedTime;
++        this.blendingData = blendingData;
 +        // MEPER start
 +        if (meperShareFrom != null) {
 +            this.sections = meperShareFrom.sections;
@@ -66,8 +64,10 @@
 +            this.blockEntities = meperShareFrom.blockEntities;
 +            this.persistentDataContainer = meperShareFrom.persistentDataContainer;
 +        } else {
-+        this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
-+        this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
+         this.sections = new LevelChunkSection[levelHeightAccessor.getSectionsCount()];
+-        this.inhabitedTime = inhabitedTime;
+         this.postProcessing = new ShortList[levelHeightAccessor.getSectionsCount()];
+-        this.blendingData = blendingData;
 +        this.heightmaps = Maps.newEnumMap(Heightmap.Types.class);
 +        this.structureStarts = new Object2ObjectOpenHashMap<>(0);
 +        this.structuresRefences = new Object2ObjectOpenHashMap<>(0);
@@ -86,3 +86,37 @@
          // Paper start - rewrite chunk system
          if (!((Object)this instanceof ImposterProtoChunk)) {
              this.starlight$setBlockNibbles(ca.spottedleaf.moonrise.patches.starlight.light.StarLightEngine.getFilledEmptyLight(levelHeightAccessor));
+@@ -329,7 +_,16 @@
+ 
+     public void markUnsaved() {
+         this.unsaved = true;
+-    }
++        this.meteusPacketVersion++; // METEUS - every intentional chunk change marks it for saving
++    }
++
++    // METEUS start - chunk packet cache (kr.meteus.engine.MeteusChunkPacketCache): moves on everything a chunk packet carries
++    public volatile int meteusPacketVersion;
++
++    public final void meteusChunkChanged() {
++        this.meteusPacketVersion++;
++    }
++    // METEUS end
+ 
+     public boolean tryMarkSaved() {
+         if (this.unsaved) {
+@@ -519,6 +_,7 @@
+             int clampedY = Mth.clamp(y, minY, maxY);
+             int sectionIndex = this.getSectionIndex(QuartPos.toBlock(clampedY));
+             this.sections[sectionIndex].setBiome(x & 3, clampedY & 3, z & 3, biome);
++            this.meteusChunkChanged(); // METEUS
+         } catch (Throwable throwable) {
+             CrashReport report = CrashReport.forThrowable(throwable, "Setting biome");
+             CrashReportCategory reportCategory = report.addCategory("Biome being set");
+@@ -539,6 +_,7 @@
+             int quartPosY = QuartPos.fromSection(sectionY);
+             section.fillBiomesFromNoise(resolver, sampler, quartPosMinX, quartPosY, quartPosMinZ);
+         }
++        this.meteusChunkChanged(); // METEUS
+     }
+ 
+     public boolean hasAnyStructureReferences() {

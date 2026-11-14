@@ -248,6 +248,14 @@
      public void executeIfPossible(Runnable task) {
          if (this.isStopped()) {
              throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
+@@ -2305,6 +_,7 @@
+                     );
+                     this.worldData.setDataConfiguration(worldDataConfiguration);
+                     this.resources.managers.updateStaticRegistryTags();
++                    net.minecraft.server.network.config.SynchronizeRegistriesTask.meteusTagsEpoch++; // METEUS - registry sync packets carry the tags
+                     this.resources.managers.getRecipeManager().finalizeRecipeLoading(this.worldData.enabledFeatures());
+                     this.potionBrewing = this.potionBrewing.reload(this.worldData.enabledFeatures()); // Paper - Custom Potion Mixes
+                     if (Thread.currentThread() != this.serverThread) return; // Paper
 @@ -2834,8 +_,18 @@
          }
      }

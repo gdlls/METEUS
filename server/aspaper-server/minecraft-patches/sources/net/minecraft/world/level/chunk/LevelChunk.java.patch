@@ -9,7 +9,7 @@
      public boolean loaded;
      public final ServerLevel level; // CraftBukkit - type
      private @Nullable Supplier<FullChunkStatus> fullStatus;
-@@ -102,9 +_,141 @@
+@@ -102,9 +_,142 @@
      // Paper start
      boolean loadedTicketLevel;
      // Paper end
@@ -84,6 +84,7 @@
 +     * whole section has to be sent), so the caller can send only what a player can see different.
 +     */
 +    public it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet> meteusRestoreDirtySections() {
++        this.meteusChunkChanged(); // METEUS - chunk packet cache: sections are written below
 +        it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet> restored =
 +            new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
 +        if (this.meteusTemplate == null || this.meteusDirtySections == 0L) {
@@ -218,7 +219,7 @@
          boolean hasOnlyAir = section.hasOnlyAir();
          if (hasOnlyAir && state.isAir()) {
              return null;
-@@ -374,15 +_,56 @@
+@@ -374,15 +_,57 @@
              int i = pos.getX() & 15;
              int i1 = y & 15;
              int i2 = pos.getZ() & 15;
@@ -243,6 +244,7 @@
              if (blockState == state) {
                  return null;
              } else {
++                this.meteusChunkChanged(); // METEUS - chunk packet cache
                  Block block = state.getBlock();
 -                this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING).update(i, y, i2, state);
 -                this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES).update(i, y, i2, state);
@@ -280,7 +282,7 @@
                  boolean hasOnlyAir1 = section.hasOnlyAir();
                  if (hasOnlyAir != hasOnlyAir1) {
                      this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, hasOnlyAir1);
-@@ -523,9 +_,109 @@
+@@ -523,12 +_,136 @@
          return this.level.getWorldBorder().isWithinBounds(pos)
              && (
                  !(this.level instanceof ServerLevel serverLevel)
@@ -338,9 +340,31 @@
 +    }
 +    // MEPER end
 +
++    // METEUS start - one packet per chunk version (kr.meteus.engine.MeteusChunkPacketCache); server thread
++    private net.minecraft.network.protocol.game.@org.jspecify.annotations.Nullable ClientboundLevelChunkWithLightPacket meteusPacket;
++    private int meteusPacketBuiltAt;
++
 +    public net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket getOrCreateSharedChunkPacket(net.minecraft.world.level.lighting.LevelLightEngine lightEngine) {
-+        return new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(this, lightEngine, null, null, false);
++        if (!kr.meteus.engine.MeteusChunkPacketCache.ENABLED || !this.tickersInLevel.isEmpty()) {
++            this.meteusPacket = null;
++            return new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(this, lightEngine, null, null, false);
++        }
++        final int version = this.meteusPacketVersion; // read before building: a change while it builds moves it on
++        final net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket kept = this.meteusPacket;
++        if (kept != null && this.meteusPacketBuiltAt == version) {
++            if (kr.meteus.engine.MeteusChunkPacketCache.VERIFY) {
++                final net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket fresh = new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(this, lightEngine, null, null, false);
++                kr.meteus.engine.MeteusChunkPacketCache.verifyLater(kept, fresh, this.level.registryAccess());
++                return fresh;
++            }
++            return kept;
++        }
++        final net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket built = new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(this, lightEngine, null, null, false);
++        this.meteusPacket = built;
++        this.meteusPacketBuiltAt = version;
++        return built;
 +    }
++    // METEUS end
 +
 +    /**
 +     * After the chunk has been snapshotted for save and removed from the world, drop palettes,
@@ -348,6 +372,7 @@
 +     * air section so a stale read returns air instead of pinning the old palette.
 +     */
 +    public void meperDetachAfterUnload() {
++        this.meteusPacket = null; // METEUS
 +        synchronized (this.meperEncodeLock) {
 +            final LevelChunkSection shell;
 +            try {
@@ -391,6 +416,18 @@
  
      @Override
      public void setBlockEntity(BlockEntity blockEntity) {
++        this.meteusChunkChanged(); // METEUS - chunk packet cache
+         BlockPos blockPos = blockEntity.getBlockPos();
+         BlockState blockState = this.getBlockState(blockPos);
+         if (!blockState.hasBlockEntity()) {
+@@ -583,6 +_,7 @@
+ 
+     @Override
+     public void removeBlockEntity(BlockPos pos) {
++        this.meteusChunkChanged(); // METEUS - chunk packet cache
+         if (this.isInLevel()) {
+             BlockEntity blockEntity = this.blockEntities.remove(pos);
+             // CraftBukkit start - SPIGOT-5561: Also remove from pending map
 @@ -917,6 +_,11 @@
                          TickingBlockEntity tickingBlockEntity = this.createTicker(blockEntity, ticker);
                          if (ticker1 != null) {

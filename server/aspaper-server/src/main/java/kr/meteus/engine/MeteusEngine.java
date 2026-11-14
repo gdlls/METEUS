@@ -116,6 +116,7 @@ public final class MeteusEngine {
                 if (restored.isEmpty()) {
                     continue;
                 }
+                chunk.meteusChunkChanged(); // chunk packet cache
                 lightChunks.add(ChunkPos.asLong(chunkX, chunkZ));
                 for (Int2ObjectOpenHashMap.Entry<ShortOpenHashSet> entry : restored.int2ObjectEntrySet()) {
                     int index = entry.getIntKey();
@@ -195,6 +196,7 @@ public final class MeteusEngine {
                 heightmap.update(x, SectionPos.sectionToBlockCoord(sectionY) + y, z, state);
             }
             chunk.meteusMarkSectionDirty(index);
+            chunk.meteusChunkChanged(); // chunk packet cache
             if (send) {
                 ShortOpenHashSet set = new ShortOpenHashSet(positions.size());
                 for (int i = 0; i < positions.size(); i++) {

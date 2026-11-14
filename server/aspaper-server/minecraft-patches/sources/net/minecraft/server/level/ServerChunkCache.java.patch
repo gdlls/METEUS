@@ -203,6 +203,15 @@
          try {
              profiler.popPush("filteringSpawningChunks");
              this.chunkMap.collectSpawningChunks(list);
+@@ -662,6 +_,8 @@
+ 
+     @Override
+     public void onLightUpdate(LightLayer lightLayer, SectionPos pos) {
++        final LevelChunk meteusChunk = this.getChunkAtIfLoadedImmediately(pos.x(), pos.z()); // METEUS - chunk packet cache: the light arrays changed
++        if (meteusChunk != null) meteusChunk.meteusChunkChanged(); // METEUS
+         this.mainThreadProcessor.execute(() -> {
+             ChunkHolder visibleChunkIfPresent = this.getVisibleChunkIfPresent(pos.chunk().toLong());
+             if (visibleChunkIfPresent != null && visibleChunkIfPresent.sectionLightChanged(lightLayer, pos.y())) {
 @@ -708,7 +_,7 @@
          if (!player.isRemoved()) {
              this.chunkMap.move(player);

@@ -1,5 +1,13 @@
 --- a/net/minecraft/world/scores/Scoreboard.java
 +++ b/net/minecraft/world/scores/Scoreboard.java
+@@ -35,6 +_,7 @@
+     private final Map<String, PlayerScores> playerScores = new Object2ObjectOpenHashMap<>(16, 0.5F);
+     private final Map<DisplaySlot, Objective> displayObjectives = new EnumMap<>(DisplaySlot.class);
+     private final Object2ObjectMap<String, PlayerTeam> teamsByName = new Object2ObjectOpenHashMap<>();
++    public int meteusTeamsVersion; // METEUS - changes whenever a team is added or removed (CraftScoreboard#getTeams keeps its set until then)
+     private final Object2ObjectMap<String, PlayerTeam> teamsByPlayer = new Object2ObjectOpenHashMap<>();
+ 
+     public @Nullable Objective getObjective(@Nullable String name) {
 @@ -125,6 +_,7 @@
  
              @Override
@@ -8,3 +16,19 @@
                  score.numberFormat(format);
                  this.sendScoreToPlayers();
              }
+@@ -256,6 +_,7 @@
+         } else {
+             playerTeam = new PlayerTeam(this, name);
+             this.teamsByName.put(name, playerTeam);
++            this.meteusTeamsVersion++; // METEUS
+             this.onTeamAdded(playerTeam);
+             return playerTeam;
+         }
+@@ -263,6 +_,7 @@
+ 
+     public void removePlayerTeam(PlayerTeam team) {
+         this.teamsByName.remove(team.getName());
++        this.meteusTeamsVersion++; // METEUS
+ 
+         for (String string : team.getPlayers()) {
+             this.teamsByPlayer.remove(string);

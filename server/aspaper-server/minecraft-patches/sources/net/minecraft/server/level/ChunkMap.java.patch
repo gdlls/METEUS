@@ -147,7 +147,7 @@
      private void newTrackerTick() {
          final ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup entityLookup = (ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup)((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getEntityLookup();;
  
-@@ -1212,12 +_,246 @@
+@@ -1212,12 +_,325 @@
          final Entity entity;
          private final int range;
          SectionPos lastSectionPos;
@@ -324,8 +324,87 @@
 +                this.meper$pairSent = new int[capacity];
 +                this.meper$pairView = new int[capacity];
 +                this.meper$pairTracked = new boolean[capacity];
++                this.meteus$pairEntityOdo = new double[capacity]; // METEUS
++                this.meteus$pairPlayerOdo = new double[capacity]; // METEUS
++                this.meteus$pairSlack = new double[capacity]; // METEUS
 +            }
 +        }
++
++        // METEUS start - tracker margins. A pair's decision is "inside the range" (horizontal distance within the range,
++        // vertical within the Y range) and the entity's chunk is sent to the player, or not. Distances change by at most
++        // what both moved, which their odometers bound from above, so while the sum of what both moved since the decision
++        // stays below its margin to the range border, and the entity's chunk, the player's sent chunks, view distance and
++        // tracking state are unchanged, deciding again gives the same answer. A pair that is out although inside the
++        // range (its chunk is not sent) stays out until one of those stamps moves. Full rebuilds (every 32 ticks, nearby
++        // players changing, visibility changes) decide every pair again. -Dmeteus.tracker.margin=false turns it off;
++        // -Dmeteus.tracker.verify=true checks every skipped pair against a fresh decision.
++        private static final boolean METEUS_MARGIN = !"false".equalsIgnoreCase(System.getProperty("meteus.tracker.margin"));
++        private static final boolean METEUS_VERIFY = Boolean.getBoolean("meteus.tracker.verify");
++        private static final double[] METEUS_NO_DOUBLES = new double[0];
++        private static int meteus$mismatches;
++        private double[] meteus$pairEntityOdo = METEUS_NO_DOUBLES;
++        private double[] meteus$pairPlayerOdo = METEUS_NO_DOUBLES;
++        private double[] meteus$pairSlack = METEUS_NO_DOUBLES;
++        private long meteus$lastChunk = Long.MIN_VALUE;
++
++        private void meteus$recordMargin(final int index, final ServerPlayer player, final boolean tracked, final int effectiveRange,
++                                         final double ex, final double ey, final double ez, final double rangeYSq) {
++            this.meteus$pairEntityOdo[index] = this.entity.meteus$odometer;
++            this.meteus$pairPlayerOdo[index] = player.meteus$odometer;
++            final double range = Math.min(effectiveRange, ChunkMap.this.getPlayerViewDistance(player) * 16);
++            final double dx = player.getX() - ex;
++            final double dz = player.getZ() - ez;
++            final double distanceSq = dx * dx + dz * dz;
++            final double distance = Math.sqrt(distanceSq);
++            final boolean inRange = distanceSq <= range * range;
++            final boolean checkY = rangeYSq != -1.0;
++            final double dy = Math.abs(player.getY() - ey);
++            final boolean inY = !checkY || dy * dy <= rangeYSq;
++            final double rangeY = checkY ? Math.sqrt(rangeYSq) : 0.0;
++            double slack;
++            if (tracked) {
++                slack = range - distance;
++                if (checkY) {
++                    slack = Math.min(slack, rangeY - dy);
++                }
++            } else if (inRange && inY) {
++                slack = Double.POSITIVE_INFINITY; // out while its chunk is not sent: the stamps decide
++            } else {
++                slack = 0.0;
++                if (!inRange) {
++                    slack = Math.max(slack, distance - range);
++                }
++                if (!inY) {
++                    slack = Math.max(slack, dy - rangeY);
++                }
++            }
++            this.meteus$pairSlack[index] = slack - 1.0e-6;
++        }
++
++        private boolean meteus$withinMargin(final int index, final ServerPlayer player, final double entityOdometer) {
++            return this.meper$pairSent[index] == meper$sentVersion(player)
++                && this.meper$pairView[index] == ChunkMap.this.getPlayerViewDistance(player)
++                && this.meper$pairTracked[index] == this.seenBy.contains(player.connection)
++                && (entityOdometer - this.meteus$pairEntityOdo[index]) + (player.meteus$odometer - this.meteus$pairPlayerOdo[index]) < this.meteus$pairSlack[index];
++        }
++
++        private void meteus$verifySkipped(final ServerPlayer player, final int effectiveRange, final double ex, final double ey, final double ez,
++                                          final int ecx, final int ecz, final double rangeYSq) {
++            final double d = Math.min(effectiveRange, ChunkMap.this.getPlayerViewDistance(player) * 16);
++            final double dx = player.getX() - ex;
++            final double dz = player.getZ() - ez;
++            boolean flag = dx * dx + dz * dz <= d * d;
++            if (flag && rangeYSq != -1.0) {
++                final double dy = player.getY() - ey;
++                flag = dy * dy <= rangeYSq;
++            }
++            flag = flag && this.entity.broadcastToPlayer(player) && ChunkMap.this.isChunkTracked(player, ecx, ecz);
++            if (flag != this.seenBy.contains(player.connection) && meteus$mismatches++ < 10) {
++                LOGGER.error("[METEUS] tracker verify: a skipped pair would now decide {} (entity {} at {},{},{}, player {} at {},{},{})",
++                    flag, this.entity.getId(), ex, ey, ez, player.getScoreboardName(), player.getX(), player.getY(), player.getZ());
++            }
++        }
++        // METEUS end
 +
 +        private static int meper$sentVersion(final ServerPlayer player) {
 +            final ca.spottedleaf.moonrise.patches.chunk_system.player.RegionizedPlayerChunkLoader.PlayerChunkLoaderData loader =
@@ -395,7 +474,7 @@
          @Override
          public final void moonrise$tick(final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk chunk) {
              if (chunk == null) {
-@@ -1239,34 +_,94 @@
+@@ -1239,34 +_,112 @@
              this.lastTrackedChunk = chunk;
  
              final ServerPlayer[] playersRaw = players.getRawDataUnchecked();
@@ -440,7 +519,9 @@
 +                            continue;
 +                        }
 +                        visible[count] = player;
-+                        this.meper$recordPair(count, player, this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq)); // MEPER
++                        final boolean meteusTracked = this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq); // METEUS
++                        this.meper$recordPair(count, player, meteusTracked); // MEPER
++                        this.meteus$recordMargin(count, player, meteusTracked, effectiveRange, ex, ey, ez, rangeYSq); // METEUS
 +                        ++count;
 +                    }
 +                    if (count < oldCount) {
@@ -454,18 +535,34 @@
 +                    final boolean entityUnchanged = MEPER_PAIR_SKIP && this.meper$pairsValid
 +                        && this.entity.meper$moveStamp == this.meper$lastEntityMove && effectiveRange == this.meper$lastRange
 +                        && MEPER_DEFAULT_BROADCAST.get(this.entity.getClass());
++                    // METEUS start - pairs inside their margin
++                    final boolean marginBase = METEUS_MARGIN && MEPER_PAIR_SKIP && this.meper$pairsValid && effectiveRange == this.meper$lastRange
++                        && MEPER_DEFAULT_BROADCAST.get(this.entity.getClass()) && ChunkPos.asLong(ecx, ecz) == this.meteus$lastChunk;
++                    final double entityOdometer = this.entity.meteus$odometer;
++                    // METEUS end
 +                    for (int i = 0, len = this.meper$visiblePlayerCount; i < len; ++i) {
 +                        final ServerPlayer player = visible[i];
 +                        if (entityUnchanged && this.meper$pairUnchanged(i, player)) {
 +                            continue;
 +                        }
-+                        this.meper$recordPair(i, player, this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq));
++                        // METEUS start
++                        if (marginBase && this.meteus$withinMargin(i, player, entityOdometer)) {
++                            if (METEUS_VERIFY) {
++                                this.meteus$verifySkipped(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq);
++                            }
++                            continue;
++                        }
++                        final boolean meteusTracked = this.meper$updateVisiblePlayer(player, effectiveRange, ex, ey, ez, ecx, ecz, rangeYSq);
++                        this.meper$recordPair(i, player, meteusTracked);
++                        this.meteus$recordMargin(i, player, meteusTracked, effectiveRange, ex, ey, ez, rangeYSq);
++                        // METEUS end
 +                    }
 +                    // MEPER end
 +                }
 +                // MEPER start
 +                this.meper$lastEntityMove = this.entity.meper$moveStamp;
 +                this.meper$lastRange = effectiveRange;
++                this.meteus$lastChunk = ChunkPos.asLong(ecx, ecz); // METEUS - every pair was decided with this chunk
 +                // MEPER end
 +                // MEPER end
 +            } else {

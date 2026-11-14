@@ -25,12 +25,13 @@
      private final List<Entity.Movement> finalMovementsThisTick = new ObjectArrayList<>();
      private final LongSet visitedBlocks = new LongOpenHashSet();
      private final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
-@@ -373,6 +_,8 @@
+@@ -373,6 +_,9 @@
      public long activatedTick = Integer.MIN_VALUE;
      public boolean isTemporarilyActive;
      public long activatedImmunityTick = Integer.MIN_VALUE;
 +    public boolean meper$loadedFromDisk; // MEPER - read from saved data: already settled, so no brand-new activation immunity
 +    public int meper$moveStamp; // MEPER - changes whenever setPosRaw moves the entity (tracker pair decisions are cached against it)
++    public double meteus$odometer; // METEUS - total |dx|+|dy|+|dz| moved, never less than the straight distance (tracker margins)
  
      public void inactiveTick() {
      }
@@ -188,7 +189,11 @@
                          .states.get((currX & 15) | ((currZ & 15) << 4) | ((currY & 15) << 8)).getFluidState();
  
                      if (fluidState.isEmpty() || !fluidState.is(fluid)) {
-@@ -5035,10 +_,12 @@
+@@ -5032,13 +_,16 @@
+         }
+         // Paper end - Block invalid positions and bounding box
+         if (this.position.x != x || this.position.y != y || this.position.z != z) {
++            this.meteus$odometer += Math.abs(x - this.position.x) + Math.abs(y - this.position.y) + Math.abs(z - this.position.z); // METEUS
              synchronized (this.posLock) { // Paper - detailed watchdog information
              this.position = new Vec3(x, y, z);
              } // Paper - detailed watchdog information

@@ -1,0 +1,27 @@
+--- a/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboard.java
++++ b/src/main/java/org/bukkit/craftbukkit/scoreboard/CraftScoreboard.java
+@@ -172,8 +_,23 @@
+ 
+     @Override
+     public ImmutableSet<Team> getTeams() {
+-        return ImmutableSet.copyOf(Iterables.transform(this.getHandle().getPlayerTeams(), (Function<PlayerTeam, Team>) input -> new CraftTeam(CraftScoreboard.this, input)));
++        // METEUS start - the set only changes when a team is added or removed; plugins that refresh one team per
++        // player ask for all teams each time (a new wrapper per team and a copy per call)
++        final Scoreboard handle = this.getHandle();
++        final ImmutableSet<Team> kept = this.meteusTeams;
++        if (kept != null && this.meteusTeamsVersion == handle.meteusTeamsVersion) {
++            return kept;
++        }
++        final int version = handle.meteusTeamsVersion;
++        final ImmutableSet<Team> teams = ImmutableSet.copyOf(Iterables.transform(handle.getPlayerTeams(), (Function<PlayerTeam, Team>) input -> new CraftTeam(CraftScoreboard.this, input)));
++        this.meteusTeams = teams;
++        this.meteusTeamsVersion = version;
++        return teams;
++        // METEUS end
+     }
++
++    private ImmutableSet<Team> meteusTeams; // METEUS
++    private int meteusTeamsVersion; // METEUS
+ 
+     @Override
+     public Team registerNewTeam(String name) {

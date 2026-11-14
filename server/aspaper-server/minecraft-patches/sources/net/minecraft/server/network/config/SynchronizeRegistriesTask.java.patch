@@ -1,0 +1,39 @@
+--- a/net/minecraft/server/network/config/SynchronizeRegistriesTask.java
++++ b/net/minecraft/server/network/config/SynchronizeRegistriesTask.java
+@@ -32,7 +_,36 @@
+         task.accept(new ClientboundSelectKnownPacks(this.requestedPacks));
+     }
+ 
++    // METEUS start - the registry and tag packets of a sync depend only on the registries, the packs both sides know
++    // and the tags (which change on a data pack reload, see MinecraftServer#reloadResources): they are built once and
++    // the same immutable packets go to every connection, instead of serialising every registry entry to NBT on the
++    // server thread for each join and server switch. -Dmeteus.registrySync.cache=false turns it off.
++    private static final boolean METEUS_CACHE = !"false".equalsIgnoreCase(System.getProperty("meteus.registrySync.cache"));
++    public static volatile int meteusTagsEpoch;
++    private record MeteusSyncKey(LayeredRegistryAccess<RegistryLayer> registries, Set<KnownPack> packs, int tagsEpoch) {}
++    private static final java.util.concurrent.ConcurrentHashMap<MeteusSyncKey, List<Packet<?>>> METEUS_SYNCED = new java.util.concurrent.ConcurrentHashMap<>();
++
+     private void sendRegistries(Consumer<Packet<?>> packetSender, Set<KnownPack> packs) {
++        if (!METEUS_CACHE) {
++            this.meteusBuildRegistries(packetSender, packs);
++            return;
++        }
++        final MeteusSyncKey key = new MeteusSyncKey(this.registries, packs, meteusTagsEpoch);
++        List<Packet<?>> packets = METEUS_SYNCED.get(key);
++        if (packets == null) {
++            final java.util.ArrayList<Packet<?>> built = new java.util.ArrayList<>();
++            this.meteusBuildRegistries(built::add, packs);
++            packets = List.copyOf(built);
++            if (METEUS_SYNCED.size() >= 16) {
++                METEUS_SYNCED.clear(); // old reload epochs
++            }
++            METEUS_SYNCED.put(key, packets);
++        }
++        packets.forEach(packetSender);
++    }
++
++    private void meteusBuildRegistries(Consumer<Packet<?>> packetSender, Set<KnownPack> packs) {
++    // METEUS end
+         DynamicOps<Tag> dynamicOps = this.registries.compositeAccess().createSerializationContext(NbtOps.INSTANCE);
+         RegistrySynchronization.packRegistries(
+             dynamicOps,

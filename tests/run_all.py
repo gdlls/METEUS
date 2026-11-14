@@ -197,7 +197,7 @@ def main():
     parser.add_argument("--verify", action="store_true", help="servers cross-check their fast paths (slower)")
     args = parser.parse_args()
     if args.verify:
-        VERIFY_JVM.extend(["-Dmeteus.wire.verify=true", "-Dmeteus.chunkcache.verify=true", "-Dmeteus.grim.verify=true"])
+        VERIFY_JVM.extend(["-Dmeteus.wire.verify=true", "-Dmeteus.chunkcache.verify=true", "-Dmeteus.grim.verify=true", "-Dmeteus.tracker.verify=true"])
     for i in range(1, args.runs + 1):
         run_once(i, args.runs, args.skip_unit)
 
