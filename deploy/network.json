@@ -1,5 +1,5 @@
 {
-  "comment": "Instances of the network on one host. tools/run.py reads this file. The production start (no --only) launches every instance that is not devOnly or onDemand: 15 servers, about 2,160 players at the soft caps.",
+  "comment": "Instances of the network on one host (Ryzen 7 7700 8C/16T, 64GB DDR5, Windows). tools/run.py reads this file. Production start (no --only) launches every instance that is not devOnly or onDemand: 18 servers + 1 proxy, 36.5 GiB total heap (~50 GB RSS <= 56 GB budget), 2,760 players at the soft caps (4,320 max). Heaps sized from v6 gc.log live sets (docs/PERF.md).",
   "runtimeRoot": "%USERPROFILE%\\meteus-runtime\\network",
   "serverJar": "server/aspaper-server/build/libs/aspaper-paperclip-1.21.11-R0.1-SNAPSHOT-mojmap.jar",
   "devModulesDir": "platform/build/modules",
@@ -23,10 +23,13 @@
     "jar": "vendor/proxy/velocity-meteus.jar",
     "stockJar": "vendor/proxy/velocity.jar",
     "heapMb": 2048,
+    "showMaxPlayers": 2760,
     "jvmArgs": [
+      "--enable-native-access=ALL-UNNAMED",
       "-XX:ActiveProcessorCount=8",
       "-XX:+AlwaysPreTouch",
-      "-XX:MaxGCPauseMillis=20"
+      "-XX:MaxGCPauseMillis=20",
+      "-Xlog:gc*:file=gc.log:time,uptime,level,tags:filecount=5,filesize=20M"
     ],
     "profiles": {
       "prod": {
@@ -98,6 +101,11 @@
       "port": 25623
     },
     {
+      "id": "pvp-4",
+      "role": "pvp",
+      "port": 25624
+    },
+    {
       "id": "bedwars-1",
       "role": "bedwars",
       "port": 25631
@@ -113,6 +121,11 @@
       "port": 25633
     },
     {
+      "id": "bedwars-4",
+      "role": "bedwars",
+      "port": 25634
+    },
+    {
       "id": "skywars-1",
       "role": "skywars",
       "port": 25641
@@ -121,6 +134,11 @@
       "id": "skywars-2",
       "role": "skywars",
       "port": 25642
+    },
+    {
+      "id": "skywars-3",
+      "role": "skywars",
+      "port": 25643
     },
     {
       "id": "arcade-1",
@@ -180,44 +198,44 @@
   ],
   "roleDefaults": {
     "lobby": {
-      "heapMb": 2048,
+      "heapMb": 1536,
       "softCap": 120,
       "maxPlayers": 200
     },
     "pvp": {
-      "heapMb": 4096,
+      "heapMb": 2560,
       "softCap": 200,
       "maxPlayers": 300
     },
     "bedwars": {
-      "heapMb": 3072,
+      "heapMb": 2048,
       "softCap": 160,
       "maxPlayers": 250
     },
     "skywars": {
-      "heapMb": 2560,
-      "softCap": 120,
-      "maxPlayers": 200
+      "heapMb": 1792,
+      "softCap": 140,
+      "maxPlayers": 220
     },
     "arcade": {
-      "heapMb": 2560,
-      "softCap": 120,
-      "maxPlayers": 200
+      "heapMb": 1792,
+      "softCap": 140,
+      "maxPlayers": 220
     },
     "bridge": {
-      "heapMb": 2048,
-      "softCap": 120,
-      "maxPlayers": 200
+      "heapMb": 1792,
+      "softCap": 140,
+      "maxPlayers": 220
     },
     "buildbattle": {
-      "heapMb": 2048,
-      "softCap": 120,
-      "maxPlayers": 200
+      "heapMb": 1792,
+      "softCap": 140,
+      "maxPlayers": 220
     },
     "tntrun": {
-      "heapMb": 2048,
-      "softCap": 120,
-      "maxPlayers": 200
+      "heapMb": 1792,
+      "softCap": 140,
+      "maxPlayers": 220
     },
     "build": {
       "heapMb": 2048,

@@ -83,24 +83,32 @@ public final class MeteusSendRouting {
         }
     };
 
-    /** The play-state type name routing applies to, or null (other states, unknown types, switched off). */
-    public static String routedType(final PacketSendEvent event) {
+    /** The play-state server packet type routing applies to, or null (other states, unknown types, switched off). */
+    public static PacketType.Play.Server routedServerType(final PacketSendEvent event) {
         if (!FAST || event.getConnectionState() != ConnectionState.PLAY) {
             return null;
         }
         final PacketTypeCommon type = event.getPacketType();
-        return type instanceof PacketType.Play.Server server ? server.name() : null;
+        return type instanceof PacketType.Play.Server server ? server : null;
     }
+
+    /** The play-state type name routing applies to, or null (other states, unknown types, switched off). */
+    public static String routedType(final PacketSendEvent event) {
+        final PacketType.Play.Server server = routedServerType(event);
+        return server != null ? server.name() : null;
+    }
+
+    private static final int PLAY_SERVER_COUNT = PacketType.Play.Server.values().length;
 
     public static boolean mayReact(final Class<?> listenerType, final String typeName) {
         final Set<String> route = ROUTE.get(listenerType);
         return route == null || route.contains(typeName);
     }
 
-    /** Listeners of one event manager, filtered per packet type. */
+    /** Listeners of one event manager, filtered per packet type (direct enum-ordinal array, zero map/lambda overhead). */
     public static final class ListenerRoutes {
         private final PacketListenerCommon[] source;
-        private final ConcurrentHashMap<String, PacketListenerCommon[]> byType = new ConcurrentHashMap<>();
+        private final PacketListenerCommon[][] byOrdinal = new PacketListenerCommon[PLAY_SERVER_COUNT][];
 
         public ListenerRoutes(final PacketListenerCommon[] source) {
             this.source = source;
@@ -110,23 +118,27 @@ public final class MeteusSendRouting {
             return this.source == listeners;
         }
 
-        public PacketListenerCommon[] forType(final String typeName) {
-            return this.byType.computeIfAbsent(typeName, name -> {
+        public PacketListenerCommon[] forType(final PacketType.Play.Server server) {
+            final int ordinal = server.ordinal();
+            PacketListenerCommon[] cached = this.byOrdinal[ordinal];
+            if (cached == null) {
+                final String name = server.name();
                 final List<PacketListenerCommon> kept = new ArrayList<>(this.source.length);
                 for (final PacketListenerCommon listener : this.source) {
                     if (mayReact(listener.getClass(), name)) {
                         kept.add(listener);
                     }
                 }
-                return kept.toArray(new PacketListenerCommon[0]);
-            });
+                this.byOrdinal[ordinal] = cached = kept.toArray(new PacketListenerCommon[0]);
+            }
+            return cached;
         }
     }
 
     /** A CheckManager's outbound checks in call order (the check lists are fixed once it is built). */
     public static final class CheckRoutes {
         private final PacketCheck[] all;
-        private final ConcurrentHashMap<String, PacketCheck[]> byType = new ConcurrentHashMap<>();
+        private final PacketCheck[][] byOrdinal = new PacketCheck[PLAY_SERVER_COUNT][];
 
         @SafeVarargs
         public CheckRoutes(final List<? extends PacketCheck>... lists) {
@@ -142,14 +154,15 @@ public final class MeteusSendRouting {
         }
 
         public void send(final PacketSendEvent event) {
-            final String type = routedType(event);
-            if (type == null) {
+            final PacketType.Play.Server server = routedServerType(event);
+            if (server == null) {
                 for (final PacketCheck check : this.all) {
                     check.onPacketSend(event);
                 }
                 return;
             }
             if (VERIFY) {
+                final String type = server.name();
                 for (final PacketCheck check : this.all) {
                     if (mayReact(check.getClass(), type)) {
                         check.onPacketSend(event);
@@ -161,15 +174,18 @@ public final class MeteusSendRouting {
                 }
                 return;
             }
-            final PacketCheck[] routed = this.byType.computeIfAbsent(type, name -> {
+            final int ordinal = server.ordinal();
+            PacketCheck[] routed = this.byOrdinal[ordinal];
+            if (routed == null) {
+                final String name = server.name();
                 final List<PacketCheck> kept = new ArrayList<>(this.all.length);
                 for (final PacketCheck check : this.all) {
                     if (mayReact(check.getClass(), name)) {
                         kept.add(check);
                     }
                 }
-                return kept.toArray(new PacketCheck[0]);
-            });
+                this.byOrdinal[ordinal] = routed = kept.toArray(new PacketCheck[0]);
+            }
             for (final PacketCheck check : routed) {
                 check.onPacketSend(event);
             }

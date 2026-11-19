@@ -137,8 +137,24 @@ public class MinecraftCompressorAndLengthEncoder extends ChannelOutboundHandlerA
     return MoreByteBufUtils.preferredBuffer(ctx.alloc(), this.compressor, size);
   }
 
-  // A batch of relayed packets is written as one frame per packet.
+  // A batch or contiguous run of relayed packets is written as one frame per packet.
   private void encodeFrames(ChannelHandlerContext ctx, ByteBuf msg, ByteBuf out) throws DataFormatException {
+    if (msg instanceof MeteusRelayRun run) {
+      while (run.isReadable()) {
+        int uncompressed = ProtocolUtils.readVarInt(run);
+        int payloadStart = run.readerIndex();
+        if (uncompressed < this.threshold) {
+          out.ensureWritable(uncompressed + 1 + ProtocolUtils.varIntBytes(uncompressed + 1));
+          ProtocolUtils.writeVarInt(out, uncompressed + 1);
+          out.writeByte(0);
+          out.writeBytes(run, payloadStart, uncompressed);
+        } else {
+          this.encodeFrame(ctx, run.slice(payloadStart, uncompressed), out);
+        }
+        run.readerIndex(payloadStart + uncompressed);
+      }
+      return;
+    }
     if (msg instanceof MeteusFrameBatch batch) {
       for (int i = 0, size = batch.numComponents(); i < size; i++) {
         this.encodeFrame(ctx, batch.component(i), out);

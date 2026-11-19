@@ -39,8 +39,51 @@ public final class ProxyWireCheck {
         return this.type("java.util.function.Supplier").getMethod("get").invoke(loaderObj);
     }
 
-    private Object buffer(final byte[] bytes) throws Exception {
-        return this.type("io.netty.buffer.Unpooled").getMethod("wrappedBuffer", byte[].class).invoke(null, (Object) bytes.clone());
+    private Object buffer(final byte[] bytes, final boolean direct) throws Exception {
+        if (!direct) {
+            return this.type("io.netty.buffer.Unpooled").getMethod("wrappedBuffer", byte[].class).invoke(null, (Object) bytes.clone());
+        }
+        final Object buf = this.type("io.netty.buffer.Unpooled").getMethod("directBuffer", int.class).invoke(null, bytes.length);
+        buf.getClass().getMethod("writeBytes", byte[].class).invoke(buf, (Object) bytes);
+        return buf;
+    }
+
+    /** Decrypts ciphertext through Velocity's MinecraftCipherDecoder (exercises forDecryption on both stock and patched). */
+    private byte[] decrypt(final byte[] ciphertext, final byte[] key, final int chunkSize) throws Exception {
+        final Object cipherFactory = this.nativeFactory("cipher");
+        final Object cipher = this.type("com.velocitypowered.natives.encryption.VelocityCipherFactory")
+            .getMethod("forDecryption", javax.crypto.SecretKey.class)
+            .invoke(cipherFactory, new SecretKeySpec(key, "AES"));
+        final Class<?> cipherType = this.type("com.velocitypowered.natives.encryption.VelocityCipher");
+        final Object decoder = this.type("com.velocitypowered.proxy.protocol.netty.MinecraftCipherDecoder")
+            .getConstructor(cipherType).newInstance(cipher);
+        final Class<?> handlerType = this.type("io.netty.channel.ChannelHandler");
+        final Object array = Array.newInstance(handlerType, 1);
+        Array.set(array, 0, decoder);
+        final Class<?> embedded = this.type("io.netty.channel.embedded.EmbeddedChannel");
+        final Object channel = embedded.getConstructor(array.getClass()).newInstance(array);
+        final Method writeInbound = embedded.getMethod("writeInbound", Object[].class);
+        final Method readInbound = embedded.getMethod("readInbound");
+        final Method checkException = embedded.getMethod("checkException");
+        for (int pos = 0; pos < ciphertext.length; pos += chunkSize) {
+            final int len = Math.min(chunkSize, ciphertext.length - pos);
+            final byte[] piece = Arrays.copyOfRange(ciphertext, pos, pos + len);
+            writeInbound.invoke(channel, (Object) new Object[] {this.buffer(piece, (pos & 1) == 0)});
+        }
+        checkException.invoke(channel);
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        final Class<?> byteBufType = this.type("io.netty.buffer.ByteBuf");
+        final Method readable = byteBufType.getMethod("readableBytes");
+        final Method readBytes = byteBufType.getMethod("readBytes", byte[].class);
+        final Method release = byteBufType.getMethod("release");
+        Object buf;
+        while ((buf = readInbound.invoke(channel)) != null) {
+            final byte[] bytes = new byte[(int) readable.invoke(buf)];
+            readBytes.invoke(buf, (Object) bytes);
+            release.invoke(buf);
+            out.write(bytes);
+        }
+        return out.toByteArray();
     }
 
     /** Builds the player's outbound pipeline and returns the wire bytes of the given writes. */
@@ -79,21 +122,40 @@ public final class ProxyWireCheck {
             final int[] batch = this.patched && batchIndex < batches.size() && batches.get(batchIndex)[0] == next ? batches.get(batchIndex++) : null;
             int last;
             if (batch != null) {
-                final Class<?> allocType = this.type("io.netty.buffer.ByteBufAllocator");
-                final Object alloc = allocType.getField("DEFAULT").get(null);
-                final Object frames = this.type("com.velocitypowered.proxy.protocol.netty.MeteusFrameBatch").getConstructor(allocType).newInstance(alloc);
                 final Class<?> byteBuf = this.type("io.netty.buffer.ByteBuf");
-                final Method add = frames.getClass().getMethod("addComponent", boolean.class, byteBuf);
-                for (int i = batch[0]; i <= batch[1]; i++) {
-                    add.invoke(frames, true, this.buffer(payloads.get(i)));
+                if ((batchIndex & 1) == 0) {
+                    // Exercise MeteusRelayRun: contiguous [VarInt len][payload] slice (what MinecraftVarintFrameDecoder emits)
+                    final java.io.ByteArrayOutputStream runBytes = new java.io.ByteArrayOutputStream();
+                    for (int i = batch[0]; i <= batch[1]; i++) {
+                        final byte[] payload = payloads.get(i);
+                        int len = payload.length;
+                        while ((len & -128) != 0) {
+                            runBytes.write((len & 127) | 128);
+                            len >>>= 7;
+                        }
+                        runBytes.write(len);
+                        runBytes.write(payload);
+                    }
+                    final Object raw = this.buffer(runBytes.toByteArray(), (batchIndex & 2) == 0);
+                    final Constructor<?> runCtor = this.type("com.velocitypowered.proxy.protocol.netty.MeteusRelayRun").getDeclaredConstructor(byteBuf);
+                    runCtor.setAccessible(true);
+                    write.invoke(channel, runCtor.newInstance(raw));
+                } else {
+                    final Class<?> allocType = this.type("io.netty.buffer.ByteBufAllocator");
+                    final Object alloc = allocType.getField("DEFAULT").get(null);
+                    final Object frames = this.type("com.velocitypowered.proxy.protocol.netty.MeteusFrameBatch").getConstructor(allocType).newInstance(alloc);
+                    final Method add = frames.getClass().getMethod("addComponent", boolean.class, byteBuf);
+                    for (int i = batch[0]; i <= batch[1]; i++) {
+                        add.invoke(frames, true, this.buffer(payloads.get(i), (i & 1) == 0));
+                    }
+                    write.invoke(channel, frames);
                 }
-                write.invoke(channel, frames);
                 last = batch[1];
             } else {
                 if (batchIndex < batches.size() && batches.get(batchIndex)[0] == next) {
                     batchIndex++; // the original writes the batch's packets one by one
                 }
-                write.invoke(channel, this.buffer(payloads.get(next)));
+                write.invoke(channel, this.buffer(payloads.get(next), (next & 1) == 0));
                 last = next;
             }
             boolean flushNow = false;
@@ -181,7 +243,9 @@ public final class ProxyWireCheck {
             for (final int threshold : new int[] {256, -1}) {
                 final byte[] expected = stock.run(payloads, batches, flushAfter, threshold, key);
                 final byte[] actual = patched.run(payloads, batches, flushAfter, threshold, key);
-                final boolean same = Arrays.equals(expected, actual);
+                final byte[] decExpected = stock.decrypt(expected, key, 173 + seed * 19);
+                final byte[] decActual = patched.decrypt(actual, key, 173 + seed * 19);
+                final boolean same = Arrays.equals(expected, actual) && Arrays.equals(decExpected, decActual);
                 System.out.printf("seed %2d threshold %4d: %d packets, %d batches, %d bytes -> %s%n", seed, threshold, count, batches.size(), expected.length, same ? "same" : "DIFFERENT");
                 if (!same) {
                     failures++;

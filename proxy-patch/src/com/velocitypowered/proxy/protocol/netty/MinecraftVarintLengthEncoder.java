@@ -19,6 +19,10 @@ public class MinecraftVarintLengthEncoder extends MessageToMessageEncoder<ByteBu
    }
 
    protected void encode(ChannelHandlerContext ctx, ByteBuf buf, List<Object> list) throws Exception {
+      if (buf instanceof MeteusRelayRun) { // METEUS - already VarInt length-prefixed frames back to back
+         list.add(buf.retain());
+         return;
+      }
       if (buf instanceof MeteusFrameBatch batch) { // METEUS - one frame per relayed packet
          for (int i = 0, size = batch.numComponents(); i < size; i++) {
             this.encodeOne(ctx, batch.component(i), list);

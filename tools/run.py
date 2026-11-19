@@ -332,7 +332,7 @@ def write_velocity(cfg, profile, instances, secret, folder: Path):
     toml = f'''config-version = "2.8"
 bind = "{profile['bind']}"
 motd = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <gray>네트워크</gray>"
-show-max-players = 2000
+show-max-players = {cfg["proxy"].get("showMaxPlayers", 2000)}
 online-mode = {str(profile['onlineMode']).lower()}
 force-key-authentication = {str(profile['onlineMode']).lower()}
 prevent-client-proxy-connections = false

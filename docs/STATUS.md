@@ -11,6 +11,31 @@
 | P6 클라이언트·안티치트·콘텐츠 | 완료 |
 | P7 출시 | 완료 |
 
+## v6 기록 — 전송 경로 재설계 · 7700 수용량 극대화 (2026-11-14~19)
+
+계획: 패킷 단위 Netty 처리를 플러시 단위 바이트 묶음으로 재설계(유저에게 가는 바이트열·순서·틱은 100% 동일). 브랜치 `v6-wire`.
+
+| 단계 | 내용 | 커밋 |
+|---|---|---|
+| P1 엔진 송신 | `MeteusFrameCollector`(`prepender` 대체, 플러시당 한 버퍼), `MeteusWire.writeAll`(아는 핸들러만 있을 때 수집기 직접 인코딩, 번들·오류·초과 크기 폴백, Via 카운터·JFR 훅·디버그 로그 유지), `MeteusSharedEncode`(불변 방송 패킷 24종 객체·로케일당 1회 인코딩), `TrackedPlayerSet` 방송 등록 단축, JDK 함수형 인터페이스 기반 탭, 검증 모드(`-Dmeteus.wire.verify=true`) 및 `MeteusWireTestSuite` | `afa49b6` |
+| P2 프록시 | `tools/proxy_patch.py` → `vendor/proxy/velocity-meteus.jar`(순정 `velocity.jar` 유지, `--proxy-stock` 선택). `MinecraftVarintFrameDecoder`의 연속 비등록 프레임 제로-슬라이스 `MeteusRelayRun` 릴레이, `MinecraftCompressorAndLengthEncoder` 플러시당 한 버퍼 프레이밍, `MeteusZCache`(1KB+ SHA-256 내용 주소 압축 캐시, 스레드 로컬 스크래치 버퍼), 윈도우 AES-NI CFB8 DLL(`meteus_cfb8.c` + FFM `MeteusAesNi`, 1.78배, 시작 시 JDK 32라운드 자동 대조), 시험용 루프백 오프라인 암호화 스위치(`-Dmeteus.proxy.test.encrypt=true`), `ProxyWireCheck`(순정·교체 JAR 암/복호·압축·캐시·릴레이 런 바이트 완전 일치) | `0302848` + 최종 커밋 |
+| P3 Grim·PacketEvents | `vendor/overlays/grim/**` 오버레이 빌드(`tools/vendor.py`), `PacketEventsEncoder` 탭·조건부 unvoid·무관 종류 이벤트 생략, `tools/grim_audit.py` + `docs/GRIM-FASTPATH.md`(송신 리스너 28개 전수 감사), `EventManager.callSendEvent`(람다 무할당) + `MeteusSendRouting` 열거형 ordinal 배열 분배 + `CheckManager` 미재정의 검사 제외, `-Dmeteus.grim.verify=true` / `.fast=false` | `195a940` `a247f12` + 최종 커밋 |
+| P4 접속·메인 스레드 | `SynchronizeRegistriesTask` 레지스트리·태그 패킷 캐시, `LevelChunk.getOrCreateSharedChunkPacket` + `MeteusChunkPacketCache`(청크 단위 버전 무효화, build/dev·틱 블록엔티티 제외, `.verify=true`), `CraftScoreboard#getTeams` 캐시, `ChunkMap.TrackedEntity` 여유 거리(오도미터 삼각부등식) 쌍 재검사 생략(`.verify=true`) | `59c6c21` |
+| P5 JVM·구성·검증 | 전 서버·프록시 `gc.log` 순환 기록, `tools/perf.py` 스테디 스테이트 JFR 기록 및 스위치 전달, `gc.log` 실사용량 기반 힙 재산정(총 힙 43.5G → 36.5G) 및 18대 2,760석 구성(`deploy/network.json`), 문서 6종 갱신 | `e02bb4b` `00b39f1` + 최종 커밋 |
+
+### v6 검증 결과
+
+- **단위·바이트 동등성**: 플랫폼 JUnit(`check`), 서버 `:core:check :module-runtime:check`, 엔진 `MeteusWireTestSuite`, 프록시 `ProxyWireCheck`(AES-NI·Java 암호 각각 24/24 시드, `MeteusRelayRun`·`MeteusFrameBatch`·`MeteusZCache`·암/복호 바이트 완전 일치) 전부 통과.
+- **빌드·부팅**: `tools/build.ps1 -BuildVendor` 성공, 전 역할(`lobby`·`pvp`·`bedwars`·`skywars`·`arcade`·`build`) `--bundled` 부팅 ERROR 0, 전 역할 `JIT workaround` 활성 확인.
+- **검증 모드 전체 스위트**: `python tests/run_all.py --verify`(`wire.verify`·`chunkcache.verify`·`grim.verify`·`tracker.verify` 전원 켬) **RUN 1/1 PASSED COMPLETELY** — 불일치 로그 0, 예상 외 ERROR 0.
+- **일반 스위트 연속 2회 + 장애 훈련**: `python tests/run_all.py --runs 2 --skip-unit` **2/2 연속 완전 통과(ERROR 0)**, `python tests/failover.py` **11/11 PASS**.
+- **실시간 암호화 경로**: `-Dmeteus.proxy.test.encrypt=true`로 **AES-NI**와 **Java 암호** 각각 `lobby.js`(10/10)·`pvp.js`(13/13)·`client_matrix.js`(1.20.4~1.21.11 6개 버전 18/18) 통과, 프록시 ERROR 0.
+- **성능(1회, `docs/PERF.md`)**:
+  - 로비 120명 이동: MSPT `6.34ms → 5.49ms`(최대 `5.79ms`, TPS 20.0), 서버 CPU `1.10 → 0.446코어`(−59%), 프록시 CPU `0.93 → 0.322코어`(−65%), 프록시 할당률 3배 감소.
+  - PvP 150명 최악 밀집 교전: MSPT `13.5ms(최대 29.9) → 9.84ms(최대 10.44)`, TPS `19.33 → 19.97`, 서버 CPU `2.63 → 1.472코어`(−44%), 프록시 CPU `1.72 → 1.058코어`(−38%).
+  - 2,000명 환산(현실 분산): 이 노트북 기준 `41~51코어 → 15.2~19.2코어` ≈ **Ryzen 7 7700의 약 55~75%**, 18대 2,760석·총 힙 36.5G(RSS ≈ 50G ≤ 56G).
+- **남은 것(사람 확인)**: 실제 정품 클라이언트 10분 점검(`docs/OPERATIONS.md` 5절 5항 — PvP Grim 오탐/셋백, 붐비는 로비 타 유저 움직임, 서버 이동 직후 청크·조명, 정품 암호화 접속).
+
 ## v5 기록 — 2000명 다중 서버 · PvP 플러그인 통합 (2026-11-12~13)
 
 계획: 다중 서버 안정화 → 엔진(MEPER 흡수·전송 묶기) → PvP를 PvP 플러그인(`com.meteus`)으로 교체 → 플랫폼 비용 → 버그 점검 → 윈도우 운영 구성 → 최종 검증. 브랜치 `v5-scale`.

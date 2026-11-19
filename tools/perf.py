@@ -229,21 +229,15 @@ def state_pids() -> dict:
 
 def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jfr: bool, procs: int,
                  bundled: bool, warmup: int = 30, ramp: float = 0.1, virtual_host: str = "",
-                 jvm: list[str] | None = None, proxy_stock: bool = False) -> dict:
+                 jvm: list[str] | None = None, proxy_jvm: list[str] | None = None, proxy_stock: bool = False) -> dict:
     run_py("stop")
     args = ["start", "--profile", "test", "--only", ids]
     args += [f"--jvm={flag}" for flag in (jvm or [])]
+    args += [f"--proxy-jvm={flag}" for flag in (proxy_jvm or [])]
     if proxy_stock:
         args.append("--proxy-stock")
     if bundled:
         args.append("--bundled")
-    if jfr:
-        # Vanilla's own JFR hooks (per-packet network stats) switch on with any recording and would add
-        # a few percent of netty time that production never pays; leave them out of the measurement.
-        args.append("--jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true,"
-                    "minecraft.NetworkSummary#enabled=false,minecraft.PacketSent#enabled=false,"
-                    "minecraft.PacketReceived#enabled=false")
-        args.append("--proxy-jvm=-XX:StartFlightRecording=name=load,settings=profile,maxage=15m,disk=true")
     print(run_py(*args).strip(), flush=True)
     target = ids.split(",")[-1]
     pids, root = state_pids()
@@ -258,6 +252,19 @@ def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jf
     bots = subprocess.Popen(bot_cmd, cwd=REPO, env=ENV, stdout=subprocess.PIPE, text=True, encoding="utf-8")
     try:
         time.sleep(join_time + warmup)
+        jcmd = shutil.which("jcmd") if jfr else None
+        if jfr and jcmd:
+            # Start JFR right as the steady-state measurement window begins so startup and join bursts
+            # do not pollute the recording (JFR.dump begin=-Ns is chunk-granular and keeps startup).
+            # Disable Minecraft's per-packet JFR events (now registered after boot) so --jfr does not
+            # add InetAddress.toString() / NetworkSummary overhead that production never pays.
+            subprocess.run([jcmd, str(pids[target]), "JFR.start", "name=load", "settings=profile", "disk=true",
+                            "minecraft.NetworkSummary#enabled=false", "minecraft.PacketSent#enabled=false",
+                            "minecraft.PacketReceived#enabled=false"],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if "proxy" in pids:
+                subprocess.run([jcmd, str(pids["proxy"]), "JFR.start", "name=load", "settings=profile", "disk=true"],
+                               check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cpu0 = {name: cpu_seconds(pid) for name, pid in pids.items()}
         t0 = time.monotonic()
         samples = []
@@ -267,16 +274,15 @@ def measure_load(ids: str, count: int, mode: str, seconds: int, command: str, jf
             samples.append(sample(target))
         elapsed = time.monotonic() - t0
         cpu = {name: round((cpu_seconds(pid) - cpu0[name]) / elapsed, 3) for name, pid in pids.items()}
-        if jfr:
-            jcmd = shutil.which("jcmd")
+        if jfr and jcmd:
             out = root / target / "load.jfr"
-            subprocess.run([jcmd, str(pids[target]), "JFR.dump", "name=load", f"begin=-{int(elapsed)}s",
-                            f"filename={out}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run([jcmd, str(pids[target]), "JFR.stop", "name=load", f"filename={out}"],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             print(f"recording: {out}", flush=True)
             if "proxy" in pids:
                 proxy_out = root / "proxy" / "load.jfr"
-                subprocess.run([jcmd, str(pids["proxy"]), "JFR.dump", "name=load", f"begin=-{int(elapsed)}s",
-                                f"filename={proxy_out}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run([jcmd, str(pids["proxy"]), "JFR.stop", "name=load", f"filename={proxy_out}"],
+                               check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 print(f"recording: {proxy_out}", flush=True)
         bot_out, _ = bots.communicate(timeout=120)
         lines = [line for line in (bot_out or "").splitlines() if line.startswith("{")]
@@ -311,6 +317,7 @@ def main():
     parser.add_argument("--jfr", action="store_true")
     parser.add_argument("--bundled", action="store_true")
     parser.add_argument("--jvm", action="append", help="extra server JVM flag (repeatable), e.g. a switch to compare against")
+    parser.add_argument("--proxy-jvm", action="append", help="extra proxy JVM flag (repeatable)")
     parser.add_argument("--proxy-stock", action="store_true", help="Velocity as shipped instead of the METEUS proxy")
     args = parser.parse_args()
     results = {}
@@ -321,7 +328,7 @@ def main():
     if args.kind == "load":
         results["load"] = measure_load(args.only or "lobby-1", args.count, args.mode, args.seconds, args.command,
                                        args.jfr, args.procs, args.bundled, virtual_host=args.virtual_host,
-                                       jvm=args.jvm, proxy_stock=args.proxy_stock)
+                                       jvm=args.jvm, proxy_jvm=args.proxy_jvm, proxy_stock=args.proxy_stock)
     if args.kind in ("move", "all"):
         results["move"] = measure_move(args.only or "lobby-1,pvp-1")
     print("\n== summary ==", flush=True)

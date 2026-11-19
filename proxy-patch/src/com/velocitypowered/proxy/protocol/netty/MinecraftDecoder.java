@@ -35,10 +35,29 @@ public class MinecraftDecoder extends ChannelInboundHandlerAdapter {
    // the proxy handles, which goes after them), in the same order.
    private static final boolean METEUS_BATCH = !"false".equalsIgnoreCase(System.getProperty("meteus.proxy.relay"));
    private static final int METEUS_BATCH_FRAMES = 1024;
+   private static final java.util.concurrent.ConcurrentHashMap<StateRegistry.PacketRegistry.ProtocolRegistry, boolean[]> METEUS_REGISTERED_CACHE =
+      new java.util.concurrent.ConcurrentHashMap<>();
    private MeteusFrameBatch meteusBatch;
    private com.velocitypowered.proxy.connection.MinecraftConnection meteusConnection;
+   private boolean[] meteusRegistered;
 
-   private boolean meteusBatchable(ChannelHandlerContext ctx) {
+   boolean[] meteusRegisteredIds() {
+      boolean[] table = this.meteusRegistered;
+      if (table == null) {
+         StateRegistry.PacketRegistry.ProtocolRegistry reg = this.registry;
+         table = METEUS_REGISTERED_CACHE.computeIfAbsent(reg, r -> {
+            boolean[] bits = new boolean[256];
+            for (int id = 0; id < bits.length; id++) {
+               bits[id] = r.createPacket(id) != null;
+            }
+            return bits;
+         });
+         this.meteusRegistered = table;
+      }
+      return table;
+   }
+
+   boolean meteusBatchable(ChannelHandlerContext ctx) {
       if (!METEUS_BATCH || this.direction != Direction.CLIENTBOUND || this.state != StateRegistry.PLAY) {
          return false;
       }
@@ -89,6 +108,11 @@ public class MinecraftDecoder extends ChannelInboundHandlerAdapter {
    // METEUS end
 
    public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+      if (msg instanceof MeteusRelayRun) {
+         this.meteusEmit(ctx); // METEUS - keep stream order before forwarding the contiguous run
+         ctx.fireChannelRead(msg);
+         return;
+      }
       if (!(msg instanceof ByteBuf)) {
          this.meteusEmit(ctx); // METEUS - keep the order
       }
@@ -213,6 +237,7 @@ public class MinecraftDecoder extends ChannelInboundHandlerAdapter {
 
    public void setProtocolVersion(ProtocolVersion protocolVersion) {
       this.registry = this.state.getProtocolRegistry(this.direction, protocolVersion);
+      this.meteusRegistered = null; // METEUS
    }
 
    public void setState(StateRegistry state) {

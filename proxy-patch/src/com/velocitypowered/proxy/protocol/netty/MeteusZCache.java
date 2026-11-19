@@ -3,7 +3,7 @@ package com.velocitypowered.proxy.protocol.netty;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.util.concurrent.FastThreadLocal;
-import java.nio.ByteBuffer;
+import java.security.DigestException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
@@ -40,6 +40,22 @@ final class MeteusZCache {
     }
   };
 
+  // Reusable per-event-loop scratch buffers: calling MessageDigest#update(ByteBuffer) on a direct Netty
+  // ByteBuf allocates a DirectByteBuffer slice plus a temporary 4 KB array inside MessageDigestSpi.
+  private static final FastThreadLocal<byte[]> SCRATCH = new FastThreadLocal<>() {
+    @Override
+    protected byte[] initialValue() {
+      return new byte[8192];
+    }
+  };
+
+  private static final FastThreadLocal<byte[]> HASH_OUT = new FastThreadLocal<>() {
+    @Override
+    protected byte[] initialValue() {
+      return new byte[32];
+    }
+  };
+
   record Key(long a, long b, long c, long d, int length) {
   }
 
@@ -48,14 +64,40 @@ final class MeteusZCache {
 
   static Key key(ByteBuf msg) {
     MessageDigest digest = SHA256.get();
+    digest.reset();
     int length = msg.readableBytes();
+    int pos = msg.readerIndex();
     if (msg.hasArray()) {
-      digest.update(msg.array(), msg.arrayOffset() + msg.readerIndex(), length);
+      digest.update(msg.array(), msg.arrayOffset() + pos, length);
     } else {
-      digest.update(msg.nioBuffer(msg.readerIndex(), length));
+      byte[] tmp = SCRATCH.get();
+      int remaining = length;
+      while (remaining > 0) {
+        int chunk = Math.min(remaining, tmp.length);
+        msg.getBytes(pos, tmp, 0, chunk);
+        digest.update(tmp, 0, chunk);
+        pos += chunk;
+        remaining -= chunk;
+      }
     }
-    ByteBuffer hash = ByteBuffer.wrap(digest.digest());
-    return new Key(hash.getLong(), hash.getLong(), hash.getLong(), hash.getLong(), length);
+    byte[] h = HASH_OUT.get();
+    try {
+      digest.digest(h, 0, 32);
+    } catch (DigestException e) {
+      h = digest.digest();
+    }
+    return new Key(readLongBE(h, 0), readLongBE(h, 8), readLongBE(h, 16), readLongBE(h, 24), length);
+  }
+
+  private static long readLongBE(byte[] b, int off) {
+    return ((long) (b[off] & 0xFF) << 56)
+        | ((long) (b[off + 1] & 0xFF) << 48)
+        | ((long) (b[off + 2] & 0xFF) << 40)
+        | ((long) (b[off + 3] & 0xFF) << 32)
+        | ((long) (b[off + 4] & 0xFF) << 24)
+        | ((long) (b[off + 5] & 0xFF) << 16)
+        | ((long) (b[off + 6] & 0xFF) << 8)
+        | ((long) (b[off + 7] & 0xFF));
   }
 
   /** The kept compressed bytes for this content, or null. */

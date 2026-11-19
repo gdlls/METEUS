@@ -8,6 +8,8 @@ package com.github.retrooper.packetevents.event;
 import ac.grim.grimac.utils.meteus.MeteusSendRouting;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.exception.InvalidHandshakeException;
+import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,21 +30,26 @@ public class EventManager {
 
    public void callEvent(PacketEvent event, @Nullable Runnable postCallListenerAction, boolean preVia) {
       PacketListenerCommon[] listeners = this.listeners;
-      // METEUS start - only the listeners that can react to this outbound play packet's type
-      String routedType = event instanceof PacketSendEvent send ? MeteusSendRouting.routedType(send) : null;
-      if (routedType != null && !MeteusSendRouting.VERIFY) {
-         MeteusSendRouting.ListenerRoutes routes = this.meteusRoutes;
-         if (routes == null || !routes.isFor(listeners)) {
-            routes = this.meteusRoutes = new MeteusSendRouting.ListenerRoutes(listeners);
+      // METEUS start - only the listeners that can react to this outbound play packet's type (enum-ordinal lookup)
+      PacketType.Play.Server routed = event instanceof PacketSendEvent send ? MeteusSendRouting.routedServerType(send) : null;
+      String routedType = null;
+      if (routed != null) {
+         if (!MeteusSendRouting.VERIFY) {
+            MeteusSendRouting.ListenerRoutes routes = this.meteusRoutes;
+            if (routes == null || !routes.isFor(listeners)) {
+               routes = this.meteusRoutes = new MeteusSendRouting.ListenerRoutes(listeners);
+            }
+            listeners = routes.forType(routed);
+         } else {
+            routedType = routed.name();
          }
-         listeners = routes.forType(routedType);
       }
       // METEUS end
       for (PacketListenerCommon listener : listeners) {
          try {
             if (listener.isPreVia() == preVia) {
                // METEUS start - verify: a listener the route leaves out must not touch the event
-               if (routedType != null && MeteusSendRouting.VERIFY && !MeteusSendRouting.mayReact(listener.getClass(), routedType)) {
+               if (routedType != null && !MeteusSendRouting.mayReact(listener.getClass(), routedType)) {
                   MeteusSendRouting.Snapshot before = MeteusSendRouting.Snapshot.of((PacketSendEvent) event);
                   event.call(listener);
                   before.compare((PacketSendEvent) event, listener.getClass(), routedType);
@@ -65,6 +72,47 @@ public class EventManager {
          ((ProtocolPacketEvent)event).setLastUsedWrapper(null);
       }
    }
+
+   // METEUS start - same as callEvent for outbound send events, resetting buffer.readerIndex without allocating a lambda
+   public void callSendEvent(PacketSendEvent event, ByteBuf buffer, int processIndex, boolean preVia) {
+      PacketListenerCommon[] listeners = this.listeners;
+      PacketType.Play.Server routed = MeteusSendRouting.routedServerType(event);
+      String routedType = null;
+      if (routed != null) {
+         if (!MeteusSendRouting.VERIFY) {
+            MeteusSendRouting.ListenerRoutes routes = this.meteusRoutes;
+            if (routes == null || !routes.isFor(listeners)) {
+               routes = this.meteusRoutes = new MeteusSendRouting.ListenerRoutes(listeners);
+            }
+            listeners = routes.forType(routed);
+         } else {
+            routedType = routed.name();
+         }
+      }
+      for (int i = 0, n = listeners.length; i < n; i++) {
+         PacketListenerCommon listener = listeners[i];
+         try {
+            if (listener.isPreVia() == preVia) {
+               if (routedType != null && !MeteusSendRouting.mayReact(listener.getClass(), routedType)) {
+                  MeteusSendRouting.Snapshot before = MeteusSendRouting.Snapshot.of(event);
+                  event.call(listener);
+                  before.compare(event, listener.getClass(), routedType);
+               } else {
+                  event.call(listener);
+               }
+            }
+         } catch (Exception t) {
+            if (t.getClass() != InvalidHandshakeException.class && (t.getCause() == null || t.getCause().getClass() != InvalidHandshakeException.class)) {
+               PacketEvents.getAPI().getLogger().log(Level.WARNING, "PacketEvents caught an unhandled exception while calling your listener.", t);
+            }
+         }
+         buffer.readerIndex(processIndex);
+      }
+      if (!event.needsReEncode()) {
+         event.setLastUsedWrapper(null);
+      }
+   }
+   // METEUS end
 
    public void callEvent(PacketEvent event, @Nullable Runnable postCallListenerAction) {
       this.callEvent(event, postCallListenerAction, false);

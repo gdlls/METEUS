@@ -93,10 +93,11 @@
 - 사용자 지시: 유저 체감만 그대로면 NMS·프록시·안티치트 내부를 고치는 위험한 방법도 허용, 7700 한 대에서 자원은 덜 쓰고 동접은 훨씬 많이.
 - 근거: 디스크의 JFR(pvp-1·proxy·base-lobby)에서 CPU의 대부분이 게임 로직이 아니라 패킷 1개마다의 Netty 처리(버퍼·프로미스·파이프라인·PacketEvents 이벤트)였다. 그래서 "패킷 단위"를 "플러시 단위 바이트 묶음"으로 바꾸고, 바이트열(내용·순서·틱)은 바꾸지 않는다.
 - 엔진: 프레임 수집기(`prepender` 자리), 묶음 빠른 경로(아는 핸들러만 있을 때 수집기 버퍼에 직접 인코딩, 아니면 기존 경로), 불변 방송 패킷 공유 인코딩, 트래커 방송 등록 단축. 동등성은 `MeteusWireTestSuite`(바닐라 파이프라인과 바이트 일치)로 확인.
-- 프록시: 순정 Velocity JAR은 그대로 두고 교체 클래스 빌드(`tools/proxy_patch.py`). 예전 `velocity-agc`의 묶음 릴레이·묶음 프레이머를 가져왔다(계획의 "연속 구간 한 슬라이스" 대신 검증된 컴포지트 묶음 — 비싼 부분인 패킷별 파이프라인·버퍼·출력 항목은 똑같이 없어진다). AF_UNIX 연결(`AgcBackendSockets`)은 묶음 이후 이득이 작아 넣지 않았다.
-- 프록시 암호화 검증은 계획의 "봇 암호화 스위치" 대신 `ProxyWireCheck`(순정·교체 JAR을 각각 다른 클래스로더에 올려 압축·AES 포함 출력 바이트 비교)로 했다 — 봇보다 강한 바이트 단위 확인이고, 정품 접속은 실제 클라이언트 점검표에 넣었다.
-- AES-NI CFB8: 계획대로 먼저 단독 측정(JDK 50.6MB/s, AES-NI 90.2MB/s = 1.78배 ≥ 1.5배)한 뒤 넣었다. C 런타임 없는 DLL을 FFM으로 부르고, 시작 시 JDK와 대조해 다르면 자바 암호로 간다.
-- Grim/PacketEvents: 송신 리스너가 전부 패킷 종류부터 비교한다는 전수 확인을 근거로, 아무도 참조하지 않는 종류는 이벤트를 만들지 않고, 종류별로 반응할 수 있는 리스너·검사만 부른다(표는 `tools/grim_audit.py`가 소스에서 생성, `docs/GRIM-FASTPATH.md`). 판정 코드는 한 줄도 바꾸지 않았다.
+- 프록시: 순정 Velocity JAR은 그대로 두고 교체 클래스 빌드(`tools/proxy_patch.py`). 초기 `CompositeByteBuf` 묶음(`MeteusFrameBatch`)이 150명 PvP에서 패킷당 슬라이스 할당(할당률 170 MB/s, 프록시 할당의 96%)을 일으키는 것을 JFR로 확인해, 계획대로 `MinecraftVarintFrameDecoder`에서 비등록 연속 프레임을 단일 `MeteusRelayRun` 슬라이스로 넘기는 구조로 완성했다(프록시 할당률 2.6~3배 감소, 로비 프록시 CPU −65%). `MeteusZCache`의 직접 버퍼 SHA-256 해시도 스레드 로컬 `byte[8192]`로 바꿔 `MessageDigestSpi.engineUpdate(ByteBuffer)` 14% 핫스팟을 제거했다. AF_UNIX 연결(`AgcBackendSockets`)은 후속 후보로 남겼다.
+- 프록시 암호화 검증: `ProxyWireCheck`(순정·교체 JAR 암/복호·`MeteusRelayRun`·압축·캐시 바이트 대조)와 함께, 계획의 `-Dmeteus.proxy.test.encrypt=true`(루프백 바인드 + 오프라인 시험 프로파일 전용, `shouldAuthenticate=false`)를 `InitialLoginSessionHandler`에 구현해 AES-NI·Java 암호 각각으로 `lobby.js`·`pvp.js`·`client_matrix.js`(6개 버전) 실시간 통과를 확인했다. 정품 계정 접속은 `docs/OPERATIONS.md` 5절 체크리스트에 남겼다.
+- AES-NI CFB8: 계획대로 먼저 단독 측정(JDK 50.6MB/s, AES-NI 90.2MB/s = 1.78배 ≥ 1.5배)한 뒤 넣었다. C 런타임 없는 DLL을 FFM으로 부르고, 시작 시 JDK와 32라운드 대조해 다르면 자바 암호로 간다.
+- Grim/PacketEvents: 송신 리스너가 전부 패킷 종류부터 비교한다는 전수 확인을 근거로, 아무도 참조하지 않는 종류는 이벤트를 만들지 않고, 종류별로 반응할 수 있는 리스너·검사만 부른다(표는 `tools/grim_audit.py`가 소스에서 생성, `docs/GRIM-FASTPATH.md`). 조회는 `PacketType.Play.Server.ordinal()` 직접 배열 인덱스로 바꿔 `ConcurrentHashMap`·람다 할당을 없앴고, `EventManager.callSendEvent`로 패킷당 `readerIndex` 람다 할당도 제거했다. 판정 코드는 한 줄도 바꾸지 않았다.
 - Grim 빌드 수리: Floodgate의 `org.geysermc:common` 스냅샷이 저장소에서 사라져 소스 빌드가 깨져 있었다 → 그 모듈만 제외하고 Guava·jsr305를 컴파일 전용으로 직접 지정(실행 시에는 Paper가 제공).
 - 청크 패킷 캐시는 청크 단위 버전으로 무효화한다(월드 단위가 아님: 로비 무한 파쿠르처럼 일부만 바뀌는 월드도 나머지 청크는 적중). 매 틱 바뀔 수 있는 블록 엔티티(스포너 지연 등)가 있는 청크는 캐시하지 않는다.
-- 하지 않은 것: 시야·시뮬레이션 거리, 엔티티 갱신 주기, 로비 정원 밀도, 전투·물리 변경, 구버전(Via 번역 대상) 클라이언트용 빠른 경로(기존 경로 + 수집기만 적용).
+- 힙·정원 재산정(2026-11-19): `gc.log` 실사용량(lobby 200M, pvp 343M, bedwars 236M, skywars 151M, arcade 161M, proxy 58M)을 근거로 역할별 힙을 7.5~11.8× 여유로 재산정하고, 확보한 메모리 여유로 운영 구성을 15대 2,160명(총 힙 43.5G) → **18대 2,760명(총 힙 36.5G, RSS ≈ 50G ≤ 56G)** 으로 확대했다.
+- 하지 않은 것: 시야·시뮬레이션 거리, 엔티티 갱신 주기, 로비 정원 밀도, 전투·물리 변경, 구버전(Via 번역 대상) 클라이언트용 빠른 경로(기존 경로 + 수집기만 적용), 유저→백엔드 묶음·AF_UNIX·리눅스 전환·프록시 2분할(후속 후보).

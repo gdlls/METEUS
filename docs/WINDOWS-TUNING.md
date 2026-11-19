@@ -5,27 +5,27 @@ PostgreSQL을 돌린다. 시스템·보안 설정은 METEUS가 바꾸지 않는�
 
 ## 1. 네트워크 구성 (`deploy/network.json`)
 
-`start-prod.bat`(= `python tools/run.py start --profile prod --bundled`)은 `devOnly`도 `onDemand`도 아닌 인스턴스 15대를 띄운다.
+`start-prod.bat`(= `python tools/run.py start --profile prod --bundled`)은 `devOnly`도 `onDemand`도 아닌 인스턴스 **18대**를 띄운다. v6 `gc.log` 실사용량(라이브 셋 151~343 MB)을 근거로 힙을 재산정해 총 힙을 43.5G → 36.5G(프록시 포함, 총 RSS ≈ 50G ≤ 56G 예산)로 줄이면서 소프트 정원을 2,160명 → **2,760명**으로 늘렸다.
 
 | 역할 | 대수 | 소프트 정원 | 최대 | 힙 | 합계(소프트) |
 |---|---|---|---|---|---|
-| lobby | 4 | 120 | 200 | 2G | 480 |
-| pvp | 3 | 200 | 300 | 4G | 600 |
-| bedwars | 3 | 160 | 250 | 3G | 480 |
-| skywars | 2 | 120 | 200 | 2.5G | 240 |
-| arcade (브릿지·빌드배틀·TNT런) | 3 | 120 | 200 | 2.5G | 360 |
-| **합계** | **15** | | | **41.5G** | **2,160** |
+| lobby | 4 (`lobby-1..4`) | 120 | 200 | 1.5G (1,536M) | 480 |
+| pvp | 4 (`pvp-1..4`) | 200 | 300 | 2.5G (2,560M) | 800 |
+| bedwars | 4 (`bedwars-1..4`) | 160 | 250 | 2.0G (2,048M) | 640 |
+| skywars | 3 (`skywars-1..3`) | 140 | 220 | 1.75G (1,792M) | 420 |
+| arcade (브릿지·빌드배틀·TNT런) | 3 (`arcade-1..3`) | 140 | 220 | 1.75G (1,792M) | 420 |
+| **합계** | **18** | | **4,320** | **34.5G (+프록시 2G = 36.5G)** | **2,760** |
 
 - 역할별 기본값은 `roleDefaults`, 인스턴스는 다른 점만 적는다. 단독 미니게임 서버(`bridge-1`·`buildbattle-1`·`tntrun-1`)는
   `"start": "onDemand"` 예비로, 필요할 때 `python tools/run.py start --only bridge-1` 처럼 이름으로 띄운다.
 - 프록시는 정원 미만인 서버를 순서대로 채운다(소프트 정원 → 최대 정원). 인원이 흩어지지 않아 매치가 빨리 잡힌다.
-- 프록시 힙 2G, PostgreSQL은 별도 설정(shared_buffers 2~4GB 권장).
+- 프록시 힙 2G(`gc.log` 순환 기록·`--enable-native-access=ALL-UNNAMED` 포함), PostgreSQL은 별도 설정(shared_buffers 2~4GB 권장).
 
 ### 프로세스 설정 (실행기가 자동 적용)
 
 | 항목 | 값 | 이유 |
 |---|---|---|
-| `backendCpus` | 4 (`-XX:ActiveProcessorCount=4`) | JVM 15개가 각자 16코어인 줄 알고 GC·JIT 스레드를 만들면 호스트가 스레드로 넘친다. 메인 스레드 성능과는 무관 |
+| `backendCpus` | 4 (`-XX:ActiveProcessorCount=4`) | JVM 18개가 각자 16코어인 줄 알고 GC·JIT 스레드를 만들면 호스트가 스레드로 넘친다. 메인 스레드 성능과는 무관 |
 | 프록시 | `-XX:ActiveProcessorCount=8` | 프록시는 연결 2000개의 Netty 입출력이 몰리는 곳 |
 | `highPriorityProfiles` | prod → 우선순위 "보통 초과" | 같은 호스트의 다른 프로그램보다 게임 서버가 먼저. 시스템보다 위는 아님 |
 | `cdsProfiles` | prod → 클래스 아카이브 | Paperclip을 한 번 풀어(`runtime/_server`) 클래스 경로로 직접 띄우고, 인스턴스마다 `meteus.jsa`를 쓴다. 첫 실행(서버 JAR·JDK·JVM 옵션이 바뀐 뒤)은 기록하느라 부팅이 느리고 정지 때 아카이브를 쓴다(~15초). 이후 부팅 17.8초 → 약 11.6초, 서버당 메모리 약 400MB 감소(MEPER 실측) |

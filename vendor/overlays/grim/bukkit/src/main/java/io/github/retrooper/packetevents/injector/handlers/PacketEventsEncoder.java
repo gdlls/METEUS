@@ -130,28 +130,34 @@ public class PacketEventsEncoder extends ChannelOutboundHandlerAdapter implement
          }
       }
       boolean cancelled = !buf.isReadable();
-      for (PacketSendEvent done : new PacketSendEvent[] {event, second}) {
-         if (done != null && done.hasTasksAfterSend()) {
-            List<Runnable> tasks = done.getTasksAfterSend();
-            Runnable all = () -> {
-               for (Runnable task : tasks) {
-                  task.run();
-               }
-            };
-            if (cancelled) {
-               all.run(); // the pipeline completes a cancelled packet's promise at once
-            } else {
-               afterWrite.accept(all);
-            }
-         }
+      if (event != null && event.hasTasksAfterSend()) {
+         scheduleAfterSend(event, cancelled, afterWrite);
+      }
+      if (second != null && second.hasTasksAfterSend()) {
+         scheduleAfterSend(second, cancelled, afterWrite);
       }
       return 0;
+   }
+
+   private static void scheduleAfterSend(PacketSendEvent done, boolean cancelled, Consumer<Runnable> afterWrite) {
+      List<Runnable> tasks = done.getTasksAfterSend();
+      if (cancelled) {
+         for (int i = 0, n = tasks.size(); i < n; i++) {
+            tasks.get(i).run();
+         }
+         return;
+      }
+      afterWrite.accept(() -> {
+         for (int i = 0, n = tasks.size(); i < n; i++) {
+            tasks.get(i).run();
+         }
+      });
    }
 
    /** What PacketEventsImplHelper.handleClientBoundPacket does after creating the event. */
    private static PacketSendEvent handleCreated(PacketSendEvent packetSendEvent, ByteBuf buffer, int preProcessIndex, boolean autoProtocolTranslation) {
       int processIndex = buffer.readerIndex();
-      PacketEvents.getAPI().getEventManager().callEvent(packetSendEvent, () -> buffer.readerIndex(processIndex), !autoProtocolTranslation);
+      PacketEvents.getAPI().getEventManager().callSendEvent(packetSendEvent, buffer, processIndex, !autoProtocolTranslation);
       if (!packetSendEvent.isCancelled()) {
          if (packetSendEvent.getLastUsedWrapper() != null) {
             buffer.clear();

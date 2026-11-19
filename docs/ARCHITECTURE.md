@@ -20,16 +20,16 @@ Velocity :25565 (online-mode=true, modern forwarding) — MeteusProxy
    │ 제어 링크 127.0.0.1:25600 (HMAC-SHA256, 길이 접두 JSON, 연결별 송신 큐·2초 핑·10초 읽기 제한)
    │   백엔드는 인사하면 동적 등록되고 1초마다 상태(STARTING/OPEN/DRAINING/STOPPING·인원·MSPT)를 보고
    ├─ lobby-1..4    (role=lobby)    : core + lobby
-   ├─ pvp-1..3      (role=pvp)      : core + pvp(PvP 플러그인 `meteus`, com.meteus) + creper
-   ├─ bedwars-1..3  (role=bedwars)  : core + bedwars
-   ├─ skywars-1..2  (role=skywars)  : core + skywars
+   ├─ pvp-1..4      (role=pvp)      : core + pvp(PvP 플러그인 `meteus`, com.meteus) + creper
+   ├─ bedwars-1..4  (role=bedwars)  : core + bedwars
+   ├─ skywars-1..3  (role=skywars)  : core + skywars
    ├─ arcade-1..3   (role=arcade)   : core + bridge + buildbattle + tntrun
    ├─ bridge-1 · buildbattle-1 · tntrun-1 : 단독 예비(onDemand, 이름으로 기동)
    └─ build         (role=build)    : core + worldedit (운영진 맵 편집 전용, 일반 라우팅 제외)
 PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP 플러그인 전용)
 ```
 
-- 운영 15대 구성·정원·힙은 `deploy/network.json`(`roleDefaults`), 윈도우 호스트 설정은 `docs/WINDOWS-TUNING.md`.
+- 운영 18대 구성·정원·힙은 `deploy/network.json`(`roleDefaults`, 소프트 정원 합계 2,760명, 총 힙 36.5G), 윈도우 호스트 설정은 `docs/WINDOWS-TUNING.md`.
 - 모든 백엔드 인스턴스는 `127.0.0.1`에만 바인드하며 `network-compression-threshold=-1`(루프백 무압축, Velocity에서 1회 압축), `view-distance=10`, `simulation-distance=10`으로 실행된다.
 - 공개 게임 역할(`pvp`, `bedwars`, `skywars`, `arcade`)은 `viaversion`, `viabackwards`, `grim`을 함께 로드한다. 로비는 경쟁 요소가 없어 이동 검사를 전부 면제하므로 Grim 없이 Via만 로드한다.
 - 배정: 프록시가 열린(OPEN) 서버 중 소프트 정원 미만인 서버를 순서대로 채우고(이동 중 인원은 좌석 예약으로 계산), 다 차면 최대 정원까지, 그래도 없으면 안내 메시지로 거절한다. 서버가 죽거나 멈추면 그 서버 유저는 로비로 대피한다(`KickedFromServerEvent`).
@@ -44,8 +44,8 @@ PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP �
   1. **번들 모드(`--bundled`)**: 서버 Paperclip JAR 내부의 `META-INF/meteus/modules.properties` 및 `META-INF/meteus/modules/<id>.jar`에서 현재 `-Dmeteus.role=<role>`에 해당하는 모듈만 인스턴스 캐시로 추출·검증(SHA-256) 후 로드한다.
   2. **개발 모드(기본)**: `-Dmeteus.modules.dir=platform/build/modules`에서 동일 카탈로그(`modules.properties`)를 읽어 인스턴스 캐시로 복사 후 로드한다.
 - 역할별 모듈 구성(`platform/roles.properties`):
-  - `role.lobby=core,lobby,viaversion,viabackwards,grim`
-  - `role.pvp=core,pvp,viaversion,viabackwards,grim`
+  - `role.lobby=core,lobby,viaversion,viabackwards`
+  - `role.pvp=core,pvp,creper,viaversion,viabackwards,grim`
   - `role.bedwars=core,bedwars,viaversion,viabackwards,grim`
   - `role.skywars=core,skywars,viaversion,viabackwards,grim`
   - `role.arcade=core,bridge,tntrun,buildbattle,viaversion,viabackwards,grim`
@@ -96,7 +96,8 @@ PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP �
   MeteusFrameCollector("prepender"): 플러시까지 모든 프레임을 한 버퍼에 → 소켓 쓰기 1회
         │ 루프백 TCP (무압축)
 [Velocity, velocity-meteus.jar]
-  MinecraftDecoder: 프록시가 해석하지 않는 패킷은 한 번 읽은 만큼 묶음(MeteusFrameBatch)으로 넘김
+  MinecraftVarintFrameDecoder: 백엔드 PLAY에서 프록시가 해석하지 않는 연속 프레임을 통째 슬라이스(MeteusRelayRun)로 넘김
+  MinecraftDecoder: MeteusRelayRun은 통과, 해석 대상 패킷은 순서대로 처리(PlayerInfo는 기록 후 원본 바이트 릴레이)
   MinecraftCompressorAndLengthEncoder: 플러시까지 모든 프레임을 한 버퍼에(1KB+ 압축 결과는 내용 SHA-256으로 재사용)
   AES-NI CFB8 암호화(윈도우) → 유저
 ```
@@ -110,6 +111,6 @@ PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP �
 | 청크 패킷 캐시 | `LevelChunk#getOrCreateSharedChunkPacket`, `kr/meteus/engine/MeteusChunkPacketCache.java` | `-Dmeteus.chunkcache=false` |
 | 트래커 여유 거리 생략 | `ChunkMap.TrackedEntity` | `-Dmeteus.tracker.margin=false` |
 | Grim/PacketEvents 탭·종류별 분배 | `vendor/overlays/grim/**`, `docs/GRIM-FASTPATH.md` | `-Dmeteus.grim.fast=false` |
-| 프록시 묶음 릴레이·프레이머·압축 캐시·AES-NI | `proxy-patch/**`, `tools/proxy_patch.py` | `-Dmeteus.proxy.relay/collect/zcache/nativeCipher=false`, 통째로 `run.py start --proxy-stock` |
+| 프록시 묶음 릴레이·프레이머·압축 캐시·AES-NI·시험 암호화 | `proxy-patch/**`, `tools/proxy_patch.py` | `-Dmeteus.proxy.relay/collect/zcache/nativeCipher=false`, `-Dmeteus.proxy.test.encrypt=true`(루프백 시험 전용), 통째로 `run.py start --proxy-stock` |
 
-검증: `MeteusWireTestSuite`(엔진, 바닐라 파이프라인과 바이트 일치), `proxy-patch/test/ProxyWireCheck.java`(순정·교체 프록시 출력 바이트 일치, 압축·AES 포함), `tests/run_all.py --verify`(서버가 빠른 경로마다 느린 경로와 대조해 다르면 ERROR: 공유 인코딩·청크 캐시·Grim 분배·트래커).
+검증: `MeteusWireTestSuite`(엔진, 바닐라 파이프라인과 바이트 일치), `proxy-patch/test/ProxyWireCheck.java`(순정·교체 프록시 출력·복호 바이트 일치, `MeteusRelayRun`·압축·AES 포함), `-Dmeteus.proxy.test.encrypt=true` 실시간 암호화 봇 검증(AES-NI/Java 암호 × 6개 버전), `tests/run_all.py --verify`(공유 인코딩·청크 캐시·Grim 분배·트래커).
