@@ -233,3 +233,17 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
     serde_json::from_str(&raw).map_err(|e| format!("parsing {}: {e}", path.display()))
 }
+
+/// Which holiday's themes solo and team games draw from on a `YYYY.MM.DD` day: Valentine's
+/// 10-18 Feb, April Fools 28 Mar-5 Apr, Halloween 27 Oct-4 Nov, Christmas 21-29 Dec.
+pub fn holiday(date: &str) -> Option<&'static str> {
+    let mut parts = date.split('.').skip(1).map(|p| p.parse::<u32>().ok());
+    let (month, day) = (parts.next()??, parts.next()??);
+    match (month, day) {
+        (2, 10..=18) => Some("Valentines-Day"),
+        (3, 28..) | (4, ..=5) => Some("April-Fools"),
+        (10, 27..) | (11, ..=4) => Some("Halloween"),
+        (12, 21..=29) => Some("Christmas"),
+        _ => None,
+    }
+}

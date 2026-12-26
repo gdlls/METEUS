@@ -491,3 +491,112 @@ fn overflowing_clipboard_and_shape_coordinates_are_rejected() {
     let delta = apply_smooth(&mut inst, BlockPos::new(i32::MAX, 70, 0), 1, None);
     assert!(delta.changes.is_empty());
 }
+
+#[test]
+fn undo_history_is_bounded_in_steps_and_blocks() {
+    use game_build::region::{EditDelta, MAX_EDIT_BLOCKS, MAX_UNDO_BLOCKS, MAX_UNDO_HISTORY, UndoStack};
+    let air = mc_data::blocks::BlockState::AIR;
+    let edit = |n: usize| EditDelta {
+        changes: vec![(BlockPos::new(0, 300, 0), air, air); n],
+    };
+    let mut history = UndoStack::default();
+    for _ in 0..MAX_UNDO_HISTORY + 5 {
+        history.push(edit(1));
+    }
+    assert_eq!(history.len(), MAX_UNDO_HISTORY);
+    for _ in 0..MAX_UNDO_HISTORY {
+        history.push(edit(MAX_EDIT_BLOCKS));
+    }
+    assert_eq!(history.len(), MAX_UNDO_BLOCKS / MAX_EDIT_BLOCKS);
+    history.push(edit(1));
+    assert!(!history.is_empty(), "the last edit can always be undone");
+}
+
+#[test]
+fn a_brush_strokes_once_per_click() {
+    let mut inst = build_instance();
+    let p = attach(&mut inst, "Painter");
+    let rod = inst.item_table().get("blaze_rod").unwrap();
+    inst.inventory_mut(p).unwrap().items[0] = ItemStack::new(rod, 1);
+    inst.inventory_mut(p).unwrap().selected = 0;
+    run(&mut inst, p, "/brush sphere stone 1");
+    // The client sends the block click, the item use and both again for the other hand.
+    for (action, hand) in [
+        (InteractAction::RightClickBlock, 0),
+        (InteractAction::RightClickAir, 0),
+        (InteractAction::RightClickBlock, 1),
+        (InteractAction::RightClickAir, 1),
+    ] {
+        inst.fire(&mut Interact {
+            player: p,
+            action,
+            pos: Some(BlockPos::new(100, 90 + 5 * hand, 100)),
+            face: 1,
+            hand,
+            cancelled: false,
+        });
+    }
+    let steps = |inst: &Instance| inst.resource::<BuildState>().unwrap().history[&p].len();
+    assert_eq!(steps(&inst), 1);
+    inst.tick();
+    inst.fire(&mut Interact {
+        player: p,
+        action: InteractAction::RightClickBlock,
+        pos: Some(BlockPos::new(100, 110, 100)),
+        face: 1,
+        hand: 0,
+        cancelled: false,
+    });
+    assert_eq!(steps(&inst), 2);
+}
+
+#[test]
+fn only_admins_build_on_the_network() {
+    use platform_db::ranks::Rank;
+    let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let messages = platform_ui::lang::Messages::load_dir(&content.join("lang")).unwrap();
+    let hub = meteus_hub::runtime::build(std::sync::Arc::new(messages), ["build"].into_iter());
+    let mut services = meteus_sim::Services::default();
+    services.insert(hub.clone());
+    let ctx = sim_ctx();
+    let mut inst = Instance::new_with_services(
+        ctx,
+        "build",
+        ctx.maps.template("lobby2").unwrap(),
+        ([0.5, 65.0, 0.5], 0.0),
+        &game_build::setup(),
+        std::sync::Arc::new(services),
+    );
+    let guest = attach(&mut inst, "Guest");
+    assert_eq!(inst.game_mode(guest), Some(2));
+    inst.execute_command(guest, "/pos1");
+    assert!(inst.resource::<BuildState>().unwrap().selections.is_empty());
+    let stone = inst.block_table().state("minecraft:stone", &[]).unwrap();
+    let place = |inst: &mut Instance, player| {
+        let mut ev = meteus_sim::hooks::BlockPlace {
+            player,
+            pos: BlockPos::new(0, 80, 0),
+            state: stone,
+            against: BlockPos::new(0, 79, 0),
+            hand: 0,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        !ev.cancelled
+    };
+    assert!(!place(&mut inst, guest));
+
+    {
+        let mut hub = hub.lock();
+        hub.attach(guest, "Guest", "build");
+        hub.profile_mut(guest).unwrap().ranks = vec![platform_db::ranks::RankGrant {
+            rank: Rank::Admin,
+            source: "test".into(),
+            granted_by: None,
+            expires_at_ms: None,
+        }];
+    }
+    inst.execute_command(guest, "/pos1");
+    assert_eq!(inst.resource::<BuildState>().unwrap().selections.len(), 1);
+    assert!(place(&mut inst, guest));
+}

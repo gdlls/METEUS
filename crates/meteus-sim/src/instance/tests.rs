@@ -2883,3 +2883,70 @@ fn a_move_hook_teleport_survives_the_client_packet() {
         "the client still has to confirm the teleport"
     );
 }
+
+#[test]
+fn particles_carry_the_options_their_type_needs_in_every_protocol() {
+    use mc_proto::packets::decode;
+    for version in ProtocolVersion::ALL {
+        let mut d = Driver::new(version);
+        let pos = d.instance.players[0].pos;
+        let mut extra = |name: &str| {
+            d.take();
+            d.instance.spawn_particle(pos, name, [0.5; 3], 0.0, 20, false);
+            let body = d
+                .take()
+                .into_iter()
+                .find(|(kind, _)| *kind == K::PlayClientboundLevelParticles)
+                .unwrap()
+                .1;
+            let (_, reader) = split(&body, version, State::Play, Direction::Clientbound).unwrap();
+            decode::<LevelParticles>(reader, version).unwrap().extra.len()
+        };
+        let n = version.number();
+        assert_eq!(extra("minecraft:heart"), 0);
+        // Red, green, blue and scale as floats, or a packed colour and the scale.
+        assert_eq!(
+            extra("minecraft:dust"),
+            if n < 768 { 16 } else { 8 },
+            "{version:?}"
+        );
+        assert_eq!(extra("minecraft:entity_effect"), if n < 766 { 0 } else { 4 });
+        assert_eq!(extra("minecraft:flash"), if n < 773 { 0 } else { 4 });
+        assert_eq!(extra("minecraft:effect"), if n < 773 { 0 } else { 8 });
+        assert_eq!(extra("minecraft:dragon_breath"), if n < 773 { 0 } else { 4 });
+        assert!(extra("minecraft:falling_dust") >= 1, "a block state");
+    }
+}
+
+#[test]
+fn a_new_map_forgets_the_old_ones_containers_and_biomes_can_be_painted() {
+    let ctx = context();
+    let lobby = ctx.maps.template("lobby2").unwrap();
+    let mut inst = Instance::new(ctx, "maps", lobby, ([0.5, 70.0, 0.5], 0.0), &Setup::dev());
+    let pos = BlockPos::new(3, 70, 3);
+    let chest = inst.block_table().state("minecraft:chest", &[]).unwrap();
+    inst.place(pos, chest);
+    inst.use_map("mushroom").unwrap();
+    assert!(inst.block_entities.is_empty(), "containers of the old map");
+    assert_ne!(inst.block(pos), chest);
+
+    let (min, max) = (BlockPos::new(0, 64, 0), BlockPos::new(20, 80, 7));
+    let snowy = inst.maps.biome_id("minecraft:snowy_plains").unwrap();
+    let biome = |inst: &Instance, x: i32, y: i32, z: i32| {
+        let section = ((y >> 4) - inst.world.dim.min_section) as usize;
+        let cell = ((y & 15) >> 2) << 4 | ((z & 15) >> 2) << 2 | (x & 15) >> 2;
+        inst.world.chunks[&ChunkPos::new(x >> 4, z >> 4)].sections[section]
+            .biomes
+            .get(cell as usize)
+    };
+    for cp in [ChunkPos::new(0, 0), ChunkPos::new(1, 0)] {
+        let void = Arc::new(ctx.maps.void_chunk(cp, mc_world::chunk::Dimension::OVERWORLD));
+        inst.world.chunks.insert(cp, void);
+    }
+    assert!(inst.fill_biome(min, max, "minecraft:snowy_plains"));
+    assert_eq!(biome(&inst, 0, 64, 0), snowy);
+    assert_eq!(biome(&inst, 20, 80, 7), snowy);
+    assert_ne!(biome(&inst, 20, 64, 8), snowy);
+    assert_ne!(biome(&inst, 0, 60, 0), snowy);
+    assert!(!inst.fill_biome(min, max, "minecraft:no_such_biome"));
+}

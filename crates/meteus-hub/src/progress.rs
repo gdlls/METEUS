@@ -9,7 +9,7 @@ use crate::HubService;
 use mc_text::Component;
 use platform_db::economy::{CoinChange, CounterOp, MatchRecord};
 use platform_db::progress::{self as db_progress, BoardData};
-use platform_ui::cosmetics::{CosmeticCatalog, sky_wars_level};
+use platform_ui::cosmetics::CosmeticCatalog;
 use platform_ui::leaderboards::{LeaderboardDef, LeaderboardRegistry, LeaderboardRow};
 use platform_ui::parkour::ParkourService;
 use platform_ui::quests::{QuestCatalog, QuestDef, QuestKind, QuestPeriod, QuestTracker};
@@ -317,12 +317,6 @@ impl HubService {
         }
     }
 
-    /// The player's level per game, for level-locked cosmetics.
-    pub fn game_levels(&self, player: Uuid) -> HashMap<String, i32> {
-        let xp = self.progress.counter(player, "skywars", "xp").unwrap_or(0);
-        HashMap::from([("skywars".to_owned(), sky_wars_level(xp))])
-    }
-
     fn display_name(&self, player: Uuid) -> String {
         self.profiles
             .get(&player)
@@ -485,7 +479,7 @@ impl HubService {
     }
 
     /// Updates one stat counter outside a match record (kills in the open PvP arenas).
-    pub fn stat_counter(&mut self, player: Uuid, mode: &str, stat: &str, op: CounterOp, value: i64) {
+    pub fn add_stat(&mut self, player: Uuid, mode: &str, stat: &str, op: CounterOp, value: i64) {
         self.progress.apply_counter(player, mode, stat, op, value);
         if let Some(db) = &self.db {
             db_progress::write_stat_counter(db.writer(), player, mode, stat, op, value);
@@ -523,6 +517,16 @@ impl HubService {
     /// A player's best time on a course, if any.
     pub fn parkour_best(&self, player: Uuid, course: &str) -> Option<i64> {
         self.progress.course_bests.get(course)?.get(&player).copied()
+    }
+
+    /// A player's total of one game statistic (`stats.counters(uuid, game)`), 0 without one.
+    pub fn stat_counter(&self, player: Uuid, game: &str, stat: &str) -> i64 {
+        self.progress.counter(player, game, stat).unwrap_or(0)
+    }
+
+    /// A player's rating in a mode (`StatsRepository.Rating.fresh` before the first rated game).
+    pub fn rating(&self, player: Uuid, mode: &str) -> i32 {
+        self.progress.rating(player, mode).0
     }
 
     /// A player's best endless parkour score (`stats.counters(uuid, "parkour").endless`).

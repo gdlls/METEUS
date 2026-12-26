@@ -1,6 +1,7 @@
 //! Serde content definitions for `content/bridge/`.
 
 use mc_data::items::ItemTable;
+use mc_text::{Component, Named};
 use mc_types::BlockPos;
 use meteus_sim::item::{Comp, ItemStack};
 use platform_db::ranks::Rank;
@@ -305,6 +306,36 @@ pub fn team_terracotta_name(color: &str, base_material: &str) -> String {
     };
     format!("minecraft:{prefix}_{}", base_material.to_ascii_lowercase())
 }
+
+/// Korean team name in the team's colour.
+pub fn team_label(color: &str) -> Component {
+    Component::text(team_korean(color)).color(team_text_color(color))
+}
+
+pub fn team_korean(color: &str) -> &'static str {
+    match color.to_ascii_uppercase().as_str() {
+        "RED" | "DARK_RED" => "빨강",
+        "BLUE" | "DARK_BLUE" => "파랑",
+        "GREEN" | "LIME" | "DARK_GREEN" => "초록",
+        "YELLOW" => "노랑",
+        "AQUA" | "CYAN" | "DARK_AQUA" => "하늘",
+        "GOLD" => "주황",
+        "PINK" | "LIGHT_PURPLE" | "DARK_PURPLE" => "보라",
+        "GRAY" | "DARK_GRAY" => "회색",
+        _ => "하양",
+    }
+}
+
+pub fn team_text_color(color: &str) -> Named {
+    match color.to_ascii_uppercase().as_str() {
+        "LIME" => Named::Green,
+        "CYAN" => Named::Aqua,
+        "PINK" => Named::LightPurple,
+        other => Named::from_name(&other.to_ascii_lowercase()).unwrap_or(Named::White),
+    }
+}
+
+pub use meteus_hub::minigame::bridge_level as level;
 
 pub fn team_leather_rgb(color: &str) -> i32 {
     match color.to_ascii_uppercase().as_str() {

@@ -62,7 +62,7 @@ use crossbeam_queue::SegQueue;
 use mc_data::blocks::BlockState;
 use mc_nbt::{Compound, Tag};
 use mc_proto::ProtocolVersion;
-use mc_proto::buf::pack_degrees;
+use mc_proto::buf::{Writer, pack_degrees};
 use mc_proto::ids::PacketKind as K;
 use mc_proto::packets::display::InitializeBorder;
 use mc_proto::packets::inventory::*;
@@ -872,7 +872,44 @@ impl Instance {
         self.globals.ids[&v].entity_types.get(name).copied()
     }
 
-    /// Spawns a simple particle effect (`minecraft:level_particles`) for nearby players.
+    /// The options a particle type carries after its id (`ParticleOptions`): white or red colours,
+    /// full power, sand. A client that misses them drops the connection. Goes by the id, since a
+    /// name the version lacks stands for another of its particles.
+    fn particle_data(&self, id: i32, v: ProtocolVersion) -> Vec<u8> {
+        let mut out = Vec::new();
+        let ids = &self.globals.ids[&v].particles;
+        let is = |name: &str| ids.get(name) == Some(&id);
+        let state =
+            |name: &str| self.proto_state(self.maps.blocks.state(name, &[]).unwrap_or(BlockState::AIR), v);
+        if is("minecraft:dust") {
+            if v < ProtocolVersion::V768 {
+                for c in [1.0f32, 0.0, 0.0] {
+                    out.put_f32(c);
+                }
+            } else {
+                out.put_i32(0xFF_0000);
+            }
+            out.put_f32(1.2);
+        } else if is("minecraft:block") || is("minecraft:falling_dust") {
+            out.put_varint(state("minecraft:sand"));
+        } else if is("minecraft:block_marker") {
+            out.put_varint(state("minecraft:barrier"));
+        } else if (is("minecraft:entity_effect") && v >= ProtocolVersion::V766)
+            || (is("minecraft:flash") && v >= ProtocolVersion::V773)
+        {
+            out.put_i32(-1);
+        } else if v >= ProtocolVersion::V773 {
+            if is("minecraft:effect") || is("minecraft:instant_effect") {
+                out.put_i32(-1);
+                out.put_f32(1.0);
+            } else if is("minecraft:dragon_breath") {
+                out.put_f32(1.0);
+            }
+        }
+        out
+    }
+
+    /// Spawns a particle effect (`minecraft:level_particles`) for nearby players.
     pub fn spawn_particle(
         &self,
         pos: [f64; 3],
@@ -890,9 +927,7 @@ impl Instance {
                 continue;
             }
             let v = o.carry.version;
-            if let Some(&particle_id) = self.globals.ids[&v].particles.get(name)
-                && let Some(extra) = cosmetic::particle_options(name, 0xFF0000, v)
-            {
+            if let Some(&particle_id) = self.globals.ids[&v].particles.get(name) {
                 o.send(&LevelParticles {
                     override_limiter: long_distance,
                     always_show: long_distance,
@@ -901,7 +936,7 @@ impl Instance {
                     max_speed,
                     count,
                     particle_id,
-                    extra,
+                    extra: self.particle_data(particle_id, v),
                 });
             }
         }
@@ -1163,13 +1198,19 @@ impl Instance {
         Ok(chunk_count)
     }
 
-    /// Select the game's real template before the first player joins.
+    /// Selects the game's template while nobody is inside (before the first player, or between
+    /// two matches).
     pub fn use_map(&mut self, name: &str) -> Result<(), String> {
         if !self.players.is_empty() {
             return Err("map already in use".into());
         }
         self.template = self.maps.template(name)?;
         self.world = self.template.instantiate();
+        // Containers, signs and scheduled ticks belong to the world that was just replaced.
+        self.block_entities.clear();
+        self.block_changes.clear();
+        self.sign_editors.clear();
+        self.world_ticks = ticks::WorldTicks::default();
         Ok(())
     }
 
@@ -1208,6 +1249,25 @@ impl Instance {
                 }
             }
         }
+    }
+
+    /// Changes the biome inside a box and sends the affected chunks again. False for a biome the
+    /// registry does not have.
+    pub fn fill_biome(&mut self, min: BlockPos, max: BlockPos, name: &str) -> bool {
+        let Some(biome) = self.maps.biome_id(name) else {
+            return false;
+        };
+        for cp in self
+            .world
+            .fill_biome([min.x, min.y, min.z], [max.x, max.y, max.z], biome)
+        {
+            for player in &mut self.players {
+                if player.view.sent.remove(&cp) {
+                    player.view.pending.insert(cp);
+                }
+            }
+        }
+        true
     }
 
     /// Restores every modified chunk in this instance back to its template `Arc<Chunk>` and

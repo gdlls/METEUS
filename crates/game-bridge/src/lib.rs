@@ -5,19 +5,26 @@
 pub mod content;
 
 use content::{
-    BridgeArena, BridgeBox, BridgeContent, BridgeKit, BridgeSettings, team_leather_rgb, team_terracotta_name,
+    BridgeArena, BridgeBox, BridgeContent, BridgeKit, BridgeSettings, level, team_korean, team_label,
+    team_leather_rgb, team_terracotta_name, team_text_color,
 };
 use mc_data::blocks::BlockState;
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
+use meteus_hub::minigame::{
+    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, TeamTag,
+};
+use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
 use meteus_sim::profile::SimProfile;
+use platform_db::economy::CounterOp;
 use platform_ui::lang::Messages;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -59,7 +66,25 @@ pub struct BridgeGame {
     pub winner_base: Option<usize>,
     pending_heal: HashMap<Uuid, f32>,
     tick_accum: u64,
+    arenas: BTreeMap<String, BridgeArena>,
+    kit_order: Vec<String>,
+    rotation: Rotation,
+    boards: Boards,
+    match_id: Uuid,
+    started_at_ms: i64,
+    /// Everyone who was in a base at the start (also those who left since), for the record.
+    lineup: HashMap<Uuid, usize>,
+    /// Experience earned this match.
+    xp: HashMap<Uuid, i64>,
+    /// Players standing in their own portal: since when and in which round.
+    own_portal: HashMap<Uuid, (u64, i32)>,
+    waiting_notice: i32,
+    bar_shown: Option<BridgeMatchState>,
 }
+
+const BAR_ID: Uuid = Uuid::from_u128(0x6272_6964_6765_4000_8000_0000_0000_0001);
+/// Falling this low while waiting brings a player back (the bottom of the world plus two).
+const WAITING_VOID_Y: f64 = -62.0;
 
 impl BridgeGame {
     pub fn new(content: BridgeContent, arena_id: &str, messages: Arc<Messages>) -> Result<Self, String> {
@@ -68,22 +93,11 @@ impl BridgeGame {
             .get(arena_id)
             .cloned()
             .ok_or_else(|| format!("unknown bridge arena `{arena_id}`"))?;
-        let border = BridgeBox::from_corners(&arena.border);
-        let mut areas = Vec::new();
-        let mut portals = Vec::new();
-        let mut cages = Vec::new();
-        let mut bases = Vec::new();
-        for b in &arena.bases {
-            areas.push(BridgeBox::from_corners(&b.area));
-            portals.push(BridgeBox::from_corners(&b.portal));
-            cages.push(b.cage.as_ref().map(BridgeBox::from_corners));
-            bases.push(Vec::new());
-        }
-        let n = arena.bases.len();
         let default_kit_id = content.default_kit().id.clone();
-        Ok(Self {
+        let mut game = Self {
             settings: content.settings,
-            arena,
+            border: BridgeBox::from_corners(&arena.border),
+            arena: arena.clone(),
             default_kit_id,
             kits: content.kits.into_iter().collect(),
             messages,
@@ -91,13 +105,12 @@ impl BridgeGame {
             timer: 0,
             reset_countdown: 0,
             round: 0,
-            border,
-            areas,
-            portals,
-            cages,
-            cage_floors: vec![BlockState::AIR; n],
-            bases,
-            points: vec![0; n],
+            areas: Vec::new(),
+            portals: Vec::new(),
+            cages: Vec::new(),
+            cage_floors: Vec::new(),
+            bases: Vec::new(),
+            points: Vec::new(),
             everyone: HashSet::new(),
             chosen_kit: HashMap::new(),
             wanted_base: HashMap::new(),
@@ -110,7 +123,64 @@ impl BridgeGame {
             winner_base: None,
             pending_heal: HashMap::new(),
             tick_accum: 0,
-        })
+            arenas: content.arenas,
+            kit_order: content.kit_order,
+            rotation: Rotation::default(),
+            boards: Boards::default(),
+            match_id: Uuid::nil(),
+            started_at_ms: 0,
+            lineup: HashMap::new(),
+            xp: HashMap::new(),
+            own_portal: HashMap::new(),
+            waiting_notice: 0,
+            bar_shown: None,
+        };
+        game.set_arena(arena);
+        Ok(game)
+    }
+
+    fn set_arena(&mut self, arena: BridgeArena) {
+        let n = arena.bases.len();
+        self.border = BridgeBox::from_corners(&arena.border);
+        self.areas = arena
+            .bases
+            .iter()
+            .map(|b| BridgeBox::from_corners(&b.area))
+            .collect();
+        self.portals = arena
+            .bases
+            .iter()
+            .map(|b| BridgeBox::from_corners(&b.portal))
+            .collect();
+        self.cages = arena
+            .bases
+            .iter()
+            .map(|b| b.cage.as_ref().map(BridgeBox::from_corners))
+            .collect();
+        self.cage_floors = vec![BlockState::AIR; n];
+        self.bases = vec![Vec::new(); n];
+        self.points = vec![0; n];
+        self.arena = arena;
+    }
+
+    pub fn msg(&self, key: &str, args: &[(&str, Placeholder)]) -> Component {
+        self.messages.get_in("bridge", key, args)
+    }
+
+    /// To everyone in the match.
+    pub fn broadcast(&self, inst: &Instance, msg: &Component) {
+        for &u in &self.everyone {
+            inst.send_message(u, msg);
+        }
+    }
+
+    fn label(&self, base: usize) -> Placeholder {
+        Placeholder::Component(team_label(&self.arena.bases[base].color))
+    }
+
+    fn score_line(&self) -> String {
+        let parts: Vec<String> = self.points.iter().map(i32::to_string).collect();
+        parts.join(" - ")
     }
 
     pub fn base_of(&self, player: Uuid) -> Option<usize> {
@@ -164,6 +234,9 @@ impl BridgeGame {
     pub fn reset_for_next_match(&mut self, inst: &mut Instance) {
         self.restore_blocks(inst);
         open_all_cages(inst, self);
+        if self.rotation.active() {
+            inst.reset_sections_to_template();
+        }
         inst.clear_all_entities();
         self.state = BridgeMatchState::Waiting;
         self.timer = 0;
@@ -184,6 +257,11 @@ impl BridgeGame {
         self.winner_base = None;
         self.pending_heal.clear();
         self.tick_accum = 0;
+        self.lineup.clear();
+        self.xp.clear();
+        self.own_portal.clear();
+        self.waiting_notice = 0;
+        self.rotation.match_over();
     }
 }
 
@@ -213,12 +291,38 @@ fn find_content_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content")
 }
 
+/// `bridge` plays the 1v1 arenas in turn, `bridge-2v2` and `bridge-4v4` the larger ones.
 pub fn init_default(inst: &mut Instance) {
     let dir = find_content_dir();
-    match load_arena(&dir, "boo") {
+    let group = mg::instance_mode(inst.name()).unwrap_or("1v1").to_owned();
+    let loaded = BridgeContent::load_dir(&dir.join("bridge")).and_then(|c| {
+        let ids: Vec<String> = c
+            .arenas
+            .iter()
+            .filter(|(_, a)| a.group() == group)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let first = ids
+            .first()
+            .ok_or_else(|| format!("no bridge arenas for `{group}`"))?;
+        let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
+        let mut g = BridgeGame::new(c, first, msgs)?;
+        inst.use_map(&g.arena.world)?;
+        g.rotation = Rotation::new(ids);
+        Ok(g)
+    });
+    match loaded {
         Ok(g) => inst.insert_resource(g),
         Err(e) => tracing::error!("bridge init failed: {e}"),
     }
+}
+
+/// The instances of a full server: one per team size.
+pub fn setups() -> Vec<(String, Setup)> {
+    ["bridge", "bridge-2v2", "bridge-4v4"]
+        .into_iter()
+        .map(|n| (n.to_owned(), setup()))
+        .collect()
 }
 
 pub fn load_arena(content_dir: &Path, arena_id: &str) -> Result<BridgeGame, String> {
@@ -237,18 +341,245 @@ pub fn install(reg: &mut Registry) {
     reg.hooks.damage.on(on_damage);
     reg.hooks.death.on(on_death);
     reg.hooks.tick.on(on_tick);
+    reg.hooks.interact.on(on_interact);
+    reg.hooks.inventory_click.on(on_inventory_click);
+    // Every round hands out a full kit: nothing is dropped, picked up or traded.
+    reg.hooks.item_drop.on(|_, ev| ev.cancelled = true);
+    reg.hooks.item_pickup.on(|_, ev| ev.cancelled = true);
+    reg.hooks.command.on(|inst, ev| {
+        let Some((allowed, blocked)) = inst.resource::<BridgeGame>().and_then(|g| {
+            (g.state == BridgeMatchState::Playing && g.base_of(ev.player).is_some()).then(|| {
+                (
+                    g.settings.commands_allowed_in_game.clone(),
+                    g.msg("game.command-blocked", &[]),
+                )
+            })
+        }) else {
+            return;
+        };
+        if !mg::command_allowed(inst, ev.player, &ev.line, &allowed, &["bridge", "tb"]) {
+            ev.cancelled = true;
+            inst.send_message(ev.player, &blocked);
+        }
+    });
 
     let t = &mut reg.commands;
     for cmd in ["bridge", "tb"] {
         let node = t.literal(ROOT, cmd);
         t.executes(node, CommandFn(cmd_status));
+        let leave = t.literal(node, "leave");
+        t.executes(leave, CommandFn(|inst, u, _| mg::send_to_lobby(inst, u)));
+        let kit = t.literal(node, "kit");
+        t.executes(kit, CommandFn(|inst, u, _| open_kits(inst, u)));
     }
     let leave = t.literal(ROOT, "leave");
-    t.executes(leave, CommandFn(|inst, u, _| inst.transfer(u, "lobby-1")));
+    t.executes(leave, CommandFn(|inst, u, _| mg::send_to_lobby(inst, u)));
 }
 
-fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+fn choosing(g: &BridgeGame, player: Uuid) -> bool {
+    matches!(g.state, BridgeMatchState::Waiting | BridgeMatchState::Starting) && g.everyone.contains(&player)
+}
+
+fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
     let player = ev.player;
+    if let Some(action) = mg::tool_action(inst, ev) {
+        ev.cancelled = true;
+        match action.as_str() {
+            "kit" => open_kits(inst, player),
+            "base" => open_bases(inst, player),
+            "leave" => mg::send_to_lobby(inst, player),
+            _ => {}
+        }
+        return;
+    }
+    // Waiting players, spectators and finished matches leave the map alone.
+    if !inst
+        .resource::<BridgeGame>()
+        .is_some_and(|g| g.state == BridgeMatchState::Playing && g.base_of(player).is_some())
+    {
+        ev.cancelled = true;
+    }
+}
+
+fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
+    let player = ev.player;
+    if let Some(action) = mg::clicked_button(inst, ev) {
+        ev.cancelled = true;
+        match action.split_once(':') {
+            Some(("kit", id)) => choose_kit(inst, player, id),
+            Some(("base", n)) => {
+                if let Ok(base) = n.parse() {
+                    choose_base(inst, player, base);
+                }
+            }
+            _ => inst.close_display(player, ev.container),
+        }
+        return;
+    }
+    if !inst
+        .resource::<BridgeGame>()
+        .is_some_and(|g| g.state == BridgeMatchState::Playing && g.base_of(player).is_some())
+    {
+        ev.cancelled = true;
+    }
+}
+
+// ---- kits and bases --------------------------------------------------------------------------------
+
+fn kit_lock(g: &BridgeGame, kit: &BridgeKit) -> Component {
+    match kit.unlock.kind.as_str() {
+        "level" => {
+            let level = kit.unlock.level.unwrap_or(0).to_string();
+            g.msg("menu.kits.need-level", &[("level", Placeholder::Text(level))])
+        }
+        "rank" => {
+            let rank = kit.unlock.rank.clone().unwrap_or_default();
+            g.msg("menu.kits.need-rank", &[("rank", Placeholder::Text(rank))])
+        }
+        _ => Component::text(""),
+    }
+}
+
+fn open_kits(inst: &mut Instance, player: Uuid) {
+    let level = level(mg::stat(inst, player, "bridge", "xp"));
+    let rank = mg::rank(inst, player);
+    let Some((title, buttons)) = inst
+        .resource::<BridgeGame>()
+        .filter(|g| choosing(g, player))
+        .map(|g| {
+            let body = g.msg(
+                "menu.kits.body",
+                &[("level", Placeholder::Text(level.to_string()))],
+            );
+            let mut buttons: Vec<Button> = g
+                .kit_order
+                .iter()
+                .filter_map(|id| g.kits.get(id))
+                .map(|kit| {
+                    let key = if g.kit_for(player).id == kit.id {
+                        "menu.kits.chosen"
+                    } else if kit.is_unlocked(rank, level) {
+                        "menu.kits.entry"
+                    } else {
+                        "menu.kits.locked"
+                    };
+                    let label = g.msg(
+                        key,
+                        &[
+                            ("kit", Placeholder::Text(kit.name.clone())),
+                            ("lock", Placeholder::Component(kit_lock(g, kit))),
+                        ],
+                    );
+                    Button::new(&kit.icon, label, format!("kit:{}", kit.id))
+                        .lore(Component::text(kit.description.clone()).color(mc_text::Named::Gray))
+                        .lore(body.clone())
+                })
+                .collect();
+            buttons.push(Button::new("barrier", g.msg("menu.close", &[]), "close"));
+            (g.msg("menu.kits.title", &[]), buttons)
+        })
+    else {
+        return;
+    };
+    mg::open_buttons(inst, player, title, buttons);
+}
+
+fn choose_kit(inst: &mut Instance, player: Uuid, id: &str) {
+    let level = level(mg::stat(inst, player, "bridge", "xp"));
+    let rank = mg::rank(inst, player);
+    let Some((unlocked, msg)) = inst.resource_mut::<BridgeGame>().and_then(|g| {
+        if !choosing(g, player) {
+            return None;
+        }
+        let kit = g.kits.get(id)?.clone();
+        let name = Placeholder::Text(kit.name.clone());
+        if !kit.is_unlocked(rank, level) {
+            let lock = Placeholder::Component(kit_lock(g, &kit));
+            return Some((false, g.msg("kit.locked", &[("kit", name), ("lock", lock)])));
+        }
+        g.chosen_kit.insert(player, kit.id);
+        Some((true, g.msg("kit.chosen", &[("kit", name)])))
+    }) else {
+        return;
+    };
+    inst.send_message(player, &msg);
+    if unlocked {
+        sound::click(inst, player);
+        open_kits(inst, player);
+    } else {
+        sound::deny(inst, player);
+    }
+}
+
+fn open_bases(inst: &mut Instance, player: Uuid) {
+    let Some((title, buttons)) = inst
+        .resource::<BridgeGame>()
+        .filter(|g| choosing(g, player))
+        .map(|g| {
+            let mut buttons: Vec<Button> = (0..g.arena.bases.len())
+                .map(|b| {
+                    let count = g.wanted_base.values().filter(|&&w| w == b).count();
+                    let key = if g.wanted_base.get(&player) == Some(&b) {
+                        "menu.bases.mine"
+                    } else {
+                        "menu.bases.entry"
+                    };
+                    let label = g.msg(
+                        key,
+                        &[
+                            ("base", g.label(b)),
+                            ("count", Placeholder::Text(count.to_string())),
+                            ("max", Placeholder::Text(g.arena.team_size.to_string())),
+                        ],
+                    );
+                    let icon = team_terracotta_name(&g.arena.bases[b].color, &g.settings.block_material);
+                    Button::new(&icon, label, format!("base:{b}"))
+                })
+                .collect();
+            buttons.push(Button::new("barrier", g.msg("menu.close", &[]), "close"));
+            (g.msg("menu.bases.title", &[]), buttons)
+        })
+    else {
+        return;
+    };
+    mg::open_buttons(inst, player, title, buttons);
+}
+
+fn choose_base(inst: &mut Instance, player: Uuid, base: usize) {
+    let Some((chosen, msg)) = inst.resource_mut::<BridgeGame>().and_then(|g| {
+        if !choosing(g, player) || base >= g.arena.bases.len() {
+            return None;
+        }
+        let taken = g
+            .wanted_base
+            .iter()
+            .filter(|&(&u, &b)| b == base && u != player)
+            .count();
+        if taken >= g.arena.team_size {
+            return Some((false, g.msg("base.full", &[])));
+        }
+        g.wanted_base.insert(player, base);
+        Some((true, g.msg("base.chosen", &[("base", g.label(base))])))
+    }) else {
+        return;
+    };
+    inst.send_message(player, &msg);
+    if chosen {
+        sound::click(inst, player);
+        open_bases(inst, player);
+    } else {
+        sound::deny(inst, player);
+    }
+}
+
+// ---- joining and leaving ---------------------------------------------------------------------------
+
+fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+    admit(inst, ev.player);
+}
+
+/// Seats a player in the next match, or lets them watch when it runs or is full.
+fn admit(inst: &mut Instance, player: Uuid) {
     enum JoinMode {
         Play([f64; 3], (f32, f32)),
         Spectate([f64; 3], (f32, f32)),
@@ -265,7 +596,8 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
                 .or_insert_with(|| g.default_kit_id.clone());
             JoinMode::Play(wait_pos, wait_rot)
         } else {
-            JoinMode::Spectate(wait_pos, wait_rot)
+            let s = &g.arena.spectator;
+            JoinMode::Spectate([s.x, s.y, s.z], (s.yaw, s.pitch))
         }
     }) else {
         return;
@@ -273,29 +605,101 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
     match mode {
         JoinMode::Play(pos, rot) => {
             inst.set_game_mode_of(player, 2);
+            inst.set_allow_flight(player, false);
+            inst.set_max_health(player, 20.0);
+            inst.set_health(player, 20.0);
+            inst.clear_player_effects(player);
             inst.teleport(player, pos, Some(rot));
+            let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
+                let tools = [
+                    (0, "nether_star", "kit"),
+                    (1, "white_wool", "base"),
+                    (8, "red_bed", "leave"),
+                ]
+                .map(|(slot, icon, action)| {
+                    let name = g.msg(&format!("item.{action}"), &[]);
+                    (slot, mg::action_item(inst, icon, 1, action, name))
+                });
+                if let Some(inv) = inst.inventory_mut(player) {
+                    inv.items.fill(ItemStack::EMPTY);
+                    for (slot, item) in tools {
+                        inv.items[slot] = item;
+                    }
+                }
+                g.bar_shown = None;
+                announce_count(inst, g, player, "game.joined");
+            });
+            mg::join_sound(inst, player);
         }
         JoinMode::Spectate(pos, rot) => {
             inst.set_game_mode_of(player, 3);
             inst.teleport(player, pos, Some(rot));
         }
     }
+    let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
+        refresh_board(inst, g, player);
+        if g.state == BridgeMatchState::Playing {
+            tag_teams(inst, g);
+        }
+    });
+}
+
+/// "name joined/left (count/max)".
+fn announce_count(inst: &Instance, g: &BridgeGame, player: Uuid, key: &str) {
+    let name = inst.player_name(player).unwrap_or("Player").to_owned();
+    g.broadcast(
+        inst,
+        &g.msg(
+            key,
+            &[
+                ("name", Placeholder::Text(name)),
+                ("count", Placeholder::Text(g.everyone.len().to_string())),
+                ("max", Placeholder::Text(g.arena.slots().to_string())),
+            ],
+        ),
+    );
+}
+
+/// Coloured team tags over the heads.
+fn tag_teams(inst: &mut Instance, g: &BridgeGame) {
+    let tags: Vec<TeamTag> = g
+        .arena
+        .bases
+        .iter()
+        .zip(&g.bases)
+        .enumerate()
+        .map(|(i, (base, members))| {
+            let color = team_text_color(&base.color);
+            TeamTag {
+                id: format!("tb{i}"),
+                prefix: Component::text(format!("[{}] ", team_korean(&base.color))).color(color),
+                color,
+                members: members.clone(),
+            }
+        })
+        .collect();
+    mg::show_team_tags(inst, &tags);
 }
 
 fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
-    let forfeit_winner = inst.resource_mut::<BridgeGame>().and_then(|g| {
+    let forfeit_winner = inst.resource_scope(|inst, g: &mut BridgeGame| {
         let was_participant = g.everyone.remove(&player);
         for b in &mut g.bases {
             b.retain(|&u| u != player);
         }
         g.chosen_kit.remove(&player);
         g.wanted_base.remove(&player);
+        // Their kills, deaths and goals stay for the record; nobody is credited to a leaver.
         g.last_hit.remove(&player);
+        g.last_hit.retain(|_, by| *by != player);
         g.bow_cooldown_until_tick.remove(&player);
-        g.kills.remove(&player);
-        g.deaths.remove(&player);
-        g.scored.remove(&player);
+        g.pending_heal.remove(&player);
+        g.own_portal.remove(&player);
+        g.boards.forget(player);
+        if was_participant {
+            announce_count(inst, g, player, "game.left");
+        }
         if was_participant && g.state == BridgeMatchState::Playing {
             let live: Vec<usize> = (0..g.bases.len()).filter(|&i| !g.bases[i].is_empty()).collect();
             if live.len() == 1 {
@@ -306,7 +710,7 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
         }
         None
     });
-    if let Some(winner) = forfeit_winner {
+    if let Some(Some(winner)) = forfeit_winner {
         end_match(inst, winner);
     }
 }
@@ -317,11 +721,22 @@ fn on_block_place(inst: &mut Instance, ev: &mut hk::BlockPlace) {
     });
     if !allow {
         ev.cancelled = true;
+        refuse_build(inst, ev.player);
         return;
     }
     let original = inst.block(ev.pos);
     if let Some(g) = inst.resource_mut::<BridgeGame>() {
         g.remember_block(ev.pos, original);
+    }
+}
+
+fn refuse_build(inst: &mut Instance, player: Uuid) {
+    if let Some(msg) = inst
+        .resource::<BridgeGame>()
+        .filter(|g| g.state == BridgeMatchState::Playing)
+        .map(|g| g.msg("game.cannot-build", &[]))
+    {
+        mg::action_bar(inst, player, &msg);
     }
 }
 
@@ -331,28 +746,55 @@ fn on_block_break(inst: &mut Instance, ev: &mut hk::BlockBreak) {
     });
     if !allow {
         ev.cancelled = true;
+        refuse_build(inst, ev.player);
         return;
     }
+    ev.drop_items = false;
     let original = inst.block(ev.pos);
     if let Some(g) = inst.resource_mut::<BridgeGame>() {
         g.remember_block(ev.pos, original);
     }
 }
 
+/// A shot every few seconds (the kit's cooldown), none outside a running round.
 fn on_shoot_bow(inst: &mut Instance, ev: &mut hk::ShootBow) {
     let tick = inst.ticks();
-    let mut blocked = false;
-    if let Some(g) = inst.resource_mut::<BridgeGame>() {
-        let until = g.bow_cooldown_until_tick.get(&ev.player).copied().unwrap_or(0);
-        if tick < until {
-            blocked = true;
-        } else {
-            let cd_ticks = (g.bow_cooldown_secs(ev.player).max(0) as u64) * 20;
-            g.bow_cooldown_until_tick.insert(ev.player, tick + cd_ticks);
-        }
+    let player = ev.player;
+    enum Shot {
+        Refused,
+        Wait(Box<Component>),
+        Fired(i32),
     }
-    if blocked {
-        ev.cancelled = true;
+    let Some(shot) = inst.resource_mut::<BridgeGame>().map(|g| {
+        if g.state != BridgeMatchState::Playing || g.reset_countdown > 0 {
+            return Shot::Refused;
+        }
+        let until = g.bow_cooldown_until_tick.get(&player).copied().unwrap_or(0);
+        if tick < until {
+            let seconds = (until - tick).div_ceil(20).to_string();
+            return Shot::Wait(Box::new(
+                g.msg("game.bow-cooldown", &[("seconds", Placeholder::Text(seconds))]),
+            ));
+        }
+        let ticks = g.bow_cooldown_secs(player).max(0) * 20;
+        g.bow_cooldown_until_tick.insert(player, tick + ticks as u64);
+        Shot::Fired(ticks)
+    }) else {
+        return;
+    };
+    match shot {
+        Shot::Refused => ev.cancelled = true,
+        Shot::Wait(msg) => {
+            ev.cancelled = true;
+            mg::action_bar(inst, player, &msg);
+        }
+        Shot::Fired(ticks) => set_bow_cooldown(inst, player, ticks),
+    }
+}
+
+fn set_bow_cooldown(inst: &mut Instance, player: Uuid, ticks: i32) {
+    if let Some(bow) = inst.item_table().get("minecraft:bow") {
+        inst.set_cooldown(player, bow, ticks);
     }
 }
 
@@ -361,15 +803,17 @@ fn on_damage(inst: &mut Instance, ev: &mut hk::EntityDamage) {
         if g.state != BridgeMatchState::Playing || g.reset_countdown > 0 {
             return true;
         }
-        if !g.settings.fall_damage && ev.damage_type == "minecraft:fall" {
+        let Some(victim_base) = g.base_of(ev.victim) else {
             return true;
-        }
-        if let (Some(att), Some(vb)) = (ev.attacker, g.base_of(ev.victim))
-            && g.base_of(att) == Some(vb)
+        };
+        if !g.settings.fall_damage && ev.damage_type == "minecraft:fall"
+            || ev.damage_type == "minecraft:drown"
         {
             return true;
         }
-        false
+        // Only a player of another base hits: no teammate, no own arrow, nobody who is not playing.
+        ev.attacker
+            .is_some_and(|att| g.base_of(att).is_none_or(|b| b == victim_base))
     });
     if cancel {
         ev.cancelled = true;
@@ -377,6 +821,23 @@ fn on_damage(inst: &mut Instance, ev: &mut hk::EntityDamage) {
         && let Some(g) = inst.resource_mut::<BridgeGame>()
     {
         g.last_hit.insert(ev.victim, att);
+        if ev.damage_type == "minecraft:arrow" {
+            let left = inst.health(ev.victim).unwrap_or(0.0) - ev.final_damage;
+            let name = inst.player_name(ev.victim).unwrap_or("Player").to_owned();
+            if left > 0.0
+                && let Some(g) = inst.resource::<BridgeGame>()
+            {
+                let hearts = format!("{:.1}", left / 2.0);
+                let msg = g.msg(
+                    "game.bow-hit",
+                    &[
+                        ("victim", Placeholder::Text(name)),
+                        ("hearts", Placeholder::Text(hearts)),
+                    ],
+                );
+                inst.send_message(att, &msg);
+            }
+        }
     }
 }
 
@@ -397,8 +858,12 @@ fn on_death(inst: &mut Instance, ev: &mut hk::PlayerDeath) {
 
 fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
     let player = ev.player;
+    let tick = inst.ticks();
     let action = inst.resource::<BridgeGame>().and_then(|g| {
-        if g.state != BridgeMatchState::Playing || g.reset_countdown > 0 {
+        if g.state != BridgeMatchState::Playing {
+            return (ev.to[1] < WAITING_VOID_Y).then_some(MoveOutcome::Waiting);
+        }
+        if g.reset_countdown > 0 {
             return None;
         }
         let own = g.base_of(player)?;
@@ -407,21 +872,42 @@ fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
         }
         for (idx, portal) in g.portals.iter().enumerate() {
             if idx != own && portal.contains_pos(ev.to, 0.25) && !g.bases[idx].is_empty() {
-                return Some(MoveOutcome::Score { own });
+                return Some(MoveOutcome::Score { own, into: idx });
             }
+        }
+        if g.portals[own].contains_pos(ev.to, 0.0) {
+            return (!g.own_portal.contains_key(&player)).then_some(MoveOutcome::OwnPortal);
         }
         None
     });
     match action {
         Some(MoveOutcome::Respawn) => respawn_player(inst, player),
-        Some(MoveOutcome::Score { own }) => score_goal(inst, player, own),
+        Some(MoveOutcome::Score { own, into }) => score_goal(inst, player, own, into),
+        Some(MoveOutcome::OwnPortal) => {
+            if let Some(msg) = inst.resource_mut::<BridgeGame>().map(|g| {
+                g.own_portal.insert(player, (tick, g.round));
+                g.msg("game.own-portal", &[])
+            }) {
+                inst.send_message(player, &msg);
+            }
+        }
+        Some(MoveOutcome::Waiting) => {
+            if let Some((pos, rot)) = inst.resource::<BridgeGame>().map(|g| {
+                let w = &g.arena.waiting;
+                ([w.x, w.y, w.z], (w.yaw, w.pitch))
+            }) {
+                inst.teleport(player, pos, Some(rot));
+            }
+        }
         None => {}
     }
 }
 
 enum MoveOutcome {
     Respawn,
-    Score { own: usize },
+    Score { own: usize, into: usize },
+    OwnPortal,
+    Waiting,
 }
 
 fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
@@ -451,37 +937,17 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
     let state = inst.resource::<BridgeGame>().map(|g| g.state);
     match state {
         Some(BridgeMatchState::Waiting) => {
-            let ready = inst.resource_mut::<BridgeGame>().is_some_and(|g| {
-                if g.everyone.len() >= g.arena.min_players {
-                    g.state = BridgeMatchState::Starting;
-                    g.timer = if g.everyone.len() >= g.arena.slots() {
-                        g.settings.start_on_full
-                    } else {
-                        g.settings.waiting_time
-                    };
-                    true
-                } else {
-                    false
-                }
-            });
-            let _ = ready;
+            wait_second(inst);
         }
         Some(BridgeMatchState::Starting) => {
-            let go = {
-                let g = inst.resource_mut::<BridgeGame>().unwrap();
-                if g.everyone.len() < g.arena.min_players {
-                    g.state = BridgeMatchState::Waiting;
-                    false
-                } else {
-                    g.timer -= 1;
-                    g.timer <= 0
-                }
-            };
-            if go {
+            let go = inst.resource_scope(|inst, g: &mut BridgeGame| starting_second(inst, g));
+            if go == Some(true) {
                 inst.resource_scope(|inst, g: &mut BridgeGame| start_match(inst, g));
             }
         }
         Some(BridgeMatchState::Playing) => {
+            let _ = inst.resource_scope(|inst, g: &mut BridgeGame| round_notices(inst, g));
+            leave_own_portals(inst);
             let (open_cages, time_winner) = {
                 let g = inst.resource_mut::<BridgeGame>().unwrap();
                 let mut open_cages = false;
@@ -520,13 +986,260 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
             });
             if close_now {
                 for u in inst.players() {
-                    inst.transfer(u, "lobby-1");
+                    mg::send_to_lobby(inst, u);
                 }
                 inst.resource_scope(|inst, g: &mut BridgeGame| g.reset_for_next_match(inst));
             }
         }
         _ => {}
     }
+    let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
+        for u in inst.players() {
+            refresh_board(inst, g, u);
+        }
+        refresh_bar(inst, g);
+    });
+}
+
+/// Waiting: the next arena once everyone from the last match is gone, then the countdown.
+fn wait_second(inst: &mut Instance) {
+    let players = inst.players();
+    let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
+        if let Some(id) = g.rotation.next_arena(inst)
+            && let Some(next) = g.arenas.get(&id).cloned()
+        {
+            match inst.use_map(&next.world) {
+                Ok(()) => g.set_arena(next),
+                Err(e) => tracing::error!("bridge arena {id}: {e}"),
+            }
+        }
+    });
+    let Some((room, unseated)) = inst.resource_mut::<BridgeGame>().map(|g| {
+        let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.everyone.contains(u)).collect();
+        (
+            g.arena.slots().saturating_sub(g.everyone.len()),
+            g.rotation.strays(&unseated),
+        )
+    }) else {
+        return;
+    };
+    for u in unseated.into_iter().take(room) {
+        admit(inst, u);
+    }
+    let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
+        if g.everyone.len() >= g.arena.min_players {
+            g.state = BridgeMatchState::Starting;
+            g.timer = if g.everyone.len() >= g.arena.slots() {
+                g.settings.start_on_full
+            } else {
+                g.settings.waiting_time
+            };
+            g.broadcast(inst, &g.msg("game.enough", &[]));
+        } else if !g.everyone.is_empty() {
+            g.waiting_notice -= 1;
+            if g.waiting_notice <= 0 {
+                g.waiting_notice = 45;
+                waiting_message(inst, g);
+            }
+        }
+    });
+}
+
+fn waiting_message(inst: &Instance, g: &BridgeGame) {
+    let min = Placeholder::Text(g.arena.min_players.to_string());
+    g.broadcast(inst, &g.msg("game.waiting", &[("min", min)]));
+}
+
+/// One second of the countdown; true when it is over.
+fn starting_second(inst: &mut Instance, g: &mut BridgeGame) -> bool {
+    if g.everyone.len() < g.arena.min_players {
+        g.state = BridgeMatchState::Waiting;
+        g.waiting_notice = 45;
+        waiting_message(inst, g);
+        return false;
+    }
+    if g.everyone.len() >= g.arena.slots() && g.timer > g.settings.start_on_full {
+        g.timer = g.settings.start_on_full;
+        let seconds = Placeholder::Text(g.timer.to_string());
+        g.broadcast(inst, &g.msg("game.start-in", &[("seconds", seconds)]));
+    }
+    g.timer -= 1;
+    if (1..=5).contains(&g.timer) {
+        let title = g.msg(
+            "title.countdown",
+            &[("seconds", Placeholder::Text(g.timer.to_string()))],
+        );
+        for &u in &g.everyone {
+            mg::title(inst, u, &title, &Component::text(""), (0, 22, 0));
+            mg::countdown_sound(inst, u, g.timer);
+        }
+    }
+    g.timer <= 0
+}
+
+/// The round reset countdown and the last two minutes.
+fn round_notices(inst: &mut Instance, g: &BridgeGame) {
+    let seconds = |n: i32| [("seconds", Placeholder::Text(n.to_string()))];
+    if g.reset_countdown > 0 {
+        let title = g.msg("title.reset", &[]);
+        let sub = g.msg("title.reset-sub", &seconds(g.reset_countdown));
+        for &u in &g.everyone {
+            mg::title(inst, u, &title, &sub, (0, 22, 4));
+        }
+        if g.reset_countdown == 1 {
+            g.broadcast(inst, &g.msg("game.reset-run", &[]));
+        }
+    } else if matches!(g.timer, 120 | 60 | 30) {
+        let title = g.msg("title.time-left", &[]);
+        let sub = g.msg("title.time-left-sub", &seconds(g.timer));
+        for &u in &g.everyone {
+            mg::title(inst, u, &title, &sub, (10, 70, 20));
+        }
+    }
+}
+
+/// Whoever stays in their own portal for three seconds goes back to the base.
+fn leave_own_portals(inst: &mut Instance) {
+    let tick = inst.ticks();
+    let stuck: Vec<Uuid> = {
+        let Some(g) = inst.resource::<BridgeGame>() else {
+            return;
+        };
+        g.own_portal
+            .iter()
+            .filter(|(_, (since, _))| tick.saturating_sub(*since) >= 60)
+            .map(|(&u, _)| u)
+            .collect()
+    };
+    for u in stuck {
+        let pos = inst.position(u);
+        let still = inst.resource_mut::<BridgeGame>().is_some_and(|g| {
+            let Some((_, round)) = g.own_portal.remove(&u) else {
+                return false;
+            };
+            round == g.round
+                && g.reset_countdown == 0
+                && g.base_of(u)
+                    .zip(pos)
+                    .is_some_and(|(b, p)| g.portals[b].contains_pos(p, 1.0))
+        });
+        if still {
+            respawn_player(inst, u);
+        }
+    }
+}
+
+/// The boss bar: every second while it counts down, otherwise once per state and new player.
+fn refresh_bar(inst: &mut Instance, g: &mut BridgeGame) {
+    if !g.settings.bossbar || (g.state != BridgeMatchState::Starting && g.bar_shown == Some(g.state)) {
+        return;
+    }
+    g.bar_shown = Some(g.state);
+    let (name, progress) = match g.state {
+        BridgeMatchState::Waiting => (g.msg("bar.waiting", &[]), 1.0),
+        BridgeMatchState::Starting => (
+            g.msg(
+                "bar.starting",
+                &[("seconds", Placeholder::Text(g.timer.to_string()))],
+            ),
+            (g.timer as f32 / g.settings.waiting_time.max(1) as f32).clamp(0.0, 1.0),
+        ),
+        BridgeMatchState::Playing => (g.msg("bar.playing", &[]), 1.0),
+        BridgeMatchState::Ending => (g.msg("bar.ended", &[]), 1.0),
+    };
+    for &u in &g.everyone {
+        if let Some(mut hud) = inst.hud(u) {
+            hud.boss_bar(BAR_ID, &name, progress, 1, 0);
+        }
+    }
+}
+
+/// `BridgeBoard`.
+fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
+    let blank = || Component::text("");
+    let text = |s: String| Placeholder::Text(s);
+    let mode = g.msg(
+        "board.mode",
+        &[
+            ("group", text(g.arena.group())),
+            ("goal", text(g.arena.goal.to_string())),
+        ],
+    );
+    let mut lines = vec![
+        g.msg("board.header", &[("server", text(inst.name().to_owned()))]),
+        blank(),
+    ];
+    match g.state {
+        BridgeMatchState::Waiting | BridgeMatchState::Starting => {
+            if g.state == BridgeMatchState::Starting {
+                lines.push(g.msg("board.starting", &[("seconds", text(g.timer.to_string()))]));
+                lines.push(blank());
+            }
+            lines.push(g.msg(
+                "board.players",
+                &[
+                    ("count", text(g.everyone.len().to_string())),
+                    ("max", text(g.arena.slots().to_string())),
+                ],
+            ));
+            lines.push(g.msg(
+                "board.min-players",
+                &[("n", text(g.arena.min_players.to_string()))],
+            ));
+            lines.push(blank());
+            lines.push(g.msg("board.map", &[("map", text(g.arena.name.clone()))]));
+            lines.push(mode);
+        }
+        BridgeMatchState::Playing | BridgeMatchState::Ending => {
+            lines.push(g.msg("board.time", &[("time", text(mg::clock(g.timer)))]));
+            lines.push(g.msg("board.teams", &[]));
+            for (i, members) in g.bases.iter().enumerate() {
+                let done = g.points[i].clamp(0, g.arena.goal) as usize;
+                let left = (g.arena.goal.max(0) as usize).saturating_sub(done);
+                let dots = g.messages.parse(
+                    &format!(
+                        "<green>{}</green><gray>{}</gray>",
+                        "●".repeat(done),
+                        "●".repeat(left)
+                    ),
+                    &[],
+                );
+                let you = if members.contains(&player) {
+                    g.msg("board.you", &[])
+                } else {
+                    blank()
+                };
+                lines.push(g.msg(
+                    "board.base",
+                    &[
+                        ("base", g.label(i)),
+                        ("count", text(members.len().to_string())),
+                        ("you", Placeholder::Component(you)),
+                        ("dots", Placeholder::Component(dots)),
+                    ],
+                ));
+            }
+            lines.push(blank());
+            for (key, map) in [
+                ("board.match-kills", &g.kills),
+                ("board.match-deaths", &g.deaths),
+                ("board.match-scored", &g.scored),
+            ] {
+                let n = map.get(&player).copied().unwrap_or(0);
+                lines.push(g.msg(key, &[("n", text(n.to_string()))]));
+            }
+            lines.push(blank());
+            lines.push(mode);
+            if g.arena.reset_blocks > 0 {
+                let left = g.arena.reset_blocks - g.round;
+                lines.push(g.msg("board.block-reset", &[("n", text(left.to_string()))]));
+            }
+        }
+    }
+    lines.push(blank());
+    lines.push(g.msg("board.footer", &[]));
+    let title = g.msg("board.title", &[]);
+    g.boards.show(inst, player, &title, &lines);
 }
 
 fn start_match(inst: &mut Instance, g: &mut BridgeGame) {
@@ -553,6 +1266,23 @@ fn start_match(inst: &mut Instance, g: &mut BridgeGame) {
             g.bases[min_idx].push(u);
         }
     }
+    // Choices never put everyone into one base: a match needs an opponent.
+    let filled = g.bases.iter().filter(|b| !b.is_empty()).count();
+    if filled == 1 && g.everyone.len() > 1 {
+        let from = g.bases.iter().position(|b| !b.is_empty()).unwrap_or(0);
+        let to = (from + 1) % g.bases.len();
+        let half = g.bases[from].len() / 2;
+        let moved: Vec<Uuid> = g.bases[from].drain(..half).collect();
+        g.bases[to].extend(moved);
+    }
+    g.match_id = Uuid::new_v4();
+    g.started_at_ms = now_ms();
+    g.lineup = g
+        .bases
+        .iter()
+        .enumerate()
+        .flat_map(|(b, list)| list.iter().map(move |&u| (u, b)))
+        .collect();
     // Snapshot cage floor materials and open cages.
     for i in 0..g.cages.len() {
         if let Some(c) = g.cages[i] {
@@ -567,12 +1297,19 @@ fn start_match(inst: &mut Instance, g: &mut BridgeGame) {
         .flat_map(|(bi, list)| list.iter().map(move |&u| (bi, u)))
         .collect();
     for (bi, u) in players {
+        if let Some(id) = inst.menu_id(u) {
+            inst.close_display(u, id);
+        }
         let loc = &g.arena.bases[bi].spawn;
         inst.set_game_mode_of(u, 0);
         equip_player(inst, g, u, bi);
         inst.teleport(u, [loc.x, loc.y, loc.z], Some((loc.yaw, loc.pitch)));
+        *g.xp.entry(u).or_default() += 10;
+        mg::start_sound(inst, u);
     }
     open_all_cages(inst, g);
+    g.broadcast(inst, &g.msg("game.started", &[]));
+    tag_teams(inst, g);
 }
 
 fn open_all_cages(inst: &mut Instance, g: &BridgeGame) {
@@ -633,7 +1370,8 @@ fn equip_player(inst: &mut Instance, g: &BridgeGame, player: Uuid, base_idx: usi
         }
     }
 
-    let armor_mode = kit.armor.as_deref().unwrap_or("team");
+    // A kit without an armour entry has none (`premium_hardcore`).
+    let armor_mode = kit.armor.as_deref().unwrap_or("none");
     if armor_mode == "team" && !kit.no_armor.unwrap_or(false) {
         let color_rgb = team_leather_rgb(&g.arena.bases[base_idx].color);
         let pieces = [
@@ -679,13 +1417,30 @@ fn equip_player(inst: &mut Instance, g: &BridgeGame, player: Uuid, base_idx: usi
     }
 }
 
-fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize) {
-    let won = inst.resource_mut::<BridgeGame>().is_some_and(|g| {
+fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize, into: usize) {
+    let won = inst.resource_scope(|inst, g: &mut BridgeGame| {
         g.points[own] += 1;
         *g.scored.entry(scorer).or_insert(0) += 1;
+        *g.xp.entry(scorer).or_default() += 10;
+        let name = inst.player_name(scorer).unwrap_or("Player").to_owned();
+        let args = || {
+            [
+                ("base", g.label(own)),
+                ("player", Placeholder::Text(name.clone())),
+                ("into", g.label(into)),
+                ("points", Placeholder::Text(g.points[own].to_string())),
+                ("goal", Placeholder::Text(g.arena.goal.to_string())),
+            ]
+        };
+        let (title, sub) = (g.msg("title.scored", &args()), g.msg("title.scored-sub", &args()));
+        g.broadcast(inst, &g.msg("game.scored", &args()));
+        for &u in &g.everyone {
+            mg::title(inst, u, &title, &sub, (5, 80, 5));
+            sound::round_score(inst, u);
+        }
         g.points[own] >= g.arena.goal
     });
-    if won {
+    if won == Some(true) {
         end_match(inst, Some(own));
         return;
     }
@@ -703,9 +1458,14 @@ fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize) {
         if g.arena.reset_blocks != 0 && g.round >= g.arena.reset_blocks {
             g.restore_blocks(inst);
             g.round = 0;
+            g.broadcast(inst, &g.msg("game.blocks-reset", &[]));
         }
         g.last_hit.clear();
         g.bow_cooldown_until_tick.clear();
+        g.own_portal.clear();
+        if g.reset_countdown > 0 {
+            g.broadcast(inst, &g.msg("game.reset", &[]));
+        }
         let players: Vec<(usize, Uuid)> = g
             .bases
             .iter()
@@ -715,7 +1475,10 @@ fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize) {
         for (bi, u) in players {
             let loc = &g.arena.bases[bi].spawn;
             inst.teleport(u, [loc.x, loc.y, loc.z], Some((loc.yaw, loc.pitch)));
+            inst.clear_hazards(u);
             equip_player(inst, g, u, bi);
+            set_bow_cooldown(inst, u, 0);
+            *g.xp.entry(u).or_default() += 2;
         }
     });
 }
@@ -723,16 +1486,30 @@ fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize) {
 fn respawn_player(inst: &mut Instance, player: Uuid) {
     inst.resource_scope(|inst, g: &mut BridgeGame| {
         g.bow_cooldown_until_tick.remove(&player);
+        g.own_portal.remove(&player);
+        set_bow_cooldown(inst, player, 0);
         *g.deaths.entry(player).or_insert(0) += 1;
+        let victim = Placeholder::Text(inst.player_name(player).unwrap_or("Player").to_owned());
         let killer = g.last_hit.remove(&player);
         if let Some(killer) = killer {
             *g.kills.entry(killer).or_insert(0) += 1;
+            *g.xp.entry(killer).or_default() += 2;
+            let by = Placeholder::Text(inst.player_name(killer).unwrap_or("Player").to_owned());
+            inst.send_message(killer, &g.msg("game.you-killed", &[("victim", victim.clone())]));
+            inst.sound_to(killer, "minecraft:entity.player.levelup", 0.9, 1.4);
+            // An equipped kill message replaces the game's own line.
+            let line = cosmetics::equipped_kill_message(inst, killer, player)
+                .unwrap_or_else(|| g.msg("game.killed", &[("victim", victim), ("killer", by)]));
+            g.broadcast(inst, &line);
+        } else {
+            g.broadcast(inst, &g.msg("game.died", &[("victim", victim)]));
         }
-        cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
+        cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Silent);
         if let Some(bi) = g.base_of(player) {
             let loc = &g.arena.bases[bi].respawn;
             inst.set_game_mode_of(player, 0);
             inst.teleport(player, [loc.x, loc.y, loc.z], Some((loc.yaw, loc.pitch)));
+            inst.clear_hazards(player);
             equip_player(inst, g, player, bi);
             inst.add_effect(player, "minecraft:blindness", 0, 60);
             let hp = g.kit_for(player).max_health.unwrap_or(20) as f32;
@@ -742,7 +1519,7 @@ fn respawn_player(inst: &mut Instance, player: Uuid) {
 }
 
 fn end_match(inst: &mut Instance, winner: Option<usize>) {
-    if let Some(g) = inst.resource_mut::<BridgeGame>() {
+    let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
         if g.state == BridgeMatchState::Ending {
             return;
         }
@@ -751,6 +1528,95 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         g.timer = g.settings.ending_time.max(1);
         let winners = winner.map(|w| g.bases[w].clone()).unwrap_or_default();
         cosmetics::on_win(inst, &winners);
+        g.reset_countdown = 0;
+        let score = g.score_line();
+        for (b, members) in g.bases.iter().enumerate() {
+            for &u in members {
+                if let Some(inv) = inst.inventory_mut(u) {
+                    inv.items.fill(ItemStack::EMPTY);
+                }
+                inst.set_game_mode_of(u, 2);
+                inst.set_allow_flight(u, true);
+                let finish = match winner {
+                    None => Finish::Draw,
+                    Some(w) if w == b => Finish::Victory,
+                    Some(_) => Finish::Defeat,
+                };
+                mg::finish_effect(inst, &g.messages, u, finish, &score);
+            }
+        }
+        let msg = match winner {
+            Some(w) => {
+                let names: Vec<&str> = g.bases[w].iter().filter_map(|&u| inst.player_name(u)).collect();
+                g.msg(
+                    "game.won",
+                    &[
+                        ("base", g.label(w)),
+                        ("names", Placeholder::Text(names.join(", "))),
+                        ("score", Placeholder::Text(score)),
+                    ],
+                )
+            }
+            None => g.msg("game.draw", &[("score", Placeholder::Text(score))]),
+        };
+        g.broadcast(inst, &msg);
+        record_match(inst, g);
+    });
+}
+
+/// One record: the winner 1, the others 2, a draw shares 1; everyone who started counts.
+fn record_match(inst: &Instance, g: &BridgeGame) {
+    let sides = (0..g.arena.bases.len())
+        .map(|b| {
+            let won = g.winner_base == Some(b);
+            let count = |map: &HashMap<Uuid, i32>, u: Uuid| i64::from(map.get(&u).copied().unwrap_or(0));
+            SideResult {
+                team: g.arena.bases[b].color.clone(),
+                placement: if won || g.winner_base.is_none() { 1 } else { 2 },
+                members: g
+                    .lineup
+                    .iter()
+                    .filter(|&(_, &base)| base == b)
+                    .map(|(&uuid, _)| MemberResult {
+                        uuid,
+                        won,
+                        coins: 0,
+                        counters: vec![
+                            ("games", CounterOp::Add, 1),
+                            (if won { "wins" } else { "losses" }, CounterOp::Add, 1),
+                            ("kills", CounterOp::Add, count(&g.kills, uuid)),
+                            ("deaths", CounterOp::Add, count(&g.deaths, uuid)),
+                            ("scored", CounterOp::Add, count(&g.scored, uuid)),
+                            ("xp", CounterOp::Add, g.xp.get(&uuid).copied().unwrap_or(0)),
+                        ],
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let before: Vec<(Uuid, i32)> = g
+        .everyone
+        .iter()
+        .map(|&u| (u, level(mg::stat(inst, u, "bridge", "xp"))))
+        .collect();
+    mg::record_outcome(
+        inst,
+        &Outcome {
+            match_id: g.match_id,
+            game: "bridge",
+            mode: format!("bridge:{}", g.arena.group()),
+            map: g.arena.id.clone(),
+            started_at_ms: g.started_at_ms,
+            data: serde_json::json!({ "arena": g.arena.id, "score": g.score_line() }),
+            sides,
+        },
+    );
+    for (u, before) in before {
+        let now = level(mg::stat(inst, u, "bridge", "xp"));
+        if now > before {
+            let msg = g.msg("game.level-up", &[("level", Placeholder::Text(now.to_string()))]);
+            inst.send_message(u, &msg);
+        }
     }
 }
 
@@ -1031,5 +1897,215 @@ mod tests {
         assert_eq!(g.reset_countdown, 0);
         assert_eq!(g.round, 1);
         assert!(inst.block_table().info(inst.block(cage_center)).is_air);
+    }
+
+    /// The named instance as a server boots it: real maps, rotation and the platform hub.
+    fn hub_instance(name: &str) -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
+        let messages =
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
+        let hub = meteus_hub::runtime::build(Arc::new(messages), [name].into_iter());
+        let mut services = meteus_sim::Services::default();
+        services.insert(hub.clone());
+        let lobby = sim_ctx().maps.template("lobby2").unwrap();
+        let inst = Instance::new_with_services(
+            sim_ctx(),
+            name,
+            lobby,
+            ([0.0, 64.0, 0.0], 0.0),
+            &setup(),
+            Arc::new(services),
+        );
+        (inst, hub)
+    }
+
+    fn game(inst: &Instance) -> &BridgeGame {
+        inst.resource::<BridgeGame>().unwrap()
+    }
+
+    fn leave(inst: &mut Instance, player: Uuid) {
+        inst.push_input(meteus_sim::InMsg::Disconnected { player });
+        inst.drain();
+    }
+
+    fn run_until(inst: &mut Instance, max_ticks: usize, done: impl Fn(&BridgeGame) -> bool) {
+        for _ in 0..max_ticks {
+            if done(game(inst)) {
+                return;
+            }
+            inst.tick();
+        }
+        panic!("not reached, still {:?}", game(inst).state);
+    }
+
+    fn click(inst: &mut Instance, player: Uuid, action: &str) {
+        let slot = inst
+            .menu_items(player)
+            .expect("an open menu")
+            .iter()
+            .position(|s| mg::item_action(s) == Some(action))
+            .unwrap_or_else(|| panic!("no `{action}` button"));
+        let mut ev = hk::InventoryClick {
+            player,
+            container: inst.menu_id(player).unwrap(),
+            slot: slot as i16,
+            button: 0,
+            click: mc_proto::packets::inventory::ClickType::Pickup,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(ev.cancelled);
+    }
+
+    fn jump_into(inst: &mut Instance, player: Uuid, base: usize) {
+        let p = game(inst).portals[base].center_block();
+        inst.fire(&mut hk::PlayerMove {
+            player,
+            from: inst.position(player).unwrap(),
+            to: [p.x as f64 + 0.5, p.y as f64 + 0.2, p.z as f64 + 0.5],
+            cancelled: false,
+        });
+    }
+
+    #[test]
+    fn two_full_matches_with_choices_goals_forfeit_and_records() {
+        let (mut inst, hub) = hub_instance("bridge");
+        let (a, b) = (Uuid::from_u128(81), Uuid::from_u128(82));
+        let mut maps = Vec::new();
+        for round in 1..=2i64 {
+            maps.push(game(&inst).arena.id.clone());
+            attach(&mut inst, a, "Alpha");
+            attach(&mut inst, b, "Beta");
+            run_until(&mut inst, 40, |g| g.state == BridgeMatchState::Starting);
+            leave(&mut inst, b);
+            run_until(&mut inst, 40, |g| g.state == BridgeMatchState::Waiting);
+            attach(&mut inst, b, "Beta");
+            run_until(&mut inst, 40, |g| g.state == BridgeMatchState::Starting);
+
+            // Alpha takes base 1; Beta finds it full. A level kit stays locked for a newcomer.
+            inst.execute_command(a, "bridge kit");
+            click(&mut inst, a, "kit:naked");
+            if round == 1 {
+                click(&mut inst, a, "kit:hardcore");
+            }
+            assert_eq!(game(&inst).kit_for(a).id, "naked");
+            open_bases(&mut inst, a);
+            click(&mut inst, a, "base:1");
+            open_bases(&mut inst, b);
+            click(&mut inst, b, "base:1");
+            assert_eq!(game(&inst).wanted_base.get(&b), None);
+
+            let cage = game(&inst).cages[0].unwrap();
+            let floor = inst.block(cage.center_block());
+            assert!(
+                !inst.block_table().info(floor).is_air,
+                "the cage stands on this map"
+            );
+            run_until(&mut inst, 15 * 20 + 40, |g| g.state == BridgeMatchState::Playing);
+            assert_eq!(
+                (game(&inst).base_of(a), game(&inst).base_of(b)),
+                (Some(1), Some(0))
+            );
+            assert!(inst.block_table().info(inst.block(cage.center_block())).is_air);
+
+            // A goal counts once, however many moves report the portal, and locks the cages again.
+            jump_into(&mut inst, a, 0);
+            jump_into(&mut inst, a, 0);
+            jump_into(&mut inst, b, 1);
+            assert_eq!(game(&inst).points, vec![0, 1]);
+            assert_eq!(inst.block(cage.center_block()), floor);
+            run_until(&mut inst, 6 * 20, |g| g.reset_countdown == 0);
+            // Neither their own portal nor a finished match scores.
+            jump_into(&mut inst, a, 1);
+            assert_eq!(game(&inst).points, vec![0, 1]);
+
+            if round == 1 {
+                for goal in 2..=5 {
+                    jump_into(&mut inst, a, 0);
+                    assert_eq!(game(&inst).points[1], goal);
+                    run_until(&mut inst, 6 * 20, |g| g.reset_countdown == 0);
+                }
+            } else {
+                // The opponent gives up: forfeit, and the loss is still theirs.
+                leave(&mut inst, b);
+            }
+            assert_eq!(game(&inst).state, BridgeMatchState::Ending);
+            assert_eq!(game(&inst).winner_base, Some(1));
+            {
+                let h = hub.lock();
+                assert_eq!(h.stat_counter(a, "bridge", "wins"), round);
+                assert_eq!(h.stat_counter(b, "bridge", "losses"), round);
+                assert_eq!(h.stat_counter(a, "bridge", "scored"), [5, 6][round as usize - 1]);
+                assert!(h.rating(a, "bridge:1v1") > h.rating(b, "bridge:1v1"));
+            }
+            run_until(&mut inst, 10 * 20 + 40, |g| g.state == BridgeMatchState::Waiting);
+            leave(&mut inst, a);
+            if round == 1 {
+                leave(&mut inst, b);
+            }
+            for _ in 0..20 {
+                inst.tick();
+            }
+        }
+        assert_ne!(maps[0], maps[1]);
+    }
+
+    #[test]
+    fn spectators_teammates_and_own_arrows_do_no_damage_and_a_tie_is_a_draw() {
+        let (mut inst, hub) = hub_instance("bridge");
+        let ids: Vec<Uuid> = (91..94).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["A", "B", "Watcher"]) {
+            attach(&mut inst, *u, n);
+        }
+        assert_eq!(
+            inst.game_mode(ids[2]),
+            Some(3),
+            "the third player only watches a 1v1"
+        );
+        inst.resource_scope(|inst, g: &mut BridgeGame| g.start_now(inst));
+        let hit = |inst: &mut Instance, attacker| {
+            let mut ev = hk::EntityDamage {
+                victim: ids[0],
+                attacker: Some(attacker),
+                damage_type: "minecraft:arrow".into(),
+                damage: 1.0,
+                final_damage: 1.0,
+                cancelled: false,
+            };
+            inst.fire(&mut ev);
+            !ev.cancelled
+        };
+        assert!(!hit(&mut inst, ids[2]));
+        assert!(!hit(&mut inst, ids[0]));
+        assert!(hit(&mut inst, ids[1]));
+        inst.resource_mut::<BridgeGame>().unwrap().timer = 1;
+        run_until(&mut inst, 40, |g| g.state == BridgeMatchState::Ending);
+        assert_eq!(game(&inst).winner_base, None);
+        let h = hub.lock();
+        assert_eq!(h.rating(ids[0], "bridge:1v1"), 1000);
+        assert_eq!(h.stat_counter(ids[0], "bridge", "wins"), 0);
+        assert_eq!(h.stat_counter(ids[2], "bridge", "games"), 0);
+    }
+
+    #[test]
+    fn every_arena_has_its_portals_cages_and_spawns_on_its_map() {
+        for name in ["bridge", "bridge-2v2", "bridge-4v4"] {
+            let (mut inst, _hub) = hub_instance(name);
+            let arenas: Vec<BridgeArena> = game(&inst)
+                .arenas
+                .values()
+                .filter(|a| a.group() == game(&inst).arena.group())
+                .cloned()
+                .collect();
+            assert_eq!(arenas.len(), 4);
+            for arena in arenas {
+                inst.use_map(&arena.world).unwrap();
+                for base in &arena.bases {
+                    let cage = BridgeBox::from_corners(base.cage.as_ref().unwrap()).center_block();
+                    let air = inst.block_table().info(inst.block(cage)).is_air;
+                    assert!(!air, "{}: no cage floor at {cage:?}", arena.id);
+                }
+            }
+        }
     }
 }

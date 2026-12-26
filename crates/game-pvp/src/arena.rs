@@ -91,8 +91,8 @@ pub trait Arena: Send + 'static {
         };
         if let (Some(k), Some(streak)) = (killer, streak) {
             let mut hub = ctx.hub.lock();
-            hub.stat_counter(k, "pvp", "kills", CounterOp::Add, 1);
-            hub.stat_counter(k, "pvp", "best_streak", CounterOp::Max, streak);
+            hub.add_stat(k, "pvp", "kills", CounterOp::Add, 1);
+            hub.add_stat(k, "pvp", "best_streak", CounterOp::Max, streak);
         }
         let name = inst.player_name(victim).unwrap_or("플레이어").to_owned();
         let line = if let Some(k) = killer {

@@ -15,6 +15,31 @@ fn off(p: BlockPos, d: [i32; 3]) -> BlockPos {
 }
 
 impl Instance {
+    /// The block a player looks at within reach and the empty side in front of it (where a bucket
+    /// would pick up and pour), or `None` for the air.
+    pub fn look_target(&self, u: uuid::Uuid, fluids: bool) -> Option<(BlockPos, BlockPos)> {
+        let hit = self.look_hit(self.index(u)?, fluids)?;
+        Some((hit.pos, off(hit.pos, SIDES[hit.face as usize])))
+    }
+
+    fn look_hit(&self, i: usize, fluids: bool) -> Option<physics::RayHit> {
+        let p = &self.players[i];
+        let eye = [p.pos[0], p.pos[1] + p.eye_height(), p.pos[2]];
+        let range = p.living.attrs.value(self.globals.attrs.block_interaction_range);
+        let (y, x) = (p.yaw.to_radians(), p.pitch.to_radians());
+        let dir = [
+            (-y.sin() * x.cos()) as f64,
+            (-x.sin()) as f64,
+            (y.cos() * x.cos()) as f64,
+        ];
+        let end = [
+            eye[0] + dir[0] * range,
+            eye[1] + dir[1] * range,
+            eye[2] + dir[2] * range,
+        ];
+        physics::clip_outline(&self.world, &self.maps.blocks, eye, end, fluids)
+    }
+
     /// `BucketItem.use` on `use_item`. Returns true if the held item was a bucket.
     pub(super) fn use_bucket(&mut self, i: usize, hand: i32) -> bool {
         let g = self.globals.clone();
@@ -34,23 +59,9 @@ impl Instance {
             "minecraft:lava_bucket" => Some(true),
             _ => return false,
         };
-        let eye = [p.pos[0], p.pos[1] + p.eye_height(), p.pos[2]];
-        let range = p.living.attrs.value(g.attrs.block_interaction_range);
-        let (y, x) = (p.yaw.to_radians(), p.pitch.to_radians());
-        let dir = [
-            (-y.sin() * x.cos()) as f64,
-            (-x.sin()) as f64,
-            (y.cos() * x.cos()) as f64,
-        ];
-        let end = [
-            eye[0] + dir[0] * range,
-            eye[1] + dir[1] * range,
-            eye[2] + dir[2] * range,
-        ];
         let creative = p.game_mode == 1;
         let uuid = p.uuid();
-        let Some(hit) = physics::clip_outline(&self.world, &self.maps.blocks, eye, end, content.is_none())
-        else {
+        let Some(hit) = self.look_hit(i, content.is_none()) else {
             return true;
         };
         if self.restricted(i) || !self.in_world_border(hit.pos) || !self.guard.block_action(uuid, hit.pos) {
