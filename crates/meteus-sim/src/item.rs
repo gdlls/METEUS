@@ -233,6 +233,25 @@ impl ItemStack {
         self.item == ItemId::AIR || self.count <= 0
     }
 
+    /// Drops patch entries equal to the item's default component, as
+    /// `PatchedDataComponentMap.set` does: a repair cost or damage of 0 set by a workstation
+    /// must not keep the item from stacking or make every click of it look desynchronized.
+    pub fn without_defaults(mut self, t: &ItemTable) -> Self {
+        if self.is_empty() {
+            return self;
+        }
+        let info = t.info(self.item);
+        self.comps.retain(|c| match c {
+            Comp::RepairCost(n) => *n != 0,
+            Comp::Damage(n) => *n != 0 || info.max_damage <= 0,
+            Comp::MaxDamage(n) => *n != info.max_damage,
+            Comp::MaxStackSize(n) => *n != info.max_stack_size,
+            Comp::Enchantments(l) | Comp::StoredEnchantments(l) => !l.is_empty(),
+            _ => true,
+        });
+        self
+    }
+
     /// Removes a component from the patch.
     pub fn remove(&mut self, k: CompKind) {
         self.comps.retain(|c| c.kind() != k);
@@ -1381,6 +1400,25 @@ mod tests {
         assert_eq!(ip.decode_plain(&plain("stone", 64)).map(|s| s.count), Some(64));
         assert!(ip.decode_plain(&plain("diamond_sword", 2)).is_none());
         assert!(ip.decode_plain(&plain("diamond_sword", 1)).is_some());
+    }
+
+    #[test]
+    fn default_components_leave_the_patch() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let t = ItemTable::load(&data).unwrap();
+        let book = ItemStack::new(t.get("book").unwrap(), 1);
+        assert_eq!(book.clone().with(Comp::RepairCost(0)).without_defaults(&t), book);
+        let pick = ItemStack::new(t.get("diamond_pickaxe").unwrap(), 1);
+        let max = pick.max_damage(&t);
+        let worn = pick
+            .clone()
+            .with(Comp::MaxDamage(max))
+            .with(Comp::Damage(3))
+            .with(Comp::RepairCost(1));
+        assert_eq!(
+            worn.without_defaults(&t),
+            pick.with(Comp::Damage(3)).with(Comp::RepairCost(1))
+        );
     }
 
     #[test]

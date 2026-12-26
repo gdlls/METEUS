@@ -700,10 +700,15 @@ impl Menu {
         }
         let cur = self.get(cx.inv, i).clone();
         let allow_modification = self.may_place(i, &cur, cx.items);
-        let n = count.min(decrement);
-        if !allow_modification && n < cur.count {
+        if !allow_modification && decrement < cur.count {
             return None;
         }
+        // `ResultContainer.removeItem` hands out the whole stack whatever the amount.
+        let n = if self.is_result(i) || self.is_station_output(i) {
+            cur.count
+        } else {
+            count.min(decrement)
+        };
         let mut cur = cur;
         let taken = cur.split(n);
         if taken.is_empty() {
@@ -1268,6 +1273,7 @@ impl Menu {
                             && self.can_quick_replace(cx, Some(j), &carried, true)
                             && self.may_pickup(j, cx)
                             && !self.is_result(j)
+                            && !(self.kind == MenuKind::Smithing && self.is_station_output(j))
                             && (pass != 0 || cur.count != cur.max_stack_size(cx.items))
                         {
                             let room = carried.max_stack_size(cx.items) - carried.count;
@@ -1674,6 +1680,133 @@ mod tests {
         };
         r.send(&c3);
         assert!(matches!(r.out.last(), Some(Sync::Content { .. })));
+    }
+
+    #[test]
+    fn right_click_takes_half_of_a_furnace_result_and_all_of_a_crafting_result() {
+        let mut r = Rig::new();
+        r.menu = Menu::new(1, MenuKind::Furnace(CookKind::Smelting), true);
+        r.menu.boxed[2] = stack("iron_ingot", 9);
+        r.click(2, 1, ClickType::Pickup);
+        assert_eq!((r.menu.carried.count, r.at(2).count), (5, 4));
+        // The rest fits on the cursor; a stack that does not fit whole stays.
+        r.click(2, 0, ClickType::Pickup);
+        assert_eq!((r.menu.carried.count, r.at(2).count), (9, 0));
+        r.menu.carried.count = 60;
+        r.menu.boxed[2] = stack("iron_ingot", 9);
+        r.click(2, 0, ClickType::Pickup);
+        assert_eq!((r.menu.carried.count, r.at(2).count), (60, 9));
+        // Q throws one.
+        r.menu.carried = ItemStack::EMPTY;
+        r.click(2, 0, ClickType::Throw);
+        assert_eq!((r.drops[0].count, r.at(2).count), (1, 8));
+
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let recipes = Arc::new(Recipes::load(&data, &env().t).unwrap());
+        for click in [ClickType::Pickup, ClickType::Throw] {
+            let mut r = Rig::new();
+            r.menu = Menu::new(0, MenuKind::Player, true).with_recipes(recipes.clone());
+            r.menu.set_slot(&mut r.inv, 1, stack("oak_log", 2));
+            assert_eq!(r.at(0).count, 4);
+            let button = i8::from(click == ClickType::Pickup);
+            r.click(0, button, click);
+            let got = if click == ClickType::Pickup {
+                r.menu.carried.count
+            } else {
+                r.drops.iter().map(|s| s.count).sum()
+            };
+            assert_eq!((got, r.at(1).count, r.at(0).count), (4, 1, 4), "{click:?}");
+        }
+    }
+
+    /// Random clicks of every kind neither create nor destroy items.
+    #[test]
+    fn random_clicks_conserve_items() {
+        let mut rng = mc_types::JavaRandom::new(7);
+        for kind in [
+            MenuKind::Player,
+            MenuKind::Chest { rows: 3 },
+            MenuKind::ShulkerBox,
+            MenuKind::Crafting,
+            MenuKind::Furnace(CookKind::Smelting),
+            MenuKind::Enchantment,
+            MenuKind::Anvil,
+            MenuKind::Grindstone,
+            MenuKind::Smithing,
+        ] {
+            let mut r = Rig::new();
+            r.menu = Menu::new(0, kind, true);
+            for (k, (name, n)) in [
+                ("stone", 64),
+                ("stone", 33),
+                ("ender_pearl", 16),
+                ("ender_pearl", 5),
+                ("diamond_helmet", 1),
+                ("shield", 1),
+                ("shulker_box", 1),
+                ("lapis_lazuli", 40),
+                ("coal", 64),
+                ("lava_bucket", 1),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                r.inv.items[k * 3] = stack(name, n);
+            }
+            let total = |r: &Rig| {
+                let mut m = std::collections::BTreeMap::new();
+                let grid = r.menu.peek_transient();
+                let boxed: &[ItemStack] = match kind {
+                    // `peek_transient` lists the workstation inputs already.
+                    MenuKind::Chest { .. } | MenuKind::ShulkerBox | MenuKind::Furnace(_) => &r.menu.boxed,
+                    _ => &[],
+                };
+                for s in r.inv.items.iter().chain(&r.drops).chain(&grid).chain(boxed) {
+                    if !s.is_empty() {
+                        assert!(s.count <= s.max_stack_size(&env().t), "{s:?}");
+                        *m.entry(s.item.0).or_insert(0) += s.count;
+                    }
+                }
+                m
+            };
+            let before = total(&r);
+            let n = r.menu.slot_count() as i32;
+            for step in 0..20_000 {
+                let slot = match rng.next_int_bounded(12) {
+                    0 => CLICKED_OUTSIDE,
+                    1 => -1,
+                    _ => rng.next_int_bounded(n) as i16,
+                };
+                let (button, click) = match rng.next_int_bounded(8) {
+                    0 | 1 => (rng.next_int_bounded(2), ClickType::Pickup),
+                    2 => (rng.next_int_bounded(2), ClickType::QuickMove),
+                    3 => (
+                        [0, 1, 2, 5, 8, 40, 41, -1][rng.next_int_bounded(8) as usize],
+                        ClickType::Swap,
+                    ),
+                    4 => (2, ClickType::Clone),
+                    5 if step % 40 == 0 => (rng.next_int_bounded(2), ClickType::Throw),
+                    5 | 6 => (rng.next_int_bounded(11), ClickType::QuickCraft),
+                    _ => (rng.next_int_bounded(2), ClickType::PickupAll),
+                };
+                r.click(slot, button as i8, click);
+                r.out.clear();
+                assert_eq!(
+                    total(&r),
+                    before,
+                    "{kind:?} step {step}: {slot} {button} {click:?}"
+                );
+                // Thrown stacks come back so the run does not dry out.
+                if step % 50 == 0 {
+                    for mut s in std::mem::take(&mut r.drops) {
+                        r.inv.add(&mut s, &env().t);
+                        if !s.is_empty() {
+                            r.drops.push(s);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
