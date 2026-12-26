@@ -233,6 +233,11 @@ impl MapStore {
             .filter(|&s| leaf_blocks.contains(&(blocks.info(BlockState(s)).block as i32)))
             .collect();
 
+        let fluids: Arc<Vec<bool>> = Arc::new(
+            (0..blocks.state_count())
+                .map(|s| blocks.info(BlockState(s as u16)).fluid.is_some())
+                .collect(),
+        );
         let mut tables = HashMap::new();
         for v in ProtocolVersion::ALL {
             let vd = VersionData::load(data_dir, v.number()).map_err(|e| e.to_string())?;
@@ -266,6 +271,8 @@ impl MapStore {
                         biome_remap,
                         biome_global_bits: ceil_log2(their.entries.len()),
                         no_data_length: v >= ProtocolVersion::V770,
+                        fluids: (v >= ProtocolVersion::V775).then(|| fluids.clone()),
+                        block_biomes: v >= ProtocolVersion::V778,
                     },
                     block_entity_types,
                 },

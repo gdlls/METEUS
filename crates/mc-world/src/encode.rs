@@ -3,6 +3,7 @@
 use crate::chunk::{Chunk, Dimension, LightArray};
 use crate::palette::{Container, ceil_log2, pack_into, packed_index};
 use mc_data::blocks::{BlockState, BlockTable};
+use std::sync::Arc;
 
 /// Minimal wire writers (kept here so the world layer does not depend on `mc-proto`).
 trait Wire {
@@ -32,9 +33,9 @@ impl Wire for Vec<u8> {
     }
 }
 
-/// Id translation from the server's (1.21.11) ids to one protocol's ids.
+/// Id translation from the server's (26.4.1) ids to one protocol's ids.
 pub struct ProtocolTables {
-    /// 1.21.11 block state id -> target id (`None` = identity).
+    /// Server block state id -> target id (`None` = identity).
     pub block_remap: Option<Vec<u16>>,
     /// Bits of the target protocol's global block palette.
     pub block_global_bits: u32,
@@ -43,6 +44,10 @@ pub struct ProtocolTables {
     pub biome_global_bits: u32,
     /// 1.21.5+: no long-array length prefix in paletted containers.
     pub no_data_length: bool,
+    /// 26.1+: sections also count their states with a fluid. Per server state id.
+    pub fluids: Option<Arc<Vec<bool>>>,
+    /// 26.4+: biomes per block instead of per 4x4x4 cell.
+    pub block_biomes: bool,
 }
 
 impl ProtocolTables {
@@ -59,7 +64,7 @@ impl ProtocolTables {
 
 /// Writes one container in the wire format. Block containers use linear palettes up to
 /// 4 bits, hash palettes up to 8 bits, then global ids (vanilla `Strategy`); biome
-/// containers use linear palettes up to 3 bits, then global ids.
+/// containers use linear palettes up to 3 bits (8 with biomes per block), then global ids.
 fn write_container(out: &mut Vec<u8>, c: &Container, count: usize, blocks: bool, t: &ProtocolTables) {
     let map = |v: u16| if blocks { t.block(v) } else { t.biome(v) };
     let data_len = |out: &mut Vec<u8>, n: usize| {
@@ -81,7 +86,7 @@ fn write_container(out: &mut Vec<u8>, c: &Container, count: usize, blocks: bool,
                 } else {
                     (false, t.block_global_bits)
                 }
-            } else if need <= 3 {
+            } else if need <= if t.block_biomes { 8 } else { 3 } {
                 (true, need.max(1))
             } else {
                 (false, t.biome_global_bits)
@@ -113,13 +118,55 @@ fn write_container(out: &mut Vec<u8>, c: &Container, count: usize, blocks: bool,
     }
 }
 
+/// How many blocks of a section hold a fluid.
+fn fluid_count(blocks: &Container, fluids: &[bool]) -> u16 {
+    let is_fluid = |v: u16| fluids.get(v as usize).copied().unwrap_or(false);
+    match blocks {
+        Container::Single(v) => is_fluid(*v) as u16 * 4096,
+        Container::Packed { palette, bits, data } => {
+            let wet: Vec<bool> = palette.iter().map(|&v| is_fluid(v)).collect();
+            if !wet.contains(&true) {
+                return 0;
+            }
+            (0..4096).filter(|&i| wet[packed_index(*bits, data, i)]).count() as u16
+        }
+    }
+}
+
+/// Repeats every biome cell for its 4x4x4 blocks.
+fn biomes_per_block(cells: &Container) -> Container {
+    let Container::Packed { palette, bits, data } = cells else {
+        return cells.clone();
+    };
+    let of_cell: [u16; 64] = std::array::from_fn(|i| packed_index(*bits, data, i) as u16);
+    let of_block: Vec<u16> = (0..4096)
+        .map(|i| {
+            let (x, z, y) = (i & 15, i >> 4 & 15, i >> 8);
+            of_cell[(y >> 2) << 4 | (z >> 2) << 2 | x >> 2]
+        })
+        .collect();
+    let bits = ceil_log2(palette.len()).max(1);
+    Container::Packed {
+        palette: palette.clone(),
+        bits: bits as u8,
+        data: pack_into(&of_block, bits),
+    }
+}
+
 /// The section bytes of a chunk packet.
 pub fn encode_sections(chunk: &Chunk, t: &ProtocolTables) -> Vec<u8> {
     let mut out = Vec::with_capacity(chunk.sections.len() * 64);
     for s in &chunk.sections {
         out.put_i16(s.non_air as i16);
+        if let Some(fluids) = &t.fluids {
+            out.put_i16(fluid_count(&s.blocks, fluids) as i16);
+        }
         write_container(&mut out, &s.blocks, 4096, true, t);
-        write_container(&mut out, &s.biomes, 64, false, t);
+        if t.block_biomes {
+            write_container(&mut out, &biomes_per_block(&s.biomes), 4096, false, t);
+        } else {
+            write_container(&mut out, &s.biomes, 64, false, t);
+        }
     }
     out
 }

@@ -68,14 +68,14 @@ fn read_container(b: &mut &[u8], count: usize, blocks: bool, t: &ProtocolTables)
     } as u8;
     let palette = if bits == 0 {
         vec![varint(b) as u16]
-    } else if bits == global {
+    } else if bits == global && (blocks || !t.block_biomes) {
         Vec::new()
     } else {
         assert!(
             if blocks {
                 (4..=8).contains(&bits)
             } else {
-                bits <= 3
+                bits <= if t.block_biomes { 8 } else { 3 }
             },
             "{bits}"
         );
@@ -112,7 +112,7 @@ fn read_container(b: &mut &[u8], count: usize, blocks: bool, t: &ProtocolTables)
 #[test]
 fn encoded_sections_decode_to_the_same_blocks_at_every_width() {
     let mut rng = Rng(3);
-    for no_data_length in [false, true] {
+    for (no_data_length, v26) in [(false, false), (true, false), (true, true)] {
         for remapped in [false, true] {
             let t = ProtocolTables {
                 block_remap: remapped.then(|| (0..30_000).map(|v| v / 3).collect()),
@@ -120,6 +120,8 @@ fn encoded_sections_decode_to_the_same_blocks_at_every_width() {
                 biome_remap: (0..64).rev().collect(),
                 biome_global_bits: 6,
                 no_data_length,
+                fluids: v26.then(|| Arc::new((0..30_000).map(|v| v % 14 == 7).collect())),
+                block_biomes: v26,
             };
             for (kinds, bits) in [
                 (1, 0),
@@ -158,6 +160,11 @@ fn encoded_sections_decode_to_the_same_blocks_at_every_width() {
                     let mut b = &out[..];
                     assert_eq!(&b[..2], 1234i16.to_be_bytes());
                     b = &b[2..];
+                    if v26 {
+                        let wet = values.iter().filter(|v| **v % 14 == 7).count() as i16;
+                        assert_eq!(&b[..2], wet.to_be_bytes());
+                        b = &b[2..];
+                    }
                     let (wire_bits, got) = read_container(&mut b, 4096, true, &t);
                     assert_eq!(wire_bits, bits, "{kinds} kinds");
                     let want: Vec<u16> = values
@@ -165,8 +172,19 @@ fn encoded_sections_decode_to_the_same_blocks_at_every_width() {
                         .map(|v| t.block_remap.as_ref().map_or(*v, |r| r[*v as usize]))
                         .collect();
                     assert_eq!(got, want, "{kinds} kinds");
-                    let (_, got) = read_container(&mut b, 64, false, &t);
-                    let want: Vec<u16> = biome.iter().map(|v| t.biome_remap[*v as usize]).collect();
+                    let n = if v26 { 4096 } else { 64 };
+                    let (_, got) = read_container(&mut b, n, false, &t);
+                    let want: Vec<u16> = (0..n)
+                        .map(|i| {
+                            // Blocks count x, z, y; cells of 4x4x4 blocks do the same.
+                            let cell = if v26 {
+                                (i / 1024) * 16 + (i / 64 % 4) * 4 + i / 4 % 4
+                            } else {
+                                i
+                            };
+                            t.biome_remap[biome[cell] as usize]
+                        })
+                        .collect();
                     assert_eq!(got, want, "{biomes} biomes");
                     assert!(b.is_empty());
                 }

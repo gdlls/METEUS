@@ -9,6 +9,7 @@ use mc_world::light::{LightTable, light_template};
 use mc_world::raw::BlockStateName;
 use mc_world::{anvil, schem, slime};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 struct Rng(u64);
 
@@ -57,6 +58,8 @@ fn tables() -> ProtocolTables {
         biome_remap: vec![0],
         biome_global_bits: 7,
         no_data_length: true,
+        fluids: Some(Arc::new(vec![true; 100])),
+        block_biomes: true,
     }
 }
 
