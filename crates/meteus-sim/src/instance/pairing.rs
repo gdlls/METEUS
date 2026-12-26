@@ -4,7 +4,10 @@
 //! made 64 targets at a time with bit sets, and only pairs that changed are looked at one by
 //! one.
 
+use super::changes::frame;
 use super::*;
+use meteus_net::{FrameRun, OutItem};
+use std::ops::Range;
 
 const PLAYER_RANGE: i32 = 128; // spigot entity-tracking-range.players
 
@@ -22,9 +25,24 @@ pub(super) struct PairBuffers {
     standing: Vec<u64>,
     /// Targets the current viewer should track.
     want: Vec<u64>,
-    /// The packets that show a target (spawn, metadata, equipment), encoded once per
-    /// protocol while a tick pairs: a player who joins is shown to everyone at once.
-    shown: FastMap<usize, [VersionBodies; 3]>,
+    groups: Vec<Group>,
+    /// Viewers with changes: slot, group, and where their part of `ranges` starts.
+    viewers: Vec<(usize, usize, usize)>,
+    ranges: Vec<Range<usize>>,
+    items: Vec<OutItem>,
+    scratch: Vec<u8>,
+}
+
+/// The packets that show and hide targets for one protocol and framing, encoded when the
+/// first viewer needs them: a player who joins is shown to everyone at once, and a whole
+/// arena to each of its players.
+struct Group {
+    version: ProtocolVersion,
+    run: FrameRun,
+    /// Per target slot (empty = not encoded yet).
+    show: Vec<Range<usize>>,
+    hide: Vec<Range<usize>>,
+    used: bool,
 }
 
 impl PairBuffers {
@@ -110,54 +128,116 @@ impl Instance {
         b.fill(&self.players, words);
         for vi in 0..self.players.len() {
             b.decide(vi, &self.players[vi], &self.players, r * r);
-            for w in 0..words {
-                let tracked = self.players[vi].tracks.words.get(w).copied().unwrap_or(0);
-                let mut changed = b.want[w] ^ tracked;
-                while changed != 0 {
-                    let bit = changed.trailing_zeros();
-                    changed &= changed - 1;
-                    let t = w * 64 + bit as usize;
-                    if tracked >> bit & 1 == 0 {
-                        self.start_tracking(vi, t, b.shown.entry(t).or_default());
-                    } else {
-                        self.stop_tracking(vi, t);
-                    }
-                }
+            let tracks = &self.players[vi].tracks;
+            let tracked = |w: usize| tracks.words.get(w).copied().unwrap_or(0);
+            if (0..words).any(|w| b.want[w] != tracked(w)) {
+                self.pair_viewer(vi, &mut b);
             }
         }
-        if !b.shown.is_empty() {
-            b.shown = FastMap::default();
+        if !b.viewers.is_empty() {
+            self.send_pairing(&mut b);
         }
         self.pairs = b;
     }
 
-    fn start_tracking(&mut self, vi: usize, t: usize, shown: &mut [VersionBodies; 3]) {
-        let (viewer, target) = (&self.players[vi], &self.players[t]);
-        let v = viewer.carry.version;
-        let [add, data, equipment] = shown;
-        let bodies = [
-            add.get_with(v, || self.add_entity_for(target, v)),
-            Self::player_data(target, v).and_then(|d| data.get_with(v, || d)),
-            equipment.get_with(v, || SetEquipment {
-                entity_id: target.carry.entity_id,
-                slots: self.player_equipment_slots(target, v),
-            }),
-        ];
-        for body in bodies.into_iter().flatten() {
-            viewer.carry.tx.send_body_shared(body);
+    /// Updates who `vi` tracks to `want` and notes the packets that say so.
+    fn pair_viewer(&mut self, vi: usize, b: &mut PairBuffers) {
+        let n = self.players.len();
+        let carry = &self.players[vi].carry;
+        let (version, format, uuid) = (carry.version, carry.tx.format(), carry.profile.id);
+        let known = b
+            .groups
+            .iter()
+            .position(|g| g.version == version && g.run.format() == format);
+        let gi = known.unwrap_or_else(|| {
+            b.groups.push(Group {
+                version,
+                run: FrameRun::new(format),
+                show: Vec::new(),
+                hide: Vec::new(),
+                used: false,
+            });
+            b.groups.len() - 1
+        });
+        let g = &mut b.groups[gi];
+        if !std::mem::replace(&mut g.used, true) {
+            g.run.restart();
+            for ranges in [&mut g.show, &mut g.hide] {
+                ranges.clear();
+                ranges.resize(n, 0..0);
+            }
         }
-        let uuid = viewer.uuid();
-        self.players[t].seen_slots.insert(vi);
-        self.players[t].seen_by.insert(uuid);
-        self.players[vi].tracks.insert(t);
+        let first = b.ranges.len();
+        b.viewers.push((vi, gi, first));
+        for w in 0..b.want.len() {
+            let tracked = self.players[vi].tracks.words.get(w).copied().unwrap_or(0);
+            let mut changed = b.want[w] ^ tracked;
+            while changed != 0 {
+                let bit = changed.trailing_zeros();
+                changed &= changed - 1;
+                let t = w * 64 + bit as usize;
+                let range = if tracked >> bit & 1 == 0 {
+                    if g.show[t].is_empty() {
+                        g.show[t] = self.encode_show(t, &mut g.run, version, &mut b.scratch);
+                    }
+                    self.players[t].seen_slots.insert(vi);
+                    self.players[t].seen_by.insert(uuid);
+                    self.players[vi].tracks.insert(t);
+                    g.show[t].clone()
+                } else {
+                    if g.hide[t].is_empty() {
+                        let from = g.run.position();
+                        let gone = RemoveEntities(vec![self.players[t].carry.entity_id]);
+                        frame(&mut g.run, &mut b.scratch, version, &gone);
+                        g.hide[t] = from..g.run.position();
+                    }
+                    self.players[t].seen_slots.remove(vi);
+                    self.players[t].seen_by.remove(&uuid);
+                    self.players[vi].tracks.remove(t);
+                    g.hide[t].clone()
+                };
+                match b.ranges[first..].last_mut() {
+                    Some(last) if last.end == range.start => last.end = range.end,
+                    _ => b.ranges.push(range),
+                }
+            }
+        }
     }
 
-    fn stop_tracking(&mut self, vi: usize, t: usize) {
-        let viewer = &self.players[vi];
-        viewer.send(&RemoveEntities(vec![self.players[t].carry.entity_id]));
-        let uuid = viewer.uuid();
-        self.players[t].seen_slots.remove(vi);
-        self.players[t].seen_by.remove(&uuid);
-        self.players[vi].tracks.remove(t);
+    /// Spawn, metadata and equipment of player `t`.
+    fn encode_show(
+        &self,
+        t: usize,
+        run: &mut FrameRun,
+        v: ProtocolVersion,
+        scratch: &mut Vec<u8>,
+    ) -> Range<usize> {
+        let target = &self.players[t];
+        let from = run.position();
+        frame(run, scratch, v, &self.add_entity_for(target, v));
+        if let Some(data) = Self::player_data(target, v) {
+            frame(run, scratch, v, &data);
+        }
+        let equipment = SetEquipment {
+            entity_id: target.carry.entity_id,
+            slots: self.player_equipment_slots(target, v),
+        };
+        frame(run, scratch, v, &equipment);
+        from..run.position()
+    }
+
+    fn send_pairing(&self, b: &mut PairBuffers) {
+        let mut end = b.ranges.len();
+        for (vi, gi, first) in b.viewers.drain(..).rev() {
+            let bytes = b.groups[gi].run.bytes();
+            let ranges = b.ranges[first..end].iter().cloned();
+            b.items.extend(ranges.map(|r| OutItem::Frames(bytes.clone(), r)));
+            self.players[vi].carry.tx.send_items(&mut b.items);
+            end = first;
+        }
+        b.ranges.clear();
+        for g in &mut b.groups {
+            g.used = false;
+        }
     }
 }

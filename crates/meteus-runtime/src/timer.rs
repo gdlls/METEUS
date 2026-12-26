@@ -18,17 +18,30 @@ pub fn enable_high_resolution_timers() {
     }
 }
 
-/// Sleeps until `deadline`: OS sleep for most of it, then a short spin (~200 µs).
+/// How late an OS sleep may end: with 1 ms timers on Windows about that, elsewhere the timer
+/// slack (50 µs on Linux) and the wake-up.
+const OVERSLEEP: Duration = if cfg!(windows) {
+    Duration::from_millis(1)
+} else {
+    Duration::from_micros(80)
+};
+
+/// Sleeps until `deadline`: OS sleep for most of it, then a short spin. The part that is not
+/// slept costs CPU for every tick of every instance, so it is only as long as the OS needs.
 pub fn sleep_until(deadline: Instant) {
-    const SPIN: Duration = Duration::from_micros(200);
+    const SPIN: Duration = if cfg!(windows) {
+        Duration::from_micros(200)
+    } else {
+        Duration::from_micros(20)
+    };
     loop {
         let now = Instant::now();
         if now >= deadline {
             return;
         }
         let left = deadline - now;
-        if left > SPIN + Duration::from_millis(1) {
-            std::thread::sleep(left - SPIN - Duration::from_millis(1));
+        if left > SPIN + OVERSLEEP {
+            std::thread::sleep(left - SPIN - OVERSLEEP);
         } else if left > SPIN {
             std::thread::yield_now();
         } else {

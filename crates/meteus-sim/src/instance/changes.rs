@@ -39,7 +39,8 @@ pub(super) struct ChangeBuffers {
     scratch: Vec<u8>,
 }
 
-fn frame<P: Packet>(run: &mut FrameRun, scratch: &mut Vec<u8>, v: ProtocolVersion, p: &P) {
+/// Encodes `p` and appends its frame to `run`.
+pub(super) fn frame<P: Packet>(run: &mut FrameRun, scratch: &mut Vec<u8>, v: ProtocolVersion, p: &P) {
     scratch.clear();
     match encode(p, v, scratch) {
         Ok(()) => run.push(scratch),
