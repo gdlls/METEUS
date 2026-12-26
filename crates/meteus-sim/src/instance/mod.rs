@@ -5,6 +5,7 @@ mod buckets;
 mod clouds;
 mod combat;
 mod containers;
+pub mod cosmetic;
 mod crossbows;
 mod dragon;
 mod drops;
@@ -370,6 +371,8 @@ struct Player {
     team: Option<String>,
     /// Hides worn armor from other viewers (BedWars invisibility).
     hide_armor: bool,
+    /// Items shown in empty armor slots (visual only, never in the inventory).
+    cosmetic_armor: Option<Box<cosmetic::CosmeticArmor>>,
     equipment_dirty: bool,
 }
 
@@ -852,7 +855,10 @@ impl Instance {
             if d2 > r2 {
                 continue;
             }
-            if let Some(&particle_id) = self.globals.ids[&o.carry.version].particles.get(name) {
+            let v = o.carry.version;
+            if let Some(&particle_id) = self.globals.ids[&v].particles.get(name)
+                && let Some(extra) = cosmetic::particle_options(name, 0xFF0000, v)
+            {
                 o.send(&LevelParticles {
                     override_limiter: long_distance,
                     always_show: long_distance,
@@ -861,7 +867,7 @@ impl Instance {
                     max_speed,
                     count,
                     particle_id,
-                    extra: Vec::new(),
+                    extra,
                 });
             }
         }
@@ -903,6 +909,19 @@ impl Instance {
                 entries: vec![Self::info_entry_for(p, false, o.carry.version)],
             });
         }
+    }
+
+    /// `isChatMessageIllegal`: `§` and control characters would style or forge chat lines; the
+    /// vanilla client cannot send them and the vanilla server disconnects.
+    fn illegal_text(&self, u: Uuid, text: &str) -> bool {
+        let illegal = text.chars().any(|c| c == '§' || c < ' ' || c == '\u{7f}');
+        if illegal {
+            self.kick_player(
+                u,
+                &mc_text::Component::text("허용되지 않는 문자가 포함되어 있습니다."),
+            );
+        }
+        illegal
     }
 
     /// Disconnects a player from the instance with a chat component reason.
@@ -1505,6 +1524,11 @@ impl Instance {
         let slot_item = |slot: u8, stack: &ItemStack| -> (u8, Option<WireStack>) {
             if target.hide_armor && slot >= 2 {
                 (slot, None)
+            } else if slot >= 2
+                && stack.is_empty()
+                && let Some(armor) = &target.cosmetic_armor
+            {
+                (slot, codec.encode(&armor[slot as usize - 2]))
             } else {
                 (slot, codec.encode(stack))
             }
@@ -1667,6 +1691,7 @@ impl Instance {
             list_display_name: None,
             team: None,
             hide_armor: false,
+            cosmetic_armor: None,
             equipment_dirty: false,
         };
         Self::send_abilities(&p);
@@ -2126,6 +2151,9 @@ impl Instance {
             }
             K::PlayServerboundChat => {
                 if let Ok(c) = decode::<Chat>(r, v) {
+                    if self.illegal_text(uuid, &c.message) {
+                        return;
+                    }
                     let mut ev = hk::Chat {
                         player: uuid,
                         message: c.message,
@@ -2144,6 +2172,9 @@ impl Instance {
             }
             K::PlayServerboundChatCommand => {
                 if let Ok(c) = decode::<ChatCommand>(r, v) {
+                    if self.illegal_text(uuid, &c.command) {
+                        return;
+                    }
                     self.command(i, &c.command);
                 }
             }
