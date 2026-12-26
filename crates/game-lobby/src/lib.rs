@@ -3471,6 +3471,12 @@ mod tests {
             })
             .into();
         assert_eq!(tools, ["play", "cosmetics", "lobby"]);
+        // The swap key: the tool comes back from the off hand.
+        inst.inventory_mut(p).unwrap().items.swap(4, OFFHAND);
+        return_swapped(&mut inst, p);
+        let inv = inst.inventory(p).unwrap();
+        assert_eq!(mg::item_action(&inv.items[4]), Some("cosmetics"));
+        assert!(inv.items[OFFHAND].is_empty());
         assert!(!inst.allow_flight(p));
         inst.fire(&mut PlayerMove {
             player: p,

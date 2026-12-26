@@ -124,3 +124,40 @@ async fn quitting_during_transfers_leaves_nobody_behind() {
     }
     server.sim.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_full_server_takes_staff_and_returning_players() {
+    use meteus_hub::rank_command::{self, RankActor};
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let mut cfg = ServerConfig::dev("127.0.0.1:0".parse().unwrap(), data, false);
+    cfg.instances = vec![("lobby-1".into(), Setup::dev())];
+    cfg.max_players = 1;
+    let server = start_embedded(cfg).await.unwrap();
+    let v = ProtocolVersion::LATEST;
+    let gone = async || {
+        while server.sim.online() != 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+
+    let mut staff = Client::join(server.addr, "Keeper", v).await.unwrap();
+    staff.collect(Duration::from_millis(300)).await.unwrap();
+    let hub = server
+        .sim
+        .services
+        .get::<meteus_hub::runtime::SharedHub>()
+        .unwrap();
+    let console = RankActor::Console(std::sync::Arc::new(|_| {}));
+    rank_command::run(&hub, &console, "Keeper moderator");
+    drop(staff);
+    gone().await;
+
+    let mut first = Client::join(server.addr, "First", v).await.unwrap();
+    first.collect(Duration::from_millis(300)).await.unwrap();
+    assert!(Client::join(server.addr, "Second", v).await.is_err(), "full");
+    // The same player again, whose old connection has not timed out yet.
+    let mut again = Client::join(server.addr, "First", v).await.unwrap();
+    again.collect(Duration::from_millis(300)).await.unwrap();
+    Client::join(server.addr, "Keeper", v).await.unwrap();
+    server.sim.shutdown();
+}
