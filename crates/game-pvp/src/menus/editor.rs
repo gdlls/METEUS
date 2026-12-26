@@ -867,12 +867,8 @@ pub(super) fn renamed(inst: &mut Instance, p: Uuid, text: Option<&str>) {
     if let Some(item) = editing_mut(inst, p).and_then(Editing::target_mut) {
         match text.map(str::trim) {
             Some("reset" | "초기화") => item.name = None,
-            Some(text) => {
-                if !item.rename(text) {
-                    say(inst, p, "editor.bad-name", &[]);
-                }
-            }
-            None => {}
+            Some(text) if !item.rename(text) => say(inst, p, "editor.bad-name", &[]),
+            _ => {}
         }
         open(inst, p, Page::Editor(Room::Item));
     }

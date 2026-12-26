@@ -119,7 +119,7 @@ impl HubService {
         Ok(previous)
     }
 
-    fn rank_label(&self, rank: Rank) -> Placeholder {
+    pub(crate) fn rank_label(&self, rank: Rank) -> Placeholder {
         let style = if rank == Rank::Default {
             "<gray>일반</gray>"
         } else {

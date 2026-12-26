@@ -116,8 +116,8 @@ struct Transfer {
 pub(crate) enum Cue {
     Bar(Component),
     Title {
-        title: Component,
-        subtitle: Component,
+        title: Box<Component>,
+        subtitle: Box<Component>,
         ticks: (i32, i32, i32),
     },
     Sound(&'static str, f32, f32),
@@ -802,8 +802,8 @@ impl PvpNetwork {
         self.cue(
             p,
             Cue::Title {
-                title: h.messages.get_in(TEXTS, "ranked.found-title", &[]),
-                subtitle: h.messages.get_in(TEXTS, "ranked.found-subtitle", &args),
+                title: Box::new(h.messages.get_in(TEXTS, "ranked.found-title", &[])),
+                subtitle: Box::new(h.messages.get_in(TEXTS, "ranked.found-subtitle", &args)),
                 ticks: (4, 32, 10),
             },
         );
@@ -1385,8 +1385,8 @@ pub(crate) fn complete(
             ("ranked.defeat", 46, ("minecraft:entity.villager.no", 1.0, 0.8))
         };
         let title = Cue::Title {
-            title: hub.messages.get_in(TEXTS, title, &[]),
-            subtitle: Component::empty(),
+            title: Box::new(hub.messages.get_in(TEXTS, title, &[])),
+            subtitle: Box::new(Component::empty()),
             ticks: (4, stay, 10),
         };
         game.cue(p, title);

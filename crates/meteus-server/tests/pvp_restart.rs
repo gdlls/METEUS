@@ -50,7 +50,7 @@ async fn pvp_state_survives_a_restart() {
         let mut game = game.lock();
         game.record(b, Some(a));
         game.select(a, "AXE");
-        assert!(game.save_layout(a, "SWORD", [(0, 3)].into(), None));
+        assert!(game.save_layout(a, "SWORD", [(0, 3)].into()));
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     drop(clients);

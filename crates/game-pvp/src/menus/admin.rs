@@ -48,104 +48,106 @@ pub enum Switch {
     Underwater,
 }
 
+type SwitchRow = (
+    &'static str,
+    Switch,
+    usize,
+    [&'static str; 2],
+    &'static [&'static str],
+);
+
 impl Switch {
-    /// Slot in the kit's page, icons for on and off, text, command names.
-    const ALL: [(
-        Self,
-        usize,
-        [&'static str; 2],
-        &'static str,
-        &'static [&'static str],
-    ); 13] = [
+    /// Text, switch, slot in the kit's page, icons for on and off, command names.
+    const ALL: [SwitchRow; 13] = [
         (
+            "undying",
             Self::Undying,
             28,
             ["totem_of_undying", "glass"],
-            "undying",
             &["toggleundying"],
         ),
         (
+            "regen",
             Self::Regen,
             29,
             ["glistering_melon_slice", "melon_slice"],
-            "regen",
             &["togglenaturalregen", "togglenatural", "toggleregen"],
         ),
         (
+            "hunger",
             Self::Hunger,
             30,
             ["cooked_beef", "rotten_flesh"],
-            "hunger",
             &["togglehunger", "togglehungerlock", "togglelockhunger"],
         ),
         (
+            "hp",
             Self::ShowHp,
             31,
             ["redstone", "gunpowder"],
-            "hp",
             &["toggleshowhp", "togglehp"],
         ),
         (
+            "exp",
             Self::Exp,
             32,
             ["experience_bottle", "glass_bottle"],
-            "exp",
             &["toggleexp", "toggleexpabsorption", "togglefastxp"],
         ),
         (
+            "swap",
             Self::Swap,
             33,
             ["netherite_sword", "wooden_sword"],
-            "swap",
             &["toggleswap", "toggleattributeswap"],
         ),
         (
+            "stun",
             Self::Stun,
             34,
             ["shield", "structure_void"],
-            "stun",
             &["togglestun", "toggleshieldstun"],
         ),
         (
+            "void",
             Self::Void,
             35,
             ["lava_bucket", "bucket"],
-            "void",
             &["togglevoidy"],
         ),
         (
+            "isolation",
             Self::Isolation,
             37,
             ["obsidian", "glass"],
-            "isolation",
             &["toggleisolation"],
         ),
         (
+            "map-damage",
             Self::MapDamage,
             38,
             ["tnt", "barrier"],
-            "map-damage",
             &["togglemapdmg", "togglemapdamaging"],
         ),
         (
+            "shape",
             Self::Shape,
             39,
             ["slime_ball", "smooth_stone"],
-            "shape",
             &["toggleshape"],
         ),
         (
+            "barrier",
             Self::Barrier,
             43,
             ["shield", "structure_void"],
-            "barrier",
             &["togglebarrier"],
         ),
         (
+            "underwater",
             Self::Underwater,
             44,
             ["water_bucket", "bucket"],
-            "underwater",
             &["toggleunderwater"],
         ),
     ];
@@ -538,7 +540,7 @@ fn details(kit: &KitDef) -> Vec<(&'static str, Arg)> {
         ("thickness", txt(kit.floor_thickness)),
         ("void-y", txt(kit.void_y)),
     ];
-    for (switch, _, _, name, _) in Switch::ALL {
+    for (name, switch, ..) in Switch::ALL {
         let on = switch.get(kit);
         args.push((
             name,
@@ -624,7 +626,7 @@ fn kit_page(panel: &mut Panel<'_>, kit: &KitDef) {
         Action::Admin(AdminAction::FromInventory(id())),
     );
     panel.show(22, "shield", "kit-admin.offhand", &args);
-    for (switch, slot, icons, name, _) in Switch::ALL {
+    for (name, switch, slot, icons, _) in Switch::ALL {
         let on = switch.get(kit);
         panel.show(
             slot,
@@ -798,7 +800,7 @@ fn set_number(inst: &mut Instance, p: Uuid, id: &str, number: Number, value: Opt
 fn set_icon(inst: &mut Instance, p: Uuid, id: &str) {
     let stack = inst
         .inventory(p)
-        .map(|inv| inv.items[inv.selected as usize].clone())
+        .map(|inv| inv.items[inv.selected].clone())
         .unwrap_or_default();
     let (item, potion) = match spec_of(inst, &stack, true) {
         Some(spec) => (spec.item, spec.potion),
@@ -1029,7 +1031,7 @@ pub(super) fn command(inst: &mut Instance, p: Uuid, raw: &str) {
     let rest: Vec<&str> = words.collect();
     let value = rest.first().copied();
     let toggled = Switch::ALL.into_iter().find(|s| s.4.contains(&sub.as_str()));
-    if let Some((which, _, _, name, _)) = toggled {
+    if let Some((name, which, ..)) = toggled {
         if let Some(on) = switch(inst, p, &id, which, None) {
             told(inst, p, &id, which, name, on);
         }
@@ -1119,7 +1121,7 @@ mod tests {
     #[test]
     fn every_switch_changes_only_itself() {
         let kit = KitRegistry::new().get("SWORD").unwrap().clone();
-        for (switch, ..) in Switch::ALL {
+        for (_, switch, ..) in Switch::ALL {
             let mut k = kit.clone();
             let was = switch.get(&k);
             switch.set(&mut k, !was);

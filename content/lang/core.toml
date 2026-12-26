@@ -211,3 +211,25 @@
 "link.youtube" = "https://www.youtube.com/@%EC%A7%84%EC%A7%9C%EC%A7%80%EC%9D%B8"
 "discord.message" = "<light_purple><bold>METEUS 공식 디스코드</bold></light_purple> <dark_gray>»</dark_gray> <click:open_url:'{url}'><hover:show_text:'<yellow>클릭하여 공식 디스코드 서버로 이동합니다.'><aqua><underlined>{url}"
 "youtube.message" = "<red><bold>METEUS 공식 유튜브</bold></red> <dark_gray>»</dark_gray> <click:open_url:'{url}'><hover:show_text:'<yellow>클릭하여 공식 유튜브 채널로 이동합니다.'><aqua><underlined>{url}"
+
+# /staff, /mute and /unmute.
+"mute.done" = "<green><bold>채팅 금지</bold></green> <dark_gray>|</dark_gray> <white><name></white> <dark_gray>|</dark_gray> <gray>기간: </gray><white><remaining></white> <dark_gray>|</dark_gray> <gray>사유: </gray><white><reason></white>"
+"mute.received" = "<red><bold>채팅 금지</bold></red> <dark_gray>|</dark_gray> <gray>기간: </gray><white><remaining></white> <dark_gray>|</dark_gray> <gray>사유: </gray><white><reason></white>"
+"mute.received-note" = "<gray>채팅 금지 기간에는 전체 채팅·친구/파티 채팅·귓속말을 보낼 수 없습니다."
+"mute.lifted" = "<green>채팅 금지를 해제했습니다: </green><white><name>"
+"mute.lifted-received" = "<green>채팅 금지가 해제되었습니다. 다시 채팅할 수 있습니다."
+"mute.none" = "<gray><name> 님은 채팅 금지 상태가 아닙니다."
+"staff.help" = """
+<gold><bold>[ 운영진 명령 ]</bold></gold>
+<white>/staff mute \\<플레이어> [기간] [사유]</white> <dark_gray>—</dark_gray> <gray>채팅 금지 (기간: 30m·2h·1d·영구, 생략 시 1시간)</gray>
+<white>/staff unmute \\<플레이어></white> <dark_gray>—</dark_gray> <gray>채팅 금지 해제</gray>
+<white>/staff muted</white> <dark_gray>—</dark_gray> <gray>적용 중인 목록 (최근 접속자)</gray>
+<white>/staff info \\<플레이어></white> <dark_gray>—</dark_gray> <gray>랭크/채팅 금지 정보</gray>"""
+"staff.muted.empty" = "<gray>현재 채팅 금지 중인 플레이어가 없습니다."
+"staff.muted.header" = "<gold><bold>[ 채팅 금지 목록 ]</bold></gold> <gray>총 <count>명"
+"staff.muted.line" = " <dark_gray>•</dark_gray> <white><name></white> <dark_gray>|</dark_gray> <gray>남은 시간: </gray><white><remaining></white> <dark_gray>|</dark_gray> <gray>사유: </gray><white><reason>"
+"staff.muted.more" = "<dark_gray>… 외 <count>명"
+"staff.info.header" = "<gold><bold>[ <name> ]"
+"staff.info.rank" = " <gray>랭크: </gray><white><rank>"
+"staff.info.clear" = " <gray>채팅 금지: </gray><green>없음"
+"staff.info.muted" = " <gray>채팅 금지: </gray><red>적용 중</red> <dark_gray>|</dark_gray> <gray>남은 시간: </gray><white><remaining></white> <dark_gray>|</dark_gray> <gray>사유: </gray><white><reason>"

@@ -99,8 +99,7 @@ fn person(
     h: &HubService,
     slot: usize,
     q: Uuid,
-    name: &str,
-    online: bool,
+    (name, online): (&str, bool),
     key: &str,
     args: Args<'_>,
 ) {
@@ -187,7 +186,7 @@ fn heads(
     let pages = ids.len().div_ceil(45).max(1);
     let index = index.min(pages - 1);
     for (slot, &q) in ids.iter().skip(index * 45).take(45).enumerate() {
-        person(panel, h, slot, q, h.name(q), true, "input.head", &[]);
+        person(panel, h, slot, q, (h.name(q), true), "input.head", &[]);
         panel.act(slot, Action::Submit(q));
     }
     if ids.is_empty() {
@@ -265,8 +264,7 @@ fn friends(panel: &mut Panel<'_>, h: &HubService, p: Uuid, tab: usize, index: us
             h,
             slot,
             q,
-            h.name(q),
-            here,
+            (h.name(q), here),
             &format!("friends.entry-{name}"),
             &args,
         );
@@ -388,8 +386,7 @@ fn party(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: Uuid, sub: Pa
                     h,
                     slot,
                     leader,
-                    h.name(leader),
-                    true,
+                    (h.name(leader), true),
                     "party.public-entry",
                     &args,
                 );
@@ -444,8 +441,7 @@ fn party(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: Uuid, sub: Pa
                     h,
                     slot,
                     q,
-                    h.name(q),
-                    online.contains(&q),
+                    (h.name(q), online.contains(&q)),
                     "party.member",
                     &args,
                 );
@@ -456,7 +452,7 @@ fn party(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: Uuid, sub: Pa
         PartyPage::Member(q) => {
             let name = h.name(q);
             panel.show(4, "paper", "party.person-head", &[("name", txt(name))]);
-            person(panel, h, 22, q, name, online.contains(&q), "party.person", &[]);
+            person(panel, h, 22, q, (name, online.contains(&q)), "party.person", &[]);
             if leader && p != q {
                 panel.show(20, "golden_helmet", "party.transfer", &[]);
                 panel.go(20, confirm(group.id, "party.transfer", Some(q)));

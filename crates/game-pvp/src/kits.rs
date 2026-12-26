@@ -274,10 +274,9 @@ impl KitDef {
         let mut flat = self.loadout(inst.item_table(), layout);
         if self.id == "VANILLA"
             && let Some(ctx) = inst.resource::<crate::network::Context>()
+            && let Some((_, preset)) = ctx.game.lock().active_preset(player)
         {
-            if let Some((_, preset)) = ctx.game.lock().active_preset(player) {
-                flat = preset.stacks(inst.item_table());
-            }
+            flat = preset.stacks(inst.item_table());
         }
         if let Some(inv) = inst.inventory_mut(player) {
             inv.items = flat;

@@ -10,9 +10,6 @@ mod prompt;
 mod ranked;
 mod social;
 
-#[cfg(test)]
-mod tests;
-
 use crate::duel::{BattleMode, DuelSettings, PvpArenaState};
 use crate::network::{Cue, PvpNetwork, TEXTS, context, customize_restriction, restriction};
 use mc_proto::packets::inventory::ClickType;
@@ -967,3 +964,6 @@ fn left(inst: &mut Instance, p: Uuid, page: Option<Page>) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests;

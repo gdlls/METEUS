@@ -457,6 +457,7 @@ mod tests {
                 "lobby",
                 "minigame",
                 "pvp",
+                "pvpui",
                 "skywars",
                 "tntrun"
             ]
