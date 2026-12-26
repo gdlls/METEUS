@@ -1,5 +1,4 @@
-//! PvP game modes (`crates/game-pvp`): Practice Hub (`pvp_ffa`), Duels, Isolated Cells
-//! (`MACE` shulker box place/open restored at round end), Ranked (Glicko-2, 10 tiers,
+//! PvP game modes (`crates/game-pvp`): Practice Hub (`pvp_ffa`), Duels, Isolated Cells, Ranked (Glicko-2, 10 tiers,
 //! daily 05:00 calibration, `SeatTable`, `AntiAbuse`, official kits `SWORD/AXE/UHC/POT`),
 //! 15 kits + `VANILLA` custom kit editor, Party Battles (`RANDOM/VERSUS/LEAGUE`),
 //! UHC (`pvp_uhc`: 500×500 border `(0,-116)`, `Y=202`, 10m template reset, Decision 9
@@ -430,16 +429,15 @@ pub fn setups() -> Vec<(String, Setup)> {
 }
 
 fn init_ffa(inst: &mut Instance) {
-    let content = content::get();
-    inst.use_map(&content.ffa_world)
-        .expect("validated practice hub map");
-    let spot = content.ffa_spawn;
+    duel::hall::build(inst);
+    let spot = content::get().ffa_spawn;
     inst.insert_resource(PvpArenaState::new(SpawnLoc {
         x: spot.x,
         y: spot.y,
         z: spot.z,
         yaw: spot.yaw,
     }));
+    inst.resource_scope(|inst, st: &mut PvpArenaState| st.prepare_cells(inst));
 }
 
 /// Tells the player when a staff command is not for them.
@@ -666,7 +664,7 @@ fn install_pot_all(r: &mut Registry) {
 pub fn world_spawn_mapping() -> HashMap<&'static str, &'static str> {
     HashMap::from([
         ("pvp_lobby", "pvp_lobby"),
-        ("pvp_ffa", "pvp_kit_arena"),
+        ("pvp_ffa", duel::hall::MAP_NAME),
         ("pvp_uhc", uhc::WORLD_NAME),
         ("pvp_pot", "POT"),
         ("pvp_underwater", underwater::WORLD_NAME),

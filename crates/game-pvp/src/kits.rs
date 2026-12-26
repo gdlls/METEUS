@@ -1,10 +1,12 @@
 //! Kit registry, 15 default kits + legacy `SWORD_PVP`, `CRYSTAL -> VANILLA` migration,
-//! Decision 8 (`MACE` isolated cell + shulker place/open), `FoodPolicy`, `LayoutCodec`,
+//! `FoodPolicy`, `LayoutCodec`,
 //! `VanillaCustomKit` catalog/item editor, and `KitAdmin` overrides.
 
 use mc_data::items::ItemTable;
 use mc_nbt::{Compound, Tag};
+use mc_proto::packets::login::{GameProfile, Property};
 use mc_text::Component;
+use mc_text::minimessage::{MiniContext, Placeholder, parse as mini, parse_with};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, ItemStack};
 use meteus_sim::menu::{INV_SIZE, OFFHAND};
@@ -54,6 +56,14 @@ pub struct KitItemSpec {
     pub display_name: Option<String>,
     pub golden_head: bool,
     pub container: Vec<(u8, KitItemSpec)>,
+    /// MiniMessage name and lore of the kit's own special items.
+    #[serde(default)]
+    pub styled_name: Option<String>,
+    #[serde(default)]
+    pub lore: Vec<String>,
+    /// Potion of the tipped arrows in `charged_projectiles`.
+    #[serde(default)]
+    pub charged_potion: Option<String>,
 }
 
 impl KitItemSpec {
@@ -67,7 +77,16 @@ impl KitItemSpec {
             display_name: None,
             golden_head: false,
             container: Vec::new(),
+            styled_name: None,
+            lore: Vec::new(),
+            charged_potion: None,
         }
+    }
+
+    fn styled(mut self, name: &str, lore: &[&str]) -> Self {
+        self.styled_name = Some(name.to_owned());
+        self.lore = lore.iter().map(|l| (*l).to_owned()).collect();
+        self
     }
 
     pub fn with_enchants(mut self, enchants: &[(&str, i32)]) -> Self {
@@ -109,7 +128,11 @@ impl KitItemSpec {
             let mut projs = Vec::new();
             for p in &self.charged_projectiles {
                 if let Some(pid) = items.get(p) {
-                    projs.push(ItemStack::new(pid, 1));
+                    let mut arrow = ItemStack::new(pid, 1);
+                    if let Some(potion) = &self.charged_potion {
+                        arrow.set(Comp::Potion(potion.clone()));
+                    }
+                    projs.push(arrow);
                 }
             }
             if !projs.is_empty() {
@@ -119,7 +142,15 @@ impl KitItemSpec {
         if let Some(name) = &self.display_name {
             stack.set(Comp::ItemName(Component::text(name)));
         }
+        if let Some(name) = &self.styled_name {
+            stack.set(Comp::CustomName(mini(&format!("<!italic>{name}"))));
+        }
+        if !self.lore.is_empty() {
+            let line = |l: &String| mini(&format!("<!italic><gray>{l}"));
+            stack.set(Comp::Lore(self.lore.iter().map(line).collect()));
+        }
         if self.golden_head {
+            stack.set(Comp::Profile(Box::new(golden_head_profile())));
             let mut c = Compound::new();
             c.insert("meteus:golden_head", Tag::Byte(1));
             stack.set(Comp::CustomData(c));
@@ -136,6 +167,20 @@ impl KitItemSpec {
             }
         }
         Some(stack)
+    }
+}
+
+/// The head texture of the golden head. The id is fixed so that heads stack.
+fn golden_head_profile() -> GameProfile {
+    const TEXTURE: &str = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmM4ZWY0MzM5ODFkNzE1MWQ3YTAxNWQ4MmE1YWRlYTYxM2VlMmVmZjkyYzQxOTg2YTBmYTQzMzg3NDU5NTI3In19fQ==";
+    GameProfile {
+        id: Uuid::from_u128(0x676f_6c64_656e_4f68_a561_6400_0000_0001),
+        name: String::new(),
+        properties: vec![Property {
+            name: "textures".into(),
+            value: TEXTURE.into(),
+            signature: None,
+        }],
     }
 }
 
@@ -157,6 +202,12 @@ pub struct KitDef {
     pub id: String,
     pub display_name: String,
     pub icon: String,
+    /// Potion of the icon, for potion icons.
+    #[serde(default)]
+    pub icon_potion: Option<String>,
+    /// MiniMessage colour of the kit's name.
+    #[serde(default)]
+    pub color: String,
     /// `[head, chest, legs, boots]`.
     pub armor: [Option<KitItemSpec>; 4],
     /// Slots `0..36`.
@@ -165,7 +216,7 @@ pub struct KitDef {
     pub layout: BTreeMap<usize, usize>,
     pub map_damaging: bool,
     pub requires_isolation: bool,
-    /// Decision 8: `MACE` uses an isolated cell and allows placing/opening shulker boxes.
+    /// Shulker boxes may be placed and opened in this kit's cell.
     pub allow_shulker_in_cell: bool,
     pub isolation_radius: i32,
     pub barrier_enabled: bool,
@@ -184,12 +235,28 @@ pub struct KitDef {
     pub void_y: f64,
 }
 
+fn kit_color(id: &str) -> &'static str {
+    match id {
+        "SWORD" | "SWORD_PVP" | "UNDERWATER" => "aqua",
+        "AXE" => "red",
+        "DPOT" => "light_purple",
+        "NPOT" | "COMBO" => "dark_purple",
+        "UHC" | "SUMO" => "gold",
+        "SMP" | "BOW" | "CREEPER" => "green",
+        "MACE" | "BOXING" => "yellow",
+        "VANILLA" => "dark_aqua",
+        _ => "white",
+    }
+}
+
 impl KitDef {
     fn base(id: &str, display_name: &str, icon: &str) -> Self {
         Self {
             id: id.to_owned(),
             display_name: display_name.to_owned(),
             icon: icon.to_owned(),
+            icon_potion: None,
+            color: kit_color(id).to_owned(),
             armor: [None, None, None, None],
             items: vec![None; 36],
             offhand: None,
@@ -213,6 +280,17 @@ impl KitDef {
             void_elimination_enabled: false,
             void_y: 0.0,
         }
+    }
+
+    /// The kit's name in its own colour.
+    pub fn title(&self) -> Component {
+        self.colored(Component::text(&self.display_name))
+    }
+
+    /// `text` in the colour of the kit where it has none of its own.
+    pub fn colored(&self, text: Component) -> Component {
+        let args = [("text", Placeholder::Component(text))];
+        parse_with(&format!("<{}><text>", self.color), &MiniContext::default(), &args)
     }
 
     pub fn is_mace(&self) -> bool {
@@ -265,6 +343,7 @@ impl KitDef {
         }
         inst.clear_hazards(player);
         inst.clear_player_effects(player);
+        inst.clear_cooldowns(player);
         inst.set_max_health(player, 20.0);
         inst.set_health(player, 20.0);
         inst.set_no_damage_ticks(player, 0);
@@ -335,6 +414,42 @@ impl KitDef {
             return result;
         }
         flat
+    }
+}
+
+/// A golden head is eaten at once: Regeneration II for 5 seconds and Absorption for 2 minutes,
+/// then nothing for 10 seconds.
+pub(crate) fn eat_golden_head(inst: &mut Instance, player: Uuid, slot: usize) {
+    use crate::duel::hall::text;
+    let Some(item) = inst.inventory(player).map(|inv| inv.items[slot].item) else {
+        return;
+    };
+    if inst.has_cooldown(player, item) {
+        let seconds = f64::from(inst.cooldown_remaining(player, item)) / 20.0;
+        let wait = Placeholder::Text(format!("{seconds:.1}"));
+        let line = text(inst, "head.wait", &[("seconds", wait)]);
+        if let Some(mut hud) = inst.hud(player) {
+            hud.action_bar(&line);
+        }
+        inst.sound_to(player, "minecraft:block.note_block.bass", 0.8, 1.0);
+        return;
+    }
+    if inst.game_mode(player) != Some(1)
+        && let Some(inv) = inst.inventory_mut(player)
+    {
+        inv.items[slot].shrink(1);
+        if inv.items[slot].count <= 0 {
+            inv.items[slot] = ItemStack::EMPTY;
+        }
+    }
+    inst.add_effect(player, "minecraft:regeneration", 1, 100);
+    inst.add_effect(player, "minecraft:absorption", 0, 2400);
+    inst.set_cooldown(player, item, crate::uhc::GOLDEN_HEAD_COOLDOWN_TICKS);
+    inst.sound_to(player, "minecraft:entity.player.burp", 1.0, 1.2);
+    inst.sound_to(player, "minecraft:item.totem.use", 0.35, 1.8);
+    let line = text(inst, "head.used", &[]);
+    if let Some(mut hud) = inst.hud(player) {
+        hud.action_bar(&line);
     }
 }
 
@@ -549,6 +664,7 @@ impl VanillaCustomItem {
                 .iter()
                 .map(|(s, sub)| (*s, sub.to_kit_item()))
                 .collect(),
+            ..KitItemSpec::simple(&self.item, self.count)
         }
     }
 }
@@ -670,7 +786,7 @@ impl VanillaCustomPreset {
     }
 }
 
-/// Complete kit registry initialized from the exact `KitRegistry.java` defaults + Decision 8.
+/// Complete kit registry initialized from the exact `KitRegistry.java` defaults.
 pub struct KitRegistry {
     kits: Vec<KitDef>,
     index: HashMap<String, usize>,
@@ -776,14 +892,16 @@ fn drink_opt(potion: &str) -> Option<KitItemSpec> {
 
 fn golden_head_spec(count: i32) -> KitItemSpec {
     KitItemSpec {
-        item: "minecraft:player_head".into(),
-        count,
-        enchants: Vec::new(),
-        potion: None,
-        charged_projectiles: Vec::new(),
-        display_name: Some("골든 헤드".into()),
         golden_head: true,
-        container: Vec::new(),
+        ..KitItemSpec::simple("minecraft:player_head", count).styled(
+            "<gold><bold>골든 헤드",
+            &[
+                "우클릭 시 즉시 섭취합니다.",
+                "<dark_gray>›</dark_gray> <red>재생 II</red> (5초)",
+                "<dark_gray>›</dark_gray> <yellow>흡수 I</yellow> (2분)",
+                "<dark_gray>›</dark_gray> 재사용 대기시간: <yellow>10초</yellow>",
+            ],
+        )
     }
 }
 
@@ -796,14 +914,9 @@ fn potion_shulker_box() -> KitItemSpec {
         contents.push((slot, KitItemSpec::splash("minecraft:strong_strength")));
     }
     KitItemSpec {
-        item: "minecraft:yellow_shulker_box".into(),
-        count: 1,
-        enchants: Vec::new(),
-        potion: None,
-        charged_projectiles: Vec::new(),
-        display_name: Some("포션 셜커 상자".into()),
-        golden_head: false,
         container: contents,
+        ..KitItemSpec::simple("minecraft:yellow_shulker_box", 1)
+            .styled("<yellow><bold>포션 셜커 상자", &["신속 II x14", "힘 II x13"])
     }
 }
 
@@ -925,27 +1038,16 @@ pub fn vanilla_shulker_box() -> KitItemSpec {
         (26, KitItemSpec::simple("minecraft:arrow", 64)),
     ];
     KitItemSpec {
-        item: "minecraft:purple_shulker_box".into(),
-        count: 1,
-        enchants: Vec::new(),
-        potion: None,
-        charged_projectiles: Vec::new(),
-        display_name: Some("백업 셜커 상자".into()),
-        golden_head: false,
         container: contents,
+        ..KitItemSpec::simple("minecraft:purple_shulker_box", 1)
+            .styled("<light_purple><bold>백업 셜커 상자", &[])
     }
 }
 
 fn charged_crossbow(enchants: &[(&str, i32)], proj: &str, count: usize) -> Option<KitItemSpec> {
     Some(KitItemSpec {
-        item: "minecraft:crossbow".into(),
-        count: 1,
-        enchants: enchants.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect(),
-        potion: None,
         charged_projectiles: vec![proj.to_owned(); count],
-        display_name: None,
-        golden_head: false,
-        container: Vec::new(),
+        ..KitItemSpec::simple("minecraft:crossbow", 1).with_enchants(enchants)
     })
 }
 
@@ -997,6 +1099,7 @@ fn create_axe_kit() -> KitDef {
 
 fn create_dpot_kit() -> KitDef {
     let mut k = KitDef::base("DPOT", "DPOT", "minecraft:splash_potion");
+    k.icon_potion = Some("minecraft:strong_healing".into());
     k.show_hp = false;
     k.armor = [
         se(
@@ -1242,9 +1345,6 @@ fn create_smp_kit() -> KitDef {
 
 fn create_mace_kit() -> KitDef {
     let mut k = KitDef::base("MACE", "MACE", "minecraft:mace");
-    // Decision 8: isolated cell combat + shulker place/open restored at round end.
-    k.requires_isolation = true;
-    k.allow_shulker_in_cell = true;
     k.armor = [
         se("minecraft:netherite_helmet", &[("minecraft:protection", 4)]),
         se("minecraft:netherite_chestplate", &[("minecraft:protection", 4)]),
@@ -1373,7 +1473,11 @@ fn create_vanilla_kit() -> KitDef {
         ],
         "minecraft:tipped_arrow",
         3,
-    );
+    )
+    .map(|bow| KitItemSpec {
+        charged_potion: Some("minecraft:slow_falling".into()),
+        ..bow
+    });
     k.items[8] = s("minecraft:totem_of_undying", 1);
     k.items[9] = s("minecraft:ender_pearl", 16);
     k.items[10] = s("minecraft:ender_pearl", 16);
@@ -1476,21 +1580,12 @@ fn create_creeper_kit() -> KitDef {
     k.map_damaging = true;
     k.requires_isolation = true;
     k.armor = [
+        se("minecraft:chainmail_helmet", &[("minecraft:protection", 3)]),
+        se("minecraft:chainmail_chestplate", &[("minecraft:protection", 3)]),
+        se("minecraft:chainmail_leggings", &[("minecraft:protection", 3)]),
         se(
-            "minecraft:netherite_helmet",
-            &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
-        ),
-        se(
-            "minecraft:netherite_chestplate",
-            &[("minecraft:blast_protection", 4), ("minecraft:unbreaking", 3)],
-        ),
-        se(
-            "minecraft:netherite_leggings",
-            &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
-        ),
-        se(
-            "minecraft:netherite_boots",
-            &[("minecraft:blast_protection", 4), ("minecraft:unbreaking", 3)],
+            "minecraft:chainmail_boots",
+            &[("minecraft:protection", 3), ("minecraft:feather_falling", 4)],
         ),
     ];
     k.items[0] = se(
@@ -1571,10 +1666,7 @@ fn create_combo_kit() -> KitDef {
     ];
     k.items[0] = se("minecraft:diamond_sword", &[("minecraft:sharpness", 2)]);
     k.items[1] = s("minecraft:enchanted_golden_apple", 32);
-    k.items[2] = Some(KitItemSpec {
-        display_name: Some("나약함의 물약".into()),
-        ..KitItemSpec::drink_potion("minecraft:weakness")
-    });
+    k.items[2] = Some(KitItemSpec::drink_potion("meteus:combo").styled("<light_purple>나약함의 물약", &[]));
     k.items[3] = k.items[2].clone();
     k.items[4] = s("minecraft:ender_pearl", 5);
     k.items[5] = k.armor[0].clone();
@@ -1666,23 +1758,23 @@ fn create_sword_pvp_kit() -> KitDef {
     let mut k = KitDef::base("SWORD_PVP", "L-SWORD", "minecraft:copper_sword");
     k.armor = [
         se(
-            "minecraft:copper_helmet",
+            "minecraft:diamond_helmet",
             &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
         ),
         se(
-            "minecraft:copper_chestplate",
+            "minecraft:diamond_chestplate",
             &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
         ),
         se(
-            "minecraft:copper_leggings",
+            "minecraft:diamond_leggings",
             &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
         ),
         se(
-            "minecraft:copper_boots",
+            "minecraft:diamond_boots",
             &[("minecraft:protection", 4), ("minecraft:unbreaking", 3)],
         ),
     ];
-    k.items[0] = se("minecraft:copper_sword", &[("minecraft:unbreaking", 3)]);
+    k.items[0] = se("minecraft:diamond_sword", &[("minecraft:unbreaking", 3)]);
     k.offhand = s("minecraft:golden_apple", 2);
     k
 }

@@ -34,7 +34,7 @@ pub struct UnderwaterState {
 }
 
 impl Arena for UnderwaterState {
-    fn spawn(&mut self) -> ([f64; 3], f32) {
+    fn spawn(&mut self, _inst: &Instance) -> ([f64; 3], f32) {
         let angle =
             std::f64::consts::TAU * (Uuid::new_v4().as_u128() as u32 as f64 / (u32::MAX as f64 + 1.0));
         (
@@ -87,9 +87,9 @@ pub fn install(r: &mut Registry) {
     arena::protect(r);
     r.hooks.player_move.add(Priority::High, true, |inst, ev| {
         if outside(ev.to)
-            && let Some(st) = inst.resource_mut::<UnderwaterState>()
+            && let Some((spot, _)) = inst.resource_scope(|inst, st: &mut UnderwaterState| st.spawn(inst))
         {
-            ev.to = st.spawn().0;
+            ev.to = spot;
         }
     });
     r.hooks.resurrect.add(Priority::Monitor, true, |inst, ev| {
@@ -112,7 +112,7 @@ pub fn install(r: &mut Registry) {
             }
             for p in inst.players() {
                 if inst.is_alive(p) && inst.position(p).is_some_and(outside) {
-                    let (pos, yaw) = st.spawn();
+                    let (pos, yaw) = st.spawn(inst);
                     inst.teleport(p, pos, Some((yaw, 0.0)));
                 }
                 if let Some(id) = bottle

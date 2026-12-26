@@ -18,12 +18,12 @@
     "sha256": "cd8899902f79673ea8346df60de1305c45dfa201afa494816f360e1be378f39b"
   },
   "pvp_lobby": {
-    "source": "pvp/folia-plugin/src/main/resources/maps/lobby",
-    "what": "PvP 허브(MeteusFolia 원본 맵)",
-    "chunks": 421,
+    "source": "weirdhubplugin/lobby.schem",
+    "what": "PvP 로비(PvP 플러그인 lobby.schem, cargo xtask bake-schem)",
+    "chunks": 840,
     "slimeVersion": 13,
     "worldVersion": 4671,
-    "size": 583236,
-    "sha256": "9a7316d996e18331435317539f0a1341f0bbd53c76dd27f213ba832c3d45f28f"
+    "size": 1894627,
+    "sha256": "9ae369cc86de165c0d58eb16e879b8db4efe039501fee7d4bfb6cd9af0b15c47"
   }
 }

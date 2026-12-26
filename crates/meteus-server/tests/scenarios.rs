@@ -179,11 +179,11 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
         other => panic!("unexpected /discord result: {other:?}"),
     }
 
-    // PvP contract invariants: MACE isolated cell + shulker in cell, single /discord, official ranked tiers.
+    // PvP contract invariants: MACE is fought in the open hall, single /discord, official ranked tiers.
     assert!(!game_pvp::REGISTERED_COMMANDS.contains(&"discord"));
     let kits = KitRegistry::new();
     let mace = kits.get("MACE").unwrap();
-    assert!(mace.requires_isolation && mace.allow_shulker_in_cell && !mace.hunger_locked);
+    assert!(!mace.requires_isolation && !mace.map_damaging && !mace.hunger_locked);
     assert_eq!(Tier::from_name("HT1"), Tier::Ht1);
 
     // Idempotent coin ledger + unreachable DB writer spools safely without blocking.

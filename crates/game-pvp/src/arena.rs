@@ -62,7 +62,8 @@ pub fn profile(mut p: SimProfile) -> SimProfile {
 
 pub trait Arena: Send + 'static {
     fn tags(&mut self) -> &mut CombatTagMap;
-    fn spawn(&mut self) -> ([f64; 3], f32);
+    /// Where somebody arrives now.
+    fn spawn(&mut self, inst: &Instance) -> ([f64; 3], f32);
     fn equip(&self, inst: &mut Instance, p: Uuid);
     fn record(&mut self, p: Uuid, killer: Option<Uuid>);
     fn depart(&mut self, _p: Uuid) {}
@@ -71,7 +72,7 @@ pub trait Arena: Send + 'static {
         let now = inst.ticks();
         let killer = killer
             .filter(|&k| k != victim)
-            .or_else(|| self.tags().in_combat(victim, now))
+            .or_else(|| self.tags().opponent(victim, now))
             .filter(|&k| inst.is_alive(k));
         self.tags().finish(victim, killer);
         if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
@@ -123,7 +124,7 @@ pub trait Arena: Send + 'static {
     }
 
     fn enter(&mut self, inst: &mut Instance, p: Uuid) {
-        let (pos, yaw) = self.spawn();
+        let (pos, yaw) = self.spawn(inst);
         inst.set_game_mode_of(p, 0);
         inst.set_allow_flight(p, false);
         inst.set_player_invisible(p, false);
@@ -140,6 +141,19 @@ pub fn install<T: Arena>(r: &mut Registry) {
             inst.insert_resource(CombatTagHudState::default());
         }
         inst.resource_scope(|inst, st: &mut T| st.enter(inst, ev.player));
+    });
+    // Members of a party do not hurt each other here.
+    r.hooks.damage.add(Priority::Low, true, |inst, ev| {
+        let Some(attacker) = ev.attacker.filter(|&a| a != ev.victim) else {
+            return;
+        };
+        if crate::network::same_party(inst, attacker, ev.victim) {
+            ev.cancelled = true;
+            let line = mini("<red>파티원은 공격할 수 없습니다.</red>");
+            if let Some(mut hud) = inst.hud(attacker) {
+                hud.action_bar(&line);
+            }
+        }
     });
     r.hooks.damage.add(Priority::Monitor, true, |inst, ev| {
         if let Some(attacker) = ev.attacker
@@ -164,8 +178,8 @@ pub fn install<T: Arena>(r: &mut Registry) {
         inst.resource_scope(|inst, st: &mut T| st.defeat(inst, ev.player, ev.killer));
     });
     r.hooks.respawn.on(|inst, ev| {
-        if let Some(st) = inst.resource_mut::<T>() {
-            (ev.pos, ev.yaw) = st.spawn();
+        if let Some(spot) = inst.resource_scope(|inst, st: &mut T| st.spawn(inst)) {
+            (ev.pos, ev.yaw) = spot;
             ev.pitch = 0.0;
             if inst.resource::<Respawns>().is_none() {
                 inst.insert_resource(Respawns::default());
@@ -207,7 +221,7 @@ pub fn install<T: Arena>(r: &mut Registry) {
                         }
                         updates.push((p, Some(combat_remaining_bar(rem))));
                     } else {
-                        let _ = st.tags().in_combat(p, now);
+                        st.tags().expire(p, now);
                         let was_active = inst
                             .resource_mut::<CombatTagHudState>()
                             .is_some_and(|hud| hud.active.remove(&p));
@@ -236,11 +250,12 @@ pub fn install<T: Arena>(r: &mut Registry) {
         inst.resource_scope(|inst, st: &mut T| {
             let p = ev.player;
             let now = inst.ticks();
-            if ev.reason == LeaveReason::Disconnect
-                && let Some(k) = st.tags().in_combat(p, now)
-            {
-                let k_still_in_combat = inst.is_alive(k) && st.tags().in_combat(k, now).is_some();
-                if k_still_in_combat {
+            if ev.reason == LeaveReason::Disconnect && st.tags().remaining(p, now) > 0 {
+                let killer = st
+                    .tags()
+                    .opponent(p, now)
+                    .filter(|&k| inst.is_alive(k) && st.tags().remaining(k, now) > 0);
+                if let Some(k) = killer {
                     let v_name = inst.player_name(p).unwrap_or("상대").to_owned();
                     inst.send_message(
                         k,
@@ -250,10 +265,8 @@ pub fn install<T: Arena>(r: &mut Registry) {
                         )),
                     );
                     inst.sound_to(k, "minecraft:entity.player.levelup", 1.0, 1.5);
-                    st.defeat(inst, p, Some(k));
-                } else {
-                    st.defeat(inst, p, None);
                 }
+                st.defeat(inst, p, killer);
             }
             st.tags().clear(p);
             st.depart(p);

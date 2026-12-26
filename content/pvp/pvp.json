@@ -1,10 +1,41 @@
 {
-  "comment": "PvP settings read by game-pvp at startup. Spawns come from the original WorldManager, the combat tag and the rules gate from its config.",
+  "comment": "PvP settings read by game-pvp at startup. The values are the defaults of the original PvP plugin (its config.yml and code).",
   "hubWorld": "pvp_lobby",
-  "hubSpawn": { "x": 584.5, "y": 89.0, "z": -39.5, "yaw": -90.0, "pitch": 0.0 },
-  "ffaWorld": "pvp_kit_arena",
-  "ffaSpawn": { "x": 311.5, "y": 65.0, "z": 497.5, "yaw": 0.0, "pitch": 0.0 },
-  "voidY": -10.0,
-  "combatTagSeconds": 5,
+  "hubSpawn": { "x": 10.5, "y": 101.0, "z": -90.0, "yaw": 0.0, "pitch": 0.0 },
+  "hubVoidY": 50.0,
+  "giveHotbar": false,
+  "allowFlight": true,
+  "launchpad": { "enabled": true, "forwardSpeed": 2.6, "upwardSpeed": 1.02, "cooldownMs": 500 },
+  "ffaSpawn": { "x": 0.5, "y": 2.0, "z": 0.5, "yaw": 0.0, "pitch": 0.0 },
+  "voidY": 20.0,
+  "combatTagSeconds": 15,
+  "uhcResetSeconds": 600,
+  "fights": {
+    "countdownSeconds": 3,
+    "isolatedCountdownSeconds": 3,
+    "graceTicks": 10,
+    "roundRestartTicks": 20,
+    "resultTicks": 60,
+    "challengeTimeoutTicks": 200,
+    "practiceHitSeconds": 15,
+    "combatLogCountsAsLoss": true,
+    "cellsPerIsolationKit": 1
+  },
+  "creeper": {
+    "tntAutoPrime": true,
+    "tntFuseTicks": 20,
+    "tntRise": 0.5,
+    "creeperFuseTicks": 20,
+    "creeperFuseOffsetTicks": 4
+  },
+  "battles": {
+    "countdownSeconds": 3,
+    "resultSeconds": 5,
+    "arenaRadius": 60,
+    "maxTeamSize": 8,
+    "challengeExpireSeconds": 60,
+    "leagueGapSeconds": 7,
+    "matchTimeoutSeconds": 300
+  },
   "rules": { "enabled": true }
 }

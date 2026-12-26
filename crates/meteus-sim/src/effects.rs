@@ -17,6 +17,31 @@ pub struct EffectDef {
     pub attrs: Vec<(Attr, String, f64, Op)>,
 }
 
+/// A `potion_contents` made of custom effects and a colour instead of a built-in potion.
+pub struct CustomPotion {
+    /// Name used in [`crate::item::Comp::Potion`]; never sent to a client.
+    pub name: &'static str,
+    pub color: i32,
+    /// (effect, amplifier, ticks)
+    pub effects: &'static [(&'static str, i8, i32)],
+}
+
+pub const CUSTOM_POTIONS: [CustomPotion; 1] = [CustomPotion {
+    name: "meteus:combo",
+    color: 0x48_3D_8B,
+    effects: &[
+        ("minecraft:weakness", 0, 90 * 20),
+        ("minecraft:strength", 0, 300 * 20),
+        ("minecraft:speed", 1, 300 * 20),
+    ],
+}];
+
+impl CustomPotion {
+    pub fn find(name: &str) -> Option<&'static Self> {
+        CUSTOM_POTIONS.iter().find(|mix| mix.name == name)
+    }
+}
+
 pub struct EffectTable {
     pub defs: Vec<EffectDef>,
     by_name: HashMap<String, usize>,
@@ -86,6 +111,16 @@ impl EffectTable {
                 })
                 .collect();
             potions.insert(name.clone(), effects);
+        }
+        for mix in &CUSTOM_POTIONS {
+            let effects = mix
+                .effects
+                .iter()
+                .filter_map(|&(id, amplifier, ticks)| {
+                    Some(Effect::new(*by_name.get(id)?, i32::from(amplifier), ticks))
+                })
+                .collect();
+            potions.insert(mix.name.to_owned(), effects);
         }
         Ok(Self {
             defs,

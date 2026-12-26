@@ -145,6 +145,8 @@ pub struct PvpNetwork {
     pub(crate) writer: Option<platform_db::Writer>,
     /// The rules gate is on: players who have not agreed cannot be pulled into a match.
     pub(crate) rules_required: bool,
+    /// Players in a ranked match right now.
+    pub(crate) in_ranked: usize,
 }
 
 #[derive(Clone)]
@@ -234,6 +236,15 @@ pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'s
     None
 }
 
+/// Whether two players are in one party that keeps its members from hurting each other.
+pub(crate) fn same_party(inst: &Instance, a: Uuid, b: Uuid) -> bool {
+    let ctx = context(inst);
+    let hub = ctx.hub.lock();
+    hub.parties
+        .party_of(a)
+        .is_some_and(|party| !party.friendly_fire && party.members.contains(&b))
+}
+
 pub fn kit_for_ranked(id: &str) -> &str {
     if id == "POT" { "DPOT" } else { id }
 }
@@ -256,6 +267,10 @@ impl PvpNetwork {
             now_ms(),
         )
         .tier
+    }
+    /// Players waiting for or playing a ranked match.
+    pub fn ranked_players(&self) -> usize {
+        self.ranked.queue.len() + self.in_ranked
     }
     pub fn reserved(&self, p: Uuid) -> bool {
         self.reserved.contains(&p)
@@ -327,16 +342,29 @@ impl PvpNetwork {
             ("wins", Placeholder::Text(settings.target_wins.to_string())),
         ];
         let now = now_ms();
-        self.duels.retain(|d| d.expires > now && d.sender != a);
+        self.duels.retain(|d| d.expires > now);
+        if self.duels.iter().any(|d| d.sender == a && d.target != b) {
+            return Err("이미 다른 플레이어에게 보낸 대결 신청이 있습니다. 잠시 후 다시 시도하세요.");
+        }
+        self.duels.retain(|d| d.sender != a);
         let line = h.request_line(a, "duel.request", "결투", &args);
         h.notify(b, line);
         self.duels.push(Invitation {
             sender: a,
             target: b,
-            expires: now + 60_000,
+            expires: now + crate::content::get().fights.challenge_timeout_ticks as i64 * 50,
             payload: settings,
         });
         Ok("결투 요청을 보냈습니다.")
+    }
+
+    /// The kit of the open duel request from `sender` to `target`.
+    pub fn duel_offer(&self, sender: Uuid, target: Uuid) -> Option<String> {
+        let now = now_ms();
+        self.duels
+            .iter()
+            .find(|d| d.sender == sender && d.target == target && d.expires > now)
+            .map(|d| d.payload.kit_id.clone())
     }
 
     pub fn duel_reply(&mut self, h: &mut HubService, p: Uuid, sender: Option<Uuid>, accept: bool) -> Outcome {
@@ -379,7 +407,7 @@ impl PvpNetwork {
         self.versus.push(Invitation {
             sender: from,
             target: to,
-            expires: now + 60_000,
+            expires: now + crate::content::get().battles.challenge_expire_seconds as i64 * 1000,
             payload: PartyRequest {
                 from: from_id,
                 to: to_id,
@@ -561,6 +589,7 @@ fn poll(inst: &mut Instance) {
         let mut h = ctx.hub.lock();
         let mut g = ctx.game.lock();
         if let Some(st) = arena {
+            g.in_ranked = 2 * st.fights.values().filter(|f| f.ranked).count();
             for &p in &players {
                 if !st.available(p) || st.in_result(p) {
                     g.busy.insert(p);
@@ -678,6 +707,9 @@ fn poll(inst: &mut Instance) {
                 } => {
                     let id = st.start_fight(inst, a, b, settings, false)?;
                     st.fights.get_mut(&id)?.ranked = ranked;
+                    if !ranked {
+                        st.introduce(inst, id);
+                    }
                     Some(id)
                 }
                 Plan::Team { mode, kit, teams } => st.start_party_battle(inst, mode, &kit, teams),
@@ -1104,7 +1136,7 @@ mod tests {
         use crate::duel::{DuelSettings, PvpArenaState};
         use crate::test_support::{attach, spawn_instance};
 
-        let mut inst = spawn_instance("pvp_ffa", crate::setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+        let mut inst = spawn_instance("pvp_ffa", crate::setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
         let p1 = attach(&mut inst, "MatchOne");
         let p2 = attach(&mut inst, "MatchTwo");
         let settings = {
@@ -1116,7 +1148,7 @@ mod tests {
             .resource_scope(|inst, st: &mut PvpArenaState| st.start_fight(inst, p1, p2, settings, false))
             .flatten();
         assert!(started.is_some(), "duel starts");
-        for _ in 0..61 {
+        for _ in 0..71 {
             inst.tick();
         }
         let winner = inst
@@ -1246,7 +1278,7 @@ mod tests {
         // The same exit once the fight is on is a normal loss.
         n.queue(a, "UHC").unwrap();
         n.queue(c, "UHC").unwrap();
-        n.ticks(70);
+        n.ticks(80);
         assert_eq!(
             n.ffa.resource::<PvpArenaState>().unwrap().fight(c).unwrap().state,
             crate::duel::FightState::Fighting
@@ -1299,10 +1331,7 @@ mod tests {
         let asked = h.mailbox[&b].last().unwrap().plain();
         assert_eq!(asked, "ReqA님의 결투 신청 · 클래식 3선승  [수락] [거절]");
         g.duels[0].expires = now_ms() - 1;
-        assert!(
-            g.duel_reply(&mut h, b, Some(a), true).is_err(),
-            "expired after a minute"
-        );
+        assert!(g.duel_reply(&mut h, b, Some(a), true).is_err(), "expired");
         g.duel_request(&mut h, a, b, settings.clone()).unwrap();
         assert!(g.duel_reply(&mut h, b, Some(c), true).is_err(), "wrong sender");
         g.busy.insert(a);
