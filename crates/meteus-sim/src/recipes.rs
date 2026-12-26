@@ -631,6 +631,10 @@ mod tests {
             "nether wood does not burn"
         );
         let iron = r.cooking(CookKind::Smelting, &st(&items, "raw_iron")).unwrap();
+        let blast = r.cooking(CookKind::Blasting, &st(&items, "raw_iron")).unwrap();
+        assert_eq!((iron.time, blast.time), (200, 100));
+        let smoke = r.cooking(CookKind::Smoking, &st(&items, "beef")).unwrap();
+        assert_eq!(smoke.time, 100);
         assert_eq!(
             (items.info(iron.result.0).name.as_str(), iron.time),
             ("minecraft:iron_ingot", 200)
