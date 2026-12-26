@@ -59,28 +59,77 @@ fn price_line(cost: i32) -> Component {
     crate::lang::legacy(&format!("&7가격: &b{cost} {diamond}"))
 }
 
+/// Whether the next one can be bought right away.
+fn buy_line(affordable: bool) -> Component {
+    if affordable {
+        return lang().get("upgrades-lore-click-buy", &[("color", "&e")]);
+    }
+    let diamond = crate::shop::currency_name(Currency::Diamond);
+    let args = [("color", "&c"), ("currency", diamond.as_str())];
+    lang().get("upgrades-lore-insuff-money", &args)
+}
+
+fn lore_lines(key: &str, args: &[(&str, &str)]) -> Vec<Component> {
+    let text = lang().text(key, args);
+    text.lines().map(crate::lang::legacy).collect()
+}
+
+/// What an upgrade does and what each of its tiers costs; the owned tiers are green.
+fn upgrade_lore(id: &str, level: u8, costs: &[i32]) -> Vec<Component> {
+    let diamond = crate::shop::currency_name(Currency::Diamond);
+    let mut args: Vec<(String, String)> = Vec::new();
+    for (i, cost) in costs.iter().enumerate() {
+        let tier = i + 1;
+        let color = if tier <= level as usize { "&a" } else { "&7" };
+        args.push((format!("tier_{tier}_color"), color.to_owned()));
+        args.push((format!("tier_{tier}_cost"), cost.to_string()));
+        args.push((format!("tier_{tier}_currency"), diamond.clone()));
+    }
+    let args: Vec<(&str, &str)> = args.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let short = id.trim_start_matches("upgrade-");
+    lore_lines(&format!("upgrades-upgrade-lore-{short}"), &args)
+}
+
 pub fn open_upgrades_menu(inst: &mut Instance, player: Uuid) {
     let Some(slots) = inst.resource::<BedWarsGame>().and_then(|g| {
         let t = &g.teams[*g.team_of.get(&player)?];
         let mut slots = vec![ItemStack::EMPTY; 45];
+        let diamonds = inst
+            .item_table()
+            .get(Currency::Diamond.item_id())
+            .map_or(0, |id| crate::shop::count_currency(inst, player, id));
         for (slot, id, icon) in UPGRADES {
-            let (level, max, cost) = upgrade_state(g, t, id)?;
-            let shown = upgrade_name(id, (level + 1).min(max));
-            let (code, lore) = if level >= max {
-                ("&a", lang().get("upgrades-lore-unlocked", &[("color", "&a")]))
-            } else {
-                ("&e", price_line(cost))
+            let (level, costs) = upgrade_state(g, t, id)?;
+            let next = costs.get(level as usize);
+            let code = match next {
+                None => "&a",
+                Some(&cost) if cost <= diamonds => "&e",
+                Some(_) => "&c",
             };
+            let shown = upgrade_name(id, (level + 1).min(costs.len() as u8));
             let name = crate::lang::legacy(&format!("{code}{shown}"));
-            slots[slot] = menu_item(inst, icon, name, vec![lore]);
+            let mut lore = upgrade_lore(id, level, &costs);
+            lore.push(match next {
+                None => lang().get("upgrades-lore-unlocked", &[("color", code)]),
+                Some(&cost) => buy_line(cost <= diamonds),
+            });
+            slots[slot] = menu_item(inst, icon, name, lore);
         }
-        let queue = t.traps.iter().enumerate();
-        let queue = queue.map(|(i, id)| crate::lang::legacy(&format!("&7#{} {}", i + 1, trap_name(id))));
+        let mut lore: Vec<Component> = t
+            .traps
+            .iter()
+            .enumerate()
+            .map(|(i, id)| crate::lang::legacy(&format!("&7#{} &f{}", i + 1, trap_name(id))))
+            .collect();
+        if !lore.is_empty() {
+            lore.push(Component::empty());
+        }
+        lore.extend(lore_lines("upgrades-category-item-lore-traps", &[]));
         slots[TRAPS_SLOT] = menu_item(
             inst,
             "minecraft:leather",
             lang().get("upgrades-category-item-name-traps", &[]),
-            queue.collect(),
+            lore,
         );
         Some(slots)
     }) else {
@@ -97,6 +146,9 @@ pub fn open_traps_menu(inst: &mut Instance, player: Uuid) {
         for (slot, id, icon) in TRAPS {
             let name = crate::lang::legacy(&format!("&e{}", trap_name(id)));
             let mut lore = crate::lang::description(&format!("upgrades-base-trap-lore-{}", &id[10..]));
+            if !lore.is_empty() {
+                lore.push(Component::empty());
+            }
             lore.push(price_line(trap_price(g, t)));
             slots[slot] = menu_item(inst, icon, name, lore);
         }
@@ -128,17 +180,19 @@ pub fn handle_traps_click(inst: &mut Instance, player: Uuid, slot: usize) {
     }
 }
 
-/// `(owned level, highest level, diamonds for the next one)`.
-fn upgrade_state(g: &BedWarsGame, t: &TeamState, id: &str) -> Option<(u8, u8, i32)> {
+/// The owned level and the diamonds each level costs.
+fn upgrade_state(g: &BedWarsGame, t: &TeamState, id: &str) -> Option<(u8, Vec<i32>)> {
     let four = g.arena.group.is_four_team();
-    let next = |costs: &[i32], level: u8| costs[(level as usize).min(costs.len() - 1)];
     Some(match id {
-        "upgrade-swords" => (t.sharpness, 1, if four { 8 } else { 4 }),
-        "upgrade-armor" => (t.protection, 4, next(&[2, 4, 8, 16], t.protection)),
-        "upgrade-miner" => (t.haste, 2, next(&[2, 4], t.haste)),
-        "upgrade-forge" => (t.forge, 4, forge_cost(g.arena.group, t.forge + 1)),
-        "upgrade-heal-pool" => (u8::from(t.heal_pool), 1, if four { 3 } else { 1 }),
-        "upgrade-dragon" => (u8::from(t.dragon_buff), 1, 5),
+        "upgrade-swords" => (t.sharpness, vec![if four { 8 } else { 4 }]),
+        "upgrade-armor" => (t.protection, vec![2, 4, 8, 16]),
+        "upgrade-miner" => (t.haste, vec![2, 4]),
+        "upgrade-forge" => {
+            let costs = (1..=4).map(|level| forge_cost(g.arena.group, level));
+            (t.forge, costs.collect())
+        }
+        "upgrade-heal-pool" => (u8::from(t.heal_pool), vec![if four { 3 } else { 1 }]),
+        "upgrade-dragon" => (u8::from(t.dragon_buff), vec![5]),
         _ => return None,
     })
 }
@@ -163,19 +217,20 @@ fn announce_purchase(inst: &Instance, player: Uuid, team: usize, what: &str) {
 }
 
 pub fn buy_upgrade(inst: &mut Instance, player: Uuid, id: &str) -> bool {
-    let Some((ti, level, max, cost, members)) = inst.resource::<BedWarsGame>().and_then(|g| {
+    let Some((ti, level, cost, members)) = inst.resource::<BedWarsGame>().and_then(|g| {
         let ti = *g.team_of.get(&player)?;
         let t = &g.teams[ti];
-        let (level, max, cost) = upgrade_state(g, t, id)?;
-        Some((ti, level, max, cost, t.alive.iter().copied().collect::<Vec<_>>()))
+        let (level, costs) = upgrade_state(g, t, id)?;
+        let cost = costs.get(level as usize).copied();
+        Some((ti, level, cost, t.alive.iter().copied().collect::<Vec<_>>()))
     }) else {
         return false;
     };
-    if level >= max {
+    let Some(cost) = cost else {
         tell(inst, player, "shop-already-bought", &[]);
         sounds::play(inst, player, "shop-insufficient-money");
         return false;
-    }
+    };
     let next_level = level + 1;
     let Some(diamond_id) = inst.item_table().get("minecraft:diamond") else {
         return false;
@@ -419,5 +474,34 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
             );
             sounds::play(inst, d, "trap-sound");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_upgrade_says_what_it_does_and_what_its_tiers_cost() {
+        for (id, costs) in [
+            ("upgrade-swords", vec![4]),
+            ("upgrade-armor", vec![2, 4, 8, 16]),
+            ("upgrade-miner", vec![2, 4]),
+            ("upgrade-forge", vec![2, 4, 6, 8]),
+            ("upgrade-heal-pool", vec![1]),
+            ("upgrade-dragon", vec![5]),
+        ] {
+            let lore: Vec<String> = upgrade_lore(id, 0, &costs).iter().map(Component::plain).collect();
+            let text = lore.join("\n");
+            assert!(!text.contains(['{', '&']) && !lore[0].is_empty(), "{id}: {text}");
+            for cost in costs {
+                assert!(text.contains(&format!("{cost} 다이아몬드")), "{id}: {text}");
+            }
+        }
+        assert_eq!(buy_line(false).plain(), "다이아몬드가 부족합니다");
+        let gold = lang().get("shop-lore-status-cant-afford", &[("currency", "금")]);
+        assert_eq!(gold.plain(), "금이 부족합니다!");
+        let wool = lang().get("shop-new-purchase", &[("item", "양털")]);
+        assert!(wool.plain().ends_with("양털을 구매했습니다"));
     }
 }

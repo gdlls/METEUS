@@ -168,7 +168,7 @@
 # /setrank
 "rank.command.denied" = "<error>랭크를 변경할 권한이 없습니다. (소유자 전용)"
 "rank.command.usage" = "<error>사용법: /setrank \\<플레이어> \\<랭크> <muted>(<ranks>)"
-"rank.command.done" = "<ok><name>님의 랭크를 <rank> <ok>(으)로 변경했습니다."
+"rank.command.done" = "<ok><name>님의 랭크를 <rank><ok>(으)로 변경했습니다."
 "rank.command.unchanged" = "<info><name>님은 이미 <rank> <info>랭크입니다."
 "endless.no-area" = "<error>여기에는 무한 파쿠르 구역이 없습니다."
 "endless.full" = "<error>무한 파쿠르 구역이 가득 찼습니다. 잠시 후 다시 시도하세요."

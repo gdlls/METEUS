@@ -34,7 +34,12 @@ pub struct MiniContext {
 impl MiniContext {
     /// Parses a MiniMessage string with `self` shared tags plus per-call `args`.
     pub fn parse(&self, input: &str, args: &[(&str, Placeholder)]) -> Component {
-        parse_with(input, self, args)
+        let parsed = parse_with(input, self, args);
+        if crate::korean::has_open_particle(input) {
+            crate::korean::settle_component(parsed)
+        } else {
+            parsed
+        }
     }
 }
 

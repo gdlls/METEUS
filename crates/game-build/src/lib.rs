@@ -515,7 +515,10 @@ impl BuildState {
                     Ok("브러시 마스크를 해제했습니다.".into())
                 } else {
                     b.mask = Some(BlockMask::parse(args[0], inst.block_table())?);
-                    Ok(format!("브러시 마스크를 `{}`(으)로 설정했습니다.", args[0]))
+                    Ok(mc_text::korean::settle(&format!(
+                        "브러시 마스크를 `{}`(으)로 설정했습니다.",
+                        args[0]
+                    )))
                 }
             }
             "build" => {
@@ -529,8 +532,8 @@ impl BuildState {
                     };
                     inst.set_physics_enabled(next);
                     Ok(format!(
-                        "[빌드] 블록 물리 연산을 {}(으)로 전환했습니다.",
-                        if next { "켜짐" } else { "꺼짐" }
+                        "[빌드] 블록 물리 연산을 {}.",
+                        if next { "켰습니다" } else { "껐습니다" }
                     ))
                 } else {
                     Err("사용법: /build physics <on|off>".into())

@@ -84,7 +84,11 @@ impl Lang {
     }
 
     pub fn get(&self, key: &str, args: &[(&str, &str)]) -> Component {
-        legacy(&self.text(key, args))
+        let shown = legacy(&self.text(key, args));
+        if self.raw(key).is_some_and(mc_text::korean::has_open_particle) {
+            return mc_text::korean::settle_component(shown);
+        }
+        shown
     }
 
     /// Shop display name without color placeholders.

@@ -6,6 +6,7 @@
 
 use mc_nbt::{Compound, List, Tag};
 
+pub mod korean;
 pub mod layout;
 mod lines;
 pub mod minimessage;
