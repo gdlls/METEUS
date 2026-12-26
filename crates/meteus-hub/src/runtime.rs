@@ -322,6 +322,9 @@ pub fn install(r: &mut Registry) {
         }
         drop(hub);
         for update in updates {
+            // A title that ran out takes its commands along.
+            let rank = h.lock().rank(update.player);
+            crate::staff::show_commands(inst, update.player, rank);
             // Only the lobby grants flight by rank; everyone keeps the double jump there.
             if !update.can_fly
                 && role(inst.name()) == InstanceRole::Lobby
@@ -358,4 +361,5 @@ pub fn install(r: &mut Registry) {
     crate::rank_command::install(r);
     crate::ranking::install(r);
     crate::social::install(r);
+    crate::staff::install(r);
 }

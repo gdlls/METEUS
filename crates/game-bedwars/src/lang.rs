@@ -68,9 +68,12 @@ impl Lang {
         self.map.get(key).map(String::as_str)
     }
 
-    /// The message with `{name}` arguments and `{prefix}` filled in; the key itself if missing.
+    /// The message with `{name}` arguments and `{prefix}` filled in; empty if missing.
     pub fn text(&self, key: &str, args: &[(&str, &str)]) -> String {
-        let mut out = self.raw(key).unwrap_or(key).to_owned();
+        let Some(raw) = self.raw(key) else {
+            return platform_ui::lang::missing("bedwars messages_en.yml", key).plain();
+        };
+        let mut out = raw.to_owned();
         if out.contains("{prefix}") {
             out = out.replace("{prefix}", self.raw("prefix").unwrap_or(""));
         }
@@ -295,5 +298,36 @@ mod tests {
         for key in crate::USED_LANG_KEYS {
             assert!(l.raw(key).is_some(), "missing language key {key}");
         }
+    }
+
+    /// Every key next to a `lang()` or `tell(` in the sources, so that a new one cannot be
+    /// forgotten.
+    #[test]
+    fn every_message_named_in_the_sources_exists() {
+        let l = lang();
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut checked = 0;
+        for file in std::fs::read_dir(dir).unwrap() {
+            let source = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            let code = source.split("#[cfg(test)]\nmod ").next().unwrap();
+            for at in ["lang()", " tell("]
+                .iter()
+                .flat_map(|call| code.match_indices(call))
+            {
+                let call = &code[at.0..];
+                let call = &call[..call.find(';').unwrap_or(call.len())];
+                let key = call.split('"').nth(1).unwrap_or("");
+                let is_key = key.contains(['-', '.'])
+                    && key
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-.{}_".contains(&b));
+                // Parts in braces are only known at run time.
+                if is_key && !key.contains('{') {
+                    checked += 1;
+                    assert!(l.raw(key).is_some(), "missing language key {key}");
+                }
+            }
+        }
+        assert!(checked > 30, "only {checked} keys found");
     }
 }

@@ -15,6 +15,13 @@ pub struct SpawnSpec {
     pub pitch: f32,
 }
 
+/// A point on the ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GroundPoint {
+    pub x: f64,
+    pub z: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LaunchpadSpec {
     pub power: f64,
@@ -46,6 +53,9 @@ pub struct LobbyConfig {
     pub hider_cooldown_seconds: i64,
     #[serde(rename = "firstJoinFirework")]
     pub first_join_firework: bool,
+    /// Where every NPC looks; their yaw follows from it.
+    #[serde(default, rename = "npcLookAt")]
+    pub npc_look_at: GroundPoint,
     #[serde(default)]
     pub npcs: Vec<NpcSpec>,
     #[serde(default)]
@@ -72,11 +82,20 @@ pub struct BoardSpec {
 impl LobbyConfig {
     pub fn load_file(path: &Path) -> Result<Self, String> {
         let src = std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
-        serde_json::from_str(&src).map_err(|e| format!("parsing {}: {e}", path.display()))
+        serde_json::from_str(&src)
+            .map(Self::with_npcs_turned)
+            .map_err(|e| format!("parsing {}: {e}", path.display()))
+    }
+
+    fn with_npcs_turned(mut self) -> Self {
+        for npc in &mut self.npcs {
+            npc.look_at(self.npc_look_at.x, self.npc_look_at.z);
+        }
+        self
     }
 
     /// A game's lobby: its map, NPCs and boards from `<game>/lobby.json`, its spawn from
-    /// `<game>/<game>.json`. No launch pads, double jumps or welcome there.
+    /// `<game>/<game>.json`, which its NPCs look at. No launch pads, double jumps or welcome there.
     pub fn load_game(content_dir: &Path, game: &str) -> Result<Self, String> {
         let read = |file: String| -> Result<Value, String> {
             let path = content_dir.join(game).join(file);
@@ -128,12 +147,14 @@ impl LobbyConfig {
             },
             hider_cooldown_seconds: 3,
             first_join_firework: false,
+            npc_look_at: GroundPoint { x, z },
             npcs: serde_json::from_value(parsed("npcs")).map_err(|e| format!("{game} lobby npcs: {e}"))?,
             holograms: Vec::new(),
             boards: serde_json::from_value(parsed("boards"))
                 .map_err(|e| format!("{game} lobby boards: {e}"))?,
             game: Some(game.to_owned()),
-        })
+        }
+        .with_npcs_turned())
     }
 }
 

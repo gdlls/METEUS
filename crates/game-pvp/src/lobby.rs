@@ -140,17 +140,6 @@ impl PvpNpcKind {
         }
     }
 
-    pub fn skin_name(self) -> Option<&'static str> {
-        match self {
-            Self::FieldFight => Some("DES_346"),
-            Self::Ranked => Some("venhit"),
-            Self::Pot => Some("terry_taner"),
-            Self::Underwater => Some("r1oe"),
-            Self::Ffa => Some("NoName_kr"),
-            Self::Stats => None,
-        }
-    }
-
     pub fn default_pos(self) -> ([f64; 3], f32) {
         match self {
             Self::Stats => ([591.5, 89.0, -35.0], 145.0),
@@ -235,9 +224,7 @@ impl PvpNpcKind {
             yaw,
             pitch: 0.0,
             title: self.title_component().plain(),
-            subtitle: None,
             action,
-            skin: None,
         }
     }
 }
@@ -836,7 +823,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
 
             let update_npcs = now % 20 == 0;
             let update_lbs = now % 60 == 0;
-            if update_npcs || update_lbs || !st.visuals.fake_players_unlisted_at.is_empty() {
+            if update_npcs || update_lbs || !st.visuals.unlisting.is_empty() {
                 let counts = if update_npcs {
                     st.collect_npc_counts(inst)
                 } else {
@@ -1337,6 +1324,7 @@ mod tests {
             expires_at_ms: None,
         };
         context(&inst).hub.lock().grant_rank(p, grant, 0);
+        inst.set_perms(p, meteus_sim::perms::STAFF);
         inst.execute_command(p, "rules reset Nobody");
         assert!(
             !needs_rules(&inst, p),

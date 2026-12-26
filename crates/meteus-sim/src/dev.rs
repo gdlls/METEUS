@@ -1,7 +1,7 @@
 //! Development commands (`/server`, `/where`, `/give`, `/gamemode`, `/effect`, `/devpotion`, `/devhud`,
 //! `/devcrash`, `/devfireball`, `/devxp`), installed
-//! into the development instances. All but `/where` need [`perms::DEV`], which only offline
-//! (development) mode grants. They are written against the public instance API, like games.
+//! into the development instances. All but `/where` need permission bits that only offline
+//! (development) mode grants to players; on a network `/server` is the hub's. They are written against the public instance API, like games.
 
 use crate::commands::{Parsed, Parser, ROOT};
 use crate::hooks::{CommandFn, Registry};
@@ -13,8 +13,11 @@ use uuid::Uuid;
 
 pub fn install_server_cmd(reg: &mut Registry) {
     let t = &mut reg.commands;
+    if t.roots(u64::MAX).contains(&"server") {
+        return;
+    }
     let server = t.literal(ROOT, "server");
-    t.requires(server, perms::DEV);
+    t.requires(server, perms::STAFF);
     let target = t.argument(server, "target", Parser::Word);
     t.executes(target, CommandFn(server_cmd));
 }
@@ -34,17 +37,21 @@ pub fn install(reg: &mut Registry) {
     t.requires(hud, perms::DEV);
     t.executes(hud, CommandFn(devhud_cmd));
 
+    // A network's own `/gamemode` is for its admins and stays as it is.
+    let network = t.roots(u64::MAX).contains(&"gamemode");
     let gm = t.literal(ROOT, "gamemode");
-    t.requires(gm, perms::DEV);
     let modes: [(&str, CommandFn); 4] = [
         ("survival", CommandFn(|i, u, _| i.set_game_mode_of(u, 0))),
         ("creative", CommandFn(|i, u, _| i.set_game_mode_of(u, 1))),
         ("adventure", CommandFn(|i, u, _| i.set_game_mode_of(u, 2))),
         ("spectator", CommandFn(|i, u, _| i.set_game_mode_of(u, 3))),
     ];
-    for (name, f) in modes {
-        let m = t.literal(gm, name);
-        t.executes(m, f);
+    if !network {
+        t.requires(gm, perms::DEV);
+        for (name, f) in modes {
+            let m = t.literal(gm, name);
+            t.executes(m, f);
+        }
     }
 
     // Crashes this instance on purpose (evacuation check).

@@ -1,6 +1,5 @@
 //! Client-visible virtual entities for `pvp_lobby`:
-//! - Full-body skinned NPCs (`minecraft:mannequin` on 1.21.9+ / fake `minecraft:player` on 1.20.4–1.21.8),
-//!   including per-viewer self-skin for the Stats NPC (`STATS`).
+//! - Full-body skinned NPCs (`platform_ui::npc`), whose skins go round the six of `platform_ui::skins`.
 //! - Title (`2.4x`) & online-count (`1.0x`) `TextDisplay` holograms + `1.0 x 2.0` `Interaction` hitbox.
 //! - 4 interactive 15-line Leaderboard `TextDisplay` holograms (`0.9x`) + `2.2 x 5.05` `Interaction` hitbox.
 
@@ -8,16 +7,14 @@ use crate::lobby::{PvpLeaderboard, PvpNpcKind};
 use crate::network::context;
 use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy};
 use mc_proto::ProtocolVersion;
-use mc_proto::buf::Writer;
-use mc_proto::packets::login::{GameProfile, Property};
-use mc_proto::packets::play::{
-    AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
-    RotateHead, SetEntityData, info_action,
-};
+use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
 use mc_text::Component;
 use mc_text::minimessage::parse as mini;
 use meteus_sim::instance::Instance;
+use platform_ui::npc::{NpcBody, SkinTexture, Unlisting, npc_uuid, respawn_body, spawn_body};
+use platform_ui::skins::Skins;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use uuid::Uuid;
 
 const LINE_COUNT: usize = 15;
@@ -25,53 +22,6 @@ const LB_BASE_Y_OFFSET: f64 = 1.8;
 const LB_LINE_SPACING: f64 = 0.25;
 const LB_TEXT_SCALE: f32 = 0.9;
 const SEPARATOR: &str = "<dark_gray>────────────</dark_gray>";
-
-struct SignedSkin {
-    uuid: Uuid,
-    name: &'static str,
-    textures: &'static str,
-    signature: &'static str,
-}
-
-fn fixed_skin(kind: PvpNpcKind) -> Option<SignedSkin> {
-    match kind {
-        PvpNpcKind::FieldFight => Some(SignedSkin {
-            uuid: Uuid::from_u128(0x4308cd22_935e_493f_9c6f_36693c56ad68),
-            name: "DES_346",
-            textures: "ewogICJ0aW1lc3RhbXAiIDogMTc5Njg5Nzg2Njg4NywKICAicHJvZmlsZUlkIiA6ICI0MzA4Y2QyMjkzNWU0OTNmOWM2ZjM2NjkzYzU2YWQ2OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJERVNfMzQ2IiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzdhMWI1MzljNzcxNzZhODE1ODhkOTU4NTEyYmNiM2YzMTYwYzc4N2JiY2ZjNzM2NzZjNjVlZWJlMjRjZjE4N2EiCiAgICB9LAogICAgIkNBUEUiIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzFkZTIxNDE5MDA5ZGI0ODM5MDBkYTYyOThhMWU2Y2JmOWYxYmMxNTIzYTBkY2RjMTYyNjNmYWIxNTA2OTNlZGQiCiAgICB9CiAgfQp9",
-            signature: "pHi9Vru2r/jowUNjo3KvxBEKC9g7my1kJDV8b8ovkHvlqp2oSAPg62QdVIp4ChFZD1DoGd4InZEkCCdcBMOr0K7h8xHEn+lb6ldvuY2RS1KnmvRP0kbN4cF1i+zlaOYRoCgsApfvONRYO1MthKhy4jC5+vzDYec7Fd2lTVx6PPUzmOhvHF85MNasMZcZoXK1tJyoxicxrmzHLNDBCraYAmH8ef+K4S6NwKmn/jr6CJASxYKI0thcRxf6RuGk+c7PiYtoQE02X1R2pdg6BeJ9vXDMpjCr6ZKoAg2KJL8xIjIGqIeWK0z6E9uzAxh+kUpW6ECrv5uyW+0LbqAyN6s9G+DTR7hhQdRJHQEHgP4qH6HHlM4ANFZkkLkxqMiGoUIOuanJO2aCUK4KVd+fLnRteLbgGxsCiXnVTY6KkzZ3n/B5B6UnC1oM/8rWZ/3i4+n3tBYmK8dRcXVxPXwlGYbRLK/NYGWhlWUGpkko+vZtrkdE56hotkpDyjH7M0lxX/OjT6rKJokYgwkKI8vLA1/umD5ez02+Q3/C4DtvQBnk5L+aFJupaQxA//v2DwKq4tK5TI5XFxz8/Vr+94A8E/8AMkv+Z2yxMuAugjqPglJc6Q03CrlaTxL2IHtNgRzF7WVWLcLHhkrxVg+1NYJiGn3hFPg8ABQiBIy0O5uEFTlZz6M=",
-        }),
-        PvpNpcKind::Ranked => Some(SignedSkin {
-            uuid: Uuid::from_u128(0x216340cd_20fd_468c_bd5a_3de6c55e8bcc),
-            name: "venhit",
-            textures: "ewogICJ0aW1lc3RhbXAiIDogMTc5Njg5Nzg2NzMwMSwKICAicHJvZmlsZUlkIiA6ICIyMTYzNDBjZDIwZmQ0NjhjYmQ1YTNkZTZjNTVlOGJjYyIsCiAgInByb2ZpbGVOYW1lIiA6ICJ2ZW5oaXQiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOGMwZWQ0MTZiOGUwMzAyMzA2YjA5ODc4MmUxNjM5NmRhZWY4NDI5NjdhMmRiNTJlMjQ1ZjNhYjExMWJkNTU2NSIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
-            signature: "XpBbe0ZoYf5c0uvbGP275zbdPbDbilAe0odQ81Wdao5/dNBvCoqjtwOFoIa2ePbLL1Dkd4c3Em+PvzOaxTd4k5o9SGo24bzFqkBIX/8nOzpEKcxJ7/GjAsJkWe2qaCDNc+4lFMO80NblvzlkDzw4jCiMHYjJ+CQFhI9Br0yFnTRWExELCgpSkk9Rviz6ae6hSu/yOLuJoBCDkJUkAMnrFG85n4SewMJ79QwzExTD/3AfsvDn6sgP9auK3bAPc8ghmzBOk8vSJNno+zKRbpHfC+ODqjxlrNQId7Suacqs/xoDbQkVCTHKtj1QKS8JHmRzhAM7dWzQqnJLxc5K+qzcpkvm9lJs8lPPSwoE2xB1kefMKZ4ZLdI6ptTtOvlM/Oi4R/Vlxuzlq5+HT3w/+aU89XiZwACzuQAdV6ewxQ1FGViqwz36/RYZjnvudXw0HJ1g3IlZC/x6n0TrsaBjp3ySV2TNWg2Db0FpYy1Rhrg5aJs5qBpnrduJCCjHxh6hSY0jC4zHU9JegWH0+fIoC4EcuOmPOHPQz+Jke9x53fVuRPCvJOKIE7/p422/gWRBLdzC1Cmwg+py8T5UQg72abPPtJ2qi1F5NTgurxmnBq/dvC84TL4/i8zMuN9sRIZmPuT8bIRkjqkSPnqyRwsFCYuBy/hC6S+9jMOn3HI5r5Lds6I=",
-        }),
-        PvpNpcKind::Ffa => Some(SignedSkin {
-            uuid: Uuid::from_u128(0xcfa89f8f_b08d_4e66_8bec_4b800fb963fa),
-            name: "NoName_kr",
-            textures: "ewogICJ0aW1lc3RhbXAiIDogMTc5Njg5Nzg2NzgzMywKICAicHJvZmlsZUlkIiA6ICJjZmE4OWY4ZmIwOGQ0ZTY2OGJlYzRiODAwZmI5NjNmYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJOb05hbWVfa3IiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYmNhZjk5ZTU1MTRiMzI4ZDQ0NzNkNWYyNmEwZDVhNDM2NjhmZjU3OGVkNmVjYzY2N2I5YjQyMDJjYjM3OTQzIgogICAgfQogIH0KfQ==",
-            signature: "UhMSQhTNOtpf73emSryNODWoiMGdXSmc9OxhDrHFMwAmkIWJDcJINiJjKN1w2tpyIvYH2mf/V10I13EVrzZNZryRGiOZscSRdLZMRelLFO4RbZidMU4y5VyaEbQGBFP99KP+ijcmq+HLxybULCsU4VHzeFW4SD7VR2u2x1XmG3aMB1KG+2FRZXWKyALaCTNysn9KSbb+NEOL2OFLmMpGgfnfxgj5/S+1FIkIQxTYqP32dkk62D9/1lBtzY2b2CnyiEU9MrJLrRSW0Yee5xUcaCY+X3I5M04QfGpwrRJfH7dZHCvC0yEWXFwj9vPo/VG+iJck4rJGL30SNWSP/1Gh/U2+u/OtUAXUr0LFdnm3+Rv4YAHZimw+ZYm4S34dino7R9jbmjQA803hWZXgApxqqEL4i5K965HMtHjRFoLnNzXJ67rhLHzAQsxVomDl6wPVEvsHCXqK0wiYF4q36oI4ytRMvJ+mr+Ap/RRtkqNjCx5GGe7Tr1ze2JosuJnHXdNQMhgBBNlhtoGrSHMkgc4/tCtjIBT5rPisexHhhhDCYV7qlRpxFGJ0OA1l1O5hfqmop9IGxhJa5EiE2B+vUdSDp5Llx00+aLZbsmh2np9qn7Tl4BKOtHufsqQCvdSHM+fPf3I9KR4q9Z7UDwQBYuYqCGjEiJSS0YvWjnHhkxLpIQ4=",
-        }),
-        PvpNpcKind::Pot => Some(SignedSkin {
-            uuid: Uuid::from_u128(0x9180a8d7_eaae_4302_8d73_61ce61214c74),
-            name: "terry_taner",
-            textures: "ewogICJ0aW1lc3RhbXAiIDogMTc5Njg5Nzg2ODc1NCwKICAicHJvZmlsZUlkIiA6ICI5MTgwYThkN2VhYWU0MzAyOGQ3MzYxY2U2MTIxNGM3NCIsCiAgInByb2ZpbGVOYW1lIiA6ICJ0ZXJyeV90YW5lciIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9lMjFlNGUxN2QyZjAwMzFkMmI1MjFiNjQ3NDFhYWEyNzZlZmU4NWU4OTgzM2UwMGE3YTdhOTQ0N2M5MjA4NmVhIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-            signature: "pCExbUjdhM8AFAjvzWxvvIRDBXUGE5QYy8sUoTmgXxik91JFFiZ4k7X5h4MPwhf9zM7Pij6tQtUi1nmK11aMoGzslRbrvQBCxPSCqIG9Lx2FLHJW/lgu1Z2EhTIGx9DhTMSUH4uUfn2gzHcctgOjVoYvrUtCrPQM6ZasEZq6xla/OFRlrGr8gw5y0L4sJ9Dy6xzt6Owg4qbIPHRVK1Rn1c9GadZXGc4gycnu2lHOx1DQO4i6dnJRRyfYklYhKVX4aYcd5T0WMm8FH0JJ2F4cFgriuHU41ZIvmI7/UKGIciwHdXYg7I9l6vwZX/QcdweQp4g+xj0vW/xGiJ0F0CPgw55B3okPdMLXRcrc0j7uTUh1AA2P1yXQd+TchaoFvejpxsjL9/S2sMegOqXC5mjnpU9wb8q2WXRnnp8JTtGG+JSBPQ+/NvUj5jupBCgn+Bl7LbXgIYFrJDWJibZmKdTOiiux5DpGRe9hbqfBLl9s2Othl+tR/62LKDx2Bws5ZeIY1P6P3+ujuxIIXVBFOz5mnxjhofV4nGCVnxh6p0OQkoH6r5Sip4rjIIY9DUX+ELZe60M9maW+FFYxGd8ySTb3BsvIowvanJ/uvKIqia5n5NsOS5/8LWY7ODYYgHQxQGCjyrlIyqVEL6uzbcXu7x+0RCuwklO7UlRmHpL85b8ooSo=",
-        }),
-        PvpNpcKind::Underwater => Some(SignedSkin {
-            uuid: Uuid::from_u128(0x0e098853_82ca_49e9_8152_6c6995cc2af0),
-            name: "R1oe",
-            textures: "ewogICJ0aW1lc3RhbXAiIDogMTc5Njg5Nzg2OTI2MCwKICAicHJvZmlsZUlkIiA6ICIwZTA5ODg1MzgyY2E0OWU5ODE1MjZjNjk5NWNjMmFmMCIsCiAgInByb2ZpbGVOYW1lIiA6ICJSMW9lIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzVmMTk1MmEzMjVjNTdmODM1ZjQyNzkwNWEwYmJjZjExNzdmMGI1OGY2ZGY5MTIxNjJiYjUxOGJhM2Y5NWI1NDQiLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfQogIH0KfQ==",
-            signature: "tvUrtKNcMBU7JTgzvqXbpDXqi9TKjvfaTBbE/ltP0+F5yNcorwEwMQa07vnP4ob/hmZUnNJn5dmuttiG8Ag2ESqbQOpwVYZU8Dt2bcSCFYnRKkA6AR+vv9XE9nFzwlJ0VsD3+5o7C59b8I3SWYHMBT2FFZjEXRxEOi1f0iLUVidAFluERJ5R9Zk5IADyf3d/qtlkH7vJxBYF/HIYsYCMFcKuavEJtZNdcNjrOOVeA3tUkxncjPGcn+f/Qe/3uKs2o7QOt0EH1Ea5+EO1Xf+5BFn6/MrJrqNfM3sk+GNNE2QnfHbq96lfXWUNXyFdzsuE2+ycUcjojJZ1OeagskZJOtVhGBvcKKMvjtR8y8hmm1eF0eewHC8V1Nxikj1o4fZiTONVrYFRM70fhKJEXAyPPoItxTislZAwbDCyFpZmnf6N5qf7wiCICGeU0OFMIsZhwKVL0U6cvUFbtxXuUKiyMizjpSjxTyiDoPJYZb4g9zHnn7/cnoRJWIDznf595/ei/2pfbII6H8WUASBRfIJu00n56Dms0oHqJ6AVx2ljwVDnxtsoK9zSiJrfCEBr5gwIYk7+/Ldo2wXSPeVZedrF0yCjHjqzXkpNGsaOGDS+Db63K8FzkKljFHzYA0mpBu//aVg/gPchg9djxIfksBDIinV/okDQz3B3gD6KMJXBtho=",
-        }),
-        PvpNpcKind::Stats => None,
-    }
-}
-
-fn pack_degrees(deg: f32) -> u8 {
-    ((deg.rem_euclid(360.0) * 256.0 / 360.0).round() as u32 & 0xFF) as u8
-}
 
 fn escape_mm(s: &str) -> String {
     s.replace('\\', "\\\\").replace('<', "\\<")
@@ -91,34 +41,6 @@ fn vec3_serializer(v: ProtocolVersion) -> i32 {
     }
 }
 
-fn resolvable_profile_serializer(v: ProtocolVersion) -> i32 {
-    if v >= ProtocolVersion::V774 { 37 } else { 36 }
-}
-
-fn encode_resolvable_profile(profile: &GameProfile) -> Vec<u8> {
-    let mut out = Vec::with_capacity(128);
-    // ResolvableProfile.Static = true (Either.left)
-    out.put_bool(true);
-    profile.write(&mut out);
-    // No texture, cape, elytra, or model overrides (4 empty optionals)
-    out.extend([0; 4]);
-    out
-}
-
-fn npc_uuid(kind: PvpNpcKind, viewer: Option<Uuid>) -> Uuid {
-    let base = match kind {
-        PvpNpcKind::FieldFight => 1u128,
-        PvpNpcKind::Ranked => 2,
-        PvpNpcKind::Ffa => 3,
-        PvpNpcKind::Pot => 4,
-        PvpNpcKind::Underwater => 5,
-        PvpNpcKind::Stats => 6,
-    };
-    let v_bits = viewer.map_or(0, |u| u.as_u128() & 0xffff_ffff_ffff_ffff);
-    let raw = ((base << 96) | 0x4d45_544e_5043_0000_0000_0000_0000u128) ^ v_bits;
-    Uuid::from_u128((raw & !(0xf000 << 64) & !(0xc000 << 48)) | (0x3000 << 64) | (0x8000 << 48))
-}
-
 #[derive(Clone, Debug)]
 pub struct NpcEntitySlot {
     pub kind: PvpNpcKind,
@@ -127,6 +49,27 @@ pub struct NpcEntitySlot {
     pub count_id: i32,
     pub interact_id: i32,
     pub last_count: usize,
+    /// The skin everyone sees it with.
+    skin: Option<Arc<SkinTexture>>,
+}
+
+impl NpcEntitySlot {
+    fn uuid(&self) -> Uuid {
+        npc_uuid(&format!("pvp:{}", self.kind.id()))
+    }
+
+    fn body(&self) -> NpcBody<'_> {
+        let (pos, yaw) = self.kind.default_pos();
+        NpcBody {
+            entity_id: self.body_id,
+            uuid: self.uuid(),
+            name: self.kind.id(),
+            pos,
+            yaw,
+            pitch: 0.0,
+            skin: self.skin.as_deref(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -145,7 +88,9 @@ pub struct LobbyVisuals {
     pub entity_to_npc: HashMap<i32, PvpNpcKind>,
     pub entity_to_lb: HashMap<i32, String>,
     pub spawned_for: HashSet<Uuid>,
-    pub fake_players_unlisted_at: HashMap<Uuid, Vec<(Uuid, u64)>>,
+    pub unlisting: Unlisting,
+    /// [`Skins::version`] when the NPCs were last given their skins.
+    skins_seen: u64,
 }
 
 impl LobbyVisuals {
@@ -187,6 +132,7 @@ impl LobbyVisuals {
                 count_id,
                 interact_id,
                 last_count: usize::MAX,
+                skin: None,
             });
         }
 
@@ -211,7 +157,7 @@ impl LobbyVisuals {
 
     pub fn despawn_for(&mut self, inst: &Instance, viewer: Uuid) {
         self.spawned_for.remove(&viewer);
-        self.fake_players_unlisted_at.remove(&viewer);
+        self.unlisting.finish(inst, viewer);
         let mut ids = Vec::new();
         for n in &self.npcs {
             ids.extend([n.body_id, n.title_id, n.count_id, n.interact_id]);
@@ -240,10 +186,11 @@ impl LobbyVisuals {
             self.spawned_for.insert(viewer);
         }
 
+        self.refresh_skins(inst);
         for slot in &mut self.npcs {
             let count = *npc_counts.get(&slot.kind).unwrap_or(&0);
             slot.last_count = count;
-            spawn_npc_for_viewer(inst, viewer, v, slot, count, &mut self.fake_players_unlisted_at);
+            spawn_npc_for_viewer(inst, viewer, v, slot, count, &mut self.unlisting);
         }
 
         for lb in &mut self.leaderboards {
@@ -258,6 +205,28 @@ impl LobbyVisuals {
         }
     }
 
+    /// Gives every NPC the skin its place has now; those on screen appear anew with it.
+    fn refresh_skins(&mut self, inst: &Instance) {
+        let skins = Skins::of(inst);
+        if std::mem::replace(&mut self.skins_seen, skins.version()) == skins.version() {
+            return;
+        }
+        for (place, slot) in self.npcs.iter_mut().enumerate() {
+            let skin = skins.cast(place);
+            if slot.skin == skin {
+                continue;
+            }
+            slot.skin = skin;
+            for &viewer in &self.spawned_for {
+                if let Some(v) = inst.player_version(viewer)
+                    && respawn_body(inst, viewer, v, &slot.body())
+                {
+                    self.unlisting.schedule(inst, viewer, slot.uuid());
+                }
+            }
+        }
+    }
+
     /// Refreshes changed NPC online-count TextDisplays and Leaderboard lines.
     pub fn tick_sync(
         &mut self,
@@ -267,25 +236,10 @@ impl LobbyVisuals {
         update_npcs: bool,
         update_lbs: bool,
     ) {
-        // Remove legacy tab entries shortly after spawn (lets client fetch skin first).
-        let now_tick = inst.ticks();
-        for (viewer, entries) in &mut self.fake_players_unlisted_at {
-            let mut remove_uuids = Vec::new();
-            entries.retain(|(u, at)| {
-                if now_tick >= *at {
-                    remove_uuids.push(*u);
-                    false
-                } else {
-                    true
-                }
-            });
-            if !remove_uuids.is_empty() {
-                inst.send_packet_to(*viewer, &PlayerInfoRemove(remove_uuids));
-            }
+        self.unlisting.tick(inst);
+        if update_npcs {
+            self.refresh_skins(inst);
         }
-        // Drop viewers with nothing left to unlist so the lobby tick can skip `tick_sync`.
-        self.fake_players_unlisted_at
-            .retain(|_, entries| !entries.is_empty());
 
         if update_npcs {
             for slot in &mut self.npcs {
@@ -340,146 +294,12 @@ fn spawn_npc_for_viewer(
     v: ProtocolVersion,
     slot: &NpcEntitySlot,
     count: usize,
-    pending_remove: &mut HashMap<Uuid, Vec<(Uuid, u64)>>,
+    unlisting: &mut Unlisting,
 ) {
-    let (pos, yaw) = slot.kind.default_pos();
-    let yaw_byte = pack_degrees(yaw);
-
-    // Build GameProfile (signed skin for fixed NPCs, viewer's own profile for Stats NPC).
-    let profile = if let Some(s) = fixed_skin(slot.kind) {
-        GameProfile {
-            id: s.uuid,
-            name: s.name.to_owned(),
-            properties: vec![Property {
-                name: "textures".to_owned(),
-                value: s.textures.to_owned(),
-                signature: Some(s.signature.to_owned()),
-            }],
-        }
-    } else if let Some(vp) = inst.game_profile(viewer) {
-        GameProfile {
-            id: npc_uuid(slot.kind, Some(viewer)),
-            name: vp.name.clone(),
-            properties: vp.properties.clone(),
-        }
-    } else {
-        GameProfile {
-            id: npc_uuid(slot.kind, Some(viewer)),
-            name: "Player".to_owned(),
-            properties: Vec::new(),
-        }
-    };
-
     // 1. Body (`Mannequin` on 1.21.9+, fake `Player` on < 1.21.9).
-    if v >= ProtocolVersion::V773 {
-        if let Some(entity_type) = inst.entity_type_id_for(viewer, "minecraft:mannequin") {
-            let uuid = npc_uuid(slot.kind, (slot.kind == PvpNpcKind::Stats).then_some(viewer));
-            inst.send_packet_to(
-                viewer,
-                &AddEntity {
-                    id: slot.body_id,
-                    uuid,
-                    entity_type,
-                    pos,
-                    velocity: [0.0; 3],
-                    pitch: 0,
-                    yaw: yaw_byte,
-                    head_yaw: yaw_byte,
-                    data: 0,
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &SetEntityData {
-                    entity_id: slot.body_id,
-                    entries: vec![
-                        DataEntry {
-                            index: 16,
-                            serializer: 0,
-                            value: DataValue::Byte(0x7F),
-                        },
-                        DataEntry {
-                            index: 17,
-                            serializer: resolvable_profile_serializer(v),
-                            value: DataValue::Raw(encode_resolvable_profile(&profile)),
-                        },
-                        DataEntry {
-                            index: 18,
-                            serializer: 8,
-                            value: DataValue::Bool(true),
-                        },
-                        DataEntry {
-                            index: 19,
-                            serializer: 6,
-                            value: DataValue::OptComponent(None),
-                        },
-                    ],
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &RotateHead {
-                    id: slot.body_id,
-                    head_yaw: yaw_byte,
-                },
-            );
-        }
-    } else if let Some(entity_type) = inst.entity_type_id_for(viewer, "minecraft:player") {
-        let mut fake = profile;
-        fake.id = npc_uuid(slot.kind, (slot.kind == PvpNpcKind::Stats).then_some(viewer));
-        let fake_uuid = fake.id;
-        inst.send_packet_to(
-            viewer,
-            &PlayerInfoUpdate {
-                actions: info_action::ADD_PLAYER | info_action::UPDATE_LISTED,
-                entries: vec![PlayerInfoEntry {
-                    uuid: fake_uuid,
-                    profile: Some(fake),
-                    game_mode: 2,
-                    listed: false,
-                    latency: 0,
-                    display_name: None,
-                    list_order: 0,
-                    show_hat: true,
-                }],
-            },
-        );
-        inst.send_packet_to(
-            viewer,
-            &AddEntity {
-                id: slot.body_id,
-                uuid: fake_uuid,
-                entity_type,
-                pos,
-                velocity: [0.0; 3],
-                pitch: 0,
-                yaw: yaw_byte,
-                head_yaw: yaw_byte,
-                data: 0,
-            },
-        );
-        inst.send_packet_to(
-            viewer,
-            &SetEntityData {
-                entity_id: slot.body_id,
-                entries: vec![DataEntry {
-                    index: 17,
-                    serializer: 0,
-                    value: DataValue::Byte(0x7F),
-                }],
-            },
-        );
-        inst.send_packet_to(
-            viewer,
-            &RotateHead {
-                id: slot.body_id,
-                head_yaw: yaw_byte,
-            },
-        );
-        pending_remove
-            .entry(viewer)
-            .or_default()
-            .push((fake_uuid, inst.ticks() + 20));
+    let (pos, _) = slot.kind.default_pos();
+    if spawn_body(inst, viewer, v, &slot.body()) {
+        unlisting.schedule(inst, viewer, slot.uuid());
     }
 
     // 2. Title TextDisplay (2.4x scale at +2.50y).
@@ -830,34 +650,29 @@ mod tests {
     use super::*;
     use crate::lobby::{HUB_SPAWN, HUB_YAW, PvpLobbyState};
     use crate::test_support::{attach, spawn_instance};
+    use meteus_runtime::Runnable;
 
     #[test]
-    fn tick_sync_drops_empty_fake_player_entries_and_keeps_pending() {
+    fn the_six_npcs_wear_the_six_skins_in_order_and_old_clients_forget_their_entries() {
         let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
         let viewer = attach(&mut inst, "VisViewer");
-        let fake = Uuid::new_v4();
-        let now = inst.ticks();
-        inst.resource_scope(|inst, st: &mut PvpLobbyState| {
-            st.visuals
-                .fake_players_unlisted_at
-                .insert(viewer, vec![(fake, now)]);
-            st.visuals
-                .tick_sync(inst, &HashMap::new(), &HashMap::new(), false, false);
-            assert!(
-                !st.visuals.fake_players_unlisted_at.contains_key(&viewer),
-                "expired unlist entry must drop the viewer map entry"
-            );
+        let known = Skins::default();
+        let st = inst.resource::<PvpLobbyState>().unwrap();
+        assert!(st.visuals.spawned_for.contains(&viewer));
+        for (place, slot) in st.visuals.npcs.iter().enumerate() {
+            assert_eq!(slot.kind, PvpNpcKind::ALL[place]);
+            assert_eq!(slot.skin, known.cast(place), "{:?}", slot.kind);
+        }
 
-            st.visuals
-                .fake_players_unlisted_at
-                .insert(viewer, vec![(fake, inst.ticks() + 20)]);
-            st.visuals
-                .tick_sync(inst, &HashMap::new(), &HashMap::new(), false, false);
-            assert_eq!(
-                st.visuals.fake_players_unlisted_at.get(&viewer).map(Vec::len),
-                Some(1),
-                "pending unlist entries stay registered"
-            );
-        });
+        let fake = Uuid::new_v4();
+        let pending = |inst: &Instance| inst.resource::<PvpLobbyState>().unwrap().visuals.unlisting.len();
+        let before = pending(&inst);
+        inst.resource_scope(|inst, st: &mut PvpLobbyState| st.visuals.unlisting.schedule(inst, viewer, fake));
+        inst.tick();
+        assert_eq!(pending(&inst), before + 1);
+        for _ in 0..platform_ui::npc::UNLIST_DELAY_TICKS {
+            inst.tick();
+        }
+        assert_eq!(pending(&inst), 0);
     }
 }

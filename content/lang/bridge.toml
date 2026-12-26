@@ -25,7 +25,6 @@
 "bar.starting" = "<white><bold>시작까지 <yellow><seconds>초"
 "bar.playing" = "<yellow><bold>더 브릿지</bold></yellow> <white>플레이 중</white> <dark_gray>·</dark_gray> <aqua>meteus.xgs.kr"
 "bar.ended" = "<red><bold>게임이 끝났습니다!"
-"lobby.npc-count" = " <gray>(<value><count></value>명)"
 "lobby.board-line" = "<aqua><place>.</aqua> <white><name></white> <gray>-</gray> <green><n>"
 "lobby.board-empty" = "<aqua><place>.</aqua> <dark_gray>-"
 "item.play" = "<green><bold>게임 참가</bold> <gray>(우클릭)"

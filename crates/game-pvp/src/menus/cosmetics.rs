@@ -38,9 +38,7 @@ fn component_icon(inst: &Instance, material: &str, title: &Component, lore: &[Co
         .expect("paper");
     let mut stack = ItemStack::new(id, 1).with(Comp::CustomName(title.clone().italic(false)));
     if !lore.is_empty() {
-        stack.set(Comp::Lore(
-            lore.iter().map(|line| line.clone().italic(false)).collect(),
-        ));
+        stack.set(meteus_hub::minigame::lore(lore.iter().cloned()));
     }
     stack
 }

@@ -11,7 +11,8 @@ use meteus_hub::routing::InstanceRole;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::instance::Instance;
 use platform_db::profiles::Audience;
-use platform_ui::npc::NpcAction;
+use platform_ui::display::instance_label;
+use platform_ui::npc::{NpcAction, label_lines};
 use uuid::Uuid;
 
 pub struct GameMode {
@@ -92,7 +93,7 @@ pub const GAMES: &[GameDef] = &[
         modes: &[
             mode("solo", "솔로", "buildbattle"),
             mode("team", "듀오", "buildbattle-team"),
-            mode("gtb", "Guess The Build", "buildbattle-gtb"),
+            mode("gtb", "건축 맞히기", "buildbattle-gtb"),
         ],
     },
 ];
@@ -118,16 +119,10 @@ fn exists(inst: &Instance, id: &str) -> bool {
         .is_none_or(|h| h.lock().router.get(id).is_some())
 }
 
-/// The instance for a game, or a mode of it, on this server. A mode without an instance of its
-/// own (ranked and unranked duels) is chosen in the game's lobby.
+/// The instance for a game, or a mode of it, on this server.
 pub fn target(inst: &Instance, game: &GameDef, mode: Option<&str>) -> Option<&'static str> {
-    if let Some(mode) = mode {
-        if game.id == "pvp" && mode == "ffa" && exists(inst, "pvp_ffa") {
-            return Some("pvp_ffa");
-        }
-        if let Some(m) = game.modes.iter().find(|m| m.id == mode) {
-            return Some(m.instance).filter(|id| exists(inst, id));
-        }
+    if let Some(m) = game.modes.iter().find(|m| Some(m.id) == mode) {
+        return Some(m.instance).filter(|id| exists(inst, id));
     }
     // A server without the game's lobby goes straight into the game.
     std::iter::once(game.hub)
@@ -304,7 +299,9 @@ pub fn open_settings(inst: &mut Instance, player: Uuid) {
     };
     let entry = |icon: &str, key: &str, value: Component| {
         let label = state.messages.get(&format!("settings.{key}"), &[]);
-        Button::new(icon, label, format!("set:{key}")).lore(value)
+        Button::new(icon, label, format!("set:{key}"))
+            .lore(value)
+            .lore(state.messages.get("settings.change", &[]))
     };
     let audience = |a: Audience| {
         let key = match a {
@@ -315,8 +312,8 @@ pub fn open_settings(inst: &mut Instance, player: Uuid) {
         state.messages.get(&format!("settings.audience.{key}"), &[])
     };
     let flag = |on: bool| {
-        let text = if on { "<green>켜짐" } else { "<red>꺼짐" };
-        state.messages.parse(text, &[])
+        let key = if on { "settings.on" } else { "settings.off" };
+        state.messages.get(key, &[])
     };
     let mut buttons = vec![
         entry(
@@ -328,6 +325,10 @@ pub fn open_settings(inst: &mut Instance, player: Uuid) {
         entry("cake", "party_invites", audience(now.party_invites)),
         entry("iron_sword", "duel_requests", audience(now.duel_requests)),
         entry("ender_eye", "hide_players", flag(now.hide_players)),
+        entry("ender_pearl", "friend_join_notice", flag(now.friend_join_notice)),
+        entry("bell", "mention_sound", flag(now.mention_sound)),
+        entry("jukebox", "sound_effects", flag(now.sound_effects)),
+        entry("blaze_powder", "particles", flag(now.particles)),
     ];
     if mg::rank(inst, player).can_fly() {
         buttons.push(entry("feather", "lobby_fly", flag(now.lobby_fly)));
@@ -364,6 +365,10 @@ fn change_setting(inst: &mut Instance, player: Uuid, key: &str) {
             "party_invites" => settings.party_invites = settings.party_invites.cycle(),
             "duel_requests" => settings.duel_requests = settings.duel_requests.cycle(),
             "lobby_fly" => settings.lobby_fly = !settings.lobby_fly,
+            "friend_join_notice" => settings.friend_join_notice = !settings.friend_join_notice,
+            "mention_sound" => settings.mention_sound = !settings.mention_sound,
+            "sound_effects" => settings.sound_effects = !settings.sound_effects,
+            "particles" => settings.particles = !settings.particles,
             _ => return,
         }
         hub.persist_settings(player);
@@ -440,7 +445,7 @@ pub fn show_board(
     let line = |key: &str, args: &[(&str, Placeholder)]| state.messages.get_in(game, key, args);
     let stat = |name: &str| mg::stat(inst, player, game, name);
     let mut lines = vec![
-        line("board.header", &[("server", text(inst.name()))]),
+        line("board.header", &[("server", text(instance_label(inst.name())))]),
         Component::text(""),
     ];
     if game == "skywars" || game == "bridge" {
@@ -475,20 +480,8 @@ pub fn show_board(
     boards.show(inst, player, &title, &lines);
 }
 
-/// What stands above each NPC: its title, with the players of the game it leads to, and subtitle.
+/// What stands above each NPC, with the players of the game it leads to.
 pub fn npc_lines(inst: &Instance, state: &LobbyState) -> Vec<(String, [f64; 3], Vec<String>)> {
-    let bundle = state.config.game.as_deref().unwrap_or("lobby");
-    let count_line = state
-        .messages
-        .raw_in(
-            bundle,
-            if bundle == "lobby" {
-                "npc.count"
-            } else {
-                "lobby.npc-count"
-            },
-        )
-        .unwrap_or("");
     state
         .npcs
         .all()
@@ -501,12 +494,7 @@ pub fn npc_lines(inst: &Instance, state: &LobbyState) -> Vec<(String, [f64; 3], 
                 }),
                 _ => None,
             };
-            let mut title = npc.title.clone();
-            if let Some(n) = count {
-                title.push_str(&count_line.replace("<count>", &n.to_string()));
-            }
-            let mut lines = vec![title];
-            lines.extend(npc.subtitle.clone().filter(|s| !s.is_empty()));
+            let lines = label_lines(&state.messages, &npc.title, &npc.action, count);
             let top = [npc.x, npc.y + 2.1 + 0.3 * lines.len() as f64, npc.z];
             (format!("npc:{}", npc.id), top, lines)
         })

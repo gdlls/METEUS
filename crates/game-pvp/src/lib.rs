@@ -635,6 +635,7 @@ fn install_shared_commands(r: &mut Registry) {
         }
     });
     let hubnpc_cmd = r.commands.literal(ROOT, "hubnpc");
+    r.commands.requires(hubnpc_cmd, meteus_sim::perms::STAFF);
     r.commands.executes(hubnpc_cmd, hubnpc_exec);
     let hubnpc_arg = r
         .commands

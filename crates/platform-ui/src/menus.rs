@@ -139,9 +139,9 @@ impl SettingsMenu {
             let row = idx / 7;
             let col = idx % 7;
             let state_text = if current {
-                "<green>ON</green>"
+                "<green>켜짐</green>"
             } else {
-                "<red>OFF</red>"
+                "<red>꺼짐</red>"
             };
             chest_slots.push(ChestSlotSpec {
                 slot: (2 + row) * 9 + 1 + col,
@@ -199,57 +199,58 @@ pub fn build_main_menu(online: usize, version: ProtocolVersion, messages: &Messa
     let buttons = vec![
         MenuButton {
             id: "games",
-            label: messages.get("menu.games", &[]),
-            tooltip: messages.get("menu.games.tip", &[]),
+            label: messages.get_in("lobby", "menu.games", &[]),
+            tooltip: messages.get_in("lobby", "menu.games.tip", &[]),
             action: MenuAction::OpenGames,
         },
         MenuButton {
             id: "lobbies",
-            label: messages.get("menu.lobbies", &[]),
-            tooltip: messages.get("menu.lobbies.tip", &[]),
+            label: messages.get_in("lobby", "menu.lobbies", &[]),
+            tooltip: messages.get_in("lobby", "menu.lobbies.tip", &[]),
             action: MenuAction::OpenLobbies,
         },
         MenuButton {
             id: "friends",
-            label: messages.get("menu.friends", &[]),
-            tooltip: messages.get("menu.friends.tip", &[]),
+            label: messages.get_in("lobby", "menu.friends", &[]),
+            tooltip: messages.get_in("lobby", "menu.friends.tip", &[]),
             action: MenuAction::OpenFriends,
         },
         MenuButton {
             id: "party",
-            label: messages.get("menu.party", &[]),
-            tooltip: messages.get("menu.party.tip", &[]),
+            label: messages.get_in("lobby", "menu.party", &[]),
+            tooltip: messages.get_in("lobby", "menu.party.tip", &[]),
             action: MenuAction::OpenParty,
         },
         MenuButton {
             id: "settings",
-            label: messages.get("menu.settings", &[]),
-            tooltip: messages.get("menu.settings.tip", &[]),
+            label: messages.get_in("lobby", "menu.settings", &[]),
+            tooltip: messages.get_in("lobby", "menu.settings.tip", &[]),
             action: MenuAction::OpenSettings,
         },
         MenuButton {
             id: "cosmetics",
-            label: messages.get("menu.cosmetics", &[]),
-            tooltip: messages.get("menu.cosmetics.tip", &[]),
+            label: messages.get_in("lobby", "menu.cosmetics", &[]),
+            tooltip: messages.get_in("lobby", "menu.cosmetics.tip", &[]),
             action: MenuAction::OpenCosmetics,
         },
         MenuButton {
             id: "ranking",
-            label: messages.get("menu.ranking", &[]),
-            tooltip: messages.get("menu.ranking.tip", &[]),
+            label: messages.get_in("lobby", "menu.ranking", &[]),
+            tooltip: messages.get_in("lobby", "menu.ranking.tip", &[]),
             action: MenuAction::OpenRanking,
         },
         MenuButton {
             id: "help",
-            label: messages.get("menu.help", &[]),
-            tooltip: messages.get("menu.help.tip", &[]),
+            label: messages.get_in("lobby", "menu.help", &[]),
+            tooltip: messages.get_in("lobby", "menu.help.tip", &[]),
             action: MenuAction::OpenHelp,
         },
     ];
     GenericDialogMenu {
         presentation: presentation_for(version),
-        title: messages.get("menu.title", &[]),
-        body: messages.get(
+        title: messages.get_in("lobby", "menu.title", &[]),
+        body: messages.get_in(
+            "lobby",
             "menu.body",
             &[("online", Placeholder::Text(online.max(1).to_string()))],
         ),
@@ -268,7 +269,11 @@ pub fn build_games_menu(
         .map(|(game_id, title_mm, count)| MenuButton {
             id: "game",
             label: messages.parse(title_mm, &[]),
-            tooltip: messages.get("games.tip", &[("count", Placeholder::Text(count.to_string()))]),
+            tooltip: messages.get_in(
+                "lobby",
+                "games.tip",
+                &[("count", Placeholder::Text(count.to_string()))],
+            ),
             action: MenuAction::JoinGame {
                 game: game_id.clone(),
                 mode: None,
@@ -277,8 +282,8 @@ pub fn build_games_menu(
         .collect();
     GenericDialogMenu {
         presentation: presentation_for(version),
-        title: messages.get("games.title", &[]),
-        body: messages.get("games.body", &[]),
+        title: messages.get_in("lobby", "games.title", &[]),
+        body: messages.get_in("lobby", "games.body", &[]),
         columns: 2,
         buttons,
     }

@@ -1,9 +1,27 @@
 //! Lobby/hub NPC definitions (`npcs[]` in JSON configs) and version-aware spawn representation:
 //! Mannequin entities on `1.21.9+` (`>= V773`), fake player entities on older versions.
 
+use crate::lang::Messages;
 use mc_proto::ProtocolVersion;
+use mc_proto::buf::Writer;
+use mc_proto::packets::display::{SetPlayerTeam, TeamAction, TeamParams, TeamRule};
+use mc_proto::packets::login::{GameProfile, Property};
+use mc_proto::packets::play::{
+    AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
+    RotateHead, SetEntityData, info_action,
+};
+use mc_text::Component;
+use meteus_sim::instance::Instance;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+/// Old clients keep a fake player's entry this long, so that they have met the entity (and
+/// taken its skin) even when the area around it was still loading.
+pub const UNLIST_DELAY_TICKS: u64 = 100;
+/// Every skin layer: cape, jacket, sleeves, trousers and hat.
+const ALL_SKIN_LAYERS: i8 = 0x7F;
+/// The scoreboard team that keeps the profile names of fake players from showing.
+const NAMELESS_TEAM: &str = "meteus_npc";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkinTexture {
@@ -39,11 +57,46 @@ pub struct NpcSpec {
     #[serde(default)]
     pub pitch: f32,
     pub title: String,
-    #[serde(default)]
-    pub subtitle: Option<String>,
     pub action: NpcAction,
-    #[serde(default)]
-    pub skin: Option<SkinTexture>,
+}
+
+impl NpcSpec {
+    /// Whether the NPC stands for whoever looks at it: the cosmetics.
+    pub fn is_viewer(&self) -> bool {
+        matches!(&self.action, NpcAction::Menu { menu } if menu.trim().eq_ignore_ascii_case("cosmetics"))
+    }
+
+    /// Turns body and head towards a point of the map.
+    pub fn look_at(&mut self, x: f64, z: f64) {
+        self.yaw = yaw_towards([self.x, self.z], [x, z]);
+        self.pitch = 0.0;
+    }
+}
+
+/// The MiniMessage lines over an NPC: its name, the players of the game it leads to, and what a
+/// click does. Their look is `npc.*` in `content/lang/core.toml`, for every lobby.
+pub fn label_lines(
+    messages: &Messages,
+    title: &str,
+    action: &NpcAction,
+    count: Option<usize>,
+) -> Vec<String> {
+    let raw = |key: &str| messages.raw(key).unwrap_or_default();
+    let click = match action {
+        NpcAction::Game { .. } | NpcAction::Command { .. } => "npc.join",
+        NpcAction::Menu { .. } => "npc.open",
+        NpcAction::Lobby => "npc.back",
+    };
+    let mut lines = vec![raw("npc.title").replace("<name>", title)];
+    lines.extend(count.map(|n| raw("npc.count").replace("<count>", &n.to_string())));
+    lines.push(raw(click).to_owned());
+    lines.retain(|line| !line.is_empty());
+    lines
+}
+
+/// The yaw at which someone at `from` (x, z) looks at `to`.
+pub fn yaw_towards(from: [f64; 2], to: [f64; 2]) -> f32 {
+    (from[0] - to[0]).atan2(to[1] - from[1]).to_degrees() as f32
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +130,204 @@ pub fn npc_uuid(id: &str) -> Uuid {
     Uuid::from_u128(v)
 }
 
+/// A human-shaped NPC as one viewer sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct NpcBody<'a> {
+    pub entity_id: i32,
+    pub uuid: Uuid,
+    /// Its profile name (never shown).
+    pub name: &'a str,
+    pub pos: [f64; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub skin: Option<&'a SkinTexture>,
+}
+
+fn pack_degrees(deg: f32) -> u8 {
+    ((deg.rem_euclid(360.0) * 256.0 / 360.0).round() as u32 & 0xFF) as u8
+}
+
+fn entry(index: u8, serializer: i32, value: DataValue) -> DataEntry {
+    DataEntry {
+        index,
+        serializer,
+        value,
+    }
+}
+
+/// `ResolvableProfile`: a complete profile without a texture, cape, elytra or model override.
+fn mannequin_profile(v: ProtocolVersion, profile: &GameProfile) -> DataEntry {
+    let mut raw = Vec::with_capacity(128);
+    raw.put_bool(true);
+    profile.write(&mut raw);
+    raw.extend([0; 4]);
+    let serializer = if v >= ProtocolVersion::V774 { 37 } else { 36 };
+    entry(17, serializer, DataValue::Raw(raw))
+}
+
+/// Shows the NPC to one viewer. `true` for a fake player (old clients), whose tab list entry has
+/// to be removed after [`UNLIST_DELAY_TICKS`].
+pub fn spawn_body(inst: &Instance, viewer: Uuid, v: ProtocolVersion, body: &NpcBody<'_>) -> bool {
+    let kind = npc_entity_kind(v);
+    let type_name = match kind {
+        NpcEntityKind::Mannequin => "minecraft:mannequin",
+        NpcEntityKind::FakePlayer => "minecraft:player",
+    };
+    let Some(entity_type) = inst.entity_type_id_for(viewer, type_name) else {
+        return false;
+    };
+    let name: String = if body.name.is_empty() {
+        "NPC".to_owned()
+    } else {
+        body.name.chars().take(16).collect()
+    };
+    let profile = GameProfile {
+        id: body.uuid,
+        name: name.clone(),
+        properties: body
+            .skin
+            .map(|skin| Property {
+                name: "textures".to_owned(),
+                value: skin.value.clone(),
+                signature: skin.signature.clone(),
+            })
+            .into_iter()
+            .collect(),
+    };
+    let entries = match kind {
+        NpcEntityKind::Mannequin => vec![
+            entry(16, 0, DataValue::Byte(ALL_SKIN_LAYERS)),
+            mannequin_profile(v, &profile),
+            // Immovable, and no line under a name.
+            entry(18, 8, DataValue::Bool(true)),
+            entry(19, 6, DataValue::OptComponent(None)),
+        ],
+        NpcEntityKind::FakePlayer => {
+            let none = Component::empty().to_nbt(v.number());
+            inst.send_packet_to(
+                viewer,
+                &SetPlayerTeam {
+                    name: NAMELESS_TEAM.to_owned(),
+                    action: TeamAction::Add(
+                        TeamParams {
+                            display: none.clone(),
+                            options: 0,
+                            nametag: TeamRule::Never,
+                            collision: TeamRule::Never,
+                            color: 15,
+                            prefix: none.clone(),
+                            suffix: none,
+                        },
+                        vec![name],
+                    ),
+                },
+            );
+            inst.send_packet_to(
+                viewer,
+                &PlayerInfoUpdate {
+                    actions: info_action::ADD_PLAYER | info_action::UPDATE_LISTED,
+                    entries: vec![PlayerInfoEntry {
+                        uuid: body.uuid,
+                        profile: Some(profile),
+                        game_mode: 2,
+                        listed: false,
+                        latency: 0,
+                        display_name: None,
+                        list_order: 0,
+                        show_hat: true,
+                    }],
+                },
+            );
+            vec![entry(17, 0, DataValue::Byte(ALL_SKIN_LAYERS))]
+        }
+    };
+    let yaw = pack_degrees(body.yaw);
+    inst.send_packet_to(
+        viewer,
+        &AddEntity {
+            id: body.entity_id,
+            uuid: body.uuid,
+            entity_type,
+            pos: body.pos,
+            velocity: [0.0; 3],
+            pitch: pack_degrees(body.pitch),
+            yaw,
+            head_yaw: yaw,
+            data: 0,
+        },
+    );
+    inst.send_packet_to(
+        viewer,
+        &SetEntityData {
+            entity_id: body.entity_id,
+            entries,
+        },
+    );
+    inst.send_packet_to(
+        viewer,
+        &RotateHead {
+            id: body.entity_id,
+            head_yaw: yaw,
+        },
+    );
+    kind == NpcEntityKind::FakePlayer
+}
+
+/// Shows the NPC again with another skin, which clients only read when it appears.
+pub fn respawn_body(inst: &Instance, viewer: Uuid, v: ProtocolVersion, body: &NpcBody<'_>) -> bool {
+    inst.send_packet_to(viewer, &RemoveEntities(vec![body.entity_id]));
+    if npc_entity_kind(v) == NpcEntityKind::FakePlayer {
+        inst.send_packet_to(viewer, &PlayerInfoRemove(vec![body.uuid]));
+    }
+    spawn_body(inst, viewer, v, body)
+}
+
+/// Tab list entries of fake players that are still to be removed.
+#[derive(Clone, Debug, Default)]
+pub struct Unlisting(Vec<(Uuid, Uuid, u64)>);
+
+impl Unlisting {
+    /// The entry of `npc` at `viewer` goes some time from now.
+    pub fn schedule(&mut self, inst: &Instance, viewer: Uuid, npc: Uuid) {
+        self.0.retain(|(at, id, _)| (*at, *id) != (viewer, npc));
+        self.0.push((viewer, npc, inst.ticks() + UNLIST_DELAY_TICKS));
+    }
+
+    pub fn tick(&mut self, inst: &Instance) {
+        let now = inst.ticks();
+        if self.0.iter().any(|(_, _, due)| *due <= now) {
+            self.flush(inst, |_, due| due <= now);
+        }
+    }
+
+    /// Removes the entries of one viewer right away.
+    pub fn finish(&mut self, inst: &Instance, viewer: Uuid) {
+        self.flush(inst, |at, _| at == viewer);
+    }
+
+    fn flush(&mut self, inst: &Instance, over: impl Fn(Uuid, u64) -> bool) {
+        let mut gone: std::collections::HashMap<Uuid, Vec<Uuid>> = Default::default();
+        self.0.retain(|&(viewer, npc, due)| {
+            let over = over(viewer, due);
+            if over {
+                gone.entry(viewer).or_default().push(npc);
+            }
+            !over
+        });
+        for (viewer, npcs) in gone {
+            inst.send_packet_to(viewer, &PlayerInfoRemove(npcs));
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct NpcRegistry {
     npcs: Vec<NpcSpec>,
@@ -103,5 +354,27 @@ impl NpcRegistry {
             let dz = n.z - pos[2];
             dx * dx + dy * dy + dz * dz <= max_sq
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaw_follows_the_game_s_compass() {
+        // South is 0, west 90, north 180, east -90.
+        for (to, yaw) in [
+            ([0.0, 5.0], 0.0),
+            ([-5.0, 0.0], 90.0),
+            ([5.0, 0.0], -90.0),
+            ([-5.0, 5.0], 45.0),
+        ] {
+            assert!((yaw_towards([0.0, 0.0], to) - yaw).abs() < 1e-4, "{to:?}");
+        }
+        assert!((yaw_towards([0.0, 0.0], [0.0, -5.0]).abs() - 180.0).abs() < 1e-4);
+        let look = mc_types::mth::view_vector(yaw_towards([12.5, -33.5], [0.0, 0.0]), 0.0);
+        let len = 12.5f64.hypot(33.5);
+        assert!((look[0] + 12.5 / len).abs() < 1e-3 && (look[2] - 33.5 / len).abs() < 1e-3);
     }
 }

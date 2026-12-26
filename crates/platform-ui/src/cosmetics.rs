@@ -527,11 +527,16 @@ impl CosmeticMenuPage {
                 lore.push(messages.parse(desc, &[]));
             }
             if !c.is_free() {
+                let key = if i64::from(price_for_buyer) == i64::from(c.price) {
+                    "cosmetic.menu.price"
+                } else {
+                    "cosmetic.menu.price-reduced"
+                };
                 lore.push(messages.get(
-                    "cosmetic.menu.price",
+                    key,
                     &[
-                        ("price", Placeholder::Text(price_for_buyer.to_string())),
-                        ("full", Placeholder::Text(c.price.to_string())),
+                        ("price", Placeholder::Text(format_coins(price_for_buyer.into()))),
+                        ("full", Placeholder::Text(format_coins(c.price.into()))),
                         ("discount", Placeholder::Text(rank.shop_discount().to_string())),
                     ],
                 ));

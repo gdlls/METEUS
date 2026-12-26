@@ -7,7 +7,7 @@
 use crate::board;
 use crate::content::ArenaGroup;
 use crate::lang::{lang, messages};
-use crate::npc::{Body, NpcSet};
+use crate::npc::NpcSet;
 use crate::sounds;
 use crate::state::{BedWarsGame, BwMatchState};
 use mc_text::Component;
@@ -17,7 +17,7 @@ use meteus_sim::commands::Parsed;
 use meteus_sim::hooks::{self as hk, CommandFn};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
-use platform_ui::npc::SkinTexture;
+use platform_ui::npc::{NpcAction, label_lines, yaw_towards};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -133,10 +133,31 @@ struct MapMenu {
     slots: Vec<(usize, String)>,
 }
 
+#[derive(Clone, Copy)]
 enum NpcAct {
     Group(ArenaGroup),
     Quests,
     MainLobby,
+}
+
+impl NpcAct {
+    /// What stands above the NPC; `count` are the players of its arenas.
+    fn label(self, inst: &Instance, title: &str, count: Option<usize>) -> Component {
+        let action = match self {
+            Self::Group(_) => NpcAction::Game {
+                game: "bedwars".to_owned(),
+                mode: None,
+            },
+            Self::Quests => NpcAction::Menu {
+                menu: "quests".to_owned(),
+            },
+            Self::MainLobby => NpcAction::Lobby,
+        };
+        let count = count.filter(|_| matches!(self, Self::Group(_)));
+        messages(inst).map_or_else(Component::empty, |m| {
+            m.parse(&label_lines(&m, title, &action, count).join("\n"), &[])
+        })
+    }
 }
 
 pub(crate) struct LobbyState {
@@ -164,30 +185,21 @@ pub(crate) fn init(inst: &mut Instance) {
         tops: Vec::new(),
         menus: HashMap::new(),
     };
+    let spawn = c.config.lobby_spawn;
     for n in &c.lobby.npcs {
-        let pos = [n.x, n.y, n.z];
-        let skin = (!n.skin_value.is_empty()).then(|| SkinTexture {
-            value: n.skin_value.clone(),
-            signature: (!n.skin_signature.is_empty()).then(|| n.skin_signature.clone()),
-        });
-        let id = state
-            .npcs
-            .add_npc(&format!("bw:{}", n.id), pos, n.yaw, Body::Player(skin));
-        let title = state
-            .npcs
-            .add_text([pos[0], pos[1] + 2.35, pos[2]], mini(&n.title));
-        state
-            .npcs
-            .add_text([pos[0], pos[1] + 2.05, pos[2]], mini(&n.subtitle));
+        let yaw = yaw_towards([n.x, n.z], [spawn.x, spawn.z]);
+        let id = state.npcs.add_npc(&format!("bw:{}", n.id), [n.x, n.y, n.z], yaw);
         let act = match n.action.kind.as_str() {
-            "group" => {
-                let group = ArenaGroup::from_name(&n.action.group);
-                state.counts.push((title, group, n.title.clone()));
-                NpcAct::Group(group)
-            }
+            "group" => NpcAct::Group(ArenaGroup::from_name(&n.action.group)),
             "quests" => NpcAct::Quests,
             _ => NpcAct::MainLobby,
         };
+        let label = state
+            .npcs
+            .add_text([n.x, n.y + 2.1, n.z], act.label(inst, &n.title, Some(0)));
+        if let NpcAct::Group(group) = act {
+            state.counts.push((label, group, n.title.clone()));
+        }
         state.acts.insert(id, act);
     }
     for b in &c.lobby.boards {
@@ -216,9 +228,9 @@ pub(crate) fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
 
 pub(crate) fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     if let Some(s) = inst.resource_mut::<LobbyState>() {
-        s.npcs.forget(ev.player);
         s.menus.remove(&ev.player);
     }
+    let _ = inst.resource_scope(|inst, s: &mut LobbyState| s.npcs.forget(inst, ev.player));
     board::forget(inst, ev.player);
 }
 
@@ -249,14 +261,9 @@ pub(crate) fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
 }
 
 fn refresh_counts(inst: &Instance, s: &mut LobbyState) {
-    let Some(m) = messages(inst) else { return };
     for (id, group, title) in &s.counts {
         let n: usize = arenas(*group).iter().map(|(_, a)| a.players).sum();
-        let text = mc_text::minimessage::parse(title).append(m.get_in(
-            "bedwars",
-            "lobby.npc-count",
-            &[("count", Placeholder::text(n))],
-        ));
+        let text = NpcAct::Group(*group).label(inst, title, Some(n));
         s.npcs.set_text(inst, *id, text);
     }
 }
@@ -301,15 +308,10 @@ pub(crate) fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInterac
     let Some(s) = inst.resource_mut::<LobbyState>() else {
         return;
     };
-    let Some(act) = s.acts.get(&ev.entity_id) else {
+    let Some(act) = s.acts.get(&ev.entity_id).copied() else {
         return;
     };
     ev.cancelled = true;
-    let act = match act {
-        NpcAct::Group(g) => NpcAct::Group(*g),
-        NpcAct::Quests => NpcAct::Quests,
-        NpcAct::MainLobby => NpcAct::MainLobby,
-    };
     if !s.npcs.click(ev.player, tick) {
         return;
     }
@@ -625,8 +627,12 @@ mod tests {
         inst.fire(&mut fall);
         assert_eq!(inst.position(u), Some(at));
 
+        meteus_runtime::Runnable::tick(&mut inst);
         let state = inst.resource::<LobbyState>().unwrap();
         assert_eq!(state.acts.len(), 7);
+        let known = platform_ui::skins::Skins::default();
+        let cast: Vec<_> = (0..7).map(|place| known.cast(place)).collect();
+        assert_eq!(state.npcs.skins(), cast, "the six skins go round");
         let group = ArenaGroup::OneVsOne;
         let act = |a: &NpcAct| matches!(a, NpcAct::Group(g) if *g == group);
         let id = *state.acts.iter().find(|(_, a)| act(a)).unwrap().0;

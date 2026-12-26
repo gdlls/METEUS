@@ -605,9 +605,7 @@ impl Instance {
             install(&mut registry);
         }
         (setup.install)(&mut registry);
-        if !std::ptr::fn_addr_eq(setup.install, crate::dev::install as fn(&mut Registry)) {
-            crate::dev::install_server_cmd(&mut registry);
-        }
+        crate::dev::install_server_cmd(&mut registry);
         let queue = Arc::new(SegQueue::new());
         let world = template.instantiate();
         let inst = Instance {

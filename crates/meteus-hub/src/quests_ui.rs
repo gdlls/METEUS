@@ -5,6 +5,7 @@
 //! entry line). Completion keeps the chat messages (`quest.completed` + `quest.rewards`) and the
 //! success sound; the toast itself has no v7 equivalent.
 
+use crate::minigame::lore;
 use crate::progress::QuestScreenEntry;
 use crate::runtime::{SharedHub, now_ms};
 use mc_text::Component;
@@ -43,15 +44,13 @@ pub fn open(inst: &mut Instance, player: Uuid, game: &str) {
                 completed,
             } => icon(inst, "minecraft:paper")
                 .with(Comp::ItemName(Component::text(quest.title.clone()).italic(false)))
-                .with(Comp::Lore(vec![
-                    entry_text(quest, *progress, *completed, &messages).italic(false),
-                ])),
+                .with(lore([entry_text(quest, *progress, *completed, &messages)])),
             QuestScreenEntry::ChallengesHeader { remaining } => icon(inst, "minecraft:book").with(
                 Comp::ItemName(challenges_header(*remaining, &messages).italic(false)),
             ),
             QuestScreenEntry::Challenge { quest } => icon(inst, "minecraft:writable_book")
                 .with(Comp::ItemName(Component::text(quest.title.clone()).italic(false)))
-                .with(Comp::Lore(vec![challenge_text(quest, &messages).italic(false)])),
+                .with(lore([challenge_text(quest, &messages)])),
         };
     }
     let title = messages.get("quest.title", &[]);

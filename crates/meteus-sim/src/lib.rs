@@ -80,10 +80,16 @@ pub struct Experience {
 
 /// Permission bits. Ranks fill these in P5.
 pub mod perms {
-    /// Development commands (`/give`, `/server`): granted to everyone in offline dev mode.
+    /// Development commands (`/give`, `/devcrash`): never granted in online mode.
     pub const DEV: u64 = 1 << 63;
     /// Shows the network owner's commands; their handlers check the rank themselves.
     pub const OWNER: u64 = 1 << 62;
+    /// Admins' commands (`/gamemode`).
+    pub const ADMIN: u64 = 1 << 61;
+    /// Moderators' commands (`/server`, `/ban`).
+    pub const STAFF: u64 = 1 << 60;
+    /// What everyone gets in offline mode, which is for development only.
+    pub const OFFLINE: u64 = DEV | ADMIN | STAFF;
 }
 
 /// What the hub keeps of every player so it can rebuild them after their instance crashed

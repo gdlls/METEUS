@@ -6,16 +6,10 @@
       "x": 0.5,
       "y": 76.0,
       "z": 28.5,
-      "yaw": -171.6402,
       "title": "<aqua><bold>1v1</bold></aqua>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "mode",
         "mode": "1v1"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzNTQyNjMyMjA3MiwKICAicHJvZmlsZUlkIiA6ICIwOTQxOTg4MTg5YjI0NjJmYTE2MDZiZmI1MmZlYzRlNCIsCiAgInByb2ZpbGVOYW1lIiA6ICJDaGVldGFoaCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yOWI5YmIyZGYzNWU1OWQ3OWJjYzQwOTdmMTJiZjBiY2NhZGVjZjYyODQ3YTM5NGU5MDI0OWJmMmVjYmQzNDk2IgogICAgfQogIH0KfQ==",
-        "signature": "f+A/LjULUAxJDpGFaw4/u5sOZwQaDivWi+QzxpdKmEJwp1JOSlVH4roX/jQdr6EjwtN6MQvF6CGmI9SJ/nS0uMRziqIrfR6WEpmk3/FwvRgLXbTK0KGGeG8dd7gTHuvpaTuxNIe6ZbFyYsiSOXKPsWE1UxrDJ4Jh2ARO4+mKvN5W3yPhKbOnRjQBs1tG+KWqUjx2YXlHFft+N4scrMydTaKAgiYJ2CcbdxZ+8okKPLig2xCVgL9cxCD+6BGr/aKqQxid2/2/RDiFZtuVcrNYhtMg9JyoFLWTy/n0PTP2Kh4EWAFfxKAo7rbUPwG4rxLVE5J5arS3sNhzvMb9Sg4GVWOzm043/UwWkMQKTyKuAtiypdAxftMAt2KX9kWOXkR5xGJ8bKMsvZZ/a319/gxoEZGI7jeemO3Hwq5jqzKGUoZ2xKPNVBpBKuTml0a1uEh200RpH+Ws08BnpwENgqVVsk/1XbBVC4wE0e5UyexvVJTlFBwKu1IajI6QSdcwOyJ26dA8oeSez7n3k+jcp66ixrmpJJTD7ByQgpKIMIV6vX+AVtx3iRYMfAa2fm8H8ezIAKiRw1JW4ZvWCreKfvw1rCh7wWVwqiqzCXOzqJYK3Nk8IOcuCfS8WFrnNUiyHRsdzlCrM8XeGNMpy1/QRYudiv0P6qeLN81WgW2qN7A193Y="
       }
     },
     {
@@ -23,16 +17,10 @@
       "x": -5.5,
       "y": 76.0,
       "z": 30.5,
-      "yaw": -179.8717,
       "title": "<aqua><bold>2v2</bold></aqua>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "mode",
         "mode": "2v2"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NjAyMzQ1NiwKICAicHJvZmlsZUlkIiA6ICI1OGQ2MWEwZjc4ODc0NDJmYTBmZGNiYjdkMWQ1NmZiMSIsCiAgInByb2ZpbGVOYW1lIiA6ICJEbXl5IiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzhlMTM5OWVmNzE5YjZlMzM4ZTc1NDIwOWZjNWZiNGJhMTQ2YjFkYWE4YzljOTE4MmM2MjgzZjk2NTliMmMyMyIKICAgIH0sCiAgICAiQ0FQRSIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMjM0MGMwZTAzZGQyNGExMWIxNWE4YjMzYzJhN2U5ZTMyYWJiMjA1MWIyNDgxZDBiYTdkZWZkNjM1Y2E3YTkzMyIKICAgIH0KICB9Cn0=",
-        "signature": "OWVllE6L6GT+6p3fecauQv/Ehdtl3dBYEp78reVwL2/k8lDvoPn0dFWUwBR7fEORhgu8PyFo2czPd3By1QMq1IpAFobCFvTP6qpQKuRgFQeVpjGdwZg7my/LCxp/eI/mdkbpyOCkfW+z3mMNR2Z3AwvrVMW9kJL6qeU4gf04ONHhRHJoNVb2WmAlScRJsRuxugt9Ro+X0qIAgoH4BUZz8j+hx8t4BBqOVCg8bX7a9GycXPltD9yLCzhAQr1YlqnrrW7GpVMS9lvLW2TV+9M2kUmEijm72/VchSC/F0muvMtqAEg11H4F6kMSSpn6rc6hY7wWdg3D4c9GV+ZckDssoRYfWj9TG8PUeQvft9Geg0uWHBjUiX0tcAFh5+0sPh3RBmmakUP6MPG40bhAN+n+gTUY/Iq2EZtm30lrKalEAC65ZrORUbCARaYyiInr4Lfs+1KICjmb5zvl+ne+5MR3d+4nL+u7Kpju76Ys/KGhe4qhfiWbfuvZkMq4lFurza27rzDaUBkVLI0z+YEfexI4sgaiNHmR0A+7n9EWDt+CeXu5Y6xhRi7DXnPBNAxmKbqf3TN8oczT96qMDqvg/2Pe7YpASYXwJJSi6GDs3/aet9uLI6DqeUr3JEyeOiexNRwuHZAUDFZbTJzPkNKKPxYk7rwO4cDxeLxYDe3yAGy6S+k="
       }
     },
     {
@@ -40,16 +28,10 @@
       "x": 6.483,
       "y": 76.0,
       "z": 30.5952,
-      "yaw": -86.1625,
       "title": "<aqua><bold>4v4</bold></aqua>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "mode",
         "mode": "4v4"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NjAwMjQ5MCwKICAicHJvZmlsZUlkIiA6ICIxNzdmNDNjOWNjNTk0NGNhYjg4NDlkOWJiZTc2Y2I3MiIsCiAgInByb2ZpbGVOYW1lIiA6ICJNdWljaGlyb1Rva2l0b3UiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZjFkYWExZDQxZGVjOTI0YWRjYjkzNTUzMTYyNGRmNTM2MThkMDI2MzUxMmU3NzdjMzg4YWYwZTNmM2M3YjEwYyIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
-        "signature": "kaY8cUsKDxKcfn0aAK4TM0L5NXetGcZikZ3bdTwaiVQ3A0GbA2akpeavtXudjQnwtwtC2zdGGI9862QxQNlBAohxYv9lh2It4PatH19srAZPMaVxbqQbKBFI+JJr2lm1MM7UWFjnLkNS7MRsaLwiqqoxq0aY5lBy38PPe5xfacfjC2rKk35xYXUdh84w35/hxjOxULlnxC6f9I30LUOzhmwIAbatTrnhiW5QhL28VhUSIfVisw0AeHf3SvCZ8h4QSFiIXLrIFXl4kBRoEfZPcWTzNMFOpIdNkZQ3Ff1/zlNPs4RohQsstNs/oQe7aQmnanjfBZK05HSH7TcVPeaRHWVmAhNX4nUXJyaciVEFaaPXcVWuOBK6eCmQJHsl4y7JNp5zbKyDBCwhvCcB0u1jeMmgxtjhb17rY1S/ujOSFoVGe440ha5F91wk9vTpv4A6aClGjV8+knV0jPRDs/2vW9naSz43GXNDzKPr5be5v5yMKY2WW4H3A8IyhLZ+ylVU5WIUksrpOdjJ7t+8eSu48xBUj6qvrP2FbJ9o9Kp4zYuq8Wqk82KURffscWmQdeOVFaYo+Khn2uJTm1FOoTdA5vRcIYSRZ14/OD9XaCrtcyyFhaGB8FmzAFtdsUeCfe4z9Bv12NnT1d+VSR+j48lP/1ysF2M59bo3hYGTAqjQfHo="
       }
     },
     {
@@ -57,15 +39,9 @@
       "x": -6.5722,
       "y": 75.0625,
       "z": 22.4594,
-      "yaw": -167.1224,
       "title": "<aqua><bold>메인 로비</bold></aqua>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>뒤로 가기</bold></yellow><gold> >></gold>",
       "action": {
         "type": "lobby"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4Mzc0NTg1MywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "bexeY/fYf3eRLro41iQNXpWoKiIDz/jaqFF2IWmOrcY59OHkwNCh7t9AhRzT/0C/6LzRnBVg7BFnWZszxZTlJOCsD/uQYXsy7Nz7RLEpXXl/5VVD6R5d2k6zDqYnaJo6dVEL8wL9Jl1yTIq7sT/kHDz1iuu0ZhYCHJHaJKKUm6THB56YiboT+d8QDgTrvpP4wI4S2oH38UEmHvnohKKoVMEqXjO3tOPLueR7a4ZKMz4jfSa4DBVW4fbMWdsXxWjQ8EtcvWFRJRDLsLGUcPmwUltuHARtpypqqFLxz73w7/wzz6mM7sW9prLGx+qFvzAaxMfRSYytHmUod/QdZZgMg70k+vhhsvz6vDQOLfU9c7HGG3WTrKor8jXMp2nCs/YiZCUVIP5xegEgybS3CPMmxPFQdLl6o/9rFLlR0CywazaQtMQKB/YNthJjk6aIhNJziXcMhfkUI15XPCtZw7Epx8aObMCW5D8GG5WuC+hyIpZYzExHgN9p8MUzKYd29HY0RW2u+izkErcrc3QnnIl4b5ZXbxYXzkf8QHbBlxHv72iv00IVY/pc+eCTrxMVRHZFpj8pgZcpwSW6Lri7XKfbpDHLx3HS+mRnTDkYP1r/LrDyf5r8CJkfXBTQRPXohXUsTF/Pa4jXPnB+eXOdhWCgNEukeKyUkoyGopfSiRrGVis="
       }
     },
     {
@@ -73,16 +49,10 @@
       "x": 7.5,
       "y": 75.0,
       "z": 22.5,
-      "yaw": 68.6022,
       "title": "<gold><bold>무한 파쿠르</bold></gold>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "parkour",
         "area": "tb"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDgzMDA4NjcyNywKICAicHJvZmlsZUlkIiA6ICI0MDMzMTI4YTJkYWQ0YzBjYWIxYWJlMTY3ZTYwYWI5MyIsCiAgInByb2ZpbGVOYW1lIiA6ICJEYXMiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzhjNGZiYmRiMmRhYjFhMzIzNDc2M2QyMjBlNDNhZTE1MGZiNDIxZDAwYmEyMjQ1NWJhNGNmNGI3YTkxMzhhOCIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
-        "signature": "XFmnm/ElEDc1asEnQdTyvyEQTYCFqiNkHZohMPseAGgeku1COhQPoNkf+Qq6w6aS2Hju4G99Paus739duQ+4msEV2zFWmUuC1wE8lE1H0sMZnzxX0dxeI3WomjE5K4FfKjPn1MiLR9FrqDkJWvcaCCxComBzibrRAu8Qatg9kGJtq9wh0UQlFVl906ftLwMj9MtY0hEPaUj4OT/0OM8wxNNMIlMJzI6soe/w0hFaTQxhu9FOLa3tXhzjp6lkccANY/5JiaKdPor04jFUK1r/UW8ppgl3j6uxOkyg2eE2rHLzJCzHYhEfsxc3KHCBndE5j4+o+6p965JrgaORaPHvXDAuX39If/BMAMfqO3oAf1TdKhOV9hqroXS6Jsqi1xzzC4fA+Y+dFplaworgGU5IP3aOfpj9u0uhZg5Pn0ojxVG21mshE9wRS8d8SlwCk9nusqJyHLotHt4zM/MkAMEdR/meZCO56n92FgpdPGZolonAKaQ+OAjg2jyHEpb3NF4Uv3kdUK8Cm8xoGkFzi1VKd9HlqvBu/7IsQSzkBSOlIHZk29sFuxU3m+Y6EnKjnchKxRK2fLS61yu/Xst9PtLbnwMIqV2e5OEI/X4kqEGttkrYF9crq7ueA4A5+L6KphVg8iLlgVSE7EL1SpuI8YfKMKfsdYw4hnE9hYGUvvK6LdY="
       }
     }
   ],

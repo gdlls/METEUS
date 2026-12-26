@@ -11,6 +11,11 @@ use uuid::Uuid;
 /// Mojang's session server.
 pub const SESSION_SERVER: &str = "https://sessionserver.mojang.com/session/minecraft/hasJoined";
 
+/// The client all requests to Mojang are made with.
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::new()
+}
+
 /// The server's RSA key pair (1024 bit, like vanilla), generated at startup.
 pub struct ServerKey {
     private: RsaPrivateKey,

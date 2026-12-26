@@ -600,8 +600,8 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let mut stopped = false;
     let mut left_match = false;
     let mut reserve = None;
+    inst.resource_scope(|inst, g: &mut BedWarsGame| g.npcs.forget(inst, player));
     if let Some(g) = inst.resource_mut::<BedWarsGame>() {
-        g.npcs.forget(player);
         g.everyone.remove(&player);
         g.join_order.retain(|&u| u != player);
         g.team_choices.remove(&player);

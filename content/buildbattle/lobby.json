@@ -6,15 +6,9 @@
       "x": 6.5,
       "y": 78.0,
       "z": -20.5,
-      "yaw": -172.7511,
       "title": "<aqua><bold>메인 로비</bold></aqua>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>뒤로 가기</bold></yellow><gold> >></gold>",
       "action": {
         "type": "lobby"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4Mzc0NTg1MywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "bexeY/fYf3eRLro41iQNXpWoKiIDz/jaqFF2IWmOrcY59OHkwNCh7t9AhRzT/0C/6LzRnBVg7BFnWZszxZTlJOCsD/uQYXsy7Nz7RLEpXXl/5VVD6R5d2k6zDqYnaJo6dVEL8wL9Jl1yTIq7sT/kHDz1iuu0ZhYCHJHaJKKUm6THB56YiboT+d8QDgTrvpP4wI4S2oH38UEmHvnohKKoVMEqXjO3tOPLueR7a4ZKMz4jfSa4DBVW4fbMWdsXxWjQ8EtcvWFRJRDLsLGUcPmwUltuHARtpypqqFLxz73w7/wzz6mM7sW9prLGx+qFvzAaxMfRSYytHmUod/QdZZgMg70k+vhhsvz6vDQOLfU9c7HGG3WTrKor8jXMp2nCs/YiZCUVIP5xegEgybS3CPMmxPFQdLl6o/9rFLlR0CywazaQtMQKB/YNthJjk6aIhNJziXcMhfkUI15XPCtZw7Epx8aObMCW5D8GG5WuC+hyIpZYzExHgN9p8MUzKYd29HY0RW2u+izkErcrc3QnnIl4b5ZXbxYXzkf8QHbBlxHv72iv00IVY/pc+eCTrxMVRHZFpj8pgZcpwSW6Lri7XKfbpDHLx3HS+mRnTDkYP1r/LrDyf5r8CJkfXBTQRPXohXUsTF/Pa4jXPnB+eXOdhWCgNEukeKyUkoyGopfSiRrGVis="
       }
     },
     {
@@ -22,16 +16,10 @@
       "x": 2.5,
       "y": 78.0,
       "z": -19.5,
-      "yaw": 134.0276,
       "title": "<yellow><bold>솔로</bold></yellow>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "mode",
         "mode": "solo"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg2MzY5NzAyMywKICAicHJvZmlsZUlkIiA6ICI1NjcwMDU3NTc4NjQ0MmM5YmQ2MDRkM2EwYjBmOGM0YiIsCiAgInByb2ZpbGVOYW1lIiA6ICJLZXNoYXZYRCIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS80N2IwMDMyMDBmZWNkZGE1ZDlkMDVlOTk1ZmM3NDE4MzBjNjQwMjBhMGJjYmI1MjNlNWU3ZGExODQ5ZGQ0ZDUyIiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0KICB9Cn0=",
-        "signature": "d+4B9AUC6tOv9Xkw52n4lT9KQFv+MP20l4MayPDJ4q9TG/zgeGojS+Kk24pD8E01svlxq85Ld9DPEarcHNvY9RtBlyvVCEMksmPtZd309C9tKBMZdB4vNX6VIzg11VzXpXfl7sr5fspkpRi9x+gSGAlE6LVsxiJ7JwRq3IvLnXzkaoTzFULNxgKeP6tB2V6SUGpgUGEPbDxLYv3c4bxdIgYmHTEfkEHCnV3epDKPnaF8QglA7EfcHmdM54/uZnMX+U25mwYLZ0OpLc6QM2vccjthJUjNVyJGGRFntgihWxGX8B44959/vjnoA01TdgasWuNNg9PI8pDaM5+YH50iUjnSgiqQaazDPOjqZbIhZRvxnInEmQNEmQm0on/PfQwadTVpNvCaXr7rLMR4Ylpa8XZeRMkkLLbWkCzX7kR39rQCjHK8jtsOwGVYsKN8QVxrvCShrooWfdWa+D81Wmr6Y7jeOpesj5YF6wkxE6nH95FiL9t6dDJ4dmfAa6/eH81sjxidA1IN0y/Ai6HFWPFk+XiDvHzO+l2h9YeD/D1iIQjLt2xxeplG4inNg0TcD3Or1C+Zaebjq/8I19oBI5LdpHNowdWjjJBAifwWU8dnh51EjNcNyt96Rt0i0Qf3d1tQuPhgClJLtX+Nox+or+oO0Km28T1JL4bVbsmg3QnY7D0="
       }
     },
     {
@@ -39,16 +27,10 @@
       "x": -5.5,
       "y": 78.0,
       "z": -20.5,
-      "yaw": -93.728,
-      "title": "<yellow><bold>Guess The Build</bold></yellow>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
+      "title": "<yellow><bold>건축 맞히기</bold></yellow>",
       "action": {
         "type": "mode",
         "mode": "gtb"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg2MzY3NzkwNSwKICAicHJvZmlsZUlkIiA6ICJhODJhNjg1MmQ1OTY0MGRkYjliMTc1MjA4MmRkZmI4ZCIsCiAgInByb2ZpbGVOYW1lIiA6ICJPcm5nMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9iNWY1Y2FhOGE4NWE5YjY5OTQxNGU0MTE3ODRhYmNiNGI3ZmNmYWM2YmFiMjM0OTE5MzU5Y2I0OWIzMjk3OGQ1IgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "AmoqJ0M4PhSgpvirx9HAj40ReKss2q9+qFJYeWPDdgEb2O3t/i7wrWkmIvoKAHOunEWwWtuj9QKm3ziGM806WVaI7tGJg2Z2n/8/7AELHQaNFdBrQOrT1g1WncuTVuKCGOF/LCtFo2gN3J6NJ7rmjHW1VM0Wb7f8VphbZyVxu79gozX+OoRuAknGyQ/0S82XlKQeLzEQDHXt0Ejj5RyOrWgwH08ImYMiapyHFrDzC03ps/7NEtXeqoY0JUGyO2dfxe8+Q+aoFG8SoDup9hB7R6Esl23xVmfmnOQ4thMKQJBNDphIXXvs+Zneh/SDwydbv1g5TsKqvaVsrvWtoyp7Zoq2Ekj1dStZe4px9ACxUJzXVJ//U6fU4lAz5MVJWjtNG9haN172UG/UOjKsFWB9LSnncGgUUGqNwn0TW9gynRiMXtiiPNVUKFcrf/6LoqlD6u+QykNiuKvlbnlOjSYvs+ebIFd+zZCaevj43ODfEJZkYfbBls+OuEN2igODHZPDsJ7F+bBj2Z56pbzDFvL4WXwpO44dshU2Drxk/qKIJrDlOKBLHWp+UwI36nV67x3zCpckAS9wdpcTVYZHvFNTrkRj7+IbwfQaPjBJmePvdZkkMeBqbzXFB4hLBfHziJu6CQRyyUITt6zMxljoVUIP9++2rpP0ahjvymcFLcn9n3Q="
       }
     },
     {
@@ -56,16 +38,10 @@
       "x": -1.5,
       "y": 78.0,
       "z": -19.5,
-      "yaw": -122.4937,
       "title": "<yellow><bold>듀오</bold></yellow>",
-      "subtitle": "<gold>\\<\\< </gold><yellow><bold>클릭하여 입장</bold></yellow><gold> >></gold>",
       "action": {
         "type": "mode",
         "mode": "team"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg2MzY1MzU4OSwKICAicHJvZmlsZUlkIiA6ICI0Y2E1OTAyY2Y3YjM0OWRmYWU0YzU0NmJiNzU1NTE2NSIsCiAgInByb2ZpbGVOYW1lIiA6ICJCN1AiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNGM0MTdiMmI0MTNhZjU4NzljZDliN2Y2YjkxNDBmNmM1OTQyNGZhODhkN2E5MzI2MjVlMGM3MDYxODZmNjNhNiIKICAgIH0KICB9Cn0=",
-        "signature": "ZS8D99zB1dWkE34HSxvQb8bghVo7ch0KKtByznBHHi7KGYC7Q7i6id3o0g5EmmzRz4emJy+1Gy7AXKMvR/QRvo2EnQYZ71oq1w56fMQQI7AFTnHVPlIqlF5DQ3n6O4P5VG0skDEVjMxxdXIb0PgDevWfWSqhXWzDGK4sqWlBs8tU7jaRX3VcMusVS9SLckROz1tDmeE9tV03We+inrpDcULpKOR6lz9Q5pjdN5JEIoY1NcZ/5vWEW1AAcCgzzYcyR4l7CBrJPkqYTnbkdEm6fei36N0tzPMKtYpF6tBejaHublvPcIBMgjZeEY5RUb8VieEZ8eFrRDhDjjqlq++5rM1zeZ+l9/DPPyOxPDRVcXCfCJER/rRyay9CWL7kI7gbZTY8LhL4qnQ3Y5nnePGujBPv82QuXsqWAOso8Y0eK8gNYxu4waQYCWhzxwIySFwJoHXEuJ+JKYeGOS8CRHk7JXCpsrs0UsdcsWOlDWVcQLVjcZPpd4wvFSoJ8a8tNg56S5Pqqg1VrZQzB3A8/EMcgHjZps8RJeUD3mP16qNlbxqehZyfruTyzQENtu/aHP7crWVA8of7KvR+kEQeUJtbAiqfKUfvlADSMOHx6BTwOon7QBac0tSTMam2MgtQk/BNFLcUfT0edzagR8pxHsDlAcVCvwrZkjfgpBlARZ6m1bs="
       }
     }
   ],

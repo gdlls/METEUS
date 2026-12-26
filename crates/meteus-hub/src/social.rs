@@ -6,6 +6,7 @@ use mc_text::minimessage::Placeholder;
 use meteus_sim::commands::{Parser, ROOT};
 use meteus_sim::hooks::{CommandFn, Registry};
 use meteus_sim::instance::Instance;
+use meteus_sim::perms::STAFF;
 use platform_db::profiles::{ActivePunishment, Audience};
 use platform_db::ranks::Rank;
 use platform_db::social as db_social;
@@ -14,6 +15,7 @@ use platform_social::moderation::{
     ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target,
 };
 use platform_social::party::PartyError;
+use platform_ui::display::instance_label;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -885,8 +887,10 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
                 _ => h.friends.blocked_ids(p),
             };
             ids.sort_by_cached_key(|id| h.name(*id).to_lowercase());
-            let list = ids.iter().map(|&id| h.name(id)).collect::<Vec<_>>().join(", ");
-            h.tell(p, format!("목록 · {}명  {list}", ids.len()));
+            let lines = list_lines(&h, p, label, &ids);
+            for line in lines {
+                h.notify(p, line);
+            }
             return;
         }
         ("friend" | "party" | "ignore", _) if name.is_empty() && h.online_id(args).is_some() => {
@@ -940,11 +944,54 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
     h.report(p, result);
 }
 
+/// What `/friend`, `/party` and `/ignore` list: who, and where they are.
+fn list_lines(h: &HubService, p: Uuid, label: &str, ids: &[Uuid]) -> Vec<Component> {
+    let text = |key: &str, args: &[(&str, Placeholder)]| h.messages.get(key, args);
+    let name = |id: Uuid| ("name", Placeholder::text(h.name(id)));
+    let online = h.snapshot.read();
+    let place = |id: Uuid| online.players.get(&id).map(|who| instance_label(&who.instance));
+    let count = ("count", Placeholder::text(ids.len()));
+    if ids.is_empty() {
+        return vec![match label {
+            "party" => text("party.not-in-party", &[]),
+            "friend" => text("friend.list.empty", &[]),
+            _ => text("block.list.empty", &[]),
+        }];
+    }
+    let leader = h.parties.party_of(p).map(|party| party.leader);
+    let mut lines = vec![match label {
+        "party" => text("party.list.header", &[count]),
+        "friend" => text("friend.list.header", &[count]),
+        _ => text("block.list.header", &[count]),
+    }];
+    lines.extend(ids.iter().map(|&id| match (label, place(id)) {
+        ("party", place) => {
+            let place = place.unwrap_or_else(|| "오프라인".to_owned());
+            let key = if leader == Some(id) {
+                "party.list.leader"
+            } else {
+                "party.list.member"
+            };
+            text(key, &[name(id), ("server", Placeholder::text(place))])
+        }
+        ("friend", Some(place)) => text(
+            "friend.list.online",
+            &[name(id), ("server", Placeholder::text(place))],
+        ),
+        _ => text("friend.list.offline", &[name(id)]),
+    }));
+    lines
+}
+
 pub fn install(r: &mut Registry) {
     macro_rules! bind {
-        ($label:literal $(, $alias:literal)*) => {
+        ($label:literal $(, $alias:literal)*) => { bind!(@ 0, $label $(, $alias)*) };
+        (@ $perms:expr, $label:literal $(, $alias:literal)*) => {
             for name in [$label,$($alias),*] {
                 let root=r.commands.literal(ROOT,name);
+                if $perms != 0 {
+                    r.commands.requires(root,$perms);
+                }
                 let handler=CommandFn(|inst,p,args|command(inst,p,$label,args.str("args")));
                 r.commands.executes(root,handler);
                 let args=r.commands.argument(root,"args",Parser::Greedy);
@@ -960,12 +1007,12 @@ pub fn install(r: &mut Registry) {
     bind!("channel", "채널", "ch", "채팅", "챗");
     bind!("msg", "m", "w", "tell", "귓", "귓속말");
     bind!("reply", "r", "답장");
-    bind!("mute", "뮤트");
-    bind!("unmute", "언뮤트");
-    bind!("ban", "밴");
-    bind!("unban", "언밴");
-    bind!("kick", "킥", "추방");
-    bind!("warn", "경고");
+    bind!(@ STAFF, "mute", "뮤트");
+    bind!(@ STAFF, "unmute", "언뮤트");
+    bind!(@ STAFF, "ban", "밴");
+    bind!(@ STAFF, "unban", "언밴");
+    bind!(@ STAFF, "kick", "킥", "추방");
+    bind!(@ STAFF, "warn", "경고");
     bind!("report", "신고");
-    bind!("reports", "신고목록");
+    bind!(@ STAFF, "reports", "신고목록");
 }

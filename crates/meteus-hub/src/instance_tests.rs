@@ -189,3 +189,84 @@ fn an_expired_rank_ends_flight_in_the_lobby() {
     assert!(!inst.is_flying(u));
     assert_eq!(world.hub.lock().snapshot.read().players[&u].rank, Rank::Default);
 }
+
+/// The staff tools follow the live rank: nobody has them just by being online.
+#[test]
+fn staff_tools_need_the_rank_and_leave_with_it() {
+    use meteus_sim::hub::HubMsg;
+    use meteus_sim::perms::{ADMIN, DEV, OFFLINE, OWNER, STAFF};
+    let mut world = World::new(&["lobby-1", "skywars"]);
+    let (tx, moves) = crossbeam_channel::unbounded();
+    world.ctx.hub = tx;
+    let mut inst = world.instance("lobby-1");
+    let mut join = |rank: Rank, n: u128| {
+        let mut profile = PlayerProfile::new(Uuid::from_u128(n), "Someone");
+        profile.ranks.push(RankGrant {
+            rank,
+            source: "console".into(),
+            granted_by: None,
+            expires_at_ms: None,
+        });
+        world.hub.lock().cache_profile(profile);
+        let _rx = world.join(&mut inst, Uuid::from_u128(n), &format!("Someone{n}"));
+        Uuid::from_u128(n)
+    };
+    let everyone = [
+        (join(Rank::Default, 1), 0, 0),
+        (join(Rank::Youtuber, 2), 0, 0),
+        (join(Rank::Moderator, 3), STAFF, 1),
+        (join(Rank::Admin, 4), STAFF | ADMIN, 2),
+        (join(Rank::Owner, 5), STAFF | ADMIN | OWNER, 2),
+    ];
+    let transferred = || {
+        let sent = moves.try_iter().filter(|m| matches!(m, HubMsg::Transfer { .. }));
+        sent.count()
+    };
+    transferred();
+    for (p, bits, tools) in everyone {
+        assert_eq!(inst.perms(p), bits);
+        inst.set_game_mode_of(p, 2);
+        for line in [
+            "give diamond",
+            "effect speed",
+            "devcrash",
+            "devxp 5",
+            "server nowhere",
+            "server lobby-1",
+        ] {
+            inst.execute_command(p, line);
+        }
+        assert_eq!(transferred(), 0);
+        assert!(inst.inventory(p).unwrap().items.iter().all(|i| i.is_empty()));
+        inst.execute_command(p, "server skywars");
+        assert_eq!(transferred(), usize::from(tools >= 1), "/server with {bits:b}");
+        inst.execute_command(p, "gamemode creative");
+        assert_eq!(inst.game_mode(p), Some(if tools >= 2 { 1 } else { 2 }));
+    }
+
+    // A title that runs out in the middle of a stay: neither shown nor obeyed any more.
+    let admin = everyone[3].0;
+    {
+        let mut h = world.hub.lock();
+        h.profile_mut(admin).unwrap().ranks[0].expires_at_ms = Some(now_ms() - 1);
+    }
+    inst.execute_command(admin, "gamemode survival");
+    assert_eq!(
+        inst.game_mode(admin),
+        Some(1),
+        "the rank decides, not the old permission"
+    );
+    world.hub.lock().last_rank_sweep_ms = 0;
+    for _ in 0..40 {
+        inst.tick();
+    }
+    assert_eq!(inst.perms(admin), 0);
+
+    // Offline mode keeps its development commands whatever the rank.
+    let dev = everyone[0].0;
+    inst.set_perms(dev, OFFLINE);
+    crate::staff::show_commands(&mut inst, dev, Rank::Default);
+    assert_eq!(inst.perms(dev), DEV | ADMIN | STAFF);
+    inst.execute_command(dev, "gamemode spectator");
+    assert_eq!(inst.game_mode(dev), Some(3));
+}

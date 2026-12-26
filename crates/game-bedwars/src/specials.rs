@@ -3,7 +3,6 @@
 
 use crate::content::{Currency, TeamColor};
 use crate::lang::{lang, messages};
-use crate::npc::Body;
 use crate::state::{
     BedWarsGame, BwMatchState, EggBridgeTask, MenuKind, SpongeTask, TempMob, ThrownTask, TowerFacing,
     TowerTask,
@@ -756,12 +755,9 @@ pub fn spawn_keepers(g: &mut BedWarsGame) {
             (t.def.shop, "shop", MenuKind::ShopMain),
             (t.def.upgrade, "upgrades", MenuKind::UpgradesMain),
         ] {
-            let id = g.npcs.add_npc(
-                &format!("{}:{what}", t.def.name),
-                at.pos(),
-                at.yaw,
-                Body::Villager,
-            );
+            let id = g
+                .npcs
+                .add_npc(&format!("{}:{what}", t.def.name), at.pos(), at.yaw);
             g.npc_menus.insert(id, menu);
             let lines = lang().text(&format!("npc-{kind}-{what}"), &[]);
             for (i, line) in lines.split(',').rev().enumerate() {

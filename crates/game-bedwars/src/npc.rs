@@ -3,27 +3,19 @@
 //! clicks arrive through the `EntityInteract` hook.
 
 use mc_proto::ProtocolVersion;
-use mc_proto::buf::Writer;
-use mc_proto::packets::login::{GameProfile, Property};
-use mc_proto::packets::play::{
-    AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
-    RotateHead, SetEntityData, info_action,
-};
+use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
 use mc_text::Component;
 use meteus_sim::instance::Instance;
-use platform_ui::npc::{NpcEntityKind, SkinTexture, npc_entity_kind, npc_uuid};
+use platform_ui::npc::{NpcBody, SkinTexture, Unlisting, npc_uuid, respawn_body, spawn_body};
+use platform_ui::skins::Skins;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// Above every id the global allocator hands out in practice.
 const ENTITY_BASE: i32 = 1_900_000_000;
-const UNLIST_DELAY_TICKS: u64 = 20;
-
-#[derive(Clone, Debug)]
-pub enum Body {
-    Player(Option<SkinTexture>),
-    Villager,
-}
+/// How often new skins are looked for.
+const SKIN_CHECK_TICKS: u64 = 20;
 
 #[derive(Clone, Debug)]
 struct Npc {
@@ -31,7 +23,25 @@ struct Npc {
     key: String,
     pos: [f64; 3],
     yaw: f32,
-    body: Body,
+    skin: Option<Arc<SkinTexture>>,
+}
+
+impl Npc {
+    fn uuid(&self) -> Uuid {
+        npc_uuid(&self.key)
+    }
+
+    fn body(&self) -> NpcBody<'_> {
+        NpcBody {
+            entity_id: self.id,
+            uuid: self.uuid(),
+            name: &self.key,
+            pos: self.pos,
+            yaw: self.yaw,
+            pitch: 0.0,
+            skin: self.skin.as_deref(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -46,7 +56,8 @@ pub struct NpcSet {
     npcs: Vec<Npc>,
     texts: Vec<Text>,
     seen: HashSet<Uuid>,
-    unlist: Vec<(Uuid, Uuid, u64)>,
+    unlisting: Unlisting,
+    skins_seen: u64,
     last_click: HashMap<Uuid, u64>,
     next: i32,
 }
@@ -57,16 +68,18 @@ impl NpcSet {
         ENTITY_BASE + self.next
     }
 
-    /// Adds an NPC and returns its entity id. Call before anyone sees the set.
-    pub fn add_npc(&mut self, key: &str, pos: [f64; 3], yaw: f32, body: Body) -> i32 {
+    /// Adds an NPC and returns its entity id. Call before anyone sees the set. The skins of
+    /// `platform_ui::skins` go round the NPCs in this order.
+    pub fn add_npc(&mut self, key: &str, pos: [f64; 3], yaw: f32) -> i32 {
         let id = self.alloc();
         self.npcs.push(Npc {
             id,
             key: key.to_owned(),
             pos,
             yaw,
-            body,
+            skin: None,
         });
+        self.skins_seen = 0;
         id
     }
 
@@ -112,33 +125,52 @@ impl NpcSet {
         if self.is_empty() {
             return;
         }
+        if self.skins_seen == 0 || inst.ticks().is_multiple_of(SKIN_CHECK_TICKS) {
+            self.refresh_skins(inst);
+        }
         for u in inst.players() {
             if !self.seen.insert(u) {
                 continue;
             }
             let Some(v) = inst.player_version(u) else { continue };
             for n in &self.npcs {
-                if let Some(uuid) = spawn_npc(inst, u, v, n) {
-                    self.unlist.push((u, uuid, inst.ticks() + UNLIST_DELAY_TICKS));
+                if spawn_body(inst, u, v, &n.body()) {
+                    self.unlisting.schedule(inst, u, n.uuid());
                 }
             }
             for t in &self.texts {
                 spawn_text(inst, u, v, t);
             }
         }
-        let now = inst.ticks();
-        self.unlist.retain(|(viewer, uuid, at)| {
-            if now >= *at {
-                inst.send_packet_to(*viewer, &PlayerInfoRemove(vec![*uuid]));
-            }
-            now < *at
-        });
+        self.unlisting.tick(inst);
     }
 
-    pub fn forget(&mut self, player: Uuid) {
+    /// Gives every NPC the skin its place has now; those on screen appear anew with it.
+    fn refresh_skins(&mut self, inst: &Instance) {
+        let skins = Skins::of(inst);
+        if std::mem::replace(&mut self.skins_seen, skins.version()) == skins.version() {
+            return;
+        }
+        for (place, npc) in self.npcs.iter_mut().enumerate() {
+            let skin = skins.cast(place);
+            if npc.skin == skin {
+                continue;
+            }
+            npc.skin = skin;
+            for &viewer in &self.seen {
+                if let Some(v) = inst.player_version(viewer)
+                    && respawn_body(inst, viewer, v, &npc.body())
+                {
+                    self.unlisting.schedule(inst, viewer, npc.uuid());
+                }
+            }
+        }
+    }
+
+    pub fn forget(&mut self, inst: &Instance, player: Uuid) {
         self.seen.remove(&player);
         self.last_click.remove(&player);
-        self.unlist.retain(|(viewer, _, _)| *viewer != player);
+        self.unlisting.finish(inst, player);
     }
 
     /// Removes everything for every viewer.
@@ -149,127 +181,17 @@ impl NpcSet {
             .map(|n| n.id)
             .chain(self.texts.iter().map(|t| t.id))
             .collect();
-        if !ids.is_empty() {
-            for &u in &self.seen {
+        for &u in &self.seen {
+            self.unlisting.finish(inst, u);
+            if !ids.is_empty() {
                 inst.send_packet_to(u, &RemoveEntities(ids.clone()));
             }
         }
         self.npcs.clear();
         self.texts.clear();
         self.seen.clear();
-        self.unlist.clear();
         self.last_click.clear();
     }
-}
-
-fn pack_degrees(deg: f32) -> u8 {
-    ((deg.rem_euclid(360.0) * 256.0 / 360.0).round() as u32 & 0xFF) as u8
-}
-
-/// Spawns one NPC for one viewer; returns the tab-list uuid to remove later for fake players.
-fn spawn_npc(inst: &Instance, viewer: Uuid, v: ProtocolVersion, n: &Npc) -> Option<Uuid> {
-    let uuid = npc_uuid(&n.key);
-    let yaw = pack_degrees(n.yaw);
-    let add = |name: &str| {
-        let Some(entity_type) = inst.entity_type_id_for(viewer, name) else {
-            return false;
-        };
-        inst.send_packet_to(
-            viewer,
-            &AddEntity {
-                id: n.id,
-                uuid,
-                entity_type,
-                pos: n.pos,
-                velocity: [0.0; 3],
-                pitch: 0,
-                yaw,
-                head_yaw: yaw,
-                data: 0,
-            },
-        );
-        true
-    };
-    let mut unlist = None;
-    match &n.body {
-        Body::Villager => {
-            if !add("minecraft:villager") {
-                return None;
-            }
-        }
-        Body::Player(skin) => {
-            let profile = GameProfile {
-                id: uuid,
-                name: n.key.chars().take(16).collect(),
-                properties: skin.as_ref().map_or_else(Vec::new, |s| {
-                    vec![Property {
-                        name: "textures".to_owned(),
-                        value: s.value.clone(),
-                        signature: s.signature.clone(),
-                    }]
-                }),
-            };
-            let entries = match npc_entity_kind(v) {
-                NpcEntityKind::Mannequin => {
-                    if !add("minecraft:mannequin") {
-                        return None;
-                    }
-                    let mut raw = Vec::with_capacity(128);
-                    raw.put_bool(true);
-                    profile.write(&mut raw);
-                    raw.extend([0; 4]);
-                    vec![
-                        entry(16, 0, DataValue::Byte(0x7F)),
-                        entry(
-                            17,
-                            if v >= ProtocolVersion::V774 { 37 } else { 36 },
-                            DataValue::Raw(raw),
-                        ),
-                        entry(18, 8, DataValue::Bool(true)),
-                        entry(19, 6, DataValue::OptComponent(None)),
-                    ]
-                }
-                NpcEntityKind::FakePlayer => {
-                    inst.send_packet_to(
-                        viewer,
-                        &PlayerInfoUpdate {
-                            actions: info_action::ADD_PLAYER | info_action::UPDATE_LISTED,
-                            entries: vec![PlayerInfoEntry {
-                                uuid,
-                                profile: Some(profile),
-                                game_mode: 2,
-                                listed: false,
-                                latency: 0,
-                                display_name: None,
-                                list_order: 0,
-                                show_hat: true,
-                            }],
-                        },
-                    );
-                    unlist = Some(uuid);
-                    if !add("minecraft:player") {
-                        return unlist;
-                    }
-                    vec![entry(17, 0, DataValue::Byte(0x7F))]
-                }
-            };
-            inst.send_packet_to(
-                viewer,
-                &SetEntityData {
-                    entity_id: n.id,
-                    entries,
-                },
-            );
-        }
-    }
-    inst.send_packet_to(
-        viewer,
-        &RotateHead {
-            id: n.id,
-            head_yaw: yaw,
-        },
-    );
-    unlist
 }
 
 fn entry(index: u8, serializer: i32, value: DataValue) -> DataEntry {
@@ -316,4 +238,12 @@ fn text_entry(v: ProtocolVersion, text: &Component) -> DataEntry {
     let mut buf = Vec::new();
     mc_proto::buf::put_nbt(&mut buf, Some(&text.to_nbt(v.number())));
     entry(23, 5, DataValue::Raw(buf))
+}
+
+#[cfg(test)]
+impl NpcSet {
+    /// The skin of each NPC, in order.
+    pub(crate) fn skins(&self) -> Vec<Option<Arc<SkinTexture>>> {
+        self.npcs.iter().map(|npc| npc.skin.clone()).collect()
+    }
 }

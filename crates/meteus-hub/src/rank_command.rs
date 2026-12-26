@@ -242,21 +242,8 @@ pub(crate) fn apply_change(inst: &mut Instance, p: Uuid, old: Rank, new: Rank) {
     if let Some(refresh) = inst.resource::<RankRefresh>().map(|r| r.0) {
         refresh(inst, p, new);
     }
-    show_command(inst, p, new);
+    crate::staff::show_commands(inst, p, new);
     crate::cosmetics::refresh_player(inst, p);
-}
-
-/// Only the owner's client knows the command (`canUse`).
-fn show_command(inst: &mut Instance, p: Uuid, rank: Rank) {
-    let old = inst.perms(p);
-    let new = if rank == Rank::Owner {
-        old | OWNER
-    } else {
-        old & !OWNER
-    };
-    if new != old {
-        inst.set_perms(p, new);
-    }
 }
 
 fn suggest(inst: &Instance, p: Uuid, typed: &str) -> (usize, Vec<String>) {
@@ -286,7 +273,7 @@ pub(crate) fn install(r: &mut Registry) {
     r.hooks.join.add(Priority::Low, false, |inst, ev| {
         if let Some(shared) = inst.service::<SharedHub>() {
             let rank = shared.lock().rank(ev.player);
-            show_command(inst, ev.player, rank);
+            crate::staff::show_commands(inst, ev.player, rank);
         }
     });
     let handler = CommandFn(|inst, p, args| {

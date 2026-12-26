@@ -4,7 +4,9 @@
 pub mod bundle;
 pub mod content_check;
 pub mod ops;
+pub mod skins;
 
+use mc_text::Component;
 use meteus_hub::runtime::SharedHub;
 use meteus_net::{Hooks, LoginFuture, NetConfig, Session};
 use ops::ServerControl;
@@ -126,6 +128,7 @@ pub fn db_config_from_env() -> Option<DbConfig> {
 pub struct ServerConfig {
     pub net: NetConfig,
     pub max_players: i32,
+    /// MiniMessage; empty for `motd.*` of the language files.
     pub motd: String,
     /// Instances to create (name, setup); players join the first.
     pub instances: Vec<(String, meteus_sim::hooks::Setup)>,
@@ -133,6 +136,8 @@ pub struct ServerConfig {
     pub hang_after: std::time::Duration,
     /// PostgreSQL settings. `None` keeps the server fully in-memory (current behaviour).
     pub db: Option<platform_db::DbConfig>,
+    /// Looks the skins of the NPCs up. `None`: only those known at build time.
+    pub skins: Option<skins::SkinConfig>,
 }
 
 impl ServerConfig {
@@ -150,10 +155,11 @@ impl ServerConfig {
                 limits: meteus_net::NetLimits::default(),
             },
             max_players: 2760,
-            motd: "METEUS".into(),
+            motd: String::new(),
             instances: meteus_sim::hooks::Setup::dev_instances(),
             hang_after: std::time::Duration::from_secs(10),
             db: None,
+            skins: None,
         }
     }
 
@@ -235,8 +241,32 @@ const DRAINING: &str = "서버 점검 중입니다. 잠시 후 다시 접속해 
 
 struct App {
     cfg: ServerConfig,
+    /// The two lines of the server list.
+    motd: Component,
     sim: meteus_sim::Sim,
     control: Arc<ServerControl>,
+}
+
+impl App {
+    fn new(cfg: ServerConfig, sim: meteus_sim::Sim, control: Arc<ServerControl>) -> Self {
+        let motd = match sim.services.get::<SharedHub>() {
+            Some(hub) if cfg.motd.is_empty() => {
+                let messages = &hub.lock().messages;
+                Component::empty()
+                    .append(messages.get("motd.line1", &[]))
+                    .append(Component::text("\n"))
+                    .append(messages.get("motd.line2", &[]))
+            }
+            _ if cfg.motd.is_empty() => Component::text("METEUS"),
+            _ => mc_text::minimessage::parse(&cfg.motd),
+        };
+        Self {
+            cfg,
+            motd,
+            sim,
+            control,
+        }
+    }
 }
 
 fn now_ms() -> i64 {
@@ -259,10 +289,12 @@ impl Hooks for App {
     fn status_json(&self, protocol: i32) -> String {
         let shown =
             mc_proto::ProtocolVersion::from_number(protocol).unwrap_or(mc_proto::ProtocolVersion::LATEST);
+        let motd: serde_json::Value =
+            serde_json::from_str(&self.motd.to_json(shown.number())).unwrap_or_default();
         serde_json::json!({
             "version": { "name": "METEUS 1.20.4-1.21.11", "protocol": shown.number() },
             "players": { "max": self.cfg.max_players, "online": self.sim.online() },
-            "description": { "text": self.cfg.motd },
+            "description": motd,
             "enforcesSecureChat": false
         })
         .to_string()
@@ -360,7 +392,7 @@ impl Hooks for App {
         let perms = if self.cfg.net.online_mode {
             0
         } else {
-            meteus_sim::perms::DEV
+            meteus_sim::perms::OFFLINE
         };
         self.sim.join(session, perms);
     }
@@ -436,6 +468,7 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
     let data_dir = cfg.net.data_dir.clone();
     let instances = cfg.instances.clone();
     let hang_after = cfg.hang_after;
+    let skins = skins::start(cfg.skins.clone(), &data_dir);
     let db = connect_database(cfg).await;
     let mut boards = None;
     if let Some(db) = &db {
@@ -461,6 +494,7 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
         let mut services = meteus_sim::Services::default();
         services.insert(Arc::new(ops::MatchBoard::default()));
         services.install(ops::install);
+        services.insert(skins);
         if let Some(db) = &db {
             services.insert(db.clone());
         }
@@ -511,7 +545,7 @@ pub async fn run(cfg: ServerConfig) -> std::io::Result<()> {
 pub async fn run_with_control(cfg: ServerConfig, control: Arc<ServerControl>) -> std::io::Result<()> {
     let sim = boot_sim(&cfg).await?;
     let net = cfg.net.clone();
-    meteus_net::serve(net, Arc::new(App { cfg, sim, control })).await
+    meteus_net::serve(net, Arc::new(App::new(cfg, sim, control))).await
 }
 
 /// Starts the simulation and network listener in the background and returns once TCP is bound.
@@ -522,11 +556,7 @@ pub async fn start_embedded(mut cfg: ServerConfig) -> std::io::Result<RunningSer
     let sim = boot_sim(&cfg).await?;
     let control = Arc::new(ServerControl::new());
     let net = cfg.net.clone();
-    let app = Arc::new(App {
-        cfg,
-        sim: sim.clone(),
-        control: control.clone(),
-    });
+    let app = Arc::new(App::new(cfg, sim.clone(), control.clone()));
     let listener = tokio::spawn(async move {
         let result = meteus_net::serve_listener(listener, net, app).await;
         if let Err(e) = &result {
@@ -639,6 +669,69 @@ mod tests {
         }
         let unique: std::collections::HashSet<&&str> = names.iter().collect();
         assert_eq!(unique.len(), names.len());
+    }
+
+    /// In online mode players have no permission bits: whatever is for development or staff is
+    /// neither completed nor known on any instance. Staff keep theirs.
+    #[test]
+    fn players_of_an_online_server_see_no_development_or_staff_command() {
+        use meteus_sim::perms::{ADMIN, OFFLINE, OWNER, STAFF};
+        const DEVELOPMENT: [&str; 9] = [
+            "give",
+            "effect",
+            "devhud",
+            "devcrash",
+            "devpotion",
+            "devsplash",
+            "devfireball",
+            "devxp",
+            "map",
+        ];
+        const MODERATION: [&str; 8] = [
+            "server", "ban", "unban", "mute", "unmute", "kick", "warn", "reports",
+        ];
+        let full = ServerConfig::full("127.0.0.1:0".parse().unwrap(), PathBuf::from("data"), true);
+        for (name, setup) in &full.instances {
+            let mut reg = meteus_sim::hooks::Registry::default();
+            ops::install(&mut reg);
+            meteus_hub::runtime::install(&mut reg);
+            (setup.install)(&mut reg);
+            meteus_sim::dev::install_server_cmd(&mut reg);
+            let sees = |perms: u64, command: &str| reg.commands.roots(perms).contains(&command);
+            for command in DEVELOPMENT
+                .into_iter()
+                .chain(MODERATION)
+                .chain(["gamemode", "setrank", "hubnpc"])
+            {
+                // `/map` and WorldEdit answer to the rank, on an instance only staff can get to.
+                if name != "build" {
+                    assert!(!sees(0, command), "{name} shows /{command} to players");
+                }
+                assert!(reg.commands.parse(command, 0).is_err() || name == "build");
+            }
+            for command in MODERATION {
+                assert!(sees(STAFF, command), "{name}: moderators need /{command}");
+            }
+            assert!(sees(ADMIN, "gamemode") && !sees(STAFF, "gamemode"), "{name}");
+            assert!(
+                sees(OWNER, "setrank") && !sees(STAFF | ADMIN, "setrank"),
+                "{name}"
+            );
+            for command in ["server", "gamemode"] {
+                assert!(sees(OFFLINE, command), "{name}: offline tests use /{command}");
+            }
+            assert!(sees(0, "lobby") && sees(0, "msg") && sees(0, "report"), "{name}");
+        }
+        // The development instances do have them, for offline mode only.
+        for (_, setup) in
+            ServerConfig::dev("127.0.0.1:0".parse().unwrap(), PathBuf::from("data"), true).instances
+        {
+            let mut reg = meteus_sim::hooks::Registry::default();
+            (setup.install)(&mut reg);
+            assert_eq!(reg.commands.roots(0), ["where"]);
+            assert_eq!(reg.commands.roots(STAFF | ADMIN | OWNER), ["server", "where"]);
+            assert!(reg.commands.roots(OFFLINE).contains(&"devcrash"));
+        }
     }
 
     #[test]

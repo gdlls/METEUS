@@ -1537,11 +1537,10 @@ fn lobby_npc_leaderboard_and_locator_specs() {
     assert!(!lobby_profile_check().rules.locator_bar);
     assert!(!game_pvp::setup_underwater().profile.rules.locator_bar);
 
-    // 2. NPC aliases, r1oe skin, and space-excluding gradient title.
+    // 2. NPC aliases and space-excluding gradient title.
     assert_eq!(PvpNpcKind::from_alias("수중전"), Some(PvpNpcKind::Underwater));
     assert_eq!(PvpNpcKind::from_alias("WATER"), Some(PvpNpcKind::Underwater));
     assert_eq!(PvpNpcKind::from_alias("내 전적"), Some(PvpNpcKind::Stats));
-    assert_eq!(PvpNpcKind::Underwater.skin_name(), Some("r1oe"));
 
     let grad = visible_gradient("내 전적", 0xFFF4C2, 0xFFA21A);
     assert_eq!(grad.plain(), "내 전적");

@@ -21,225 +21,86 @@
   },
   "hiderCooldownSeconds": 3,
   "firstJoinFirework": true,
+  "npcLookAt": {
+    "x": 0.0,
+    "z": 0.0
+  },
   "npcs": [
     {
-      "id": "169",
-      "x": -3.5,
-      "y": 64.0,
-      "z": -37.5,
-      "yaw": 37.7152,
-      "pitch": 0.0,
-      "title": "<aqua><bold>파티 대결</bold></aqua>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "pvp",
-        "mode": "party"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc5NTY4ODY0MywKICAicHJvZmlsZUlkIiA6ICI0ZjlhOWQwNGY2NDA0MjNlODBkMTg3YTQwMzA1YTMxMyIsCiAgInByb2ZpbGVOYW1lIiA6ICJTa3kiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYzg3ZWQ3YTllOGRmNTk3NzMwYTMyMTk2NzA3ZGUxNTkxYjcyOGQ3MTVhMzg1YmUxNTM4NDhkMzJlNGNjM2MyNCIKICAgIH0sCiAgICAiQ0FQRSIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYjBjYzA4ODQwNzAwNDQ3MzIyZDk1M2EwMmI5NjVmMWQ2NWExM2E2MDNiZjY0YjE3YzgwM2MyMTQ0NmZlMTYzNSIKICAgIH0KICB9Cn0=",
-        "signature": "XLccolf1KQaFLoIH+M8rQ1ZmiJOB9w2IvE5woiPBbzQymcTyz2cGlQk9N0pQqEvoszME0jADR7oDVULGBdwFNc6XgQMAQweV4LFbOUb6Ju0KxuNubmw67CJ7BK9vkGA0Ufzby5p74Ycmq+jSg99JlHdxG4U7axYCDC2D1ejeZGb2S6Awxz8rEhRDCBtg8X/GB54z+K+rNso/hr5HxmD+kohIulssBbNe0w0UAs4loP4BjCltb9Ogjf5642kJARaa6NTnBdlFt2QdIhndAK6IqjouudAZyMguHMkLrZk0hEXux8cMjUQ9OiHJg/LxjPCUiPflLWN9UMXTeb3QnO6CnVrkPS3t9duchDVbopvvHR2Q4rEvmL/MCrj1EajjTT9HYCYlm2BXI+1mHUrFiD9gq7kD4U91LInVDnbcGiX94vmXMEaTG+xsZ36ldjRTM90+LwbDsvkgn4wb6vcVVY+RCNFdDiNd3/NcshrpaP/SQ5P1DWXlSp52U6lG6P3d7rgB1bIvNkUyLuxa7jnm0G6zACMgDI2TveaevQy7QcXZJdLrumk1O9Z+fEv+hxTekWoYD6RMH+fDKtt2j00kdzRI3Pz6WAFmsP6frIc6MZF1oZLvuLQEseN3KZqMCKfjM2DDxwE/nT1UDXBMRJS2a/hcz+ZSrxQLFg8t6Aw/wA4Ai04="
-      }
-    },
-    {
       "id": "171",
-      "x": 0.5,
+      "x": -11.5,
       "y": 64.0,
-      "z": -39.5,
-      "yaw": -42.9435,
-      "pitch": 0.0,
+      "z": -33.5,
       "title": "<gradient:#FF5555:#FFAA00><bold>배드워즈</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
       "action": {
         "type": "game",
         "game": "bedwars"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODUxMjUwNzc4NCwKICAicHJvZmlsZUlkIiA6ICI5YjBkNDI0OGI5NmQ0YTg0OWZlYjg0NzA4N2QxNmIxYiIsCiAgInByb2ZpbGVOYW1lIiA6ICJCZWRXYXJzIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzg5NjJhMGNiZjdiMWI5NDQ4MjU5YjEzYTBkMmM3Y2E1OTZiMmU2NTdlZWQwZjc1MGYxY2ViZTQ4MWNjN2I5MTEiLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfQogIH0KfQ==",
-        "signature": "h1ngFT2OaeGwvU7wBlOVFm0O7QJfBoXMeZFLjHUMpQa+i5sbZuQqFExwnDCFKQ2C7gU2/RQy4fnXF5b411wcQc0GtVJI7LiIrnMZHUgcGqZNrvLAa8ARVDRsmFdcB+XAvbs5tAWooLGcmBRq95a7WnbrDBgZeinaCMNZmO5C9mtJ7V7gL/w/0A2D0CFVHtXEfjB+0TvIiftpwBEYxkQ5FcpSU7TAmVLW5IoC427SjkRvgNpbdimz2DLBfh02qy84RZ/TyMzwEqODKxKg2e3udZfkARmPlB7LGPJjVBFNbeLZSFZ+y3CyoeJOjCG8H9rVASZ6FtFmSKQN2ANOXW2/89h4yNfaa7uNLzP1NcAxRo4slcxdEFWgolJjecKyGlY0i4awX4NYrEb4+MWXNTCGhGk4AEAXdDKupHmrsOM5KUM7TwY/dDObtRUu8/MiAtoryyIrreoL+PxdgwxeKtsPhtpx/Pxxbe+PuLLyvT5Pip67H7mYKZZthGZE42yktefu4Kj/xCwIoNwHvKlYX6vpkOGf1o1xE6CyaHn+6e+qKDIc77dbVOnoCzapjGjfupff9t0qUVLfACs3FO+1pJmaE98sNb2OoEiUjr02vgN6dF5GAOh8cTg45T8TJmwgkAExnzCs1287SBCeQSUvBB1i4ihsuPI3UaV1jk2922qnWF0="
       }
     },
     {
       "id": "173",
-      "x": 4.5,
+      "x": -7.5,
       "y": 64.0,
-      "z": -37.5,
-      "yaw": -32.2519,
-      "pitch": 0.0,
+      "z": -35.5,
       "title": "<gradient:#55FFFF:#5555FF><bold>스카이워즈</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
       "action": {
         "type": "game",
         "game": "skywars"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTYxNzk5MiwKICAicHJvZmlsZUlkIiA6ICJkZjhmNGRmNDA3N2M0YmNlYjE0Y2NkNGFhNGFjZDA1MCIsCiAgInByb2ZpbGVOYW1lIiA6ICJxdWFuZGxlIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2UyOGE3MTdlNDJlZTFjMzcyNmJjZDFlN2QwODE0MTZhN2I5NDkxOGRjNTU2ZjI1Y2MyZjM5ODlkZmYwM2E5NGMiCiAgICB9CiAgfQp9",
-        "signature": "cEPhOIiRg/0/9wQVBDhM+aFQtU6PuP8/pOOzcmgqq+8qJ+bYCkdkYxSeLPfLt8i0cpGTQCG1palU0KPjhhZ3XmLnXDDGThR7uJnoLBJErokNlog3fJGBxaaFvKoaLZg8y/bU8/l6/jzv07YqkhVvd7bVbFuzBFPpvnO8VuWiBelw+hPtnIpeyYWGmO9dtamYfS9iTExD/U2olRp1sxiHaYd6p+Bzn369tW+M8wGEJMni2ZcFY35/Sbn82YPsqccMILpdrdl1r1o5ROApMJ4ajf8tbbXI4oeLhb/UCmEyYTrJzvxH2Nne6KPnJIca9IkjYpZMSCLjGp/GjEUPddqnAFuG1tDMFtprmz7mCfQ7MBgiTSyUCICTTv7y8iOUWi5FLILZx+GKgAAnyP0/PXNQZSqyPNbu9vjefUJjxXWsW5K9KLqnQDO/dvLqSh/FyMsialro8QtrLlanrn9XYOg3Q3bkYrFqu6pgySmDREdXSIkk8lZthH+06fOSQxxxfRZjiL+le5Yrakw4tmOucwybq5bCGF8TUZYd28hHsBfhBr/PiGE4V4auSUsyO4SeWYIPyD/K17GPClqKGQuZfHX3H790G6lVClrJ0hcqNFN2amJxVoPP1i2qXejrsf+KpHwt8YjuBcr2pEuXp/3MIwetQ3ln1BS5a7F6eafqDLIVyJM="
-      }
-    },
-    {
-      "id": "177",
-      "x": 15.5,
-      "y": 64.0,
-      "z": -28.5,
-      "yaw": -71.5431,
-      "pitch": 0.0,
-      "title": "<gradient:#5555FF:#FF5555><bold>더 브릿지</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "bridge"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTU4NTc5OCwKICAicHJvZmlsZUlkIiA6ICIwYmVhNjQ2Y2E0ZGE0NWI3OTgwZGNiNzlkZDZkZDhlYSIsCiAgInByb2ZpbGVOYW1lIiA6ICJNclllYXN0IiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlLzcwNzcyYTA2OWYwZDU4N2Y1OTNiMzJjMGYxMjc0MWYwOTk5MGU1ZmRmODdhMTNlNjVlZmZhOTE0ZGU4MmE0ZTciLAogICAgICAibWV0YWRhdGEiIDogewogICAgICAgICJtb2RlbCIgOiAic2xpbSIKICAgICAgfQogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "WCbAofb/1DvkDrdkNQYw5GKmvdEiw39zwC3PA1NSUEchsyTyyMfWPihG9KjJPcm/pl7syWNi9vbEOgsDD6JhReyUBrjCpoz7B+FttSA1T978EAlhwwCk385MS/Scim47pEzef8TpXK6Goo3U0/5UFczEOdkAHCjOVNTtso4pbtYIgeSJknwxSOlzCAI4J2J1X2KvZojdu6MrkKTeTntXh487cXBcsypd9J+/038UMlBj+Aqe0GigEKwpn6+wv4aI10z1M+uZjrhRM/+6T1wcU9KfyokXpecDcZLE3edMGep1yQxDnGKZALt8v8O7PB80U2+OK5JWvyTd+Soj0SQ4tWLvWXrEujjLaz1bLrsr2WGgwLnVg8kBKL4COWAUqKdCqFFhGsOJRYgSWE3fx3HRZeNJl8LhXDdWC+THJA4Y2aR38C5Gz9d87MM+S2gqQl9Q8L9B+KEx4JLM397ObMI+ysrxM1WoH10z8tc9PM4Ad/xsx9WO9wyLwwUsPIfYecNVgRWSKhNjw2o1G1rr9JgywEPO+zzInrLefdBGEAunPy3TVdV6+F8vbjY/QLLTC9AbC3NFQGzZPu5CwaRAg91yWiq3jBM3ueFtTKIdNXdlF0PoTP6vhuELLT+8QY5ECk+3x0mOTvG06V5aJMVItFiXNJwVb9ffeTU4koAgDhe6O74="
-      }
-    },
-    {
-      "id": "180",
-      "x": 12.5,
-      "y": 64.0,
-      "z": -33.5,
-      "yaw": 1.3296,
-      "pitch": 0.0,
-      "title": "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "tntrun"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTYzODc4MjE4NDc1MywKICAicHJvZmlsZUlkIiA6ICIyODA3ODZhYzgzNmE0OGUxOGFiZGZiODE1ZDA5MzlkZiIsCiAgInByb2ZpbGVOYW1lIiA6ICJpZGsiLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZmYzNWUxZDc5NmQ3NzM2YzYyNTBlMzU5MTc0NzUzMGRjNDIzMTYyMTNlNmYzNWYzMmE4NTQwOTU3Mzg1OTYyOSIKICAgIH0sCiAgICAiQ0FQRSIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTUzY2FjOGI3NzlmZTQxMzgzZTY3NWVlMmI4NjA3MWE3MTY1OGYyMTgwZjU2ZmJjZThhYTMxNWVhNzBlMmVkNiIKICAgIH0KICB9Cn0=",
-        "signature": "pXtBw+7ruMwv36fXQwBmexaJPjH6HRhMZSQ9FOO3T3AiBOH2Y6Si98jFuBYBEu1RRrB0b0kyLiUl4bZO19TOTg+ytU7ttW+lmK5klAzM6Q5An3oPgV1/4vGGQhv2iZNLEpf47SW6H7Z/zQh+3t4g61CusjDO1IT8Inb3zPVDvU8YSB/9UqU2FF0MIksSJKSo317zbPD3rzLOL8gvbBq28n/cspW3SiFCG1Lf9tuM1xTy7f0i7IJWq5Zo4ED4wFAE1rgp43vQ9aj9aJa6UVreIBLd3iixFm1J+ASbf4TlubdNx+fCov1HreFkD9vcDis5pvugQ4XkL+yLALRn0YLyudDlX8lz4R8fSCyLydjopr9EeRkoQWNRW2HPiGJSfPyYXS8Zqu6eXozHXqsxDzJyk9ddTJhaQyDrAZ0k20Fp8b9XIuOv0nbnjJelkNyFfEm/u5+vFa5PAS+PD3RT3BxkVx9AgCnKUzpjB9t3FYpTKUJw3YdnUW+1TNkvpasxcYIc4+XbHHVXKfrD0VyS+Sam2NxmCharz4ZkXbUHJfq1oIY3Fgm9I6LnSkW2U6w22jvsCUDCPG+o+No4NGJXzXYJRmyVbApcz85zrVB1PV2CSNq5vhVPIOyChjoQ3CNuQCTMihjdWfWTpulN2X2T0MdzeDHK2gE0dpH+YmWKxjoeNxc="
-      }
-    },
-    {
-      "id": "181",
-      "x": 16.5,
-      "y": 64.0,
-      "z": -31.5,
-      "yaw": -3.6119,
-      "pitch": 0.0,
-      "title": "<gradient:#FFEB84:#FFB908><bold>PvP · 듀얼</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "pvp"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTczOTE2MiwKICAicHJvZmlsZUlkIiA6ICIyNDA5YTYxNmQxMWQ0MTM1YmRmY2EyYzcyYTU3ZjU4MCIsCiAgInByb2ZpbGVOYW1lIiA6ICJzYWh5cm8iLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNmYxM2YxZmUwNjMwOGZmYzgzNmM5NDUwNzcwNzEyNDdhNjdmODA1YjY0YmZjNjcwY2ZkZjUzZTZlMThlOTFjYiIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
-        "signature": "Sf5XClidSo7yoBd07fA59V29uESjYvSVW7Wnk9Hqx+jMtexLDZXQ6SvZm9W04zvPsl5kyevu7yd1fRjQ1bMNZCm+jo9gVXlHhVMno0SOlfctEf6enIVbDtsix4MJ7vSnb5kcR4HhO8y4ve5g6eMzayq6p7dxUVZBLadnvQ+81AaHZ8QPiheIuvzMVvF9PRUiT2SpYQEFLiOjIeh67VV/b+186qOsWkZjFyZo3s330fni3rcvB6JEdwJcpGDz04QSN12iYv+Q/LIk8KkeuVZmInP+lZu2doY21Ajn0+P2DD7Qa0se4dpIrmEBCbgGHaUisxkQfpXQBUMmOPqMsPizD1D1YeB+GQKgj6pDIGlesZtxWbVtb3cGbcUfhE8hgbRZf/zOUl8k/uFkJFSwArngHDU4DJOyqAqaBIhaG8n6s3jginizlHz+XgnO5yiXNFRoXqiTNFr6Kwjo04dC6Qj2tzgHBe8jjCDKCNodKpcx8B2qMMOJTEY8NnUOwIvFnfSGrZVl8l+BEe/+ip8a/tRFLgjSXAwgf8b1//XXbOKBe4E0IWew0QXxyR2sE1mL/UG/6B9iwv0eesg1zyZgJhgjPYRLCkLxr8OSj8oKtfIBbisxKQd5+hyahKh2wzTUX5QMJ9WXwvVM9Df748PGMwdqJ1evGJgAwKuwX79yb+/wjsA="
       }
     },
     {
       "id": "183",
-      "x": 8.5,
+      "x": -3.5,
       "y": 64.0,
-      "z": -35.5,
-      "yaw": -19.2331,
-      "pitch": 0.0,
+      "z": -37.5,
       "title": "<gradient:#FFFF55:#55FF55><bold>빌드 배틀</bold></gradient>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
       "action": {
         "type": "game",
         "game": "buildbattle"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTYzMjkyNSwKICAicHJvZmlsZUlkIiA6ICJlOGRkNTBjZjdmMTU0MWJlOWI4ZTY2MjU1NjcwYzgzNiIsCiAgInByb2ZpbGVOYW1lIiA6ICJfX09OXyIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9iMWE2ZDY1OTljZmEyZGZlZmJjZTkzZGY1ZGExYzllMzc2MzY3ZGRjNmUxMmNlYmNjZDk5ZjZhMTE2NzAzY2Q3IgogICAgfQogIH0KfQ==",
-        "signature": "rqXFnLRsUaswahAhHUK6BwM2bo/dHDuAJsHySlEiR7H+7FAHcHbeWvWluxcTrPwd1OA6lZD07C66EI0bKVhEdQvqJDXslRQZop8HwGzFkSEGpfMbXlQTYLperKm8qKrm9+ONcWPN+CTCY1b0be/3M8DE6OhCmrDhEXHKqhivuGHvUVNM0xTSf3jzPWe/K07kjDR4Y35bbeEy3iNMYTsrjx+xuWX3LYlCtLEgE7dXiArqUV1r1a+Oj/I6BcEkT19U9Vb2ixHMbO4egf5ummajy+0nAbpBFHC7UKngJPsKxbbw6Fry2JRDNNcLurSLXqB4EGsAwQCCFZcC7N0mlx5J9CWcpytrQWIWyg5nA1Q7M4kwZdUvwgXfRCuwDejLg33QprBxuRCdRmlXRvYtWmeVkL7bE9H4Fbv0KRbWxb5OHA0pKs1x82K90xub/d9wWyH6byyJX/Hfst96raJizNVk5nIZOjcTeqcxxwISnc0OVAXX6y2xX6Eav3Dx0czcYBBhRBg/EUqjPCus+rBuSl7JamQQqqRZ9+k65Le3Org50Qz0fTUuhDFSwlz291JgzfIsXYkQwA1IVOMKOf8LxxAvQm+JEQ9XIz8ljVm9YzKFW84DApm5/JH69snguMLdm6n6D09508dkwI9gzUhidL0KnZ86eNqZQ8bAJnZBGGDPg6c="
+      }
+    },
+    {
+      "id": "180",
+      "x": 0.5,
+      "y": 64.0,
+      "z": -39.5,
+      "title": "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>",
+      "action": {
+        "type": "game",
+        "game": "tntrun"
+      }
+    },
+    {
+      "id": "181",
+      "x": 4.5,
+      "y": 64.0,
+      "z": -37.5,
+      "title": "<gradient:#FFEB84:#FFB908><bold>PvP</bold></gradient>",
+      "action": {
+        "type": "game",
+        "game": "pvp"
+      }
+    },
+    {
+      "id": "177",
+      "x": 8.5,
+      "y": 64.0,
+      "z": -35.5,
+      "title": "<gradient:#5555FF:#FF5555><bold>더 브릿지</bold></gradient>",
+      "action": {
+        "type": "game",
+        "game": "bridge"
       }
     },
     {
       "id": "184",
-      "x": -13.5,
+      "x": 12.5,
       "y": 64.0,
-      "z": -28.5,
-      "yaw": 77.6094,
-      "pitch": 0.0,
+      "z": -33.5,
       "title": "<light_purple><bold>치장</bold></light_purple>",
-      "subtitle": "<gold><< 클릭하여 열기 >></gold>",
       "action": {
         "type": "menu",
         "menu": "cosmetics"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0NjgzNDc0MzQ2MywKICAicHJvZmlsZUlkIiA6ICI1NWZkZjg0YTNmZjU0ODA2OWMxNmIzNzY2NDY2YWViMyIsCiAgInByb2ZpbGVOYW1lIiA6ICJZVFNreUlzSGVyZSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS9iNmVhM2IxMGU1N2QwYzYwMjkxNTRjY2MwOTE1NjQ5MjQ1MjQzMzU2MDgwZDU3OWUyZGZkOWY4ZTc2MmQxMmQ5IiwKICAgICAgIm1ldGFkYXRhIiA6IHsKICAgICAgICAibW9kZWwiIDogInNsaW0iCiAgICAgIH0KICAgIH0sCiAgICAiQ0FQRSIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvMjM0MGMwZTAzZGQyNGExMWIxNWE4YjMzYzJhN2U5ZTMyYWJiMjA1MWIyNDgxZDBiYTdkZWZkNjM1Y2E3YTkzMyIKICAgIH0KICB9Cn0=",
-        "signature": "oMnmnE1gF+Gf08pZawsFAVb80baLCIAxudSM9TfLqH8Y5QltMdRdN4Q4Q/JSDPV1VvCpsY+Jj1nLAvw3aKTz5358U+KtBCMqxMCJXpQFg+PyNWt6sVsghOtQ5PYbWfi8EzzLVnxildN80ljwuwj/aguLg+kjQJ5QH1BR7Wc60tDrQH/3tdJOqwgGw9PCQ2kkssFUAKGazkbQye24D9ZizBJKIJN0pCuyTebfbzy5Xu1P+HHQJojdiVQ5+aXt2fB3vDhYFPb5dwAoIDMSk0H1YsnJCGq935kBbOh/3+mIad/Un+rfjw/okgFkVQiQFpNBVdZopoZvDxoJPGUX++uv5ojkEwEbU5opG0BqrxARWujPp/5SL3z0lFNemQ4BpitUtP63ncImyfkhMvXKU92zB43PAMPt4KmQJNxOaGC/gAoJzit6nmQbLgImzb4Ul7r3yZekJ+DQRyDm/sJubiphyvys3/lbAr67lhHTNfTLTK1ZFgZY/0QE3USXqYGIdFpbL2oJ5qn6AI6wW92Y1rS0BqJX6tVy4ej7Wy5uSsBDCUyjW+FhBGOzg9tZ7ciSPs3csNa2RARZCbuKBvdjnsQXeylEszyK3uqu7uMCsR17mw6O5RSacqc14GA0r67HShVdHfe5KH4Lr4M5pCRqKdSe2nxUOoZD3A4u9j0lcoCzMb8="
-      }
-    },
-    {
-      "id": "186",
-      "x": 12.5,
-      "y": 63.0,
-      "z": 20.5,
-      "yaw": 130.4332,
-      "pitch": 0.0,
-      "title": "<green><bold>명령어 안내</bold></green>",
-      "subtitle": "<gold><< 클릭하여 열기 >></gold>",
-      "action": {
-        "type": "menu",
-        "menu": "help"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY0OTAxMjQwNDkxMywKICAicHJvZmlsZUlkIiA6ICJkZDMyM2E4ZDBmYWE0OWJlOTQ0ZjAyMGUwYmZlODc1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJPYWsxMiIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS84MzZkNTZjYTRkMTgwOWEyMmZkNWU4MzQwNTZlYjRmN2RhMDM1ZTQxNTdjY2JkZTM3MjhkZTJkMDIzY2QwZTNjIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "jtUk4Fuq+QkUvMpVZRIIlrs9D3TvXO6sNd7zwUJsR/DLPEnXsquBKkvqvvHaSlqCqzdDhModknntDmhmqYIyACuMSkeXhzBoC1LFjUbtUIC0lqlImPTT93ixVyCgYlDXZ3pDuDammv02BiPXh+Bb6Yyvapefr85G4PsT/OMNZOleGezm6qOZJbdcZL+wm1JIVvZTWV8vdPzY5jOcmSlYaZVq7uknvkKYXS53jn7aFr/mKzvbkZyz09mpDymGr/wIYqFriyccJhHHAG8/CithQqy9X53YUtbB2QV6U8n6T+6PhgNH3P9875vsJXTDTu8Smy1uAWX3zGYms0kS4YewSMeoEbZP+I344V7sHRT/jtEKTletaHRMBMo2AfQTs451pMBP+qN3CwvgED5IFSSox9HEX1SCKBABSCyHnKUBt8UyxlOYB7EfWk+YnbZlDsYKAzoPCqUKH0JcZPfBLBni1Cm18nDkT+TlfeR/m8SXckgAtiGIEd9wtJgkksUSTU/DV8rklWxFFR74murD+BIQpQt5pNF0KAQ+bY46J+jqEc5bD1V+dhgECUzuWDXlClE9MvpCBcNbkb/sEFB9c0NT8aB1jwdllmeZaa9ItOFm7ZYY8ttiGPvIGECknr/HEZ6FhaJQXc/gYwNfdkKrJ8K+jI/yw/II5tfch6eCH6JkeM4="
-      }
-    },
-    {
-      "id": "205",
-      "x": -14.5,
-      "y": 64.0,
-      "z": -31.5,
-      "yaw": 90.1863,
-      "pitch": 0.0,
-      "title": "<red><bold>FFA</bold></red>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "pvp",
-        "mode": "ffa"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTY4NDg1NTY3ODE5OCwKICAicHJvZmlsZUlkIiA6ICIxNDM3MDgwNTZkOWY0YmYxYTIxZWZhMjk5MmI5ZWM1YyIsCiAgInByb2ZpbGVOYW1lIiA6ICJWYXIxZW4iLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNTUzYTBhMzIwMTdmMGE3OTQ1ZGVkYmZkOTBmMzg3YzVjNmMyN2E0NDBmY2E1YWVjMTU0OTNlNDAxYzAwMDYwZSIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9CiAgfQp9",
-        "signature": "nB5MN0HpUXny1fK9kJdcyF/ukYNsSSFQaIwkZPy3kHqmcpel9DC1HHxWk3BnszX/mltRKRuUk0neyreIhB37PJuUku6qhf2HKnXxf55xbdMAn9PcsX+uunn7cIwBhVq6xduCglPEnfGV81/6lCj+1Qgcye+g97/4sOlIM0pbAh1uBdEmxE1oT1U8yKu9lMC3Cn8IBuQ9fFh7vOExj735TdjOAMjRN5rBiTdHMNih52QaxlA+9kvHxOSk+fPMIV16V0UORsbUJMDDGG8jRknHyyg30opLCjaFrKUo6ojbr0rEqMGkxedOq37ScZ0ghuKkabk0757wLBGid1xFXlhPUFwUc5Z5LweHUqrsS/bvbPEPwJtnotRQvk6uzHYArcaW1Vx+xAx/6kLvS3YCO/nIqBYifgSPJdOEAuHPdML5d0AIpJsWqDn+40mCppEMHcW1H6e9ibB6LKVn6hGZLAvdTRwRN5NOSAnRI7nKlQFiK9tx2Wex/3WC6E8FHqKRkNisBrdGQodUPMmwyWGJVLcaaYpQfxI33387SC/ReS7TT1KPbpdtkEuSVdZsN22hV1TEaY/eEm7ahtZxHR+dQIdwAWkRbqXUtcj3EmQl6ld6AGZPkpo4ys+Zq6hugmG6ihsOeqHfUzn0DYG9QgksQmECU14/UZ/867xKXWa3LeLYsWU="
-      }
-    },
-    {
-      "id": "256",
-      "x": -7.5,
-      "y": 64.0,
-      "z": -35.5,
-      "yaw": -6.7806,
-      "pitch": 0.0,
-      "title": "<yellow><bold>친선 듀얼</bold></yellow>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "pvp",
-        "mode": "unranked"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTcxNzA5NTUxMTAxMiwKICAicHJvZmlsZUlkIiA6ICI1Yjk4ZDM3YTdiMmM0MzNhOWM3OWI1NTgwM2I1OWJjMiIsCiAgInByb2ZpbGVOYW1lIiA6ICJxRnJvc3RfIiwKICAic2lnbmF0dXJlUmVxdWlyZWQiIDogdHJ1ZSwKICAidGV4dHVyZXMiIDogewogICAgIlNLSU4iIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2ExODNmMzlkYWUyOWQ3ZDNkOTVjZWU4MDk3MjEyYmRiM2Y3ZDQxZDIzNzQ3ZDFiMjY5ZDAxYWY1MmE3NmI0OSIsCiAgICAgICJtZXRhZGF0YSIgOiB7CiAgICAgICAgIm1vZGVsIiA6ICJzbGltIgogICAgICB9CiAgICB9LAogICAgIkNBUEUiIDogewogICAgICAidXJsIiA6ICJodHRwOi8vdGV4dHVyZXMubWluZWNyYWZ0Lm5ldC90ZXh0dXJlL2NkOWQ4MmFiMTdmZDkyMDIyZGJkNGE4NmNkZTRjMzgyYTc1NDBlMTE3ZmFlN2I5YTI4NTM2NTg1MDVhODA2MjUiCiAgICB9CiAgfQp9",
-        "signature": "Eec13zrj7GIhh3vcmpHoEfSatST1zoiSw7mKQ4vyXEbCnD86loeywe0s+aakX2rhivOM4CiatyXPLDk31u+50HFGNn3mkVJDZuaoFuLgPBZrAenjZcgrDN3+w3yjckAki88Lmhi6luJxJV7Y04dvZ0i2AKUoRHexYdxVFB7ulha1ehB71kbZWWSi2nGkNFgc7+GgTP9C+Za/oooPCTGBCqTFJ0udLK5NlyQDet5WyL+nfALYfDLsd6SbRavpRcDN0GaS0AO77TfO+gKUzPA484bVi5VG0YCeDAWzK5iWOyLS1VI6SwFBJqr6ipfqvvV3QuaXg4m8d9erpC1HFRWs0h3Sx0qGtSjJlgB48+jbHMo7oKFfwUPcdyG4eXPH2Z4Am/krmEIk1H8BiDelkpFbEaaIE8cMpTQlQA92X4jEit3FfoU96dwhDB7k1icgkkpNg8PpenP+RR1pLBQ+CuTsFQQvwIYV4LlFdIJKWiMFd7z44UvDLBSZ20sTWVeKHN+hIt0LP0jDRvKMS31nFq+4vfyRhZDB+/1TiG57Z8Qe1YmG0ARkKJKLG0TVhwjv+7WN/1Y5wlj6s3QFK3X8+qbDMi749V6rfryVfrKtMY+nl9Tw+N5gi7PUpkbREYiA6G8bpbNfeRGKFGOoZUD1OH8ntTetQnz0SFFVRT5v7S29wu0="
-      }
-    },
-    {
-      "id": "257",
-      "x": -11.5,
-      "y": 64.0,
-      "z": -33.5,
-      "yaw": -55.9286,
-      "pitch": 0.0,
-      "title": "<gold><bold>랭크 듀얼</bold></gold>",
-      "subtitle": "<gold><< 클릭하여 입장 >></gold>",
-      "action": {
-        "type": "game",
-        "game": "pvp",
-        "mode": "ranked"
-      },
-      "skin": {
-        "value": "ewogICJ0aW1lc3RhbXAiIDogMTcxNzA5NTQ3OTY3NSwKICAicHJvZmlsZUlkIiA6ICI3MmQ0OGVlNGVjNTE0NmQ4OTRlMmQzM2IxNTc3YjE0OCIsCiAgInByb2ZpbGVOYW1lIiA6ICJQYW90enl5eSIsCiAgInNpZ25hdHVyZVJlcXVpcmVkIiA6IHRydWUsCiAgInRleHR1cmVzIiA6IHsKICAgICJTS0lOIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS85ZDMyZjViZmRhMDhhNjY2OWFmNTQzOWQyYjU0MjQ3MzQ1OTlhMjAwYTNjNjExZGViYjA2MzJlYjg5OTIxOTZlIgogICAgfSwKICAgICJDQVBFIiA6IHsKICAgICAgInVybCIgOiAiaHR0cDovL3RleHR1cmVzLm1pbmVjcmFmdC5uZXQvdGV4dHVyZS8yMzQwYzBlMDNkZDI0YTExYjE1YThiMzNjMmE3ZTllMzJhYmIyMDUxYjI0ODFkMGJhN2RlZmQ2MzVjYTdhOTMzIgogICAgfQogIH0KfQ==",
-        "signature": "Ehk3Xdmh3JWKEOmVAPTIGxd4BHYNCwHbTIUaOj3tZjBwyXSMQJl1JXsHwqGWbkvMOI7mQ2wzlIo7s72rl2RsHw4f+5sH6rYX1TKvh1AcHmeKc1m0HuPD/qfhCuciYdTIgyY29f41w/Wi5CGILGZ9A0XAPXeqBkZg0lQNgb6dkFVzZp/4KOOTSx7T+DfGgvtM65W0fZGFPBhirgGfXyExFZEbcQTVxeSSn692EJ3SiMA3bW1aQhXU5YAZ3RebjfnPksos5aekl5kI4iRzDyxd/ukmatK4mtlektSS+a+ksIWAuo+Uznh6k7Ca/lBBTdd3K6IYgWi4LsNTJGXtYTZ56PIZdcss26Cu5e/+FC8nURS93rCk2UpcLKYY2QwUVICeL7qljtGGg1V+u456q6UImOSDtUVvb8tF7CAaduFyeiHl0WqviC+E55rNlh9k8yKgutkjDq0TuCwNeWiWVk9ygr40SIv4wEmVmGEWVPeRdXjfOHo6/zBiHblx+/9kBRmziJXDvwWLgeV6Sg4+rgAAs+DgztSFexTmbGKoIeNsSj2CXu37qrAcqH3sb17GPe9/iwFUWvd0x9QO2X+44vkd9Zt6ATBxOKcdN9byK6K8kZab9i0IiHdv8IIZCBpADJQCOO+jQ37GoLcfFpM+kkqN4wAP3ScMsagzyOwyDJ0r+sI="
       }
     }
   ],
@@ -250,11 +111,9 @@
       "y": 66.365,
       "z": -4.125,
       "lines": [
-        "<rainbow>+---------------------------------+</rainbow>",
-        "<aqua> 환영합니다, </aqua><red><bold><player>님!</bold></red>",
-        "<blue> 즐거운 시간 보내세요</blue>",
-        "<gold> 유용한 명령어는 </gold><dark_red><italic>/help</italic></dark_red><gold>를 입력하세요</gold>",
-        "<rainbow>+---------------------------------+</rainbow>"
+        "<brand>",
+        "<white><player></white><gray>님, 환영합니다!",
+        "<gray>메뉴 <white>/menu</white> <dark>·</dark> 명령어 <white>/help"
       ],
       "perPlayer": true
     },
@@ -264,10 +123,8 @@
       "y": 65.865,
       "z": -26.263,
       "lines": [
-        "<aqua><bold>+-------------------------------------------+</bold></aqua>",
-        "<dark_green> NPC에서 원하는 게임 모드를 선택할 수 있습니다!</dark_green>",
-        "<gold> 다양한 게임 모드가 준비되어 있습니다</gold>",
-        "<aqua><bold>+-----------------------------------------+</bold></aqua>"
+        "<yellow><bold>게임 선택",
+        "<gray>NPC를 클릭하면 게임으로 이동합니다"
       ],
       "perPlayer": false
     },
@@ -277,10 +134,8 @@
       "y": 65.88,
       "z": 14.803,
       "lines": [
-        "<rainbow>+------------------------------------+</rainbow>",
-        "<aqua> 모든 명령어는 </aqua><dark_red><bold>/help</bold></dark_red><aqua>에서 확인하세요!</aqua>",
-        "<red> 규칙은 /rules를 입력해 확인할 수 있습니다.</red>",
-        "<rainbow>+------------------------------------+</rainbow>"
+        "<green><bold>명령어 안내",
+        "<gray>쓸 수 있는 명령어는 <white>/help</white>로 볼 수 있습니다"
       ],
       "perPlayer": false
     },
@@ -290,10 +145,8 @@
       "y": 66.253,
       "z": -19.257,
       "lines": [
-        "<aqua><bold>+-----------------------------------+</bold></aqua>",
-        "<dark_green> 강력한 치장 아이템이 준비되어 있습니다!</dark_green>",
-        "<gold> 꼭 한번 사용해 보세요!!</gold>",
-        "<aqua><bold>+-----------------------------------+</bold></aqua>"
+        "<light_purple><bold>치장품",
+        "<gray>치장 NPC나 <white>/cosmetics</white>로 꾸며 보세요"
       ],
       "perPlayer": false
     },
@@ -303,10 +156,8 @@
       "y": 66.253,
       "z": -21.314,
       "lines": [
-        "<aqua><bold>+--------------------------------------------+</bold></aqua>",
-        "<dark_green> 이것이 파쿠르를 즐기는 방법입니다</dark_green>",
-        "<gold> 첫 도전만에 클리어하기는 어려울 거예요!!</gold>",
-        "<aqua><bold>+--------------------------------------------+</bold></aqua>"
+        "<aqua><bold>파쿠르",
+        "<gray>시작 발판을 밟으면 기록을 재기 시작합니다"
       ],
       "perPlayer": false
     },
@@ -316,10 +167,8 @@
       "y": 66.253,
       "z": 12.651,
       "lines": [
-        "<rainbow>+------------------------------------+</rainbow>",
-        "<aqua> 로비 곳곳에 많은 비밀이 숨겨져 있습니다!</aqua>",
-        "<red> 직접 찾아볼 만한 가치가 있어요</red>",
-        "<rainbow>+------------------------------------+</rainbow>"
+        "<gold><bold>로비의 비밀",
+        "<gray>곳곳에 숨겨진 장소를 찾아보세요"
       ],
       "perPlayer": false
     }
