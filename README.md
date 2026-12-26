@@ -1,6 +1,6 @@
 # METEUS (v7 Rust)
 
-Minecraft `1.20.3/1.20.4` ~ `1.21.11`(프로토콜 `765..=774`, 10종)을 지원하는 **단일 Rust 프로세스(`meteus`)** 통합 게임 네트워크다. 접속·인증·암호화·압축·라우팅·소셜·안티치트·8개 게임/유틸 역할(`lobby`, `pvp`, `bedwars`, `skywars`, `bridge`, `buildbattle`, `tntrun`, `build`)이 하나의 실행 파일 안에서 인스턴스로 동작한다.
+Minecraft `1.20.3/1.20.4` ~ `26.4.1`(프로토콜 `765..=779`, 15종)을 지원하는 **단일 Rust 프로세스(`meteus`)** 통합 게임 네트워크다. 접속·인증·암호화·압축·라우팅·소셜·안티치트·8개 게임/유틸 역할(`lobby`, `pvp`, `bedwars`, `skywars`, `bridge`, `buildbattle`, `tntrun`, `build`)이 하나의 실행 파일 안에서 인스턴스로 동작한다.
 
 ## 문서 안내
 
@@ -20,7 +20,7 @@ Minecraft `1.20.3/1.20.4` ~ `1.21.11`(프로토콜 `765..=774`, 10종)을 지원
 | `crates/` | Rust 워크스페이스 크레이트(L0~L9): `mc-*`, `meteus-runtime`, `meteus-net`, `meteus-sim`, `meteus-guard`, `vanilla-*`, `platform-*`, `meteus-hub`, `game-*`, `meteus-server`, `meteus-testkit` |
 | `xtask/` | Rust 작업 자동화(`cargo xtask check`, `check-deps`, `scan-maps`, `gen`, `corpus`, `map-info`) |
 | `content/` | 맵(`.slime`·UHC 템플릿)·아레나·킷·메뉴·NPC·홀로그램·치장·랭크·TOML 번역(`content/lang/`) |
-| `data/` | 10종 버전 바닐라 데이터·`data/via/viabackwards/` 매핑 테이블·1.21.11 추출 표 |
+| `data/` | 15종 버전 바닐라 데이터·`data/via/viabackwards/` 매핑 테이블·26.4.1 기준 표 |
 | `deploy/` | 운영 설정 및 비밀 키(`deploy/secrets/`) |
 | `tools/` | `windows-tuning.ps1`(Windows 고해상도 타이머·전원 설정) |
 | `tests/recordings/` | 프로토콜 코퍼스/녹화 데이터 |

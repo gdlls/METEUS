@@ -1,25 +1,33 @@
 # data/ — vanilla Minecraft data for the Rust server
 
-Everything here is **generated**. Don't edit it by hand: regenerate with the
-scripts in `tools/extractor/` (exact commands in `tools/extractor/README.md`).
-Total size is about 57 MB in 3,942 files. Nearly all of it is JSON, and none of it changes
-unless Mojang data is regenerated.
+Everything here is **generated**. Don't edit it by hand. Two generators exist:
 
-The internal reference version is **1.21.11 (protocol 774)**. Client versions
-1.20.3/1.20.4 to 1.21.11 (protocols 765–774) get per-version tables.
+- `versions/765..774` and the 1.21.11 values come from the official server jars (the extractor
+  of the original project, `tools/extractor/`; not part of this repository).
+- `versions/775..779`, `vanilla-26.4.1/` and the 26.x files in `via/` come from
+  `tools/data26/generate.py`, because the 26.x jars were not available. See *26.x data* below
+  for its sources, its checks and what is inferred.
+
+The internal reference version is **26.4.1 (protocol 779)**: every id inside the server is an id
+of that version. Client versions 1.20.3/1.20.4 to 26.4.1 (protocols 765–779) get per-version
+tables. The rules of combat and movement are still those of 1.21.11, and the maps in
+`content/maps` store 1.21.11 names (all of them still exist).
 
 ```
 data/
 ├── README.md                 this file
-├── vanilla-1.21.11/          full 1.21.11 data (server's own version)
-│   ├── reports/              data generator reports, as generated (pretty JSON)
+├── vanilla-26.4.1/           data that exists for the server's own version only
 │   ├── data/minecraft/       data pack content needed at runtime
-│   └── extracted/            values the reports lack (Java extractor)
-├── versions/<protocol>/      per-client-version tables (minified JSON), 765..774
-└── via/                      ViaVersion / ViaBackwards 5.11.0 mapping files (GPLv3)
+│   └── extracted/            values no report has (shapes, hardness, light, ...)
+├── versions/<protocol>/      per-client-version tables (minified JSON), 765..779
+└── via/                      ViaVersion / ViaBackwards mapping files (GPLv3)
 ```
 
-## Sources
+The reference version's block, item and registry reports are `versions/779/`.
+`crates/meteus-server/build.rs` leaves the files the server never reads (`via/viaversion`,
+`packets.json`, item reports of other versions) out of the binary.
+
+## Sources (765..774)
 
 | What | Source | Checksum |
 |---|---|---|
@@ -41,40 +49,80 @@ data/
 | 773 | 1.21.10 (1.21.9) | 95495a7f485eedd84ce928cef5e223b757d2f764 |
 | 774 | 1.21.11 | 64bb6d763bed0a9f1d632ec347938594144943ed |
 
-## vanilla-1.21.11/reports/ (8.3 MB)
+775 = 26.1, 26.1.1, 26.1.2 · 776 = 26.2 · 777 = 26.3 · 778 = 26.4 · 779 = 26.4.1. Their
+`version.json` has no jar checksum but a `source` line.
 
-These are the vanilla report files, unmodified.
+## 26.x data
 
-| File | Size | Content |
-|---|---|---|
-| `blocks.json` | 6.2 MB | every block: properties, states, state ids, default state |
-| `items.json` | 1.0 MB | every item's default data components (max stack, max damage, tool, food, …) |
-| `registries.json` | 509 KB | every built-in registry with protocol ids (item, block, entity_type, sound_event, particle_type, menu, command_argument_type, data_component_type, …) |
-| `commands.json` | 475 KB | vanilla command tree (Brigadier) |
-| `packets.json` | 18 KB | packet name → id for every state/direction |
-| `datapack.json` | 16 KB | data pack registry folders and their formats |
+```
+python3 -I tools/data26/generate.py --mcmeta DIR --via DIR --prismarine DIR [--check-only]
+```
 
-## vanilla-1.21.11/data/minecraft/ (2.1 MB, 3,825 files)
+| Source | Used for |
+|---|---|
+| [misode/mcmeta](https://github.com/misode/mcmeta) `<version>-summary` and `<version>-data-json` branches, one folder per version (`DIR/26.4.1/summary`, `DIR/26.4.1/data-json`; 1.21.11 too) | block properties and defaults, registry names (alphabetical, **no ids**), item components, the data pack |
+| [ViaVersion](https://github.com/ViaVersion/ViaVersion) + [ViaBackwards](https://github.com/ViaVersion/ViaBackwards) checkouts (commits in `via/manifest.json`, `commit_26`) | protocol ids: `identifiers-*.nbt` list blocks, items, entities, sounds, particles, block entities, attributes, argument types, recipe serializers, data components and slot displays in id order; the hop files give the shifts of menus, custom stats, effects and potions |
+| [PrismarineJS/minecraft-data](https://github.com/PrismarineJS/minecraft-data) `data/pc/26.1` | the registries a real 26.1 server synchronizes, and cross-checks |
+| `data/vanilla-1.21.11` in this repository's history (commit `BASE_COMMIT` of the script) | extractor values that are carried over |
 
-The vanilla data pack, in vanilla layout (one JSON per entry). It has these folders:
-`banner_pattern, cat_variant, chat_type, chicken_variant, cow_variant, damage_type,
-dialog, dimension_type, enchantment, enchantment_provider, frog_variant, instrument,
-jukebox_song, loot_table (1,324 files), painting_variant, pig_variant, recipe (1,470),
-tags (625), test_environment, test_instance, timeline, trial_spawner, trim_material,
-trim_pattern, wolf_sound_variant, wolf_variant, worldgen/biome (65),
-zombie_nautilus_variant`.
+Block state ids are the product of each block's properties (sorted by name, last one fastest) in
+block id order. The script stops when one of these checks fails:
 
-These parts of the generator output were left out on purpose:
-- `advancement/` (5 MB). The server has no advancements.
-- `datapacks/` (the experimental feature packs: minecart_improvements, redstone_experiments, trade_rebalance).
-- `worldgen/*` other than `biome`. Maps are pre-built Slime worlds, so no world generation is needed.
+- It rebuilds **774** the same way and compares it with the vanilla reports: all 29,671 states,
+  the 11 registries listed by Via and all item components are identical. Going from 773 to 774,
+  every registry the script calls exact is exact.
+- It compares 26.1 with PrismarineJS: block, state, item, entity and particle ids are identical.
+  The synchronized entries of a recorded 26.1 login equal the data pack files (outside the script).
+- For every hop the number of states equals Via's, and every state Via maps keeps its block and
+  properties (only the jukebox gained one).
+- Derived blocks agree with the 26.4 tags `#blocks_motion` and `#replaceable`.
 
-To add any of them back, edit `SKIP_DIRS` / `KEEP_WORLDGEN` in `tools/extractor/import_data.py`.
+**Inferred, in `versions/`:**
+- `inferred_id_order` in `version.json` lists the registries whose new entries have no known
+  position (they are appended). None of them is sent to clients as a number, except as members
+  of `game_event` tags, which clients do not use.
+- Synchronized registries after 26.1 are the 26.1 list plus what Via adds or removes at each
+  hop: `sulfur_cube_archetype` (776), `decorated_pot_pattern`, `block_transformer`,
+  `worldgen/block_state_provider` (777), `block_sound_set`, `dispense_behavior` (778). Clients
+  look registries up by name, so the order is free.
 
-## vanilla-1.21.11/extracted/ (3.9 MB)
+**Inferred, in `vanilla-26.4.1/extracted/`:** 1.21.11 values are carried over by name and state
+properties. A new block takes its shape from a sibling and its material from its base block
+(`sibling()` and `FACTS` in `tools/data26/reference.py`).
+
+| Value | Source |
+|---|---|
+| wool and concrete stairs/slabs, poplar set (birch), calcite, sulfur and cinnabar families, golden dandelion | sibling + base block |
+| hardness/resistance of sulfur (1.5/6), potent sulfur (1.5/6), sulfur spike (1.5/3), straw bed (0.2/0.2) | metabot.gg, minecraftsearch.com |
+| hardness/resistance of icicle (0.5), brittle ice (0.5, friction 0.98), ice crystal (1.5, light 4), chiseled soulshale (2/6), packed ice bricks (0.5), snow bricks (0.6), polished calcite (0.75); frostbite 0.6×1.95, 24 health | wikily.gg |
+| the five new attributes and `knockback_resistance` ≥ -2 | release notes of 26.2 |
+| freezing potions 0:45 and 1:30 | craftmc.net |
+| sounds of the new blocks and of ice, packed ice, blue ice | 26.4 `block_sound_set` files |
+| rabbit 0.49×0.6 | PrismarineJS 26.1 |
+| straw bed and shelf mushroom boxes | block models; shelf mushroom assumed breakable at once and without collision |
+| ice crystal without collision | it is not in `#blocks_motion` |
+| map colours of all new blocks, colour of the freezing effect, cushion size, sulfur cube = slime, ice ball = snowball | **guess** |
+
+Kept on purpose: beds still name the block entity `minecraft:bed`, which 26.2 removed, because
+older clients draw beds from it; signs still block motion as in 1.21.11.
+
+## vanilla-26.4.1/data/minecraft/
+
+Only the folders the server reads, in vanilla layout: `enchantment`, `loot_table`, `predicate`,
+`context_int_provider`, `context_float_provider`, `recipe` (without `brewing/`), `timeline/day`
+and `tags/{block,item,entity_type,damage_type,enchantment,worldgen/biome}`. `PACK_DIRS` and
+`PACK_TAGS` in `tools/data26/reference.py` select them. Everything synchronized to clients is in
+`versions/779/synced_registries.json`.
+
+26.2 and 26.3 changed the format of predicates, loot functions and conditions;
+`mc_data::datapack` rewrites the files to the older spelling when they are loaded.
+Blast furnace and smoker recipes hold the furnace time since 26.3 (`recipes.rs` halves it).
+
+## vanilla-26.4.1/extracted/
 
 Each file has a `_comment` that describes its layout. Floats are written exactly as Java holds them, so a
 float widened to double prints as `1.7999999523162842`.
+The vectors (`mth_*`, `hash_vectors`, `daylight_vectors`) are 1.21.11 results and unchanged.
 
 | File | Size | Content |
 |---|---|---|
@@ -103,18 +151,19 @@ How to read the block values:
 - **`push_reaction` is the raw vanilla field.** Bedrock and obsidian read `normal`: vanilla blocks
   them through `destroy_time == -1`, not through this field.
 - **State ids line up with the report.** `import_data.py` checks that `first_state` +
-  `len(states)` and `default_state` match `reports/blocks.json` (1,166 blocks, 29,671 states).
+  `len(states)` and `default_state` matched the 1.21.11 report; for 26.4.1
+  the generator writes both from the same list (1,311 blocks, 37,840 states).
 
-## versions/<protocol>/ (42 MB, 10 directories)
+## versions/<protocol>/ (15 directories)
 
 Every version has the same file layout. The JSON is minified.
 
 | File | Present | Content |
 |---|---|---|
-| `version.json` | all | Minecraft version, protocol, server jar sha1/url, which reports exist, the ordered list of synced registries |
+| `version.json` | all | Minecraft version, protocol, server jar sha1/url (`source` for 26.x), which reports exist, the list of synced registries |
 | `blocks.json` | all (2.8–3.2 MB) | vanilla blocks report (state ids for that version) |
 | `registries.json` | all (~0.3 MB) | vanilla registries report (protocol ids for that version) |
-| `items.json` | 766–774 | vanilla items report (default components). **Not in 765**: 1.20.4 has no items report. |
+| `items.json` | 766–779 | vanilla items report (default components). **Not in 765**: 1.20.4 has no items report. |
 | `packets.json` | all | vanilla packets report (767–774). For **765/766** it is derived by `derive_packets.py` from ViaVersion's packet enums (see below). |
 | `synced_registries.json` | all (~0.2 MB) | `{registry: {entry: data pack JSON}}` for exactly the registries the server sends in the configuration phase. Order is vanilla send order. Keys are sorted. |
 | `tags.json` | all (~0.1 MB) | `{registry: {tag: raw tag JSON}}` for every tag folder. Pre-1.21 plural folder names are normalized (`blocks` → `minecraft:block`, …). Tags are raw: `#tag` references still have to be resolved into id lists before sending. |
@@ -128,6 +177,7 @@ written from memory:
 - 770: adds wolf_sound_variant, pig/frog/cat/cow/chicken_variant, test_environment, test_instance
 - 771–773: add dialog
 - 774: adds zombie_nautilus_variant and timeline
+- 775: adds world_clock and cat/cow/pig/chicken_sound_variant; later ones: see *26.x data*
 
 How the 765/766 `packets.json` was made: Via's enum ordinals give the ids for the configuration and play states.
 The method was checked against the real 767 report and reproduced it exactly, with no renames.
@@ -136,13 +186,17 @@ Handshake, status, and login are copied from 767. 765 additionally drops `cookie
 `minecraft:login_finished`). Only the ids matter on the wire.
 
 Per-version files exist only for the generator output. The extractor values in
-`vanilla-1.21.11/extracted/` are 1.21.11 only, which is enough because the server simulates 1.21.11.
+`vanilla-26.4.1/extracted/` exist for the reference version only.
 
-## via/ (0.7 MB, 37 files)
+## via/
 
-These come from ViaVersion and ViaBackwards **5.11.0**, both GPLv3 (`LICENSE` in each folder). The
-mapping data inside was produced by the ViaMappings project. Via names each protocol after its
+These come from ViaVersion and ViaBackwards, both GPLv3 (`LICENSE` in each folder). The
+mapping data inside was produced by the ViaMappings project. Files for up to 1.21.11 are from tag
+5.11.0, files with `"from": "commit_26"` in the manifest from the later commit named there
+(5.11.0 had no 26.x). Via names each protocol after its
 first release, so file name and protocol line up like this:
+
+775 = 26.1, 776 = 26.2, 777 = 26.3, 778 and 779 = 26.4 (26.4.1 changed no ids).
 
 | Via name | 1.20.3 | 1.20.5 | 1.21 | 1.21.2 | 1.21.4 | 1.21.5 | 1.21.6 | 1.21.7 | 1.21.9 | 1.21.11 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -169,12 +223,6 @@ only needed for things missing in the older version.
 
 ## Regenerating
 
-See `tools/extractor/README.md`. In short:
-
-```
-python -I tools/extractor/fetch_jars.py      # jars → %USERPROFILE%\meteus-runtime\vanilla-jars (603 MB, outside repo)
-python -I tools/extractor/run_datagen.py     # → %USERPROFILE%\meteus-runtime\vanilla-gen\<ver>\generated
-python -I tools/extractor/run_extractor.py   # → data/vanilla-1.21.11/extracted/
-python -I tools/extractor/import_data.py     # → data/vanilla-1.21.11/{reports,data}, data/versions/*
-python -I tools/extractor/import_via.py      # → data/via/
-```
+`versions/775..779`, `vanilla-26.4.1/` and the 26.x part of `via/`: the command under *26.x data*.
+`packets.json` of 775..779 comes from Via's packet enums (`tools/protocol/derive_packets.py`); then run
+`cargo xtask gen`. The older versions do not change unless Mojang republishes a jar.

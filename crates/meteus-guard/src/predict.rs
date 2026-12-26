@@ -2476,7 +2476,7 @@ mod tests {
         // Landed with -0.8: 1.21.11 bounces with 0.66 of it, 26.2 with a little more.
         let after = |f: f64| (0.8 * f - GRAVITY) * VERTICAL_DRAG;
         let from = [0.5, 64.5625, 0.5];
-        let mut offset = |version, rise: f64| {
+        let offset = |version, rise: f64| {
             let mut c = make_ctx(&w, from, [0.5, from[1] + rise, 0.5], false);
             c.version = version;
             c.on_ground = false;

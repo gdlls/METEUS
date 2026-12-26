@@ -85,7 +85,7 @@ Rust 재작성(계획: v7, "쓰는 것만, 쓰는 건 전부")의 구현·시험
 - 추적기: 바닐라 `ServerEntity.sendChanges` 주기, 추적 거리 min(128, 시야×16) + 청크 수신 여부, 쌍별 가시성(`set_visible`).
 - 명령: Brigadier 해석·오류 문구·자동완성 이식(`meteus-sim::commands`), Bukkit식 명령도 같은 형태로 표현.
 - 아이템: 컴포넌트 일부(이름·설명·내구도·인챈트·부서지지 않음·염색·custom_data 등)와 버전별 인코딩(765 NBT / 766–769 / 770+).
-  1.21.5+ 해시는 바닐라 코드로 만든 골든 16개(`data/vanilla-1.21.11/extracted/hash_vectors.json`, `tools/extractor/run_hash_vectors.py`)와 일치.
+  1.21.5+ 해시는 바닐라 코드로 만든 골든 16개(`data/vanilla-26.4.1/extracted/hash_vectors.json`, `tools/extractor/run_hash_vectors.py`)와 일치.
 - 인벤토리: `doClick` 전체(집기·쉬프트·숫자키·드래그·더블클릭·버리기·복제), 갑옷/방패 칸 규칙, 원격 칸 동기화(해시 비교).
 - 블록: 채굴 진행도(도구 규칙·효율·물속·공중), 0.7 판정·지연 파괴, 크리에이티브 즉시 파괴, 모험 모드 거부, 기본 설치(기본 상태), 변경 방송·ack.
 - 아이템 엔티티: 버리기(바닐라 던지기 공식, 줍기 대기 40틱), 중력·마찰·블록 충돌, 합치기(반경 0.5, 64 상한), 줍기(Paper 규칙), 6000틱 소멸, 속도 동기화(`set_entity_motion`, 추적 간격 20, 거리 96).
