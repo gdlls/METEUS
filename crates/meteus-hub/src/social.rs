@@ -7,7 +7,7 @@ use meteus_sim::commands::{Parser, ROOT};
 use meteus_sim::hooks::{CommandFn, Registry};
 use meteus_sim::instance::Instance;
 use meteus_sim::perms::STAFF;
-use platform_db::profiles::{ActivePunishment, Audience};
+use platform_db::profiles::{ActivePunishment, Audience, PlayerProfile};
 use platform_db::ranks::Rank;
 use platform_db::social as db_social;
 use platform_social::friends::{DirectMessageResult, FriendRequestResult};
@@ -368,7 +368,8 @@ impl HubService {
 
     /// Shows a request with buttons to answer it, unless the same one was shown a moment ago.
     fn announce_ask(&mut self, from: Uuid, to: Uuid, key: &str, command: &str, now: i64) {
-        self.asked.retain(|_, at| (0..ASK_AGAIN_MS).contains(&(now - *at)));
+        self.asked
+            .retain(|_, at| (0..ASK_AGAIN_MS).contains(&(now - *at)));
         if self.asked.insert((from, to), now).is_some() {
             return;
         }
@@ -528,9 +529,14 @@ fn moderation_target(h: &HubService, name: &str) -> Option<ModerationTarget> {
             online: true,
         });
     }
-    // By name only, and only its current owner: a nickname or a name given up must not get
-    // somebody else punished. The database knows the rest.
-    let owner = h.friends.id_by_name(name)?;
+    // The current owner of a name comes first: a name given up or taken as a nickname must not get
+    // somebody else punished. Chat shows nicknames, so those of online players count after that.
+    let nicked = || {
+        let mut online = snap.players.keys().filter_map(|u| h.profiles.get(u));
+        let mine = |p: &&PlayerProfile| p.nick.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name));
+        online.find(mine).map(|p| p.uuid)
+    };
+    let owner = h.friends.id_by_name(name).or_else(nicked)?;
     let profile = h.profiles.get(&owner)?;
     Some(ModerationTarget {
         uuid: profile.uuid,

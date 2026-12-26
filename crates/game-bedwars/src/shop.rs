@@ -266,7 +266,10 @@ fn display_item(
     ));
     let price = legacy(&format!("&7가격: &f{} {currency}", tier.cost));
     st.set(Comp::Lore(
-        [price, lang().get(shift_hint, &[]), status].into_iter().map(|l| l.italic(false)).collect(),
+        [price, lang().get(shift_hint, &[]), status]
+            .into_iter()
+            .map(|l| l.italic(false))
+            .collect(),
     ));
     st
 }

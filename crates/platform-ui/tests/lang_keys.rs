@@ -140,6 +140,7 @@ const ACTIONS: &[&str] = &[
     "party.public",
     "party.toggle",
     "party.transfer",
+    "party.warp",
 ];
 const GAME_LOBBIES: [&str; 4] = ["skywars", "bridge", "tntrun", "buildbattle"];
 
@@ -164,7 +165,8 @@ fn every_text_the_program_asks_for_exists_where_it_looks() {
         for (i, &(at, key)) in found.iter().enumerate() {
             // `foo.toml`, `java.util.Random` and the like are no keys.
             let first = key.split('.').next().unwrap();
-            if !is_key(key) || !first_words.contains(first) || key.ends_with(".json") {
+            if !is_key(key) || !first_words.contains(first) || key.ends_with(".json") || key.ends_with(".kr")
+            {
                 continue;
             }
             // How it is looked up: `get("key"`, `get_in("bundle", "key"` (or a variable), else

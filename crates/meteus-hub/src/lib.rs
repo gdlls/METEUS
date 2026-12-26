@@ -304,6 +304,7 @@ impl HubService {
         self.coin_ledger.set_balance(uuid, profile.coins);
         self.friends.restore_blocks(uuid, profile.blocked.iter().copied());
         self.restore_game_xp(uuid, &profile.game_xp);
+        self.friends.learn_name(uuid, &profile.name);
         self.profiles.insert(uuid, profile);
         // Dropped again if the player never arrives.
         if !self.snapshot.read().players.contains_key(&uuid) {

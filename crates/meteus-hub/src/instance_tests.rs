@@ -270,3 +270,203 @@ fn staff_tools_need_the_rank_and_leave_with_it() {
     inst.execute_command(dev, "gamemode spectator");
     assert_eq!(inst.game_mode(dev), Some(3));
 }
+
+fn mail(hub: &SharedHub, u: Uuid) -> String {
+    let lines = hub.lock().mailbox.remove(&u).unwrap_or_default();
+    lines.iter().map(|l| l.plain()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn a_leader_takes_the_party_along_but_nobody_out_of_a_game() {
+    use meteus_sim::hub::HubMsg;
+    let mut world = World::new(&["lobby-1", "skywars-lobby", "bw-1"]);
+    let (tx, moves) = crossbeam_channel::unbounded();
+    world.ctx.hub = tx;
+    let mut lobby = world.instance("lobby-1");
+    let mut other = world.instance("skywars-lobby");
+    let mut game = world.instance("bw-1");
+    let [lead, near, far, busy] = [1, 2, 3, 4].map(Uuid::from_u128);
+    let _a = world.join(&mut lobby, lead, "Lead");
+    let _b = world.join(&mut lobby, near, "Near");
+    let _c = world.join(&mut other, far, "Far");
+    let _d = world.join(&mut game, busy, "Busy");
+    {
+        let mut h = world.hub.lock();
+        for m in [near, far, busy] {
+            h.social_action(lead, "party.invite", Some(m)).unwrap();
+            h.social_action(m, "party.accept", None).unwrap();
+        }
+        assert_eq!(
+            h.social_action(near, "party.warp", None),
+            Err("파티장만 할 수 있습니다.")
+        );
+        let mut followers = h.party_followers(lead);
+        followers.sort();
+        assert_eq!(followers, [near, far]);
+        assert!(h.party_followers(near).is_empty(), "a member leads nobody");
+    }
+    lobby.execute_command(lead, "party warp");
+    for inst in [&mut lobby, &mut other, &mut game] {
+        inst.tick();
+    }
+    let sent: Vec<(Uuid, String)> = moves
+        .try_iter()
+        .filter_map(|m| match m {
+            HubMsg::Transfer { player, target } => Some((player, target)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sent,
+        [(far, "lobby-1".to_owned())],
+        "the others are there or play"
+    );
+}
+
+#[test]
+fn requests_have_buttons_and_cannot_be_used_to_spam() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let [a, b] = [1, 2].map(Uuid::from_u128);
+    let _a = world.join(&mut inst, a, "Asker");
+    let _b = world.join(&mut inst, b, "Asked");
+    mail(&world.hub, b);
+    let mut h = world.hub.lock();
+    h.social_action(a, "party.invite", Some(b)).unwrap();
+    let line = h.mailbox.remove(&b).unwrap().remove(0);
+    let json = line.to_json(mc_proto::ProtocolVersion::LATEST.number());
+    assert!(
+        json.contains("/파티 수락 Asker") && json.contains("/파티 거절 Asker"),
+        "{json}"
+    );
+    assert!(!line.plain().contains('<'), "{}", line.plain());
+    for _ in 0..50 {
+        h.social_action(a, "party.disband", None).unwrap();
+        h.social_action(a, "party.invite", Some(b)).unwrap();
+        h.social_action(a, "friend.add", Some(b)).unwrap();
+        h.social_action(a, "friend.cancel", Some(b)).unwrap();
+    }
+    assert_eq!(h.mailbox.get(&b).map_or(0, Vec::len), 0);
+    h.social_action(b, "party.deny", None).unwrap();
+    assert!(h.mailbox[&a].last().unwrap().plain().contains("거절"));
+}
+
+#[test]
+fn whispers_name_both_sides_and_stop_a_flood() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let [a, b] = [1, 2].map(Uuid::from_u128);
+    let _a = world.join(&mut inst, a, "Alpha");
+    let _b = world.join(&mut inst, b, "Beta");
+    let hub = &world.hub;
+    // The commands' answers stay in the mailbox until the next tick.
+    let mut run = |u: Uuid, line: &str| {
+        mail(hub, a);
+        mail(hub, b);
+        inst.execute_command(u, line);
+        (mail(hub, a), mail(hub, b))
+    };
+    let (sent, got) = run(a, "msg Beta 안녕 <red>");
+    assert!(
+        sent.contains("나 → Beta") && got.contains("Alpha → 나"),
+        "{sent} {got}"
+    );
+    assert!(got.contains("안녕 <red>"), "no markup from players: {got}");
+    assert!(run(b, "r 응").0.contains("응"));
+    let long = "가".repeat(200);
+    assert!(run(a, &format!("msg Beta {long}")).1.is_empty());
+    hub.lock().profile_mut(b).unwrap().settings.private_messages = platform_db::profiles::Audience::None;
+    let refused = run(a, "msg Beta 저기").0;
+    assert!(refused.contains("Beta") && !refused.contains('<'), "{refused}");
+    hub.lock().profile_mut(b).unwrap().settings.private_messages = platform_db::profiles::Audience::All;
+    let arrived = (0..100).filter(|i| !run(a, &format!("msg Beta {i}")).1.is_empty());
+    assert!(arrived.count() < 8);
+}
+
+#[test]
+fn a_flood_of_commands_is_dropped_and_ends() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let u = Uuid::from_u128(1);
+    let _rx = world.join(&mut inst, u, "Typist");
+    let answered = |inst: &mut Instance| {
+        mail(&world.hub, u);
+        inst.execute_command(u, "party");
+        !mail(&world.hub, u).is_empty()
+    };
+    let through = (0..500).filter(|_| answered(&mut inst)).count();
+    assert!((20..60).contains(&through), "{through}");
+    for _ in 0..40 {
+        inst.tick();
+    }
+    assert!(answered(&mut inst), "back to normal after two seconds");
+}
+
+#[test]
+fn a_name_belongs_to_whoever_has_it_now() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let [staff, old, new] = [1, 2, 3].map(Uuid::from_u128);
+    let mut moderator = PlayerProfile::new(staff, "Mod");
+    moderator.ranks.push(RankGrant {
+        rank: Rank::Moderator,
+        source: "console".into(),
+        granted_by: None,
+        expires_at_ms: None,
+    });
+    world.hub.lock().cache_profile(moderator);
+    let _s = world.join(&mut inst, staff, "Mod");
+    // "Famous" plays, renames the account, and somebody else takes the name.
+    let leave = |inst: &mut Instance, u: Uuid| {
+        inst.push_input(InMsg::Disconnected { player: u });
+        inst.drain();
+        inst.tick();
+    };
+    let _o = world.join(&mut inst, old, "Famous");
+    leave(&mut inst, old);
+    let _n = world.join(&mut inst, new, "Famous");
+    leave(&mut inst, new);
+    let mut h = world.hub.lock();
+    // A nickname does not make anybody its target either.
+    h.set_nick(old, Some("Famous".into()));
+    moderate(None, &mut h, staff, ModerationCommand::Ban, "Famous perm 핵");
+    assert!(h.profile(new).unwrap().active_ban.is_some());
+    assert!(h.profile(old).unwrap().active_ban.is_none());
+    assert_eq!(h.friends.id_by_name("famous"), Some(new));
+}
+
+#[test]
+fn a_level_cosmetic_stays_when_a_title_runs_out() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let u = Uuid::from_u128(1);
+    let catalog = world.hub.lock().cosmetics.clone().unwrap();
+    let item = platform_ui::cosmetics::CosmeticCategory::ALL
+        .iter()
+        .flat_map(|c| catalog.of(*c))
+        .find(|c| c.unlock.is_some() && c.is_free())
+        .expect("a level cosmetic")
+        .clone();
+    let unlock = item.unlock.clone().unwrap();
+    let mut profile = PlayerProfile::new(u, "Timed");
+    profile.ranks.push(RankGrant {
+        rank: Rank::Youtuber,
+        source: "staff".into(),
+        granted_by: None,
+        expires_at_ms: Some(now_ms() + 60_000),
+    });
+    profile
+        .equipped_cosmetics
+        .insert(item.category.key().into(), item.id.clone());
+    world.hub.lock().cache_profile(profile);
+    let _rx = world.join(&mut inst, u, "Timed");
+    let mut h = world.hub.lock();
+    let op = platform_db::economy::CounterOp::Set;
+    h.add_stat(u, &unlock.game, "xp", op, 100_000_000);
+    h.profile_mut(u).unwrap().ranks[0].expires_at_ms = Some(now_ms() - 1);
+    h.last_rank_sweep_ms = 0;
+    h.sweep_ranks_if_due(now_ms());
+    assert_eq!(h.last_known_rank[&u], Rank::Default);
+    let equipped = &h.profile(u).unwrap().equipped_cosmetics;
+    assert_eq!(equipped.get(item.category.key()), Some(&item.id));
+}

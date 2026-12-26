@@ -59,7 +59,13 @@ fn problems(inst: &Instance, a: &ArenaDef) -> Vec<String> {
     for t in &a.teams {
         for (what, l) in [("spawn", &t.spawn), ("shop", &t.shop), ("upgrades", &t.upgrade)]
             .into_iter()
-            .chain(t.iron.iter().chain(&t.gold).chain(&t.emerald).map(|g| ("generator", g)))
+            .chain(
+                t.iron
+                    .iter()
+                    .chain(&t.gold)
+                    .chain(&t.emerald)
+                    .map(|g| ("generator", g)),
+            )
         {
             let what = format!("{} {what}", t.name);
             standing(inst, &what, l, &mut out);
@@ -95,7 +101,10 @@ fn problems(inst: &Instance, a: &ArenaDef) -> Vec<String> {
         for g in gens {
             let marked = (-2..=0).any(|d| name(inst, at(g, d)) == format!("minecraft:{block}_block"));
             if !marked {
-                out.push(format!("{block} generator at {:?} is not over its block", g.pos()));
+                out.push(format!(
+                    "{block} generator at {:?} is not over its block",
+                    g.pos()
+                ));
             }
         }
     }
@@ -133,7 +142,11 @@ fn every_arena_fits_its_map() {
     let mut bad = Vec::new();
     for def in &cached_content().unwrap().arenas {
         let inst = real_arena(&def.id, &hub);
-        bad.extend(problems(&inst, def).into_iter().map(|p| format!("{}: {p}", def.id)));
+        bad.extend(
+            problems(&inst, def)
+                .into_iter()
+                .map(|p| format!("{}: {p}", def.id)),
+        );
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }

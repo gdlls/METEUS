@@ -21,6 +21,7 @@ use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Fireworks, ItemStack};
+use meteus_sim::menu::OFFHAND;
 use meteus_sim::profile::SimProfile;
 use parking_lot::Mutex;
 use platform_db::profiles::PlayerProfile;
@@ -487,9 +488,34 @@ fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
     let boards = inst.ticks().is_multiple_of(BOARDS_TICKS);
     let _ = inst.resource_scope(|inst, state: &mut LobbyState| update_labels(inst, state, boards));
     for player in inst.players() {
+        return_swapped(inst, player);
         if let Some((rank, coins, ..)) = inst.resource::<LobbyState>().map(|s| s.player_rank_coins(player)) {
             refresh_hud(inst, player, rank, coins);
         }
+    }
+}
+
+/// The swap key puts a hotbar tool into the off hand, where it does nothing: back with it.
+fn return_swapped(inst: &mut Instance, player: Uuid) {
+    if inst.game_mode(player) == Some(1) {
+        return;
+    }
+    let Some(inv) = inst.inventory_mut(player) else {
+        return;
+    };
+    let tool = std::mem::replace(&mut inv.items[OFFHAND], ItemStack::EMPTY);
+    if tool.is_empty() {
+        return;
+    }
+    // Parkour items work from any slot.
+    if let Some(slot) = inv.items[..9].iter_mut().find(|s| s.is_empty()) {
+        *slot = tool;
+    }
+    if !parkour::active(inst, player) {
+        if let Some(inv) = inst.inventory_mut(player) {
+            inv.items[..9].fill(ItemStack::EMPTY);
+        }
+        give_hotbar(inst, player);
     }
 }
 

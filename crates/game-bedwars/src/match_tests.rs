@@ -1089,7 +1089,11 @@ fn purchases_take_the_slot_of_what_they_replace() {
     inst.inventory_mut(a).unwrap().items.swap(0, 5);
     inst.give(a, iron);
     inst.give(a, gold);
-    assert!(shop::buy_by_path(&mut inst, a, "melee-category.category-content.iron-sword"));
+    assert!(shop::buy_by_path(
+        &mut inst,
+        a,
+        "melee-category.category-content.iron-sword"
+    ));
     let held = |inst: &Instance, slot: usize| {
         let item = inst.inventory(a).unwrap().items[slot].item;
         inst.item_table().info(item).name.clone()
@@ -1158,4 +1162,39 @@ fn winners_who_jump_off_land_at_home_again() {
     inst.teleport(a, [0.0, 50.0, 0.0], None);
     fall_into_void(&mut inst, a);
     assert_eq!(inst.position(a), Some(arena("speedway_1").teams[0].spawn.pos()));
+}
+
+#[test]
+fn play_again_leads_to_another_arena_once_the_match_is_over() {
+    let [a, b, c] = ids(0x1600);
+    let hub = hub_with(&[(a, "A"), (b, "B"), (c, "C")]);
+    let mut inst = void_arena("speedway_1", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let heard = |inst: &mut Instance| {
+        inst.execute_command(a, "again");
+        lobby::expected(a)
+    };
+    let _open = real_arena("Yue_1", &hub);
+    assert_eq!(heard(&mut inst), None, "still playing");
+    detach(&mut inst, b);
+    assert_eq!(game(&inst).state, BwMatchState::Ending);
+    let tool = |slot: usize| {
+        let inv = inst.inventory(a).unwrap();
+        mg::item_action(&inv.items[slot]).map(str::to_owned)
+    };
+    assert_eq!(
+        (tool(4).as_deref(), tool(8).as_deref()),
+        (Some("again"), Some("leave"))
+    );
+    inst.inventory_mut(a).unwrap().selected = 4;
+    inst.fire(&mut hk::Interact {
+        player: a,
+        action: hk::InteractAction::RightClickAir,
+        pos: None,
+        face: 0,
+        hand: 0,
+        cancelled: false,
+    });
+    let target = lobby::expected(a).expect("on the way");
+    assert_ne!(target, inst.name());
 }
