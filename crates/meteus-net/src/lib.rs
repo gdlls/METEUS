@@ -5,9 +5,11 @@
 pub mod auth;
 mod codec;
 mod config;
+mod outbox;
 
 pub use codec::{Inbound, Outbound};
 pub use config::ConfigBundle;
+pub use outbox::{Cork, FrameFormat, FrameRun, Next, OutItem, OutMsg, OutQueue, SessionTx, cork};
 
 use auth::ServerKey;
 use codec::Conn;
@@ -21,13 +23,12 @@ use mc_proto::packets::login::{
     LoginFinished, LoginGameProfile,
 };
 use mc_proto::packets::status::{PingRequest, PongResponse, StatusResponse};
-use mc_proto::packets::{CustomPayload, Packet, decode, encode, split};
+use mc_proto::packets::{CustomPayload, Packet, decode, split};
 use mc_proto::{Direction, ProtocolVersion, State};
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -75,137 +76,6 @@ pub trait Hooks: Send + Sync + 'static {
 /// Future returned by [`Hooks::prepare_login`].
 pub type LoginFuture<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>;
-
-/// Messages to a session's writer.
-pub enum OutMsg {
-    /// A packet body (id + payload) in the session's protocol. Shared so cached chunk
-    /// packets are forwarded by reference count instead of being copied per player.
-    Body(Arc<Vec<u8>>),
-    /// Write everything queued so far.
-    Flush,
-    /// Send this body, flush and close.
-    Close(Vec<u8>),
-}
-
-/// Sends packets to one player. Cloneable; cheap.
-///
-/// Every handle belongs to an epoch. [`SessionTx::renew`] starts a new one: handles of older
-/// epochs (held by an instance that crashed or hung) silently drop what they send, so a
-/// zombie instance can never write into the player's new state.
-#[derive(Clone)]
-pub struct SessionTx {
-    tx: mpsc::UnboundedSender<OutMsg>,
-    pub version: ProtocolVersion,
-    epoch: Arc<AtomicU64>,
-    mine: u64,
-    /// Bytes handed to the writer that it has not consumed yet.
-    queued: Arc<AtomicUsize>,
-    /// The peer fell too far behind; the session is being closed.
-    overloaded: Arc<AtomicBool>,
-}
-
-/// A peer that stops reading must not grow the server's memory without bound.
-const MAX_QUEUED_BYTES: usize = 16 * 1024 * 1024;
-
-impl SessionTx {
-    /// Creates the protocol writer queue independently of its transport. The socket
-    /// writer and deterministic in-memory simulation drivers use the same epoch handle.
-    pub fn channel(version: ProtocolVersion) -> (Self, mpsc::UnboundedReceiver<OutMsg>) {
-        let (tx, rx) = mpsc::unbounded_channel();
-        (
-            Self {
-                tx,
-                version,
-                epoch: Arc::new(AtomicU64::new(0)),
-                mine: 0,
-                queued: Arc::new(AtomicUsize::new(0)),
-                overloaded: Arc::new(AtomicBool::new(false)),
-            },
-            rx,
-        )
-    }
-
-    fn live(&self) -> bool {
-        self.epoch.load(Ordering::Relaxed) == self.mine && !self.overloaded.load(Ordering::Relaxed)
-    }
-
-    /// A handle of a new epoch; all existing handles go dead.
-    pub fn renew(&self) -> SessionTx {
-        let mine = self.epoch.fetch_add(1, Ordering::Relaxed) + 1;
-        SessionTx {
-            tx: self.tx.clone(),
-            version: self.version,
-            epoch: self.epoch.clone(),
-            mine,
-            queued: self.queued.clone(),
-            overloaded: self.overloaded.clone(),
-        }
-    }
-
-    pub fn is_live(&self) -> bool {
-        self.live()
-    }
-
-    /// True once more than [`MAX_QUEUED_BYTES`] are waiting for the writer.
-    pub fn is_backlogged(&self) -> bool {
-        self.queued.load(Ordering::Relaxed) > MAX_QUEUED_BYTES
-    }
-
-    fn push_body(&self, body: Arc<Vec<u8>>) {
-        let len = body.len();
-        if self.queued.load(Ordering::Relaxed).saturating_add(len) > MAX_QUEUED_BYTES {
-            // A peer that stopped reading cannot make the server buffer without bound:
-            // ask the writer to flush and close after what is already queued.
-            if !self.overloaded.swap(true, Ordering::Relaxed) {
-                let _ = self.tx.send(OutMsg::Close(Vec::new()));
-            }
-            return;
-        }
-        self.queued.fetch_add(len, Ordering::Relaxed);
-        let _ = self.tx.send(OutMsg::Body(body));
-    }
-
-    pub fn send_body(&self, body: Vec<u8>) {
-        if self.live() {
-            self.push_body(Arc::new(body));
-        }
-    }
-
-    /// Sends an already encoded body shared with other recipients (e.g. a cached chunk).
-    pub fn send_body_shared(&self, body: Arc<Vec<u8>>) {
-        if self.live() {
-            self.push_body(body);
-        }
-    }
-
-    pub fn send<P: Packet>(&self, p: &P) {
-        if !self.live() {
-            return;
-        }
-        let mut body = Vec::with_capacity(64);
-        match encode(p, self.version, &mut body) {
-            Ok(()) => self.push_body(Arc::new(body)),
-            Err(e) => tracing::warn!("not sent {}: {e}", P::KIND.name()),
-        }
-    }
-
-    pub fn flush(&self) {
-        if self.live() {
-            let _ = self.tx.send(OutMsg::Flush);
-        }
-    }
-
-    pub fn close_with<P: Packet>(&self, p: &P) {
-        let mut body = Vec::new();
-        if encode(p, self.version, &mut body).is_ok() && self.live() {
-            let _ = self.tx.send(OutMsg::Close(body));
-        }
-    }
-
-    pub fn is_closed(&self) -> bool {
-        self.tx.is_closed()
-    }
-}
 
 /// A player who finished configuration.
 pub struct Session {
@@ -533,13 +403,12 @@ async fn configure(
     }
 
     let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(1024);
-    let (session_tx, out_rx) = SessionTx::channel(v);
+    let (session_tx, out_rx) = SessionTx::queue(v, conn.outbound.format());
     let Conn {
         mut inbound,
         outbound,
     } = conn;
-    tokio::spawn(writer(outbound, out_rx, session_tx.queued.clone()));
-    tokio::spawn(async move {
+    let reader = tokio::spawn(async move {
         loop {
             match inbound.read_body().await {
                 Ok(Some(body)) => {
@@ -553,6 +422,16 @@ async fn configure(
                     break;
                 }
             }
+        }
+    });
+    tokio::spawn(async move {
+        writer(outbound, out_rx).await;
+        // The client normally answers the close by closing its side. One that does not (or
+        // that stopped reading) must not keep the connection and its player around; the
+        // delay lets a disconnect message arrive before the socket goes away.
+        if !reader.is_finished() {
+            tokio::time::sleep(CLOSE_GRACE).await;
+            reader.abort();
         }
     });
     Ok(Some(Session {
@@ -649,36 +528,65 @@ async fn recv_until(
         .ok_or_else(|| io::Error::new(io::ErrorKind::ConnectionAborted, "connection closed"))
 }
 
-async fn writer(
-    mut out: Outbound<tokio::net::tcp::OwnedWriteHalf>,
-    mut rx: mpsc::UnboundedReceiver<OutMsg>,
-    queued: Arc<AtomicUsize>,
-) {
-    while let Some(first) = rx.recv().await {
-        let mut msg = Some(first);
-        // Drain whatever is already queued, then write once.
-        while let Some(m) = msg.take() {
-            match m {
-                OutMsg::Body(b) => {
-                    queued.fetch_sub(b.len(), Ordering::Relaxed);
-                    out.queue_body(&b);
-                }
-                OutMsg::Flush => {}
-                OutMsg::Close(b) => {
-                    if !b.is_empty() {
-                        out.queue_body(&b);
-                    }
-                    out.shutdown().await;
+/// Bytes collected before a write even though more output is already queued.
+const WRITE_CHUNK: usize = 256 * 1024;
+/// A peer that does not take one write (at most about [`WRITE_CHUNK`]) in this time is gone.
+/// Same as the vanilla read timeout.
+const WRITE_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(2)
+} else {
+    Duration::from_secs(30)
+};
+/// How long the peer may keep its side open after the writer finished.
+const CLOSE_GRACE: Duration = if cfg!(test) {
+    Duration::from_millis(50)
+} else {
+    Duration::from_secs(5)
+};
+
+async fn write_out<W: tokio::io::AsyncWrite + Unpin>(out: &mut Outbound<W>) -> io::Result<()> {
+    tokio::time::timeout(WRITE_TIMEOUT, out.flush())
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "peer stopped reading"))?
+}
+
+async fn writer<W: tokio::io::AsyncWrite + Unpin>(mut out: Outbound<W>, mut queue: OutQueue) {
+    let mut items = Vec::new();
+    loop {
+        // Everything queued so far becomes one write (in chunks when it is very large).
+        let next = queue.take(&mut items).await;
+        let mut bytes = 0;
+        for item in items.drain(..) {
+            bytes += item.queued_bytes();
+            match item {
+                OutItem::Body(b) => out.queue_body(&b),
+                OutItem::Frames(b, r) => out.queue_frames(&b[r]),
+            }
+            if out.pending() >= WRITE_CHUNK {
+                if write_out(&mut out).await.is_err() {
                     return;
                 }
+                queue.written(std::mem::take(&mut bytes));
             }
-            msg = rx.try_recv().ok();
         }
-        if out.flush().await.is_err() {
+        if let Next::Close(last) = &next
+            && !last.is_empty()
+        {
+            out.queue_body(last);
+        }
+        if write_out(&mut out).await.is_err() {
             return;
         }
+        queue.written(bytes);
+        if let Next::Close(_) = next {
+            out.shutdown().await;
+            return;
+        }
+        // A join burst must not leave its high-water mark behind for the whole session.
+        if items.capacity() > 1024 {
+            items = Vec::new();
+        }
     }
-    out.shutdown().await;
 }
 
 #[cfg(test)]
@@ -706,6 +614,7 @@ mod login_tests {
 #[cfg(test)]
 mod session_tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
     fn session_epochs_reject_stale_writes_on_the_transport_queue() {
@@ -725,5 +634,212 @@ mod session_tests {
         assert!(matches!(writer.try_recv(), Ok(OutMsg::Flush)));
         drop(writer);
         assert!(third.is_closed());
+    }
+
+    fn compressed() -> FrameFormat {
+        FrameFormat {
+            compression: Some((64, 2)),
+        }
+    }
+
+    fn body(tag: u8, len: usize) -> Vec<u8> {
+        (0..len).map(|i| tag ^ (i % 7) as u8).collect()
+    }
+
+    /// Bodies a client decodes from everything `io` delivers until it ends.
+    async fn read_all(io: impl tokio::io::AsyncRead + Unpin, compress: bool) -> Vec<Vec<u8>> {
+        let mut inbound = Inbound::new(io);
+        if compress {
+            inbound.enable_compression(64);
+        }
+        let mut got = Vec::new();
+        while let Ok(Some(b)) = inbound.read_body().await {
+            got.push(b);
+        }
+        got
+    }
+
+    #[tokio::test]
+    async fn queue_epochs_reject_stale_writes() {
+        let (first, mut q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
+        let second = first.renew();
+        first.send_body(vec![1]);
+        first.close_with(&FinishConfigurationOut);
+        let mut items = Vec::new();
+        assert!(q.try_take(&mut items).is_none());
+        second.send_body(vec![2]);
+        assert_eq!(q.try_take(&mut items), Some(Next::Open));
+        assert!(matches!(&items[..], [OutItem::Body(b)] if **b == [2]));
+        drop(q);
+        assert!(second.is_closed());
+        drop(second);
+        drop(first);
+    }
+
+    /// Bodies and shared frame ranges from several handles keep their order on the wire, and
+    /// the disconnect message comes last.
+    #[tokio::test]
+    async fn writer_keeps_the_send_order_across_bodies_and_shared_frames() {
+        for format in [FrameFormat::default(), compressed()] {
+            let (io, client) = tokio::io::duplex(97);
+            let mut out = Outbound::new(io);
+            if let Some((t, l)) = format.compression {
+                out.enable_compression(t, l);
+            }
+            assert_eq!(out.format(), format);
+            let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, format);
+            let w = tokio::spawn(writer(out, q));
+            let r = tokio::spawn(read_all(client, format.compression.is_some()));
+            let mut want = Vec::new();
+            for round in 0..20u8 {
+                let _cork = cork();
+                let mut run = FrameRun::new(format);
+                run.push(&body(round, 10));
+                let mid = run.position();
+                run.push(&body(round, 500)); // above the threshold
+                let after = run.position();
+                run.push(&body(round, 63));
+                tx.send_body(body(round, 200));
+                let all = run.bytes().clone();
+                tx.clone().send_items(&mut vec![
+                    OutItem::Frames(all.clone(), mid..after),
+                    OutItem::Body(Arc::new(body(round, 1))),
+                    OutItem::Frames(all, 0..mid),
+                ]);
+                // Bytes already handed out survive the buffer's reuse.
+                run.restart();
+                run.push(&body(99, 40));
+                want.extend([200, 500, 1, 10].map(|n| body(round, n)));
+            }
+            tx.close_with(&PongResponse(7));
+            tx.send_body(vec![0xEE]); // after the close: dropped
+            let mut last = Vec::new();
+            mc_proto::packets::encode(&PongResponse(7), ProtocolVersion::LATEST, &mut last).unwrap();
+            want.push(last);
+            assert!(r.await.unwrap() == want);
+            w.await.unwrap();
+            assert!(tx.is_closed());
+        }
+    }
+
+    /// Without a cork every send reaches the client by itself; with one, when it is released
+    /// (also by a panic); a second thread's sends do not wait for the first one's cork.
+    #[tokio::test]
+    async fn cork_holds_the_wake_up_only_for_its_own_thread() {
+        let (tx, mut q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
+        let mut items = Vec::new();
+        {
+            let wakes = Arc::new(Wakes::default());
+            let waker = std::task::Waker::from(wakes.clone());
+            let mut cx = std::task::Context::from_waker(&waker);
+            let mut take = std::pin::pin!(q.take(&mut items));
+            assert!(take.as_mut().poll(&mut cx).is_pending());
+            let held = cork();
+            {
+                let _nested = cork();
+                tx.send_body(vec![1]);
+            }
+            tx.send_body(vec![1]);
+            assert_eq!(wakes.0.load(Ordering::SeqCst), 0);
+            drop(held);
+            assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
+            assert!(take.as_mut().poll(&mut cx).is_ready());
+        }
+        assert_eq!(items.len(), 2);
+        items.clear();
+        // A hung instance holds its cork forever; the renewed handle still gets through.
+        let (stuck, done) = (std::sync::mpsc::channel::<()>(), std::sync::mpsc::channel::<()>());
+        let old = tx.clone();
+        let hung = std::thread::spawn(move || {
+            let _cork = cork();
+            old.send_body(vec![2]);
+            done.0.send(()).unwrap();
+            let _ = stuck.1.recv();
+        });
+        done.1.recv().unwrap();
+        let renewed = tx.renew();
+        let sender = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            let _cork = cork();
+            renewed.send_body(vec![3]);
+            renewed
+        });
+        let mut got = Vec::new();
+        while got.len() < 2 {
+            let next = tokio::time::timeout(Duration::from_secs(5), q.take(&mut items)).await;
+            assert_eq!(next.unwrap(), Next::Open);
+            for i in items.drain(..) {
+                if let OutItem::Body(b) = i {
+                    got.push(b.to_vec());
+                }
+            }
+        }
+        assert_eq!(got, [[2], [3]]);
+        let _ = stuck.0.send(());
+        hung.join().unwrap();
+        let renewed = sender.join().unwrap();
+        // Unwinding releases the cork, too.
+        let tx = renewed.clone();
+        let crashed = std::thread::spawn(move || {
+            let _cork = cork();
+            tx.send_body(vec![4]);
+            std::panic::resume_unwind(Box::new("tick crashed"));
+        });
+        let next = tokio::time::timeout(Duration::from_secs(5), q.take(&mut items)).await;
+        assert_eq!(next.unwrap(), Next::Open);
+        assert!(crashed.join().is_err());
+    }
+
+    #[derive(Default)]
+    struct Wakes(AtomicUsize);
+
+    impl std::task::Wake for Wakes {
+        fn wake(self: Arc<Self>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// A peer that never reads: the queue stops at its cap, the session closes itself, and
+    /// neither the writer nor the buffered output stays behind.
+    #[tokio::test]
+    async fn a_peer_that_stops_reading_is_dropped_with_its_backlog() {
+        let (io, client) = tokio::io::duplex(1024);
+        let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
+        let w = tokio::spawn(writer(Outbound::new(io), q));
+        let chunk = Arc::new(vec![7u8; 64 * 1024]);
+        let mut sent = 0;
+        while tx.is_live() {
+            tx.send_body_shared(chunk.clone());
+            sent += chunk.len();
+            assert!(sent <= 17 * 1024 * 1024, "the backlog is not capped");
+        }
+        assert!(Arc::strong_count(&chunk) > 200);
+        tokio::time::timeout(Duration::from_secs(20), w)
+            .await
+            .expect("the writer gives up on the peer")
+            .unwrap();
+        assert!(tx.is_closed());
+        assert_eq!(Arc::strong_count(&chunk), 1, "the backlog is freed");
+        drop(client);
+    }
+
+    /// Output the socket took no longer counts: a client that keeps reading can receive any
+    /// amount, and dropping every handle flushes and closes.
+    #[tokio::test]
+    async fn written_output_stops_counting_and_dropping_all_handles_closes() {
+        let (io, client) = tokio::io::duplex(64 * 1024);
+        let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
+        tokio::spawn(writer(Outbound::new(io), q));
+        let reader = tokio::spawn(read_all(client, false));
+        let chunk = Arc::new(vec![7u8; 1024 * 1024]);
+        for _ in 0..40 {
+            tx.send_body_shared(chunk.clone());
+            while Arc::strong_count(&chunk) > 3 {
+                tokio::task::yield_now().await;
+            }
+        }
+        assert!(tx.is_live());
+        drop(tx);
+        assert_eq!(reader.await.unwrap().len(), 40);
     }
 }

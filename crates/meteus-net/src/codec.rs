@@ -1,6 +1,7 @@
 //! A framed, optionally compressed and encrypted connection, used sequentially during
 //! handshake/status/login/configuration and split into reader/writer halves for play.
 
+use crate::outbox::FrameFormat;
 use mc_proto::ProtocolVersion;
 use mc_proto::crypto::Cfb8;
 use mc_proto::frame::{Compression, FrameDecoder, encode_plain};
@@ -29,7 +30,11 @@ pub struct Outbound<W> {
     cipher: Option<Cfb8>,
     compression: Option<Compression>,
     pending: Vec<u8>,
+    format: FrameFormat,
 }
+
+/// Capacity the write buffer keeps between flushes.
+const KEEP_PENDING: usize = 64 * 1024;
 
 impl<R: AsyncReadExt + Unpin> Inbound<R> {
     pub fn new(io: R) -> Self {
@@ -85,6 +90,7 @@ impl<W: AsyncWriteExt + Unpin> Outbound<W> {
             cipher: None,
             compression: None,
             pending: Vec::with_capacity(16 * 1024),
+            format: FrameFormat::default(),
         }
     }
 
@@ -94,6 +100,24 @@ impl<W: AsyncWriteExt + Unpin> Outbound<W> {
 
     pub fn enable_compression(&mut self, threshold: usize, level: i32) {
         self.compression = Some(Compression::new(threshold, level));
+        self.format = FrameFormat {
+            compression: Some((threshold, level)),
+        };
+    }
+
+    /// How packets are framed from now on.
+    pub fn format(&self) -> FrameFormat {
+        self.format
+    }
+
+    /// Bytes queued for the next [`Outbound::flush`].
+    pub fn pending(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// Queues frames already built in this connection's [`Outbound::format`].
+    pub fn queue_frames(&mut self, frames: &[u8]) {
+        self.pending.extend_from_slice(frames);
     }
 
     /// Queues a packet body; nothing is written until [`Outbound::flush`].
@@ -121,6 +145,9 @@ impl<W: AsyncWriteExt + Unpin> Outbound<W> {
         }
         self.io.write_all(&self.pending).await?;
         self.pending.clear();
+        if self.pending.capacity() > KEEP_PENDING {
+            self.pending = Vec::with_capacity(KEEP_PENDING);
+        }
         Ok(())
     }
 
