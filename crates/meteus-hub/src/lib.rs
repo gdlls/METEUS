@@ -115,8 +115,9 @@ pub struct HubService {
     pub mailbox: HashMap<Uuid, Vec<Component>>,
     /// Players mentioned in chat whose sound has not been played yet.
     pub(crate) mentioned: HashSet<Uuid>,
-    /// When somebody last asked somebody else for friendship or into a party.
-    pub(crate) asked: HashMap<(Uuid, Uuid), i64>,
+    /// When somebody last asked somebody else for friendship or into a party (the command that
+    /// answers it).
+    pub(crate) asked: HashMap<(Uuid, Uuid, &'static str), i64>,
     pub channels: HashMap<Uuid, social::Channel>,
     pub chat_guard: platform_ui::chat::ChatGuard,
     last_known_rank: HashMap<Uuid, Rank>,

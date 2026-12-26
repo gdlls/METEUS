@@ -385,7 +385,8 @@ fn requests_have_buttons_and_cannot_be_used_to_spam() {
         h.social_action(a, "friend.add", Some(b)).unwrap();
         h.social_action(a, "friend.cancel", Some(b)).unwrap();
     }
-    assert_eq!(h.mailbox.get(&b).map_or(0, Vec::len), 0);
+    // The party again is no news, the first request for friendship is.
+    assert_eq!(h.mailbox.get(&b).map_or(0, Vec::len), 1);
     h.social_action(b, "party.deny", None).unwrap();
     assert!(h.mailbox[&a].last().unwrap().plain().contains("거절"));
 }
@@ -412,6 +413,8 @@ fn whispers_name_both_sides_and_stop_a_flood() {
     );
     assert!(got.contains("안녕 <red>"), "no markup from players: {got}");
     assert!(run(b, "r 응").0.contains("응"));
+    assert!(run(a, "msg Nobody 안녕").0.contains("찾을 수 없습니다"));
+    assert!(run(a, "msg Beta").0.contains("/귓속말"));
     let long = "가".repeat(200);
     assert!(run(a, &format!("msg Beta {long}")).1.is_empty());
     hub.lock().profile_mut(b).unwrap().settings.private_messages = platform_db::profiles::Audience::None;

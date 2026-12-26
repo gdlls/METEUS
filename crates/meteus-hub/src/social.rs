@@ -367,10 +367,10 @@ impl HubService {
     }
 
     /// Shows a request with buttons to answer it, unless the same one was shown a moment ago.
-    fn announce_ask(&mut self, from: Uuid, to: Uuid, key: &str, command: &str, now: i64) {
+    fn announce_ask(&mut self, from: Uuid, to: Uuid, key: &str, command: &'static str, now: i64) {
         self.asked
             .retain(|_, at| (0..ASK_AGAIN_MS).contains(&(now - *at)));
-        if self.asked.insert((from, to), now).is_some() {
+        if self.asked.insert((from, to, command), now).is_some() {
             return;
         }
         let name = self.name(from).to_owned();
@@ -430,8 +430,19 @@ fn direct(h: &mut HubService, p: Uuid, reply: bool, args: &str) {
     if reply && target.is_none() {
         return h.notify(p, h.messages.get("msg.no-reply", &[]));
     }
-    let Some(q) = target.filter(|id| h.snapshot.read().players.contains_key(id) && !msg.is_empty()) else {
-        h.tell(p, "귓속말을 보낼 플레이어와 내용을 확인해 주세요.");
+    if msg.is_empty() {
+        h.tell(
+            p,
+            if reply {
+                "/답장 <내용>"
+            } else {
+                "/귓속말 <플레이어> <내용>"
+            },
+        );
+        return;
+    }
+    let Some(q) = target.filter(|id| h.snapshot.read().players.contains_key(id)) else {
+        h.tell(p, "플레이어를 찾을 수 없습니다.");
         return;
     };
     let now = now_ms();
