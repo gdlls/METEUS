@@ -2,7 +2,7 @@
 //!
 //! Shared bundles (`ko`, `core`, `proxy`, `theme`) form the global message namespace (keys must
 //! never collide within or across them); `theme.*` keys are also tags everywhere. Game/module
-//! bundles (`lobby`, `bedwars`, `skywars`, `bridge`, `buildbattle`, `tntrun`) hold module-scoped
+//! bundles (`lobby`, `minigame`, `bedwars`, `skywars`, `bridge`, ...) hold module-scoped
 //! templates alongside access to the shared `<prefix>`, `<brand>`, and `tag.*` colours.
 
 use mc_text::minimessage::{MiniContext, Placeholder};
@@ -455,6 +455,7 @@ mod tests {
                 "bridge",
                 "buildbattle",
                 "lobby",
+                "minigame",
                 "pvp",
                 "skywars",
                 "tntrun"

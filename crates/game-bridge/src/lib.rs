@@ -12,11 +12,11 @@ use mc_data::blocks::BlockState;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
-use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::minigame::{
     self as mg, Boards, Button, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
     TeamTag,
 };
+use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
@@ -1159,10 +1159,7 @@ fn round_notices(inst: &mut Instance, g: &BridgeGame) {
         if !g.opening && g.reset_countdown > 3 {
             return;
         }
-        let title = g.msg(
-            if g.opening { "title.opening" } else { "title.reset" },
-            &[],
-        );
+        let title = g.msg(if g.opening { "title.opening" } else { "title.reset" }, &[]);
         let sub = g.msg("title.reset-sub", &seconds(g.reset_countdown));
         for &u in &g.everyone {
             mg::title(inst, u, &title, &sub, (0, 22, 4));
@@ -1704,11 +1701,7 @@ fn record_match(inst: &Instance, g: &BridgeGame) {
             let count = |map: &HashMap<Uuid, i32>, u: Uuid| i64::from(map.get(&u).copied().unwrap_or(0));
             SideResult {
                 team: g.arena.bases[b].color.clone(),
-                placement: if base_won || g.winner_base.is_none() {
-                    1
-                } else {
-                    2
-                },
+                placement: if base_won || g.winner_base.is_none() { 1 } else { 2 },
                 members: g
                     .lineup
                     .iter()

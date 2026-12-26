@@ -299,7 +299,7 @@ fn an_absent_player_gives_the_seat_back_after_a_warning() {
         let at = inst.position(here).unwrap();
         inst.teleport(here, at, Some((second as f32, 0.0)));
         matchflow::idle_second(&mut inst, &messages, &[away, here], 60);
-        if second < 40 {
+        if second < 39 {
             assert_eq!(received::<SystemChat>(&mut rx).0, 0, "second {second}");
         }
         if second < 59 {

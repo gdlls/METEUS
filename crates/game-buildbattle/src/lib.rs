@@ -12,10 +12,10 @@ use mc_proto::packets::play::{GameEvent, SetTime};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
-use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::minigame::{
     self as mg, Boards, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
 };
+use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};

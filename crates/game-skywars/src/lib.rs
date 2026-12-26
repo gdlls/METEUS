@@ -11,11 +11,11 @@ use mc_proto::packets::display::SLOT_BELOW_NAME;
 use mc_text::minimessage::Placeholder;
 use mc_text::{Component, Named};
 use mc_types::BlockPos;
-use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::minigame::{
     self as mg, Boards, Button, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
     TeamTag,
 };
+use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
@@ -64,6 +64,8 @@ pub struct SkyWarsGame {
     pub teams: Vec<Vec<Uuid>>,
     pub cages: HashMap<Uuid, [i32; 3]>,
     pub cage_blocks: HashMap<Uuid, Vec<BlockPos>>,
+    /// What stood where a cage stands: some touch a tree or a mast.
+    under_cages: HashMap<BlockPos, BlockState>,
     pub modified_blocks: HashMap<BlockPos, BlockState>,
     pub everyone: HashSet<Uuid>,
     pub alive: HashSet<Uuid>,
@@ -149,6 +151,7 @@ impl SkyWarsGame {
             teams,
             cages: HashMap::new(),
             cage_blocks: HashMap::new(),
+            under_cages: HashMap::new(),
             modified_blocks: HashMap::new(),
             everyone: HashSet::new(),
             alive: HashSet::new(),
@@ -888,18 +891,59 @@ fn build_cage(inst: &mut Instance, player: Uuid, base: [i32; 3]) {
             blocks.push(BlockPos::new(base[0] + dx, base[1] + dy, base[2] + dz));
         }
     }
+    clear_spawn(inst, base);
+    let was: Vec<(BlockPos, BlockState)> = blocks.iter().map(|&p| (p, inst.block(p))).collect();
     for &p in &blocks {
         inst.place(p, block);
     }
     if let Some(g) = inst.resource_mut::<SkyWarsGame>() {
+        for (p, state) in was {
+            g.under_cages.entry(p).or_insert(state);
+        }
         g.cage_blocks.insert(player, blocks);
     }
 }
 
 fn remove_all_cages(inst: &mut Instance, g: &mut SkyWarsGame) {
-    let blocks: Vec<BlockPos> = g.cage_blocks.drain().flat_map(|(_, v)| v.into_iter()).collect();
-    for pos in blocks {
-        inst.place(pos, BlockState::AIR);
+    g.cage_blocks.clear();
+    for (pos, was) in g.under_cages.drain() {
+        inst.place(pos, was);
+    }
+}
+
+/// Some maps keep the watchers' spot in a room of barriers. Ghosts fly but do not pass walls.
+fn open_watch_room(inst: &mut Instance, [x, y, z]: [i32; 3]) {
+    const FAR: i32 = 16;
+    for dy in -FAR..=FAR {
+        for dz in -FAR..=FAR {
+            for dx in -FAR..=FAR {
+                let pos = BlockPos::new(x + dx, y + dy, z + dz);
+                if inst.block_table().block_of(inst.block(pos)).name == "minecraft:barrier" {
+                    inst.place(pos, BlockState::AIR);
+                }
+            }
+        }
+    }
+}
+
+/// A full inventory loses nothing: what does not fit falls at the player's feet.
+fn give_or_drop(inst: &mut Instance, player: Uuid, stack: ItemStack) {
+    let rest = inst.give(player, stack);
+    if !rest.is_empty()
+        && let Some(pos) = inst.position(player)
+    {
+        inst.spawn_item(pos, [0.0; 3], rest, 0);
+    }
+}
+
+/// The maps still hold the editor's spawn markers (a diamond block at each spawn): nobody may
+/// stand in one, or find nine diamonds on every island.
+fn clear_spawn(inst: &mut Instance, spawn: [i32; 3]) {
+    for dy in 0..=1 {
+        let pos = BlockPos::new(spawn[0], spawn[1] + dy, spawn[2]);
+        if !inst.block_table().info(inst.block(pos)).is_air {
+            inst.place(pos, BlockState::AIR);
+        }
     }
 }
 
@@ -953,7 +997,11 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             .then(|| g.alive_teams().first().copied())
     });
     for pos in clear_cage {
-        inst.place(pos, BlockState::AIR);
+        let was = inst
+            .resource_mut::<SkyWarsGame>()
+            .and_then(|g| g.under_cages.remove(&pos))
+            .unwrap_or(BlockState::AIR);
+        inst.place(pos, was);
     }
     if seated
         && inst
@@ -1249,7 +1297,11 @@ fn idle_second(inst: &mut Instance) {
             SwMatchState::Playing => (&g.alive, IDLE_PLAYING),
             SwMatchState::Ending => return (g.messages.clone(), Vec::new(), 0),
         };
-        (g.messages.clone(), players.iter().copied().collect::<Vec<_>>(), limit)
+        (
+            g.messages.clone(),
+            players.iter().copied().collect::<Vec<_>>(),
+            limit,
+        )
     }) else {
         return;
     };
@@ -1461,6 +1513,10 @@ fn start_match(inst: &mut Instance, g: &mut SkyWarsGame) {
     fill_all_chests(inst, g, chest_tier);
     remove_all_cages(inst, g);
     g.cages.clear();
+    for spawn in g.map.teams.iter().flatten() {
+        clear_spawn(inst, *spawn);
+    }
+    open_watch_room(inst, g.map.spectate);
 
     let hp_val: f32 = res
         .get(&VoteKind::Health)
@@ -1714,7 +1770,7 @@ fn fire_event(inst: &mut Instance, g: &mut SkyWarsGame, name: &str) {
             let alive: Vec<Uuid> = g.alive.iter().copied().collect();
             for u in alive {
                 if let Some(id) = wc {
-                    inst.give(u, ItemStack::new(id, 4));
+                    give_or_drop(inst, u, ItemStack::new(id, 4));
                 }
                 // A shorter effect never replaces the "wind" modifier's endless one.
                 inst.add_effect(u, "minecraft:slow_falling", 0, 15 * 20);
@@ -1799,7 +1855,11 @@ fn drop_inventory(inst: &mut Instance, player: Uuid) {
 /// the killer's style is already out).
 fn kill_feedback(inst: &mut Instance, killer: Option<Uuid>, victim: Uuid) {
     let name = Placeholder::Text(mg::name_of(inst, victim));
-    let key = if killer.is_some() { "game.kill-bar" } else { "game.died" };
+    let key = if killer.is_some() {
+        "game.kill-bar"
+    } else {
+        "game.died"
+    };
     let Some(line) = inst
         .resource::<SkyWarsGame>()
         .map(|g| g.msg(key, &[("name", name)]))
@@ -2569,6 +2629,23 @@ mod tests {
     }
 
     #[test]
+    fn supplies_reach_a_player_whose_inventory_is_full() {
+        let (mut inst, _hub) = hub_instance("skywars");
+        let (a, b) = (Uuid::from_u128(35), Uuid::from_u128(36));
+        attach(&mut inst, a, "Full");
+        attach(&mut inst, b, "Other");
+        start(&mut inst);
+        let stone = inst.item_table().get("minecraft:stone").unwrap();
+        inst.inventory_mut(a)
+            .unwrap()
+            .items
+            .fill(ItemStack::new(stone, 64));
+        let at = inst.position(a).unwrap();
+        inst.resource_scope(|inst, g: &mut SkyWarsGame| g.trigger_event_now(inst, "BreezeSupplyEvent"));
+        assert_eq!(inst.count_nearby_items(at, 2.0, "minecraft:wind_charge"), 4);
+    }
+
+    #[test]
     fn a_player_who_quits_alive_does_not_win_with_the_team() {
         let (mut inst, hub) = hub_instance("skywars-team");
         let ids: Vec<Uuid> = (41..44).map(Uuid::from_u128).collect();
@@ -2623,7 +2700,14 @@ mod tests {
         assert!(!inst.can_see(ids[1], ids[0]) && inst.can_see(ids[0], ids[1]));
         // The compass shows the two who still play and takes the ghost to one of them.
         use_slot(&mut inst, ids[0], 0);
-        assert_eq!(inst.menu_items(ids[0]).unwrap().iter().filter(|s| !s.is_empty()).count(), 2);
+        assert_eq!(
+            inst.menu_items(ids[0])
+                .unwrap()
+                .iter()
+                .filter(|s| !s.is_empty())
+                .count(),
+            2
+        );
         inst.teleport(ids[1], [20.0, 90.0, 20.0], None);
         click(&mut inst, ids[0], &format!("watch:{}", ids[1]));
         let at = inst.position(ids[0]).unwrap();
@@ -2664,8 +2748,71 @@ mod tests {
     }
 
     #[test]
+    fn no_player_stands_in_a_block_and_cages_leave_the_map_as_it_was() {
+        for name in ["skywars", "skywars-team"] {
+            for (id, map) in game(&hub_instance(name).0).maps.clone() {
+                let (mut inst, _hub) = hub_instance(name);
+                if map.mode() != game(&inst).map.mode() {
+                    continue;
+                }
+                inst.use_map(&id).unwrap();
+                {
+                    let g = inst.resource_mut::<SkyWarsGame>().unwrap();
+                    g.teams = vec![Vec::new(); map.teams.len()];
+                    g.map = map.clone();
+                }
+                let around = |sp: &[i32; 3]| {
+                    let mut at = Vec::new();
+                    for (dx, dz) in [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        for dy in -1..=3 {
+                            at.push(BlockPos::new(sp[0] + dx, sp[1] + dy, sp[2] + dz));
+                        }
+                    }
+                    at
+                };
+                let inside = |sp: &[i32; 3]| [0, 1].map(|dy| BlockPos::new(sp[0], sp[1] + dy, sp[2]));
+                let spawns: Vec<[i32; 3]> = map.teams.iter().flatten().copied().collect();
+                let marker = |inst: &Instance, p| {
+                    inst.block_table().block_of(inst.block(p)).name == "minecraft:diamond_block"
+                };
+                let before: Vec<(BlockPos, BlockState)> = spawns
+                    .iter()
+                    .flat_map(around)
+                    .filter(|&p| !marker(&inst, p))
+                    .map(|p| (p, inst.block(p)))
+                    .collect();
+                for n in 0..map.slots() as u128 {
+                    let u = Uuid::from_u128(500 + n);
+                    attach(&mut inst, u, &format!("P{n}"));
+                    let c = game(&inst).cages[&u];
+                    for p in inside(&c) {
+                        assert!(inst.block_table().info(inst.block(p)).is_air, "{id} {c:?}");
+                    }
+                }
+                // Somebody changes their mind; the match starts with an empty cage spot.
+                leave(&mut inst, Uuid::from_u128(500));
+                start(&mut inst);
+                for (p, was) in before {
+                    assert_eq!(inst.block(p), was, "{id} {p:?}");
+                }
+                // Ghosts can leave the watchers' spot.
+                let [x, y, z] = map.spectate;
+                for d in 1..=12 {
+                    for pos in [BlockPos::new(x + d, y + 1, z), BlockPos::new(x, y + d, z)] {
+                        let name = &inst.block_table().block_of(inst.block(pos)).name;
+                        assert_ne!(name, "minecraft:barrier", "{id} {pos:?}");
+                    }
+                }
+                for p in spawns.iter().flat_map(around) {
+                    assert!(!marker(&inst, p), "{id}: an editor marker is left at {p:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn listed_chests_exist_on_every_map_and_hold_loot() {
-        for id in ["mushroom", "pirate2v2", "sandgreek", "stoneheng2v2"] {
+        for id in game(&hub_instance("skywars").0).maps.keys() {
             let (mut inst, _) = hub_instance("skywars");
             inst.use_map(id).unwrap();
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");

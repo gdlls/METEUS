@@ -60,7 +60,7 @@
 모든 사용자 노출 문구는 MiniMessage 포맷을 쓰는 TOML 번들에 있고, `platform-ui::lang::Messages::load_dir`가 `content/lang`의 모든 `*.toml`을 읽는다.
 
 - 공유 번들(전역 네임스페이스): `ko.toml`, `core.toml`, `proxy.toml` — 셋 사이 또는 번들 안에서 키가 겹치면 로드 오류
-- 모듈 번들(모듈 범위): `lobby.toml`, `pvp.toml`, `bedwars.toml`, `skywars.toml`, `bridge.toml`, `buildbattle.toml`, `tntrun.toml` — 번들 안에서 키가 겹치면 로드 오류
+- 모듈 번들(모듈 범위): `lobby.toml`, `minigame.toml`(미니게임 공통: 관전·다시 하기·자리 비움), `pvp.toml`, `bedwars.toml`, `skywars.toml`, `bridge.toml`, `buildbattle.toml`, `tntrun.toml` — 번들 안에서 키가 겹치면 로드 오류
 
 공유 번들의 `prefix`·`brand`·`tag.*`는 접두사와 색 정의이며, 모듈 번들은 `<prefix>`·`<brand>`·`tag.*`로 참조한다. `meteus content check`가 같은 로더로 번들을 검사하므로 키 중복과 잘못된 색 값은 검사에서 드러난다. 코드에서 참조하는 키가 번들에 있는지는 테스트(`crates/platform-ui/tests/lang_keys.rs`)가 모든 크레이트의 소스를 읽어 확인한다. 폴더에 없는 문구는 실행 파일에 내장된 번들에서 가져오고, 키 자체가 화면에 나오는 일은 없다.
 

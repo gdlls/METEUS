@@ -4,7 +4,9 @@
 //!
 //! The state is an instance resource of its own, so a game calls in from anywhere.
 
-use crate::minigame::{self as mg, action_item, clicked_button, item_action, lore, send_to_lobby, tool_action};
+use crate::minigame::{
+    self as mg, action_item, clicked_button, item_action, lore, send_to_lobby, tool_action,
+};
 use crate::sound;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
@@ -115,13 +117,16 @@ fn tell(inst: &Instance, player: Uuid, key: &str) {
 
 /// Whether the player only watches.
 pub fn is_ghost(inst: &Instance, player: Uuid) -> bool {
-    inst.resource::<Flow>().is_some_and(|f| f.ghosts.contains(&player))
+    inst.resource::<Flow>()
+        .is_some_and(|f| f.ghosts.contains(&player))
 }
 
 /// The player is out (or came too late): an invisible, flying watcher with the tools to find
 /// players, to stay for the next match and to leave.
 pub fn make_ghost(inst: &mut Instance, messages: &Arc<Messages>, player: Uuid) {
-    let Some(f) = flow(inst, Some(messages)) else { return };
+    let Some(f) = flow(inst, Some(messages)) else {
+        return;
+    };
     f.ghosts.insert(player);
     f.done.insert(player);
     if let Some(id) = inst.menu_id(player) {
@@ -231,7 +236,11 @@ fn open_finder(inst: &mut Instance, player: Uuid) {
             let hearts = format!("{:.1}", inst.health(u).unwrap_or(0.0) / 2.0);
             let label = text(&messages, "watch.name", &[("name", Placeholder::Text(name))]);
             let mut head = action_item(inst, "player_head", 1, &format!("watch:{u}"), label).with(lore([
-                text(&messages, "watch.health", &[("hearts", Placeholder::Text(hearts))]),
+                text(
+                    &messages,
+                    "watch.health",
+                    &[("hearts", Placeholder::Text(hearts))],
+                ),
                 text(
                     &messages,
                     "watch.distance",
@@ -297,7 +306,9 @@ fn switch_again(inst: &mut Instance, player: Uuid) {
     if !on {
         f.again.remove(&player);
     }
-    let Some(messages) = f.messages.clone() else { return };
+    let Some(messages) = f.messages.clone() else {
+        return;
+    };
     let item = again_item(inst, &messages, player);
     if let Some(inv) = inst.inventory_mut(player)
         && item_action(&inv.items[AGAIN_SLOT]) == Some("again")
@@ -311,7 +322,9 @@ fn switch_again(inst: &mut Instance, player: Uuid) {
 /// The match is over: everyone is seen again and flies, may stay for the next match or leave.
 pub fn finish(inst: &mut Instance, messages: &Arc<Messages>) {
     let players = inst.players();
-    let Some(f) = flow(inst, Some(messages)) else { return };
+    let Some(f) = flow(inst, Some(messages)) else {
+        return;
+    };
     let ghosts = std::mem::take(&mut f.ghosts);
     f.done.extend(&players);
     for u in ghosts {
@@ -359,10 +372,7 @@ pub fn go_home(inst: &mut Instance) {
 // ---- idle players ------------------------------------------------------------------------------------------
 
 fn awake(inst: &mut Instance, player: Uuid) {
-    if let Some(i) = inst
-        .resource_mut::<Flow>()
-        .and_then(|f| f.idle.get_mut(&player))
-    {
+    if let Some(i) = inst.resource_mut::<Flow>().and_then(|f| f.idle.get_mut(&player)) {
         i.seconds = 0;
         i.leaving_in = None;
     }
@@ -375,7 +385,9 @@ pub fn idle_second(inst: &mut Instance, messages: &Arc<Messages>, players: &[Uui
         .iter()
         .filter_map(|&u| Some((u, (inst.position(u)?, inst.rotation(u)?))))
         .collect();
-    let Some(f) = flow(inst, Some(messages)) else { return };
+    let Some(f) = flow(inst, Some(messages)) else {
+        return;
+    };
     f.idle.retain(|u, _| players.contains(u));
     let (mut warned, mut away) = (Vec::new(), Vec::new());
     for (u, look) in looks {

@@ -3146,3 +3146,19 @@ fn swings_mining_effects_splashes_and_pushes_go_to_the_clients_that_wait_for_the
         assert!(d.instance.index(watcher).is_some());
     }
 }
+
+#[test]
+fn players_who_stay_get_the_next_map() {
+    let mut d = Driver::new(ProtocolVersion::LATEST);
+    for _ in 0..40 {
+        d.instance.tick();
+    }
+    let sent = d.instance.players[0].view.sent.len();
+    assert!(sent > 0);
+    d.instance.use_map("mushroom").unwrap();
+    let view = &d.instance.players[0].view;
+    assert!(
+        view.sent.is_empty() && view.pending.len() >= sent,
+        "all chunks again"
+    );
+}

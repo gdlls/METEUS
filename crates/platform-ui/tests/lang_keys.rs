@@ -159,12 +159,18 @@ fn every_text_the_program_asks_for_exists_where_it_looks() {
     let mut checked = 0;
     let mut wrong = Vec::new();
     for (krate, file, code) in program() {
-        let own = krate.strip_prefix("game-");
+        // What the minigames share is written in one file of the hub, with texts of its own.
+        let own = if file.ends_with("matchflow.rs") {
+            Some("minigame")
+        } else {
+            krate.strip_prefix("game-")
+        };
         let found = literals(&code);
         for (i, &(at, key)) in found.iter().enumerate() {
             // `foo.toml`, `java.util.Random` and the like are no keys.
             let first = key.split('.').next().unwrap();
-            if !is_key(key) || !first_words.contains(first) || key.ends_with(".json") {
+            if !is_key(key) || !first_words.contains(first) || key.ends_with(".json") || key.ends_with(".kr")
+            {
                 continue;
             }
             // How it is looked up: `get("key"`, `get_in("bundle", "key"` (or a variable), else
