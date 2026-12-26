@@ -1,6 +1,6 @@
 //! SkyWars match logic (`Waiting -> Starting -> Playing -> Ending`):
 //! cages, 6 vote categories, chest loot tables, kits, PvP grace timer, and timed events
-//! (`DisableRegenEvent`, `ShrinkingBorderEvent`, `BreezeSupplyEvent`).
+//! (`DisableRegenEvent`, `ShrinkingBorderEvent`, `BreezeSupplyEvent`, `FrostEvent`).
 
 pub mod content;
 pub mod votes;
@@ -60,6 +60,8 @@ pub struct SkyWarsGame {
     pub damage_off: bool,
     pub regen_off: bool,
     pub snow_biome_applied: bool,
+    /// Match second until which the "한파" snows.
+    pub snow_until_s: i32,
     pub border: Option<SwBorder>,
     pub teams: Vec<Vec<Uuid>>,
     pub cages: HashMap<Uuid, [i32; 3]>,
@@ -147,6 +149,7 @@ impl SkyWarsGame {
             damage_off: true,
             regen_off: false,
             snow_biome_applied: false,
+            snow_until_s: 0,
             border: None,
             teams,
             cages: HashMap::new(),
@@ -217,6 +220,17 @@ impl SkyWarsGame {
             let at = min + ((self.next_rand() >> 8) % span) as i32;
             self.scheduled_events.insert(name, at);
         }
+        if let Some((chance, min, max)) = self
+            .settings
+            .frost_event
+            .as_ref()
+            .map(|e| (e.chance, e.min_start, e.max_start))
+            && ((self.next_rand() >> 8) % 100) < chance.max(0) as u64
+        {
+            let span = (max - min).max(0) as u64 + 1;
+            let at = min + ((self.next_rand() >> 8) % span) as i32;
+            self.scheduled_events.insert("FrostEvent".to_owned(), at);
+        }
         self.scheduled_events
             .entry("BreezeSupplyEvent".to_owned())
             .or_insert(270);
@@ -246,6 +260,17 @@ impl SkyWarsGame {
             .filter(|(n, _)| !self.fired_events.contains(*n))
             .filter_map(|(n, &at)| Some((event_key(n)?, (at - self.elapsed_s).max(0))))
             .min_by_key(|&(key, left)| (left, key))
+    }
+
+    pub fn frost_rules(&self) -> meteus_sim::instance::frost::FrostRules {
+        let f = &self.settings.frost;
+        meteus_sim::instance::frost::FrostRules {
+            ice_ball_damage: f.ice_ball_damage,
+            ice_ball_freeze: f.ice_ball_freeze_seconds * 20,
+            crack_ticks: f.brittle_ice_crack_ticks,
+            keep_cracking: true,
+            leather_protects: true,
+        }
     }
 
     fn next_rand(&mut self) -> u64 {
@@ -310,6 +335,7 @@ impl SkyWarsGame {
         self.damage_off = true;
         self.regen_off = false;
         self.snow_biome_applied = false;
+        self.snow_until_s = 0;
         if self.border.take().is_some() {
             inst.set_world_border(0.0, 0.0, 59_999_968.0);
         }
@@ -386,6 +412,7 @@ pub fn init_default(inst: &mut Instance) {
         let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
         let mut g = SkyWarsGame::new(c, first, msgs)?;
         inst.use_map(first)?;
+        inst.set_frost_rules(g.frost_rules());
         g.rotation = Rotation::new(ids);
         g.rng_state = Uuid::new_v4().as_u64_pair().0 | 1;
         Ok(g)
@@ -1176,6 +1203,7 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
                 });
             }
             let _ = inst.resource_scope(|inst, g: &mut SkyWarsGame| warn_second(inst, g));
+            snowfall(inst);
             let (events_due, border_spec) = {
                 let g = inst.resource_mut::<SkyWarsGame>().unwrap();
                 g.elapsed_s += 1;
@@ -1383,6 +1411,7 @@ fn event_key(name: &str) -> Option<&'static str> {
         "DisableRegenEvent" => Some("no-regen"),
         "ShrinkingBorderEvent" => Some("border"),
         "BreezeSupplyEvent" => Some("breeze"),
+        "FrostEvent" => Some("frost"),
         _ => None,
     }
 }
@@ -1767,6 +1796,19 @@ fn fire_event(inst: &mut Instance, g: &mut SkyWarsGame, name: &str) {
             });
             inst.set_world_border(cx, cz, start);
         }
+        "FrostEvent" => {
+            let Some(ev) = g.settings.frost_event.clone() else {
+                return;
+            };
+            g.snow_until_s = g.elapsed_s + ev.snow_seconds;
+            for &u in &g.alive {
+                for item in &ev.items {
+                    let stack = item.build_stack(inst.item_table());
+                    inst.give(u, stack);
+                }
+                inst.sound_to(u, "minecraft:entity.ice_ball.break", 1.0, 0.6);
+            }
+        }
         "BreezeSupplyEvent" => {
             let wc = inst.item_table().get("minecraft:wind_charge");
             let alive: Vec<Uuid> = g.alive.iter().copied().collect();
@@ -1779,6 +1821,22 @@ fn fire_event(inst: &mut Instance, g: &mut SkyWarsGame, name: &str) {
             }
         }
         _ => {}
+    }
+}
+
+/// The snow of the running "한파": flakes around everyone alive, once a second.
+fn snowfall(inst: &Instance) {
+    let Some(g) = inst.resource::<SkyWarsGame>() else {
+        return;
+    };
+    if g.elapsed_s >= g.snow_until_s {
+        return;
+    }
+    for &u in &g.alive {
+        if let Some([x, y, z]) = inst.position(u) {
+            let above = [x, y + 5.0, z];
+            inst.spawn_particle(above, "minecraft:snowflake", [6.0, 2.0, 6.0], 0.02, 60, false);
+        }
     }
 }
 
@@ -2191,6 +2249,8 @@ mod tests {
                 enchants: None,
                 potion: None,
                 uses: None,
+                name: None,
+                lore: Vec::new(),
             }],
         };
         game.loot.clear();
@@ -2323,7 +2383,7 @@ mod tests {
         let c = SwContent::load_dir(&dir).expect("load skywars content");
         assert_eq!(c.maps.len(), 8);
         assert_eq!(c.loot.len(), 6);
-        assert_eq!(c.kits.len(), 9);
+        assert_eq!(c.kits.len(), 10);
     }
 
     #[test]
@@ -2406,6 +2466,62 @@ mod tests {
         let g = inst.resource::<SkyWarsGame>().unwrap();
         assert_eq!(g.state, SwMatchState::Ending);
         assert_eq!(g.winning_team, Some(0));
+    }
+
+    #[test]
+    fn the_frost_event_kit_and_loot_hold_real_named_items() {
+        let c = SwContent::load_dir(&find_content_dir().join("skywars")).unwrap();
+        let items = &sim_ctx().globals.items;
+        let kits = c
+            .kits
+            .values()
+            .flat_map(|k| k.armor.iter().chain(&k.items).flatten());
+        let loot = c
+            .loot
+            .values()
+            .flat_map(|t| t.rolls.iter().flat_map(|r| &r.items));
+        let mut cold = 0;
+        for def in kits.chain(loot) {
+            let s = def.build_stack(items);
+            assert!(!s.is_empty(), "{}", def.item_type);
+            if ["ICE_BALL", "BRITTLE_ICE", "ICICLE"].contains(&def.item_type.as_str()) {
+                cold += 1;
+                assert!(
+                    s.get(meteus_sim::item::CompKind::Lore).is_some(),
+                    "{}",
+                    def.item_type
+                );
+                assert!(s.count <= s.max_stack_size(items), "{}", def.item_type);
+            }
+        }
+        assert!(cold >= 12, "every table has some of the ice: {cold}");
+
+        let (mut inst, _hub) = hub_instance("skywars");
+        let players: Vec<Uuid> = (0..2).map(|k| Uuid::from_u128(0xF0_0000 + k)).collect();
+        for (k, &u) in players.iter().enumerate() {
+            attach(&mut inst, u, &format!("F{k}"));
+        }
+        let rules = inst.frost_rules();
+        assert!(rules.keep_cracking && rules.ice_ball_freeze == 60, "{rules:?}");
+        inst.resource_scope(|inst, g: &mut SkyWarsGame| {
+            g.start_now(inst);
+            g.trigger_event_now(inst, "FrostEvent");
+        });
+        let ball = items.get("ice_ball").unwrap();
+        for &u in &players {
+            let n: i32 = inst
+                .inventory(u)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|s| s.item == ball)
+                .map(|s| s.count)
+                .sum();
+            assert_eq!(n, 4);
+        }
+        assert_eq!(game(&inst).snow_until_s, 20);
+        inst.resource_scope(|inst, g: &mut SkyWarsGame| g.reset_for_next_match(inst));
+        assert_eq!(game(&inst).snow_until_s, 0);
     }
 
     /// The named instance as a server boots it: real maps, rotation and the platform hub.
@@ -2843,6 +2959,8 @@ mod tests {
             enchants: None,
             potion: None,
             uses: None,
+            name: None,
+            lore: Vec::new(),
         };
         g.loot.insert(
             "op".into(),

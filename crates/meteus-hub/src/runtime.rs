@@ -408,6 +408,7 @@ pub fn install(r: &mut Registry) {
         r.commands.executes(node, handler);
     }
     crate::cosmetics::install(r);
+    crate::decor::install(r);
     crate::rank_command::install(r);
     crate::ranking::install(r);
     crate::social::install(r);

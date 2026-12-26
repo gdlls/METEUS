@@ -44,6 +44,9 @@ pub struct MoveContext<'a> {
     /// Mobs close enough to push the player.
     pub nearby_mobs: usize,
     pub move_speed: f64,
+    /// `move_speed` without the slowdown of freezing, while there is one. The client drops
+    /// that part whenever it is not above a block.
+    pub unfrosted_speed: Option<f64>,
     pub jump_boost_amp: Option<u8>,
     pub speed_amp: Option<u8>,
     pub slowness_amp: Option<u8>,

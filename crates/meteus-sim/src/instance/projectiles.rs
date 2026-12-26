@@ -27,6 +27,8 @@ const ARROW_LIFETIME: i32 = 1200;
 #[derive(Clone, Debug)]
 pub enum Kind {
     Snowball,
+    /// 26.4: hurts by its speed (`Instance::set_frost_rules`).
+    IceBall,
     Egg,
     Pearl,
     Potion(ItemStack),
@@ -63,6 +65,14 @@ pub enum Kind {
     DragonFireball {
         accel: f64,
     },
+    /// A hanging icicle, sulfur spike or dripstone that lost its ceiling: hits only what
+    /// stands where it lands.
+    Spike {
+        state: mc_data::blocks::BlockState,
+        from_y: f64,
+        /// Blocks in the column (damage per block fallen).
+        length: i32,
+    },
     Firework {
         item: ItemStack,
         lifetime: i32,
@@ -76,6 +86,7 @@ impl Kind {
     fn entity_type(&self) -> &'static str {
         match self {
             Kind::Snowball => "minecraft:snowball",
+            Kind::IceBall => "minecraft:ice_ball",
             Kind::Egg => "minecraft:egg",
             Kind::Pearl => "minecraft:ender_pearl",
             Kind::Potion(_) => "minecraft:splash_potion",
@@ -86,6 +97,7 @@ impl Kind {
             Kind::WindCharge => "minecraft:wind_charge",
             Kind::Fireball { .. } => "minecraft:fireball",
             Kind::DragonFireball { .. } => "minecraft:dragon_fireball",
+            Kind::Spike { .. } => "minecraft:falling_block",
             Kind::Firework { .. } => "minecraft:firework_rocket",
         }
     }
@@ -282,6 +294,37 @@ impl Instance {
         }
         let pos = [self.players[i].pos[0], eye - 0.1, self.players[i].pos[2]];
         self.spawn_projectile(i, kind, pos, v)
+    }
+
+    /// A projectile nobody threw, at rest.
+    pub(super) fn spawn_loose_projectile(&mut self, kind: Kind, pos: [f64; 3]) {
+        let id = self.globals.allocate_entity_ids(1);
+        self.projectiles.push(Projectile {
+            id,
+            uuid: self.next_entity_uuid(id),
+            kind,
+            pos,
+            old_pos: pos,
+            vel: [0.0; 3],
+            owner: None,
+            origin: None,
+            owner_id: 0,
+            left_owner: true,
+            tick_count: 0,
+            removed: false,
+            on_fire: false,
+            was_touching_water: false,
+            pierce: 0,
+            pierced: HashSet::new(),
+            data_dirty: false,
+            hit_sound: "",
+            tracker: EntityTracker::new(20, pos, 0.0, 0.0, 0.0, false).tracking_delta([0.0; 3]),
+            seen_by: HashSet::new(),
+            no_physics: false,
+            return_ticks: 0,
+            yaw: 0.0,
+            pitch: 0.0,
+        });
     }
 
     pub(super) fn spawn_projectile(&mut self, i: usize, kind: Kind, pos: [f64; 3], v: [f64; 3]) -> usize {
@@ -482,6 +525,7 @@ impl Instance {
         let name = g.items.info(stack.item).name.clone();
         let (kind, pitch_offset, velocity, sound) = match name.as_str() {
             "minecraft:snowball" => (Kind::Snowball, 0.0, 1.5, "minecraft:entity.snowball.throw"),
+            "minecraft:ice_ball" => (Kind::IceBall, 0.0, 1.5, "minecraft:entity.ice_ball.throw"),
             "minecraft:egg" => (Kind::Egg, 0.0, 1.5, "minecraft:entity.egg.throw"),
             "minecraft:ender_pearl" => (Kind::Pearl, 0.0, 1.5, "minecraft:entity.ender_pearl.throw"),
             "minecraft:splash_potion" | "minecraft:lingering_potion" => (
@@ -734,6 +778,7 @@ impl Instance {
         to: [f64; 3],
     ) -> Option<(Target, f64)> {
         if p.no_physics
+            || matches!(p.kind, Kind::Spike { .. })
             || matches!(
                 p.kind,
                 Kind::Trident {
@@ -1036,9 +1081,14 @@ impl Instance {
             p.vel[1] -= match p.kind {
                 Kind::Potion(_) => 0.05,
                 Kind::XpBottle => 0.07,
+                Kind::Spike { .. } => 0.04,
                 _ => 0.03,
             };
-            let f = if in_water { 0.8 } else { 0.99 };
+            let f = match p.kind {
+                Kind::Spike { .. } => 0.98,
+                _ if in_water => 0.8,
+                _ => 0.99,
+            };
             p.vel = [p.vel[0] * f, p.vel[1] * f, p.vel[2] * f];
         }
         let from = p.pos;
@@ -1625,6 +1675,7 @@ impl Instance {
                 self.wind_charge_burst_at(k, center);
                 self.projectiles[k].removed = true;
             }
+            Kind::Spike { .. } => self.spike_land(k),
             other => self.throwable_impact(k, other, None),
         }
     }
@@ -1813,6 +1864,9 @@ impl Instance {
                     let src = self.projectile_source(k, "minecraft:thrown");
                     self.hurt(t, src, 0.0);
                 }
+                if matches!(other, Kind::IceBall) {
+                    self.ice_ball_hit_player(k, t);
+                }
                 self.throwable_impact(k, other, Some(t));
             }
         }
@@ -1969,6 +2023,7 @@ impl Instance {
                 // bottles only splash in `onHit`, so touching a mob never hurts it.
                 let damage = match other {
                     Kind::Snowball if target_type == "minecraft:blaze" => Some(3.0),
+                    Kind::IceBall => Some(self.ice_ball_damage(k)),
                     Kind::Snowball | Kind::Egg | Kind::Pearl => Some(0.0),
                     _ => None,
                 };
@@ -2100,7 +2155,10 @@ impl Instance {
         p.removed = true;
         let (pos, old, owner) = (p.pos, p.old_pos, p.owner);
         match kind {
-            Kind::Snowball | Kind::Egg => {
+            Kind::Snowball | Kind::Egg | Kind::IceBall => {
+                if matches!(kind, Kind::IceBall) {
+                    self.play_sound(pos, "minecraft:entity.ice_ball.break", 6, 0.5, 1.0);
+                }
                 let ev = EntityEvent {
                     entity_id: self.projectiles[k].id,
                     event: 3,
@@ -2174,6 +2232,7 @@ impl Instance {
             | Kind::Fireball { .. }
             | Kind::DragonFireball { .. }
             | Kind::WindCharge
+            | Kind::Spike { .. }
             | Kind::Firework { .. } => {}
         }
     }
@@ -2598,7 +2657,10 @@ impl Instance {
                     pitch: mc_proto::buf::pack_degrees(p.pitch),
                     yaw: mc_proto::buf::pack_degrees(p.yaw),
                     head_yaw: 0,
-                    data: p.owner_id,
+                    data: match p.kind {
+                        Kind::Spike { state, .. } => self.proto_state(state, version),
+                        _ => p.owner_id,
+                    },
                 });
                 if let Some(data) = self.projectile_data(p, version) {
                     viewer.send(&data);

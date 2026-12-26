@@ -1,5 +1,6 @@
 {
   "_source": "centerchest.yml",
+  "_note": "마지막 묶음(name 이 있는 것)은 26.4 의 새 아이템",
   "rolls": [
     {
       "chance": 25,
@@ -161,6 +162,29 @@
         },
         {
           "type": "BOW"
+        }
+      ]
+    },
+    {
+      "chance": 30,
+      "items": [
+        {
+          "type": "ICE_BALL",
+          "amount": 6,
+          "name": "얼음 공",
+          "lore": [
+            "맞은 적을 밀어내고 3초 동안 얼립니다.",
+            "가죽 갑옷을 입으면 얼지 않습니다."
+          ]
+        },
+        {
+          "type": "TIPPED_ARROW",
+          "amount": 6,
+          "potion": "FREEZING",
+          "name": "빙결의 화살",
+          "lore": [
+            "맞은 적을 5초 동안 얼립니다."
+          ]
         }
       ]
     }

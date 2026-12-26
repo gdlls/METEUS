@@ -1,5 +1,5 @@
 //! The Bridge match logic (`Waiting -> Starting -> Playing -> Ending`):
-//! team balancing, 9 level-unlocked kits, armor dyeing, build region limits, bow cooldown,
+//! team balancing, 10 level-unlocked kits, armor dyeing, build region limits, bow cooldown,
 //! portal scoring, cage open/close, and periodic placed-block reset.
 
 pub mod content;
@@ -21,6 +21,7 @@ use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
+use meteus_sim::instance::frost::FrostRules;
 use meteus_sim::item::{Comp, ItemStack};
 use meteus_sim::profile::SimProfile;
 use platform_db::economy::CounterOp;
@@ -148,6 +149,18 @@ impl BridgeGame {
         };
         game.set_arena(arena);
         Ok(game)
+    }
+
+    fn frost_rules(&self) -> FrostRules {
+        let f = &self.settings.frost;
+        FrostRules {
+            ice_ball_damage: f.ice_ball_damage,
+            ice_ball_freeze: f.ice_ball_freeze_seconds * 20,
+            crack_ticks: f.brittle_ice_crack_ticks,
+            keep_cracking: true,
+            // Every team wears dyed leather.
+            leather_protects: false,
+        }
     }
 
     fn set_arena(&mut self, arena: BridgeArena) {
@@ -319,6 +332,7 @@ pub fn init_default(inst: &mut Instance) {
         let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
         let mut g = BridgeGame::new(c, first, msgs)?;
         inst.use_map(&g.arena.world)?;
+        inst.set_frost_rules(g.frost_rules());
         g.rotation = Rotation::new(ids);
         Ok(g)
     });
@@ -350,6 +364,7 @@ pub fn install(reg: &mut Registry) {
     reg.hooks.block_place.on(on_block_place);
     reg.hooks.block_break.on(on_block_break);
     reg.hooks.shoot_bow.on(on_shoot_bow);
+    reg.hooks.player_launch_projectile.on(on_launch_projectile);
     reg.hooks.damage.on(on_damage);
     reg.hooks.death.on(on_death);
     reg.hooks.tick.on(on_tick);
@@ -841,6 +856,15 @@ fn on_shoot_bow(inst: &mut Instance, ev: &mut hk::ShootBow) {
             mg::action_bar(inst, player, &msg);
         }
         Shot::Fired(ticks) => set_bow_cooldown(inst, player, ticks),
+    }
+}
+
+fn on_launch_projectile(inst: &mut Instance, ev: &mut hk::PlayerLaunchProjectile) {
+    if inst.item_table().info(ev.item.item).name == "minecraft:ice_ball" {
+        let ticks = inst
+            .resource::<BridgeGame>()
+            .map_or(0, |g| g.settings.frost.ice_ball_cooldown_ticks);
+        inst.set_cooldown(ev.player, ev.item.item, ticks);
     }
 }
 
@@ -1383,8 +1407,12 @@ fn start_match(inst: &mut Instance, g: &mut BridgeGame) {
     // Snapshot cage floor materials and open cages.
     for i in 0..g.cages.len() {
         if let Some(c) = g.cages[i] {
-            let st = inst.block(c.center_block());
-            g.cage_floors[i] = st;
+            // The first player of the base with an equipped cage block has it built of that.
+            let own = g.bases[i]
+                .iter()
+                .find_map(|&u| cosmetics::cage_block(inst, u))
+                .and_then(|name| inst.block_table().state(&name, &[]));
+            g.cage_floors[i] = own.unwrap_or_else(|| inst.block(c.center_block()));
         }
     }
     let players: Vec<(usize, Uuid)> = g
@@ -1544,6 +1572,16 @@ fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize, into: usize) {
         for &u in &g.everyone {
             mg::title(inst, u, &title, &sub, (5, 80, 5));
             sound::round_score(inst, u);
+        }
+        if let Some(fx) = &g.settings.goal_effect {
+            let at = g.portals[into].center_block();
+            let pos = [
+                f64::from(at.x) + 0.5,
+                f64::from(at.y) + 3.0,
+                f64::from(at.z) + 0.5,
+            ];
+            inst.spawn_particle(pos, &fx.particle, [2.5, 1.5, 2.5], 0.1, fx.count, true);
+            inst.play_sound(pos, &fx.sound, 2, 1.5, fx.pitch);
         }
         g.points[own] >= g.arena.goal
     });
@@ -1826,11 +1864,11 @@ mod tests {
     }
 
     #[test]
-    fn loads_all_12_bridge_arenas_and_9_kits() {
+    fn loads_all_12_bridge_arenas_and_10_kits() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/bridge");
         let c = BridgeContent::load_dir(&dir).expect("load bridge content");
         assert_eq!(c.arenas.len(), 12);
-        assert_eq!(c.kits.len(), 9);
+        assert_eq!(c.kits.len(), 10);
         let archer = &c.kits["archer"];
         assert!(!archer.is_unlocked(Rank::Default, 1));
         assert!(archer.is_unlocked(Rank::Default, 2));
@@ -2347,6 +2385,95 @@ mod tests {
         assert_eq!((count(foe, "wins"), count(foe, "losses")), (0, 0), "a draw");
         assert_eq!(count(own[1], "losses"), 1, "left before the end");
         assert_eq!(count(ids[0], "games"), 1);
+    }
+
+    #[test]
+    fn the_frost_kit_freezes_enemies_and_a_new_life_thaws() {
+        let (mut inst, _hub) = hub_instance("bridge");
+        let (a, b) = (Uuid::from_u128(91), Uuid::from_u128(92));
+        attach(&mut inst, a, "Frost");
+        attach(&mut inst, b, "Warm");
+        inst.resource_scope(|inst, g: &mut BridgeGame| {
+            let kit = &g.kits["frost"];
+            assert!(!kit.is_unlocked(Rank::Default, 14) && kit.is_unlocked(Rank::Default, 15));
+            g.chosen_kit.insert(a, "frost".into());
+            g.start_now(inst);
+        });
+        let ball = inst.item_table().get("minecraft:ice_ball").unwrap();
+        let held = |inst: &Instance| {
+            let inv = inst.inventory(a).unwrap();
+            inv.items
+                .iter()
+                .position(|s| s.item == ball)
+                .map(|k| (k, inv.items[k].count))
+        };
+        assert_eq!(held(&inst), Some((1, 6)));
+        inst.inventory_mut(a).unwrap().selected = 1;
+
+        let mid = game(&inst).arena.middle.clone();
+        for (u, dz) in [(a, 0.0), (b, 4.0)] {
+            inst.set_allow_flight(u, true);
+            inst.teleport(u, [mid.x, mid.y + 60.0, mid.z + dz], Some((0.0, 0.0)));
+        }
+        // Nobody can be hurt in the first three seconds after joining.
+        for _ in 0..60 {
+            inst.tick();
+        }
+        for sequence in 1..=2 {
+            let pk = mc_proto::packets::inventory::UseItem {
+                hand: 0,
+                sequence,
+                yaw: 0.0,
+                pitch: 0.0,
+            };
+            let body = mc_proto::packets::encode_to_vec(&pk, mc_proto::ProtocolVersion::LATEST).unwrap();
+            inst.push_input(meteus_sim::InMsg::Packet { player: a, body });
+            inst.drain();
+        }
+        assert_eq!(held(&inst), Some((1, 5)), "one ball a second");
+        for _ in 0..34 {
+            inst.tick();
+        }
+        assert!(
+            inst.has_effect(b, "minecraft:freezing"),
+            "team leather does not protect"
+        );
+        assert!(inst.frozen_ticks(b) > 0 && inst.health(b).unwrap() < 20.0);
+        assert_eq!(game(&inst).last_hit.get(&b), Some(&a));
+
+        respawn_player(&mut inst, b);
+        assert_eq!(inst.frozen_ticks(b), 0);
+        assert_eq!(game(&inst).kills.get(&a), Some(&1));
+    }
+
+    #[test]
+    fn an_equipped_cage_block_builds_the_cage_of_its_base() {
+        let (mut inst, hub) = hub_instance("bridge");
+        let (a, b) = (Uuid::from_u128(93), Uuid::from_u128(94));
+        let mut profile = platform_db::profiles::PlayerProfile::new(a, "Ice");
+        profile.owned_cosmetics.insert("cage_packed_ice_bricks".into());
+        profile
+            .equipped_cosmetics
+            .insert("glass_color".into(), "cage_packed_ice_bricks".into());
+        hub.lock().cache_profile(profile);
+        attach(&mut inst, a, "Ice");
+        attach(&mut inst, b, "Plain");
+        inst.resource_scope(|inst, g: &mut BridgeGame| {
+            g.wanted_base.insert(a, 0);
+            g.wanted_base.insert(b, 1);
+            g.start_now(inst);
+            g.finish_reset_now();
+        });
+        let floor = |inst: &Instance, k: usize| {
+            let at = game(inst).cages[k].unwrap().center_block();
+            inst.block_table().block_of(inst.block(at)).name.clone()
+        };
+        assert_eq!(floor(&inst, 0), "minecraft:air");
+        score_goal(&mut inst, a, 0, 1);
+        assert_eq!(floor(&inst, 0), "minecraft:packed_ice_bricks");
+        assert_ne!(floor(&inst, 1), "minecraft:packed_ice_bricks");
+        inst.resource_scope(|inst, g: &mut BridgeGame| g.reset_for_next_match(inst));
+        assert_ne!(floor(&inst, 0), "minecraft:packed_ice_bricks");
     }
 
     #[test]

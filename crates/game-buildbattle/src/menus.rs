@@ -106,6 +106,7 @@ pub(crate) fn options(inst: &mut Instance, player: Uuid) {
             entry("weather", "water_bucket"),
             entry("biomes", "oak_sapling"),
             entry("particles", "blaze_powder"),
+            entry("palette", "ice_crystal").lore(g.msg("options.palette.tip", &[])),
             entry("heads", "player_head"),
             entry("reset", "barrier").lore(g.msg("options.reset.tip", &[])),
             Button::new("arrow", g.msg("menu.close", &[]), "close"),
@@ -190,6 +191,13 @@ fn open_page(inst: &mut Instance, player: Uuid, list: &str, page: usize) {
                     .map(|b| b.lore(body.clone()))
                     .collect()
             }
+            "palette" => g
+                .options
+                .palette
+                .iter()
+                .enumerate()
+                .map(|(i, p)| entry(g, &p.icon, &p.name, format!("palette:{i}")))
+                .collect(),
             "heads" => g
                 .options
                 .heads
@@ -204,6 +212,31 @@ fn open_page(inst: &mut Instance, player: Uuid, list: &str, page: usize) {
             _ => return,
         };
         open_list(inst, g, player, title, entries, (list, page));
+    });
+}
+
+/// One page of new blocks; a press puts the block into the inventory.
+fn palette_page(inst: &mut Instance, player: Uuid, page: usize) {
+    scoped(inst, |inst, g| {
+        let Some(p) = g
+            .options
+            .palette
+            .get(page)
+            .filter(|_| g.option_plot(player).is_some())
+        else {
+            return;
+        };
+        let entries = p
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| {
+                let name = inst.korean_item_name(item).unwrap_or(&p.name).to_owned();
+                entry(g, item, &name, format!("pick:{page}:{i}"))
+            })
+            .collect();
+        let title = g.msg("options.entry", &[("name", text(&p.name))]);
+        open_list(inst, g, player, title, entries, ("palette", 0));
     });
 }
 
@@ -254,12 +287,17 @@ pub(crate) fn click(inst: &mut Instance, player: Uuid, container: i32, action: &
                 open_page(inst, player, list, page.parse().unwrap_or(0));
             }
         },
+        "palette" => {
+            if let Ok(i) = arg.parse() {
+                palette_page(inst, player, i);
+            }
+        }
         "heads" => {
             if let Ok(i) = arg.parse() {
                 head_page(inst, player, i);
             }
         }
-        "time" | "weather" | "biome" | "particle" | "head" | "reset" => {
+        "time" | "weather" | "biome" | "particle" | "pick" | "head" | "reset" => {
             scoped(inst, |inst, g| set_option(inst, g, player, kind, arg));
             if kind == "reset" {
                 inst.close_display(player, container);
@@ -303,6 +341,19 @@ fn set_option(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid, kind: 
             Some(g.msg("options.particles.cleared", &[]))
         }
         "particle" => place_particle(inst, g, player, plot, index),
+        "pick" => {
+            let picked = arg.split_once(':').and_then(|(page, i)| {
+                let page = g.options.palette.get(page.parse::<usize>().ok()?)?;
+                inst.item_table().get(&format!(
+                    "minecraft:{}",
+                    page.items.get(i.parse::<usize>().ok()?)?.to_ascii_lowercase()
+                ))
+            });
+            if let Some(id) = picked {
+                inst.give(player, ItemStack::new(id, 1));
+            }
+            None
+        }
         "head" => {
             let mut parts = arg.split(':').map(|p| p.parse::<usize>().ok());
             let (Some(Some(menu)), Some(Some(i))) = (parts.next(), parts.next()) else {

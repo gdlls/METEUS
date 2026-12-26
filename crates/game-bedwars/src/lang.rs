@@ -96,6 +96,17 @@ impl Lang {
     }
 }
 
+/// The lines of a list entry that hold no placeholders and are not empty.
+pub fn description(key: &str) -> Vec<Component> {
+    lang()
+        .raw(key)
+        .unwrap_or("")
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.contains('{'))
+        .map(legacy)
+        .collect()
+}
+
 fn joined(path: &[(usize, String)]) -> String {
     path.iter().map(|(_, k)| k.as_str()).collect::<Vec<_>>().join(".")
 }

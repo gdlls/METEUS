@@ -187,6 +187,7 @@ pub(crate) fn init(inst: &mut Instance) {
     if let Err(e) = inst.use_map(&c.lobby.world) {
         tracing::error!("bedwars lobby map: {e}");
     }
+    meteus_hub::decor::furnish(inst, &c.lobby.world);
     let mini = |s: &str| mc_text::minimessage::parse(&s.replace("\\<", "‹").replace(">>", "››"));
     let mut state = LobbyState {
         npcs: NpcSet::default(),
@@ -701,6 +702,20 @@ mod tests {
         inst.teleport(u, [0.0, -5.0, 0.0], None);
         inst.fire(&mut fall);
         assert_eq!(inst.position(u), Some(at));
+
+        assert_eq!(inst.cushions().count(), 8);
+        for c in inst.cushions() {
+            let p = mc_types::BlockPos::new(
+                c.pos[0].floor() as i32,
+                c.pos[1] as i32 - 1,
+                c.pos[2].floor() as i32,
+            );
+            assert!(
+                inst.block_table().info(inst.block(p)).blocks_motion,
+                "{:?}",
+                c.pos
+            );
+        }
 
         meteus_runtime::Runnable::tick(&mut inst);
         let state = inst.resource::<LobbyState>().unwrap();

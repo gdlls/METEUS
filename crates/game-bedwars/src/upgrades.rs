@@ -22,11 +22,12 @@ const UPGRADES: [(usize, &str, &str); 6] = [
     (15, "upgrade-dragon", "minecraft:dragon_egg"),
 ];
 const TRAPS_SLOT: usize = 16;
-const TRAPS: [(usize, &str, &str); 4] = [
+const TRAPS: [(usize, &str, &str); 5] = [
     (10, "base-trap-1", "minecraft:tripwire_hook"),
     (11, "base-trap-2", "minecraft:feather"),
     (12, "base-trap-3", "minecraft:redstone_torch"),
     (13, "base-trap-4", "minecraft:iron_pickaxe"),
+    (14, "base-trap-5", "minecraft:icicle"),
 ];
 const BACK_SLOT: usize = 31;
 
@@ -95,7 +96,9 @@ pub fn open_traps_menu(inst: &mut Instance, player: Uuid) {
         let mut slots = vec![ItemStack::EMPTY; 36];
         for (slot, id, icon) in TRAPS {
             let name = crate::lang::legacy(&format!("&e{}", trap_name(id)));
-            slots[slot] = menu_item(inst, icon, name, vec![price_line(trap_price(g, t))]);
+            let mut lore = crate::lang::description(&format!("upgrades-base-trap-lore-{}", &id[10..]));
+            lore.push(price_line(trap_price(g, t)));
+            slots[slot] = menu_item(inst, icon, name, lore);
         }
         slots[BACK_SLOT] = menu_item(inst, "minecraft:arrow", Component::text("뒤로"), Vec::new());
         Some(slots)
@@ -397,6 +400,9 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
             }
             "base-trap-4" => {
                 inst.add_effect(enemy, "minecraft:mining_fatigue", 1, 15 * 20);
+            }
+            "base-trap-5" => {
+                inst.add_effect(enemy, "minecraft:freezing", 0, 12 * 20);
             }
             _ => {}
         }

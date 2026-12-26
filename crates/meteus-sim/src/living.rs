@@ -130,6 +130,9 @@ pub struct Living {
     pub effects: Vec<crate::effects::Effect>,
     /// `remainingFireTicks`.
     pub fire_ticks: i32,
+    /// `Entity.ticksFrozen`, and the step of it the clients were told.
+    pub frozen_ticks: i32,
+    pub frozen_shown: i32,
     pub attrs: AttributeMap,
     sent_attrs: Option<AttributeMap>,
     equipment: [ItemStack; EQUIPMENT.len()],
@@ -164,6 +167,8 @@ impl Living {
             death_ticks: 0,
             effects: Vec::new(),
             fire_ticks: 0,
+            frozen_ticks: 0,
+            frozen_shown: 0,
             attrs: AttributeMap::new(&c.attrs, &c.player_base),
             sent_attrs: None,
             equipment: std::array::from_fn(|_| ItemStack::EMPTY),

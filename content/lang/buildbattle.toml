@@ -74,6 +74,8 @@
 "options.biomes" = "<white>바이옴"
 "options.particles" = "<white>파티클"
 "options.heads" = "<white>머리"
+"options.palette" = "<white>새 블록"
+"options.palette.tip" = "<gray>최신 버전의 블록과 쿠션, 몹을 꺼냅니다."
 "options.entry" = "<white><name>"
 "options.biome.done" = "<green>플롯 바이옴을 바꿨습니다: <white><name>"
 "options.particles.body" = "<gray>지금 서 있는 곳에 파티클을 놓습니다. (<count>/<max>)"

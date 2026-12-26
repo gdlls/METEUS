@@ -99,6 +99,17 @@ pub struct MapStore {
     void_cache: Mutex<VoidCache>,
 }
 
+/// What clients without a biome show instead: one with a similar sky and grass.
+fn older_biome(name: &str) -> &'static str {
+    match name {
+        "minecraft:ice_caves" => "minecraft:ice_spikes",
+        "minecraft:dappled_forest" => "minecraft:birch_forest",
+        "minecraft:sulfur_caves" => "minecraft:dripstone_caves",
+        "minecraft:pale_garden" => "minecraft:dark_forest",
+        _ => "minecraft:plains",
+    }
+}
+
 impl MapStore {
     pub(crate) fn light_block_into(&self, from: BlockState, to: BlockState, dir: usize) -> u8 {
         self.light.light_block_into(from, to, dir)
@@ -266,7 +277,12 @@ impl MapStore {
             let biome_remap = biomes
                 .entries
                 .iter()
-                .map(|(n, _)| their.index_of(n).map(|i| i as u16).unwrap_or(plains))
+                .map(|(n, _)| {
+                    their
+                        .index_of(n)
+                        .or_else(|| their.index_of(older_biome(n)))
+                        .map_or(plains, |i| i as u16)
+                })
                 .collect();
             let block_entity_types = vd
                 .static_ids

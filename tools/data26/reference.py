@@ -40,7 +40,7 @@ FACTS = {
     # 26.3. M: straw bed 0.2/0.2; its box is the model base (4 px). The shelf mushroom has the
     # model's boxes; hardness and "no collision" follow the other mushrooms (inferred).
     "straw_bed": ("white_bed", "white_wool", {"sound": "straw_bed", "map_color": 18, "hardness": 0.2, "ignited_by_lava": True, "box": "straw_bed", "block_entity": None}),
-    "shelf_mushroom": ("brown_mushroom", "brown_mushroom", {"sound": "shelf_mushroom", "map_color": 15, "light": 0, "box": "shelf_mushroom", "random_ticks": False}),
+    "shelf_mushroom": ("brown_mushroom", "brown_mushroom", {"sound": "shelf_mushroom", "map_color": 15, "light": 0, "box": "shelf_mushroom", "random_ticks": False, "classes": ["ShelfMushroomBlock", "+ItemLike", "+FeatureElement"]}),
     "red_shrub": ("bush", "bush", {"sound": "red_shrub", "map_color": 28}),
     # 26.4, W.
     "brittle_ice": ("frosted_ice", "frosted_ice", {"sound": "brittle_ice"}),
@@ -108,7 +108,9 @@ def custom_boxes(kind, props):
     small = [px(3, 9, 9, 13, 11, 16), px(5, 8, 12, 11, 9, 16)]
     large = [px(1, 8, 6, 15, 11, 16), px(4, 6, 10, 12, 8, 16)]
     boxes = small if props["age"] == "0" else large
-    return [], [rotate(b, props["facing"]) for b in boxes]
+    # Living entities bounce on it like on a bed (26.3 release notes), so it has a collision.
+    boxes = [rotate(b, props["facing"]) for b in boxes]
+    return boxes, boxes
 
 
 def build_blocks(old, report, order, item_of, sound_sets):
@@ -351,7 +353,7 @@ def build(args, versions, base, out):
 
     loot = ex("block_loot.json")
     tables = tree(os.path.join(pack, "loot_table/blocks"))
-    for name, (shape, mat, _) in derived.items():
+    for name, (shape, mat, over) in derived.items():
         short = name.removeprefix(NS)
         own = short if short in tables else short.replace("_wall_hanging_sign", "_hanging_sign").replace("_wall_sign", "_sign")
         if own not in tables:
@@ -360,7 +362,7 @@ def build(args, versions, base, out):
         odds = loot["flammable"].get(NS + mat)
         if odds and "potted" not in name:
             loot["flammable"][name] = odds
-        loot["classes"][name] = loot["classes"][NS + shape]
+        loot["classes"][name] = over.get("classes") or loot["classes"][NS + shape]
     for name, id in loot["loot_tables"].items():
         if id and id.removeprefix(NS + "blocks/") not in tables:
             fail(f"{name}: loot table {id} is gone")

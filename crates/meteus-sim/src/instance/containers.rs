@@ -1315,8 +1315,18 @@ pub(super) mod test_support {
         pos: [f64; 3],
         game_mode: u8,
     ) -> (Uuid, UnboundedReceiver<OutMsg>) {
+        attach_as(inst, name, pos, game_mode, ProtocolVersion::V774)
+    }
+
+    /// The same with a client of `version`.
+    pub fn attach_as(
+        inst: &mut Instance,
+        name: &str,
+        pos: [f64; 3],
+        game_mode: u8,
+        version: ProtocolVersion,
+    ) -> (Uuid, UnboundedReceiver<OutMsg>) {
         let ctx = context();
-        let version = ProtocolVersion::V774;
         let uuid = Uuid::from_u128(name.bytes().map(u128::from).sum::<u128>() + 10_000);
         let (tx, output) = SessionTx::channel(version);
         let core = CarryCore {

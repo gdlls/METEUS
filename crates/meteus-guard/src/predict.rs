@@ -67,6 +67,7 @@ struct Hyp {
 struct Env {
     flying: bool,
     move_speed: f64,
+    unfrosted_speed: Option<f64>,
     sneaking_speed: f64,
     jump_boost_amp: Option<u8>,
     slow_falling: bool,
@@ -82,6 +83,7 @@ impl Env {
         Self {
             flying: c.flying,
             move_speed: c.move_speed,
+            unfrosted_speed: c.unfrosted_speed,
             sneaking_speed: c.sneaking_speed,
             jump_boost_amp: c.jump_boost_amp,
             slow_falling: c.slow_falling,
@@ -97,6 +99,7 @@ impl Env {
         MoveContext {
             flying: self.flying,
             move_speed: self.move_speed,
+            unfrosted_speed: self.unfrosted_speed,
             sneaking_speed: self.sneaking_speed,
             jump_boost_amp: self.jump_boost_amp,
             slow_falling: self.slow_falling,
@@ -195,6 +198,8 @@ pub struct PlayerPredictState {
     unslowed: f32,
     /// Prediction errors whose speed was accepted lately, in blocks.
     forgiven: f32,
+    /// Moves for which a freezing player may still have the full speed of the air.
+    off_block: u8,
 }
 
 impl PlayerPredictState {
@@ -230,6 +235,7 @@ impl PlayerPredictState {
         let old = old.flat_map(|e| {
             let slow_copy = Env {
                 move_speed: e.move_speed,
+                unfrosted_speed: e.unfrosted_speed,
                 ..now
             };
             [Some(slow_copy).filter(|c| *c != now && *c != e), Some(e)]
@@ -248,12 +254,38 @@ impl PlayerPredictState {
                 }
             }
         }
+        if self.off_block > 0 || off_block(ctx) {
+            for k in 0..out.len() {
+                if let Some(warm) = warm(&out[k]) {
+                    out.push(warm);
+                }
+            }
+        }
         out
     }
 
     fn may_fly_until_told(&self) -> bool {
         self.fly_until.is_some_and(|t| self.confirmed_tick < t)
     }
+}
+
+/// `LivingEntity.tryAddFrost` slows only above a block: off an edge, in the air and in the
+/// tick after either, a freezing player walks at full speed.
+fn warm<'a>(ctx: &MoveContext<'a>) -> Option<MoveContext<'a>> {
+    ctx.unfrosted_speed.map(|move_speed| MoveContext {
+        move_speed,
+        unfrosted_speed: None,
+        ..*ctx
+    })
+}
+
+/// Whether the block under the player's middle (`getBlockStateOnLegacy`) is air at either end
+/// of the move.
+fn off_block(ctx: &MoveContext<'_>) -> bool {
+    [ctx.from, ctx.to].iter().any(|p| {
+        let c = cell([p[0], p[1] - 0.2, p[2]]);
+        ctx.blocks.info(ctx.world.block(c[0], c[1], c[2])).is_air
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -632,11 +664,12 @@ fn is_free(sc: &mut Scene<'_>, b: Aabb) -> bool {
     !sc.colliding(b) && !Scene::cells(&b).any(|c| sc.ctx.blocks.info(sc.state(c)).fluid.is_some())
 }
 
-/// `SlimeBlock`/`BedBlock.updateEntityMovementAfterFallOn` bounce factors (players are `LivingEntity`).
+/// `SlimeBlock`/`BedBlock.updateEntityMovementAfterFallOn` bounce factors (players are
+/// `LivingEntity`). Shelf mushrooms (26.3) bounce "similar to beds".
 fn fall_on_bounce(block: &str) -> Option<f64> {
     if block == "minecraft:slime_block" {
         Some(1.0)
-    } else if block.ends_with("_bed") {
+    } else if block.ends_with("_bed") || block == "minecraft:shelf_mushroom" {
         Some(0.66_f32 as f64)
     } else {
         None
@@ -1867,6 +1900,14 @@ pub fn predict(
     let mut sc = Scene::new(*ctx, &[], false, std::mem::take(&mut scratch.boxes));
     let buf = &mut scratch.starts;
     search_likely(&mut sc, state, state.last_choice, &mut best, buf);
+    if !best.matched()
+        && let Some(ctx) = warm(ctx).filter(|c| state.off_block > 0 || off_block(c))
+    {
+        // The keys are as good as known; only the speed is not.
+        let frosted = std::mem::replace(&mut sc.ctx, ctx);
+        search_likely(&mut sc, state, state.last_choice, &mut best, buf);
+        sc.ctx = frosted;
+    }
 
     let wide = Wide {
         velocities: Velocities::Confirmed,
@@ -2123,7 +2164,8 @@ fn unexplained<'a>(
         }
     }
     if ctx.using_item {
-        let accel = ctx.move_speed * SPRINT_SPEED * ITEM_USE_SPEED_MULTIPLIER * 1.1;
+        let accel =
+            ctx.unfrosted_speed.unwrap_or(ctx.move_speed) * SPRINT_SPEED * ITEM_USE_SPEED_MULTIPLIER * 1.1;
         result.max_slowed_horiz = state.hyps().map(|h| speed(h.vel)).fold(0.0, f64::max) + accel;
     }
     sc.into_buffer()
@@ -2210,6 +2252,13 @@ fn finish_tick(state: &mut PlayerPredictState, ctx: &MoveContext<'_>) {
     state.prev_rot = Some((ctx.yaw, ctx.pitch));
     state.unslowed = (state.unslowed - 0.25).max(0.0);
     state.forgiven = (state.forgiven - 0.0002).max(0.0);
+    if ctx.unfrosted_speed.is_some() || state.off_block > 0 {
+        state.off_block = if off_block(ctx) {
+            2
+        } else {
+            state.off_block.saturating_sub(1)
+        };
+    }
 }
 
 #[cfg(test)]
@@ -2297,6 +2346,7 @@ mod tests {
             sneaking_speed: 0.3,
             nearby_mobs: 0,
             move_speed: 0.1,
+            unfrosted_speed: None,
             jump_boost_amp: None,
             speed_amp: None,
             slowness_amp: None,

@@ -212,6 +212,38 @@
     {
       "ko": "삼지창",
       "en": "Trident"
+    },
+    {
+      "ko": "얼음 동굴",
+      "en": "Ice Cave"
+    },
+    {
+      "ko": "단풍 숲",
+      "en": "Autumn Forest"
+    },
+    {
+      "ko": "유황 온천",
+      "en": "Sulfur Springs"
+    },
+    {
+      "ko": "간헐천",
+      "en": "Geyser"
+    },
+    {
+      "ko": "거실",
+      "en": "Living Room"
+    },
+    {
+      "ko": "이글루 마을",
+      "en": "Igloo Village"
+    },
+    {
+      "ko": "얼음 궁전",
+      "en": "Ice Palace"
+    },
+    {
+      "ko": "광물 동굴",
+      "en": "Mineral Cave"
     }
   ],
   "teams": [
@@ -418,6 +450,38 @@
     {
       "ko": "브리즈",
       "en": "Breeze"
+    },
+    {
+      "ko": "얼음 동굴",
+      "en": "Ice Cave"
+    },
+    {
+      "ko": "단풍 숲",
+      "en": "Autumn Forest"
+    },
+    {
+      "ko": "유황 온천",
+      "en": "Sulfur Springs"
+    },
+    {
+      "ko": "간헐천",
+      "en": "Geyser"
+    },
+    {
+      "ko": "거실",
+      "en": "Living Room"
+    },
+    {
+      "ko": "이글루 마을",
+      "en": "Igloo Village"
+    },
+    {
+      "ko": "얼음 궁전",
+      "en": "Ice Palace"
+    },
+    {
+      "ko": "광물 동굴",
+      "en": "Mineral Cave"
     }
   ],
   "gtb": {
@@ -593,6 +657,18 @@
       {
         "ko": "대나무",
         "en": "Bamboo"
+      },
+      {
+        "ko": "고드름",
+        "en": "Icicle"
+      },
+      {
+        "ko": "쿠션",
+        "en": "Cushion"
+      },
+      {
+        "ko": "단풍",
+        "en": "Autumn"
       }
     ],
     "medium": [
@@ -723,6 +799,18 @@
       {
         "ko": "피뢰침",
         "en": "Lightning Rod"
+      },
+      {
+        "ko": "얼음 동굴",
+        "en": "Ice Cave"
+      },
+      {
+        "ko": "간헐천",
+        "en": "Geyser"
+      },
+      {
+        "ko": "이글루",
+        "en": "Igloo"
       }
     ],
     "hard": [
@@ -837,6 +925,14 @@
       {
         "ko": "고대 도시",
         "en": "Ancient City"
+      },
+      {
+        "ko": "유황 온천",
+        "en": "Sulfur Springs"
+      },
+      {
+        "ko": "얼음 궁전",
+        "en": "Ice Palace"
       }
     ]
   },

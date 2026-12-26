@@ -99,7 +99,7 @@ properties. A new block takes its shape from a sibling and its material from its
 | freezing potions 0:45 and 1:30 | craftmc.net |
 | sounds of the new blocks and of ice, packed ice, blue ice | 26.4 `block_sound_set` files |
 | rabbit 0.49×0.6 | PrismarineJS 26.1 |
-| straw bed and shelf mushroom boxes | block models; shelf mushroom assumed breakable at once and without collision |
+| straw bed and shelf mushroom boxes | block models; shelf mushroom assumed breakable at once and as solid as it looks (it bounces like a bed) |
 | ice crystal without collision | it is not in `#blocks_motion` |
 | map colours of all new blocks, colour of the freezing effect, cushion size, sulfur cube = slime, ice ball = snowball | **guess** |
 
@@ -117,6 +117,12 @@ and `tags/{block,item,entity_type,damage_type,enchantment,worldgen/biome}`. `PAC
 26.2 and 26.3 changed the format of predicates, loot functions and conditions;
 `mc_data::datapack` rewrites the files to the older spelling when they are loaded.
 Blast furnace and smoker recipes hold the furnace time since 26.3 (`recipes.rs` halves it).
+
+## vanilla-26.4.1/names_ko.json
+
+Korean names of the 376 items 1.20.4 lacks, sent along with ViaBackwards substitutes. Written by
+`tools/data26/names_ko.py`: 227 from the 26.4.1 language file, the 149 it has not translated yet
+(26.3 and 26.4) are ours.
 
 ## vanilla-26.4.1/extracted/
 

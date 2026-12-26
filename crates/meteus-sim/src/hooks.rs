@@ -538,6 +538,15 @@ pub struct EntityInteract {
     pub cancelled: bool,
 }
 
+/// A player lays a cushion on a block (cushions are entities, `BlockPlace` does not cover
+/// them). `pos` is the block space it fills.
+#[derive(Clone, Debug)]
+pub struct CushionPlace {
+    pub player: Uuid,
+    pub pos: BlockPos,
+    pub cancelled: bool,
+}
+
 events! {
     join: PlayerJoin;
     leave: PlayerLeave;
@@ -578,6 +587,7 @@ events! {
     firework_explode: FireworkExplode cancel cancelled;
     entity_break_block: EntityBreakBlock cancel cancelled;
     entity_interact: EntityInteract cancel cancelled;
+    cushion_place: CushionPlace cancel cancelled;
     tick: Tick;
 }
 

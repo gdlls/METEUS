@@ -137,6 +137,8 @@ pub struct BbSettings {
     pub particle_refresh_ticks: i32,
     #[serde(rename = "mobsPerPlot")]
     pub mobs_per_plot: usize,
+    #[serde(default = "cushions_per_plot", rename = "cushionsPerPlot")]
+    pub cushions_per_plot: usize,
     #[serde(default, rename = "buildTimeNotices")]
     pub build_time_notices: Vec<i32>,
     #[serde(default, rename = "guessingPoints")]
@@ -147,6 +149,10 @@ pub struct BbSettings {
     pub blacklisted_floors: Vec<String>,
     #[serde(default, rename = "commandsAllowedInGame")]
     pub commands_allowed_in_game: Vec<String>,
+}
+
+fn cushions_per_plot() -> usize {
+    40
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +182,15 @@ pub struct HeadMenu {
     pub heads: Vec<HeadDef>,
 }
 
+/// A page of blocks and items to pick up: old clients have no button for them in their
+/// creative inventory.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PalettePage {
+    pub name: String,
+    pub icon: String,
+    pub items: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoteItemDef {
     pub points: i32,
@@ -187,6 +202,8 @@ pub struct VoteItemDef {
 pub struct BbOptions {
     pub biomes: Vec<BiomeOption>,
     pub particles: Vec<ParticleOption>,
+    #[serde(default)]
+    pub palette: Vec<PalettePage>,
     pub heads: Vec<HeadMenu>,
     pub votes: Vec<VoteItemDef>,
 }

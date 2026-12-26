@@ -389,6 +389,8 @@ pub struct ItemProtocol {
     max_stack_sizes: Vec<i32>,
     items_back: HashMap<i32, ItemId>,
     item_names: Vec<String>,
+    /// Korean names of the items 1.20.4 does not have.
+    korean_names: HashMap<String, String>,
     comp_ids: HashMap<CompKind, i32>,
     comp_back: HashMap<i32, CompKind>,
     /// `minecraft:tooltip_display` id where tooltips wrap long lines by default (26.4+).
@@ -415,7 +417,12 @@ impl ItemProtocol {
         let (items, is_fallback) = table
             .remap_to_with_fallbacks(data_dir, d, version.number())
             .map_err(|e| e.to_string())?;
-        Ok(Self::from_mapped(table, d, version, items, is_fallback))
+        let path = mc_data::reference_dir(data_dir).join("names_ko.json");
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(Self {
+            korean_names: serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?,
+            ..Self::from_mapped(table, d, version, items, is_fallback)
+        })
     }
 
     fn from_mapped(
@@ -457,6 +464,7 @@ impl ItemProtocol {
             item_names: (0..table.len())
                 .map(|id| table.info(ItemId(id as u16)).name.clone())
                 .collect(),
+            korean_names: HashMap::new(),
             comp_ids,
             comp_back,
             unsplit_tooltip: (version >= ProtocolVersion::V778)
@@ -504,15 +512,21 @@ impl ItemProtocol {
 
     // ------------------------------------------------------------ encoding
 
+    /// The Korean name of an item newer than 1.20.4.
+    pub fn new_item_name(&self, item: ItemId) -> Option<&str> {
+        let raw = self.item_names.get(item.0 as usize)?;
+        self.korean_names.get(raw).map(String::as_str)
+    }
+
+    /// Names an item this client can only show as another one.
     fn effective_stack<'a>(&self, s: &'a ItemStack) -> std::borrow::Cow<'a, ItemStack> {
-        let fb = self.is_fallback.get(s.item.0 as usize).copied().unwrap_or(false);
-        if fb
+        let fallback = self.is_fallback.get(s.item.0 as usize).copied().unwrap_or(false);
+        if fallback
             && s.get(CompKind::CustomName).is_none()
             && s.get(CompKind::ItemName).is_none()
-            && let Some(raw_name) = self.item_names.get(s.item.0 as usize)
+            && let Some(name) = self.new_item_name(s.item)
         {
-            let title = fallback_display_name(raw_name);
-            return std::borrow::Cow::Owned(s.clone().with(Comp::ItemName(Component::text(title))));
+            return std::borrow::Cow::Owned(s.clone().with(Comp::ItemName(Component::text(name))));
         }
         std::borrow::Cow::Borrowed(s)
     }
@@ -839,21 +853,6 @@ impl ItemProtocol {
             .find(|(_, v)| **v == id)
             .map(|(k, _)| k.as_str())
     }
-}
-
-fn fallback_display_name(raw_name: &str) -> String {
-    let bare = raw_name.strip_prefix("minecraft:").unwrap_or(raw_name);
-    bare.split('_')
-        .filter(|w| !w.is_empty())
-        .map(|w| {
-            let mut chars = w.chars();
-            match chars.next() {
-                None => String::new(),
-                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// `DyeColor` enum ids (`white` = 0 .. `black` = 15).
@@ -1450,6 +1449,17 @@ mod tests {
         assert!(!w_spear_773.data.is_empty());
 
         let eff = ip773.effective_stack(&spear);
+        assert_eq!(
+            eff.get(CompKind::ItemName),
+            Some(&Comp::ItemName(Component::text("다이아몬드 창"))),
+            "a substitute carries the Korean name of the real item"
+        );
+        // Every substitute has one.
+        for (k, name) in ip765.item_names.iter().enumerate() {
+            if ip765.is_fallback[k] {
+                assert!(ip765.korean_names.contains_key(name), "{name}");
+            }
+        }
         let added = eff
             .components()
             .iter()

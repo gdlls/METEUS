@@ -1,6 +1,7 @@
 //! Serde content definitions for `content/skywars/`.
 
 use mc_data::items::ItemTable;
+use mc_text::{Component, Named};
 use meteus_sim::item::{Comp, ItemStack};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -22,6 +23,11 @@ pub struct SwSettings {
     pub snowball_damage: f32,
     #[serde(rename = "eggDamage")]
     pub egg_damage: f32,
+    #[serde(default)]
+    pub frost: SwFrost,
+    /// "한파": one snowfall per match at most, with ice balls for everyone alive.
+    #[serde(default, rename = "frostEvent")]
+    pub frost_event: Option<SwFrostEvent>,
     #[serde(rename = "timeAfterMatch")]
     pub time_after_match: i32,
     #[serde(rename = "showHealth")]
@@ -50,6 +56,35 @@ pub struct SwSettings {
     pub team_cage_material: String,
     #[serde(default, rename = "commandsAllowedInGame")]
     pub commands_allowed_in_game: Vec<String>,
+}
+
+/// The ice of 26.4 in this game.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SwFrost {
+    pub ice_ball_damage: f32,
+    pub ice_ball_freeze_seconds: i32,
+    pub brittle_ice_crack_ticks: u64,
+}
+
+impl Default for SwFrost {
+    fn default() -> Self {
+        Self {
+            ice_ball_damage: 2.0,
+            ice_ball_freeze_seconds: 3,
+            brittle_ice_crack_ticks: 10,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SwFrostEvent {
+    pub chance: i32,
+    pub min_start: i32,
+    pub max_start: i32,
+    pub snow_seconds: i32,
+    pub items: Vec<SwItemDef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +150,11 @@ pub struct SwItemDef {
     pub potion: Option<String>,
     #[serde(default)]
     pub uses: Option<i32>,
+    /// Name and description of items that older clients show as something else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lore: Vec<String>,
 }
 
 impl SwItemDef {
@@ -150,6 +190,13 @@ impl SwItemDef {
             if max_d > 0 && uses > 0 && uses < max_d {
                 stack = stack.with(Comp::Damage(max_d - uses));
             }
+        }
+        if let Some(name) = &self.name {
+            stack = stack.with(Comp::ItemName(Component::text(name.as_str())));
+        }
+        if !self.lore.is_empty() {
+            let line = |l: &String| Component::text(l.as_str()).color(Named::Gray).italic(false);
+            stack = stack.with(Comp::Lore(self.lore.iter().map(line).collect()));
         }
         stack
     }

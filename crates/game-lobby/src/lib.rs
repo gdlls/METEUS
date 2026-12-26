@@ -251,6 +251,7 @@ pub fn init_default(inst: &mut Instance) {
             }
             update_labels(inst, &mut state, true);
             inst.insert_resource(state);
+            meteus_hub::decor::furnish(inst, &world);
         }
         Err(e) => tracing::error!("failed to initialize LobbyState from {}: {e}", dir.display()),
     }
@@ -3438,6 +3439,80 @@ mod tests {
             });
             assert!(below, "{name}: the spawn stands on something");
             assert!(state.holograms.count() >= state.npcs.all().len() + state.config.boards.len());
+        }
+    }
+
+    #[test]
+    fn every_lobby_has_cushions_on_the_ground_away_from_npcs_and_a_season() {
+        for name in [
+            "lobby-1",
+            "skywars-lobby",
+            "bridge-lobby",
+            "tntrun-lobby",
+            "buildbattle-lobby",
+        ] {
+            let (mut inst, hub) = hub_instance_with(name, NETWORK, |s| {
+                s.install(meteus_hub::runtime::install);
+            });
+            let cushions: Vec<(i32, [f64; 3])> = inst.cushions().map(|c| (c.id, c.pos)).collect();
+            assert_eq!(cushions.len(), 8, "{name}");
+            assert!(inst.cushions().all(|c| c.fixed));
+            for (_, at) in &cushions {
+                let block = |dy: f64| {
+                    let p = BlockPos::new(
+                        at[0].floor() as i32,
+                        (at[1] + dy).floor() as i32,
+                        at[2].floor() as i32,
+                    );
+                    inst.block_table().info(inst.block(p))
+                };
+                assert!(block(-0.5).blocks_motion, "{name}: {at:?} floats");
+                assert!(
+                    block(0.5).is_air && block(1.5).is_air,
+                    "{name}: {at:?} is inside something"
+                );
+                for npc in inst.resource::<LobbyState>().unwrap().npcs.all() {
+                    let d = (npc.x - at[0]).hypot(npc.z - at[2]);
+                    assert!(d > 2.5, "{name}: {at:?} is in front of {}", npc.id);
+                }
+            }
+
+            // Right click sits down, on old and new clients alike; nobody takes one away.
+            use mc_proto::packets::split;
+            use mc_proto::{Direction, State};
+            for (n, version) in [ProtocolVersion::V765, ProtocolVersion::LATEST]
+                .into_iter()
+                .enumerate()
+            {
+                let u = Uuid::from_u128(0xCC0 + n as u128);
+                let mut rx = attach_player_version(&mut inst, u, &format!("Sit{n}"), version);
+                let (id, at) = cushions[n];
+                inst.teleport(u, [at[0], at[1], at[2] + 1.0], None);
+                assert!(inst.sit_down(u, id), "{name} {version:?}");
+                drain(&mut rx);
+                for _ in 0..21 {
+                    inst.tick();
+                }
+                assert_eq!(inst.seat_of(u), Some(id));
+                let particles = |rx: &mut UnboundedReceiver<OutMsg>| {
+                    drain(rx)
+                        .iter()
+                        .filter(|b| {
+                            split(b, version, State::Play, Direction::Clientbound)
+                                .is_ok_and(|(k, _)| k == PacketKind::PlayClientboundLevelParticles)
+                        })
+                        .count()
+                };
+                assert_eq!(particles(&mut rx), 1, "{name} {version:?}: the season");
+                if let Some(p) = hub.lock().profile_mut(u) {
+                    p.settings.particles = false;
+                }
+                for _ in 0..20 {
+                    inst.tick();
+                }
+                assert_eq!(particles(&mut rx), 0, "{name} {version:?}: particles are off");
+            }
+            assert_eq!(inst.cushions().count(), 8);
         }
     }
 

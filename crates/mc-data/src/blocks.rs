@@ -63,6 +63,9 @@ pub struct StateInfo {
     pub sturdy_rigid: u8,
     /// Index into [`BlockTable::sound_types`].
     pub sound: u16,
+    /// How far the position moves the shapes sideways at most (`max_horizontal_offset` of
+    /// dripstone, icicles, bamboo, ...), 0 = never.
+    pub shape_offset: f32,
 }
 
 /// A block sound group (`SoundType`).
@@ -206,6 +209,7 @@ impl BlockTable {
         let c_center = col("sturdy_faces_center")?;
         let c_rigid = col("sturdy_faces_rigid")?;
         let c_sound = col("sound")?;
+        let c_offset = col("offset")?;
         let sound_types: Vec<SoundType> = ex["sound_types"]
             .as_array()
             .into_iter()
@@ -315,6 +319,10 @@ impl BlockTable {
                         sturdy_center: g(c_center).as_u64().unwrap_or(0) as u8,
                         sturdy_rigid: g(c_rigid).as_u64().unwrap_or(0) as u8,
                         sound: g(c_sound).as_u64().unwrap_or(0) as u16,
+                        shape_offset: match g(c_offset).as_str() {
+                            Some("xz" | "xyz") => f32_of("max_horizontal_offset"),
+                            _ => 0.0,
+                        },
                     });
                 }
             }
@@ -353,6 +361,25 @@ impl BlockTable {
 
     pub fn info(&self, s: BlockState) -> &StateInfo {
         &self.states[s.0 as usize]
+    }
+
+    /// `BlockState.getOffset` (x, z): the sideways shift of the shapes of `s` at a position.
+    pub fn shape_shift(&self, s: BlockState, x: i32, z: i32) -> [f64; 2] {
+        let max = self.info(s).shape_offset;
+        if max == 0.0 {
+            return [0.0; 2];
+        }
+        // `Mth.getSeed(x, 0, z)`.
+        let l = i64::from(x.wrapping_mul(3_129_871)) ^ i64::from(z).wrapping_mul(116_129_781);
+        let seed = (l
+            .wrapping_mul(l)
+            .wrapping_mul(42_317_861)
+            .wrapping_add(l.wrapping_mul(11)))
+            >> 16;
+        [seed & 15, (seed >> 8) & 15].map(|n| {
+            let d = (f64::from(n as f32 / 15.0) - 0.5) * 0.5;
+            d.clamp(-f64::from(max), f64::from(max))
+        })
     }
 
     pub fn block_of(&self, s: BlockState) -> &BlockInfo {

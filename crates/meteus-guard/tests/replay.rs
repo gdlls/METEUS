@@ -58,11 +58,14 @@ struct Effects {
     jump: Option<u8>,
     slow_fall: bool,
     levitation: Option<u8>,
+    /// `ticksFrozen` in steps of 28.
+    frost: i32,
 }
 
 impl Effects {
     fn move_speed(&self) -> f64 {
-        0.1 * (1.0 + self.speed.map_or(0.0, |a| 0.2 * (a as f64 + 1.0)))
+        (0.1 + f64::from(-0.05_f32 * (self.frost as f32 / 140.0)))
+            * (1.0 + self.speed.map_or(0.0, |a| 0.2 * (a as f64 + 1.0)))
             * (1.0 - self.slowness.map_or(0.0, |a| 0.15 * (a as f64 + 1.0)))
     }
 }
@@ -132,6 +135,8 @@ enum Cheat {
     Step,
     NoFall,
     Jesus,
+    /// Freezes without getting slower.
+    Warm,
 }
 
 struct Client {
@@ -170,8 +175,9 @@ fn boxes(world: &World, area: Bx) -> Vec<(Bx, [i32; 3])> {
         for y in area[1].floor() as i32 - 2..=area[4].floor() as i32 + 1 {
             for z in area[2].floor() as i32 - 1..=area[5].floor() as i32 + 1 {
                 let s = world.block(x, y, z);
+                let [sx, sz] = t.shape_shift(s, x, z);
                 for b in &t.shapes[t.info(s).collision as usize] {
-                    let o = [x as f64, y as f64, z as f64];
+                    let o = [x as f64 + sx, y as f64, z as f64 + sz];
                     out.push((std::array::from_fn(|k| b[k] + o[k % 3]), [x, y, z]));
                 }
             }
@@ -470,7 +476,14 @@ impl Client {
             self.push_others();
         }
         // Player.aiStep, after the movement
-        self.speed = self.effects.move_speed() * if self.sprinting { 1.0 + 0.3_f32 as f64 } else { 1.0 };
+        // `tryAddFrost`: only above a block.
+        let mut effects = self.effects;
+        if self.block(self.pos[0], self.pos[1] - 0.2, self.pos[2]) == "minecraft:air"
+            || self.cheat == Cheat::Warm
+        {
+            effects.frost = 0;
+        }
+        self.speed = effects.move_speed() * if self.sprinting { 1.0 + 0.3_f32 as f64 } else { 1.0 };
         for o in &mut self.others {
             if o.3 > 0 {
                 for k in 0..3 {
@@ -991,6 +1004,8 @@ struct Net {
     rng: Rng,
     /// Random knockback, effects, block changes, teleports and freezes.
     events: bool,
+    /// Everyone freezes and thaws again and again.
+    cold: bool,
 }
 
 impl Net {
@@ -1009,6 +1024,7 @@ impl Net {
             hits: (0, 0),
             rng: Rng::new(seed ^ 0xABCD),
             events: false,
+            cold: false,
         }
     }
 
@@ -1122,6 +1138,7 @@ impl Net {
                         jump: on(&mut r, 3),
                         slow_fall: r.chance(0.15),
                         levitation: if r.chance(0.1) { Some(1) } else { None },
+                        frost: e.frost,
                     };
                 }
                 if r.chance(0.003) {
@@ -1162,6 +1179,14 @@ impl Net {
                     self.peers[i].frozen_until = self.now + r.range(100.0, 1500.0);
                 }
                 self.rng = r;
+            }
+        }
+        if self.cold {
+            // 100 ticks of the effect, then warm for as long; steps like `Instance::show_frost`.
+            let t = self.ticks % 200;
+            let ticks = if t < 100 { t } else { (100 - (t - 100) * 2).max(0) };
+            for p in &mut self.peers {
+                p.server.effects.frost = ticks / 28 * 28;
             }
         }
         for i in 0..self.peers.len() {
@@ -1347,6 +1372,7 @@ impl Net {
                     sneaking_speed: 0.3,
                     nearby_mobs: 0,
                     move_speed: e.move_speed(),
+                    unfrosted_speed: (e.frost > 0).then(|| Effects { frost: 0, ..e }.move_speed()),
                     jump_boost_amp: e.jump,
                     speed_amp: e.speed,
                     slowness_amp: e.slowness,
@@ -2003,4 +2029,58 @@ fn garbage_coordinates_are_refused_and_alerts_stay_bounded() {
     }
     let kept = net.guard.drain_alerts().len();
     assert!(kept <= 256, "{kept} alerts kept");
+}
+
+/// The arena with the cold blocks of 26.4 in it: brittle ice, packed ice bricks and icicles,
+/// whose shape is shifted by their position.
+fn cold_arena(seed: u64) -> World {
+    let mut w = arena(seed);
+    let mut r = Rng::new(seed ^ 0x99);
+    for k in 0..40 {
+        let (x, z) = (r.range(-22.0, 22.0) as i32, r.range(-22.0, 22.0) as i32);
+        match k % 4 {
+            0 => w.set_block(x, 64, z, block("icicle"), table()),
+            1 => w.set_block(x, 64, z, block("sulfur_spike"), table()),
+            2 => w.set_block(x, 63, z, block("brittle_ice"), table()),
+            _ => w.set_block(x, 64, z, block("packed_ice_brick_slab"), table()),
+        };
+    }
+    w
+}
+
+#[test]
+fn freezing_players_raise_nothing() {
+    let versions = VERSIONS
+        .into_iter()
+        .chain([V::V775, V::V776, V::V777, V::V778, V::V779]);
+    for (n, v) in versions.enumerate() {
+        for seed in 0..seeds().div_ceil(2) {
+            let seed = 20_000 + seed * 100 + n as u64;
+            let mut r = Rng::new(seed);
+            let mut net = Net::new(cold_arena(seed), seed);
+            net.events = seed % 200 >= 100;
+            net.cold = true;
+            let delay = (r.range(0.0, 200.0), r.range(0.0, 80.0));
+            net.join(v, [0.5, 66.0, 0.5], delay, seed);
+            net.run(60_000.0);
+            net.assert_clean(&format!("{v:?} seed {seed} delay {delay:?}"));
+        }
+    }
+}
+
+#[test]
+fn walking_at_full_speed_while_freezing_is_caught() {
+    let walk = |t: i32| Keys {
+        f: if t / 60 % 2 == 0 { 1 } else { -1 },
+        ..Keys::default()
+    };
+    for (cheat, caught) in [(Cheat::None, false), (Cheat::Warm, true)] {
+        let mut net = Net::new(floor("stone"), 1);
+        net.cold = true;
+        let i = net.join(V::V779, [0.5, 64.0, 0.5], (30.0, 10.0), 1);
+        net.peers[i].client.cheat = cheat;
+        net.peers[i].script = Some(walk);
+        net.run(20_000.0);
+        assert_eq!(net.setbacks > 0, caught, "{cheat:?}: {} setbacks", net.setbacks);
+    }
 }

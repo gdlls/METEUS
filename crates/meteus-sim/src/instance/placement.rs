@@ -98,6 +98,15 @@ impl Dir {
     }
 }
 
+/// The property that counts the quarters of a `SegmentableBlock`.
+fn segment_property(st: &St) -> &'static str {
+    if st.has("flower_amount") {
+        "flower_amount"
+    } else {
+        "segment_amount"
+    }
+}
+
 pub(crate) fn off(p: BlockPos, d: Dir) -> BlockPos {
     let v = d.v();
     BlockPos::new(p.x + v[0], p.y + v[1], p.z + v[2])
@@ -319,6 +328,12 @@ impl Instance {
                 }
             }
             "CandleBlock" if !cx.sneaking && same_item && int("candles") < 4 => true,
+            // `SegmentableBlock`: petals, wildflowers and leaf litter fill up to four quarters.
+            "FlowerBedBlock" | "LeafLitterBlock"
+                if !cx.sneaking && same_item && int(segment_property(&st)) < 4 =>
+            {
+                true
+            }
             "SeaPickleBlock" if !cx.sneaking && same_item && int("pickles") < 4 => true,
             "TurtleEggBlock" if !cx.sneaking && same_item && int("eggs") < 4 => true,
             "VineBlock" | "GlowLichenBlock" | "MultifaceBlock" if same_item => {
@@ -444,6 +459,25 @@ impl Instance {
         }
         if has("RotatedPillarBlock") {
             st.set("axis", cx.face.axis());
+            return Some(st);
+        }
+        if has("PointedDripstoneBlock") {
+            return self.place_spike(cx, &mut st).then_some(st);
+        }
+        if has("FlowerBedBlock") || has("LeafLitterBlock") {
+            let old = self.st(here);
+            let key = segment_property(&st);
+            if old.name == st.name {
+                let n = old.get(key).and_then(|v| v.parse::<i32>().ok()).unwrap_or(1);
+                let mut more = old.clone();
+                more.set(key, (n + 1).min(4));
+                return Some(more);
+            }
+            st.set("facing", hdir.opposite().name());
+            return Some(st);
+        }
+        if has("AmethystClusterBlock") || (has("ShelfMushroomBlock") && cx.face.horizontal()) {
+            st.set("facing", cx.face.name());
             return Some(st);
         }
         if has("DoorBlock") {
@@ -1096,6 +1130,9 @@ impl Instance {
     pub(super) fn can_survive_st(&self, st: &St, pos: BlockPos) -> bool {
         let classes = self.class_of(&st.name);
         let has = |c: &str| classes.iter().any(|x| x == c);
+        if has("PointedDripstoneBlock") {
+            return self.spike_survives(st, pos);
+        }
         let below = self.block_at(off(pos, Dir::Down));
         let facing = st.get("facing").and_then(Dir::parse);
         let behind = |f: Dir| self.block_at(off(pos, f.opposite()));
@@ -1111,7 +1148,12 @@ impl Instance {
             let b = self.st(below);
             return b.name == st.name && b.get("half") == Some("lower");
         }
-        if has("WallTorchBlock") || has("LadderBlock") || has("BaseCoralWallFanBlock") {
+        if has("WallTorchBlock")
+            || has("LadderBlock")
+            || has("BaseCoralWallFanBlock")
+            || has("AmethystClusterBlock")
+            || has("ShelfMushroomBlock")
+        {
             return facing.is_some_and(|f| self.sturdy(behind(f), f));
         }
         if has("WallSignBlock") || has("WallBannerBlock") {
@@ -1255,6 +1297,17 @@ impl Instance {
         if has("MushroomBlock") {
             return self.in_tag(below, "minecraft:overrides_mushroom_light_requirement")
                 || self.sturdy(below, Dir::Up);
+        }
+        if has("LeafLitterBlock") {
+            return self.sturdy(below, Dir::Up);
+        }
+        if has("CactusFlowerBlock") {
+            let n = self.maps.blocks.block_of(below).name.as_str();
+            return n == "minecraft:cactus" || self.sturdy_center(below, Dir::Up);
+        }
+        if has("HangingMossBlock") {
+            let above = self.block_at(off(pos, Dir::Up));
+            return self.sturdy(above, Dir::Down) || self.st(above).name == st.name;
         }
         if has("DryVegetationBlock") || st.name == "minecraft:dead_bush" {
             return self.in_tag(below, "minecraft:supports_dry_vegetation");
@@ -1529,5 +1582,138 @@ mod tests {
             .placement_state(&plain, "minecraft:beehive")
             .expect("placeable");
         assert_eq!(st.get("honey_level"), Some("0"));
+    }
+}
+
+#[cfg(test)]
+mod new_blocks {
+    use super::super::containers::test_support::{context, instance};
+    use super::*;
+    use crate::item::ItemStack;
+    use std::collections::HashSet;
+
+    /// Item names of every block 1.20.4 did not have.
+    fn added() -> Vec<String> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let old = mc_data::VersionData::load(&root.join("data"), 765).unwrap();
+        let known: HashSet<&String> = old.static_ids["minecraft:item"].keys().collect();
+        let items = &context().globals.items;
+        (0..items.len() as u16)
+            .map(|i| items.info(mc_data::items::ItemId(i)))
+            .filter(|i| i.block.is_some() && !known.contains(&i.name))
+            .map(|i| i.name.clone())
+            .collect()
+    }
+
+    fn block(inst: &Instance, name: &str) -> BlockState {
+        inst.maps.blocks.state(&format!("minecraft:{name}"), &[]).unwrap()
+    }
+
+    /// Places `name` against `support` from `face`; the state that stands there afterwards.
+    fn place(inst: &mut Instance, name: &str, support: &str, face: Dir) -> Option<BlockState> {
+        let hit = BlockPos::new(0, 75, 0);
+        let s = block(inst, support);
+        inst.set_block(hit, s);
+        let cx = PlaceCx {
+            hit,
+            face,
+            click: [0.5, 75.5, 0.5],
+            item: ItemStack::new(inst.globals.items.get(name).unwrap(), 1),
+            yaw: 0.0,
+            pitch: if face == Dir::Down { -60.0 } else { 60.0 },
+            sneaking: false,
+            creative: true,
+            replace_clicked: false,
+        };
+        let b = inst.globals.items.info(cx.item.item).block.clone().unwrap();
+        let st = inst.placement_state(&cx, &b)?;
+        let state = inst.resolve(&st)?;
+        inst.set_block(cx.pos(), state);
+        Some(inst.block_at(cx.pos()))
+    }
+
+    #[test]
+    fn every_block_newer_than_1_20_4_can_be_placed() {
+        let names = added();
+        assert!(names.len() > 200, "{}", names.len());
+        let mut bad = Vec::new();
+        for name in &names {
+            let short = name.trim_start_matches("minecraft:");
+            let mut placed = false;
+            for support in ["grass_block", "stone", "cactus", "farmland"] {
+                for face in [Dir::Up, Dir::Down, Dir::North] {
+                    let mut inst = instance();
+                    if let Some(s) = place(&mut inst, short, support, face)
+                        && inst
+                            .maps
+                            .blocks
+                            .block_of(s)
+                            .name
+                            .contains(short.trim_end_matches("s"))
+                    {
+                        placed = true;
+                    }
+                }
+            }
+            if !placed {
+                bad.push(short.to_owned());
+            }
+        }
+        assert!(bad.is_empty(), "cannot be placed anywhere: {bad:?}");
+    }
+
+    #[test]
+    fn attached_and_segmented_blocks_follow_their_support() {
+        let support = BlockPos::new(0, 75, 0);
+        for (name, face, prop) in [
+            ("ice_crystal", Dir::North, Some(("facing", "north"))),
+            ("ice_crystal", Dir::Down, Some(("facing", "down"))),
+            ("shelf_mushroom", Dir::North, Some(("facing", "north"))),
+            ("pale_hanging_moss", Dir::Down, None),
+            ("leaf_litter", Dir::Up, None),
+            ("cactus_flower", Dir::Up, None),
+        ] {
+            let mut inst = instance();
+            let s = place(&mut inst, name, "stone", face).unwrap_or_else(|| panic!("{name}"));
+            if let Some((k, v)) = prop {
+                assert_eq!(inst.st(s).get(k), Some(v), "{name}");
+            }
+            inst.set_block(support, BlockState::AIR);
+            assert_eq!(
+                inst.block_at(off(support, face)),
+                BlockState::AIR,
+                "{name} stays in the air"
+            );
+        }
+        // The bed's two halves go together.
+        let mut inst = instance();
+        let foot = place(&mut inst, "straw_bed", "stone", Dir::Up).unwrap();
+        assert!(inst.is_class(foot, "BedBlock"));
+        // Four leaves of litter fit into one block.
+        let mut inst = instance();
+        for n in 1..=4 {
+            let hit = off(support, Dir::Up);
+            let s = if n == 1 {
+                place(&mut inst, "leaf_litter", "stone", Dir::Up).unwrap()
+            } else {
+                let cx = PlaceCx {
+                    hit,
+                    face: Dir::Up,
+                    click: [0.5, 76.0, 0.5],
+                    item: ItemStack::new(inst.globals.items.get("leaf_litter").unwrap(), 1),
+                    yaw: 0.0,
+                    pitch: 60.0,
+                    sneaking: false,
+                    creative: true,
+                    replace_clicked: true,
+                };
+                assert!(inst.can_be_replaced(inst.block_at(hit), &cx, true));
+                let st = inst.placement_state(&cx, "minecraft:leaf_litter").unwrap();
+                let s = inst.resolve(&st).unwrap();
+                inst.set_block(hit, s);
+                s
+            };
+            assert_eq!(inst.st(s).get("segment_amount"), Some(n.to_string().as_str()));
+        }
     }
 }

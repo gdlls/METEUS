@@ -46,7 +46,7 @@ mod tests {
     }
 
     #[test]
-    fn cosmetics_trails_pagination_reaches_all_41_items() {
+    fn cosmetics_trails_pagination_reaches_all_46_items() {
         let msgs = load_messages();
         let catalog =
             CosmeticCatalog::load_file(&content_dir().join("cosmetics.json")).expect("load cosmetics.json");
@@ -57,7 +57,7 @@ mod tests {
         );
 
         let trails = catalog.of(CosmeticCategory::Trail);
-        assert_eq!(trails.len(), 41, "expected 41 trails");
+        assert_eq!(trails.len(), 46, "expected 46 trails");
 
         let profile = PlayerProfile::new(Uuid::nil(), "Tester");
         let levels = HashMap::new();
@@ -75,7 +75,7 @@ mod tests {
 
         let page1 =
             CosmeticMenuPage::build(&catalog, CosmeticCategory::Trail, &profile, &levels, 0, 1, &msgs);
-        assert_eq!(page1.entries.len(), 13);
+        assert_eq!(page1.entries.len(), 18);
         assert!(
             page1
                 .nav_buttons

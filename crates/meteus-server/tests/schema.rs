@@ -448,6 +448,43 @@ fn rare_packets_fit_the_schema() {
         ));
         assert_eq!(sent["dialog"]["title"], "제목");
 
+        // Sitting down on a cushion; its colour (26.3+) and the frost of a freezing player.
+        let seat = SetPassengers {
+            vehicle: 7,
+            passengers: vec![3],
+        };
+        let sent = read(body(&seat, v));
+        assert_eq!(
+            (&sent["entityId"], &sent["passengers"][0]),
+            (&7.into(), &3.into())
+        );
+        let mut entries = vec![DataEntry {
+            index: 7,
+            serializer: 1,
+            value: DataValue::Int(140),
+        }];
+        if v.number() >= 777 {
+            entries.push(DataEntry {
+                index: 8,
+                serializer: mc_proto::entity_data::DYE_COLOR,
+                value: DataValue::Int(14),
+            });
+        }
+        let wanted = entries.len();
+        let sent = read(body(
+            &SetEntityData {
+                entity_id: 7,
+                entries,
+            },
+            v,
+        ));
+        let shown = sent["metadata"].as_array().unwrap();
+        assert_eq!(shown.len(), wanted, "{shown:?}");
+        assert_eq!(shown[0]["value"], 140);
+        if let Some(dye) = shown.get(1) {
+            assert_eq!(dye["value"], 14);
+        }
+
         let sync = EntityPositionSync {
             id: 7,
             pos: [1.0, 65.5, -3.0],

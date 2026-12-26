@@ -213,8 +213,9 @@ impl<'a> Scene<'a> {
             }
             _ => {}
         }
+        let shift = blocks.shape_shift(s, c[0], c[2]);
         for b in boxes {
-            let o = [c[0] as f64, c[1] as f64, c[2] as f64];
+            let o = [c[0] as f64 + shift[0], c[1] as f64, c[2] as f64 + shift[1]];
             let w = [
                 o[0] + b[0],
                 o[1] + b[1],

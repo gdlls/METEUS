@@ -123,6 +123,27 @@ impl Instance {
         }
     }
 
+    /// One burst that only `viewer` sees.
+    pub fn particles_for(&self, viewer: Uuid, burst: &ParticleBurst<'_>) {
+        let Some(i) = self.index(viewer) else { return };
+        let o = &self.players[i];
+        let v = o.carry.version;
+        if let Some(&particle_id) = self.globals.ids[&v].particles.get(burst.name)
+            && let Some(extra) = particle_options(burst.name, burst.color, v)
+        {
+            o.send(&LevelParticles {
+                override_limiter: false,
+                always_show: false,
+                pos: burst.pos,
+                offset: burst.offset,
+                max_speed: burst.speed,
+                count: burst.count,
+                particle_id,
+                extra,
+            });
+        }
+    }
+
     /// `World.playSound` in the players category, heard only by those who may see `source`.
     pub fn cosmetic_sound(
         &self,

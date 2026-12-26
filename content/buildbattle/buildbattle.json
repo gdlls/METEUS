@@ -31,6 +31,7 @@
   "maxParticles": 25,
   "particleRefreshTicks": 10,
   "mobsPerPlot": 20,
+  "cushionsPerPlot": 40,
   "buildTimeNotices": [
     300,
     240,

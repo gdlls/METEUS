@@ -13,6 +13,28 @@
   "quickDeathY": -10,
   "snowballDamage": 1,
   "eggDamage": 1,
+  "frost": {
+    "iceBallDamage": 2,
+    "iceBallFreezeSeconds": 3,
+    "brittleIceCrackTicks": 10
+  },
+  "frostEvent": {
+    "chance": 60,
+    "minStart": 90,
+    "maxStart": 200,
+    "snowSeconds": 20,
+    "items": [
+      {
+        "type": "ICE_BALL",
+        "amount": 4,
+        "name": "얼음 공",
+        "lore": [
+          "맞은 적을 밀어내고 3초 동안 얼립니다.",
+          "가죽 갑옷을 입으면 얼지 않습니다."
+        ]
+      }
+    ]
+  },
   "timeAfterMatch": 15,
   "showHealth": true,
   "coinsForWin": 5,

@@ -513,14 +513,15 @@ fn visit_block_boxes(
                 } else {
                     &t.shapes[info.collision as usize]
                 };
+                let [sx, sz] = t.shape_shift(s, x, z);
                 for b in boxes {
                     let bb = [
-                        x as f64 + b[0],
+                        x as f64 + sx + b[0],
                         y as f64 + b[1],
-                        z as f64 + b[2],
-                        x as f64 + b[3],
+                        z as f64 + sz + b[2],
+                        x as f64 + sx + b[3],
                         y as f64 + b[4],
-                        z as f64 + b[5],
+                        z as f64 + sz + b[5],
                     ];
                     if intersects(&bb, &area) && !visit(bb) {
                         return;

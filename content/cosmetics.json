@@ -381,6 +381,42 @@
       "particle": "SPLASH"
     },
     {
+      "id": "kill_frost",
+      "type": "kill_effect",
+      "name": "서리 폭발",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "ICE_CRYSTAL",
+      "particle": "FREEZING"
+    },
+    {
+      "id": "kill_poplar",
+      "type": "kill_effect",
+      "name": "단풍 폭풍",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "RED_POPLAR_LEAVES",
+      "particle": "RED_POPLAR_LEAVES",
+      "particles": [
+        "RED_POPLAR_LEAVES",
+        "ORANGE_POPLAR_LEAVES",
+        "YELLOW_POPLAR_LEAVES"
+      ]
+    },
+    {
+      "id": "kill_sulfur",
+      "type": "kill_effect",
+      "name": "유황 가스",
+      "price": 1700,
+      "rank": "DEFAULT",
+      "icon": "POTENT_SULFUR",
+      "particle": "NOXIOUS_GAS",
+      "particles": [
+        "NOXIOUS_GAS",
+        "SULFUR_CUBE_GOO"
+      ]
+    },
+    {
       "id": "death_tombstone",
       "type": "death_effect",
       "name": "묘비",
@@ -568,6 +604,24 @@
       "rank": "DEFAULT",
       "icon": "TOTEM_OF_UNDYING",
       "particle": "TOTEM_OF_UNDYING"
+    },
+    {
+      "id": "death_brittle_ice",
+      "type": "death_effect",
+      "name": "살얼음",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "BRITTLE_ICE",
+      "particle": "FREEZING"
+    },
+    {
+      "id": "death_poplar",
+      "type": "death_effect",
+      "name": "낙엽",
+      "price": 500,
+      "rank": "DEFAULT",
+      "icon": "YELLOW_POPLAR_LEAVES",
+      "particle": "YELLOW_POPLAR_LEAVES"
     },
     {
       "id": "win_fireworks",
@@ -884,6 +938,42 @@
       }
     },
     {
+      "id": "cage_packed_ice_bricks",
+      "type": "glass_color",
+      "name": "얼음 벽돌",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "PACKED_ICE_BRICKS",
+      "block": "PACKED_ICE_BRICKS"
+    },
+    {
+      "id": "cage_cinnabar",
+      "type": "glass_color",
+      "name": "진사 벽돌",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "CINNABAR_BRICKS",
+      "block": "CINNABAR_BRICKS"
+    },
+    {
+      "id": "cage_sulfur",
+      "type": "glass_color",
+      "name": "유황 벽돌",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "SULFUR_BRICKS",
+      "block": "SULFUR_BRICKS"
+    },
+    {
+      "id": "cage_poplar",
+      "type": "glass_color",
+      "name": "포플러나무 판자",
+      "price": 500,
+      "rank": "DEFAULT",
+      "icon": "POPLAR_PLANKS",
+      "block": "POPLAR_PLANKS"
+    },
+    {
       "id": "sw_kill_sound_pigdeath",
       "type": "kill_sound",
       "name": "돼지 비명",
@@ -1184,6 +1274,28 @@
       }
     },
     {
+      "id": "kill_sound_ice",
+      "type": "kill_sound",
+      "name": "얼음 깨지는 소리",
+      "price": 500,
+      "rank": "DEFAULT",
+      "icon": "ICE_CRYSTAL",
+      "sound": "block.ice_crystal.break",
+      "volume": 1,
+      "pitch": 1
+    },
+    {
+      "id": "kill_sound_sulfur_cube",
+      "type": "kill_sound",
+      "name": "유황 큐브",
+      "price": 500,
+      "rank": "DEFAULT",
+      "icon": "SULFUR_CUBE_SPAWN_EGG",
+      "sound": "entity.sulfur_cube.bounce",
+      "volume": 1,
+      "pitch": 1
+    },
+    {
       "id": "sw_win_sound_thunder",
       "type": "win_sound",
       "name": "천둥 번개",
@@ -1469,6 +1581,17 @@
       }
     },
     {
+      "id": "win_sound_trumpet",
+      "type": "win_sound",
+      "name": "나팔",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "NOTE_BLOCK",
+      "sound": "block.note_block.trumpet",
+      "volume": 1,
+      "pitch": 1
+    },
+    {
       "id": "sw_trail_water",
       "type": "trail",
       "name": "스카이워즈 물",
@@ -1737,6 +1860,56 @@
       }
     },
     {
+      "id": "trail_frost",
+      "type": "trail",
+      "name": "서리",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "ICE_BALL",
+      "particle": "FREEZING"
+    },
+    {
+      "id": "trail_poplar",
+      "type": "trail",
+      "name": "단풍잎",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "ORANGE_POPLAR_LEAVES",
+      "particle": "ORANGE_POPLAR_LEAVES",
+      "particles": [
+        "RED_POPLAR_LEAVES",
+        "ORANGE_POPLAR_LEAVES",
+        "YELLOW_POPLAR_LEAVES"
+      ]
+    },
+    {
+      "id": "trail_firefly",
+      "type": "trail",
+      "name": "반딧불이",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "FIREFLY_BUSH",
+      "particle": "FIREFLY"
+    },
+    {
+      "id": "trail_sulfur",
+      "type": "trail",
+      "name": "유황 방울",
+      "price": 500,
+      "rank": "DEFAULT",
+      "icon": "SULFUR_SPIKE",
+      "particle": "SULFUR_CUBE_GOO"
+    },
+    {
+      "id": "trail_copper_flame",
+      "type": "trail",
+      "name": "구리 불꽃",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "COPPER_TORCH",
+      "particle": "COPPER_FIRE_FLAME"
+    },
+    {
       "id": "sw_projectile_trail_water",
       "type": "projectile_trail",
       "name": "물",
@@ -1996,6 +2169,24 @@
         "game": "skywars",
         "level": 98
       }
+    },
+    {
+      "id": "projectile_trail_frost",
+      "type": "projectile_trail",
+      "name": "서리",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "ICE_BALL",
+      "particle": "FREEZING"
+    },
+    {
+      "id": "projectile_trail_poplar",
+      "type": "projectile_trail",
+      "name": "단풍잎",
+      "price": 1000,
+      "rank": "DEFAULT",
+      "icon": "ORANGE_POPLAR_LEAVES",
+      "particle": "ORANGE_POPLAR_LEAVES"
     },
     {
       "id": "sw_taunt_playwithfire",

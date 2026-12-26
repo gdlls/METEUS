@@ -1,4 +1,193 @@
 {
+ "types": {
+  "entityMetadataEntry": [
+   "container",
+   [
+    {
+     "name": "key",
+     "type": "u8"
+    },
+    {
+     "name": "type",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "byte",
+        "1": "int",
+        "2": "long",
+        "3": "float",
+        "4": "string",
+        "5": "component",
+        "6": "optional_component",
+        "7": "item_stack",
+        "8": "boolean",
+        "9": "rotations",
+        "10": "block_pos",
+        "11": "optional_block_pos",
+        "12": "direction",
+        "13": "optional_uuid",
+        "14": "block_state",
+        "15": "optional_block_state",
+        "16": "particle",
+        "17": "particles",
+        "18": "villager_data",
+        "19": "optional_unsigned_int",
+        "20": "pose",
+        "21": "cat_variant",
+        "22": "cat_sound_variant",
+        "23": "cow_variant",
+        "24": "cow_sound_variant",
+        "25": "wolf_variant",
+        "26": "wolf_sound_variant",
+        "27": "frog_variant",
+        "28": "pig_variant",
+        "29": "pig_sound_variant",
+        "30": "chicken_variant",
+        "31": "chicken_sound_variant",
+        "32": "zombie_nautilus_variant",
+        "33": "optional_global_pos",
+        "34": "painting_variant",
+        "35": "sniffer_state",
+        "36": "armadillo_state",
+        "37": "copper_golem_state",
+        "38": "weathering_copper_golem_state",
+        "39": "vector3",
+        "40": "quaternion",
+        "41": "resolvable_profile",
+        "42": "humanoid_arm",
+        "43": "dye_color"
+       }
+      }
+     ]
+    },
+    {
+     "name": "value",
+     "type": [
+      "switch",
+      {
+       "compareTo": "type",
+       "fields": {
+        "byte": "i8",
+        "int": "varint",
+        "long": "varlong",
+        "float": "f32",
+        "string": "string",
+        "component": "anonymousNbt",
+        "optional_component": [
+         "option",
+         "anonymousNbt"
+        ],
+        "item_stack": "Slot",
+        "boolean": "bool",
+        "rotations": [
+         "container",
+         [
+          {
+           "name": "pitch",
+           "type": "f32"
+          },
+          {
+           "name": "yaw",
+           "type": "f32"
+          },
+          {
+           "name": "roll",
+           "type": "f32"
+          }
+         ]
+        ],
+        "block_pos": "position",
+        "optional_block_pos": [
+         "option",
+         "position"
+        ],
+        "direction": "varint",
+        "optional_uuid": [
+         "option",
+         "UUID"
+        ],
+        "block_state": "varint",
+        "optional_block_state": "optvarint",
+        "particle": "Particle",
+        "particles": [
+         "array",
+         {
+          "countType": "varint",
+          "type": "Particle"
+         }
+        ],
+        "villager_data": [
+         "container",
+         [
+          {
+           "name": "villagerType",
+           "type": "varint"
+          },
+          {
+           "name": "villagerProfession",
+           "type": "varint"
+          },
+          {
+           "name": "level",
+           "type": "varint"
+          }
+         ]
+        ],
+        "optional_unsigned_int": "optvarint",
+        "pose": "varint",
+        "cat_variant": "varint",
+        "cat_sound_variant": "varint",
+        "cow_variant": "varint",
+        "cow_sound_variant": "varint",
+        "wolf_variant": "varint",
+        "wolf_sound_variant": "varint",
+        "frog_variant": "varint",
+        "pig_variant": "varint",
+        "pig_sound_variant": "varint",
+        "chicken_variant": "varint",
+        "chicken_sound_variant": "varint",
+        "zombie_nautilus_variant": "varint",
+        "optional_global_pos": [
+         "option",
+         "GlobalPos"
+        ],
+        "painting_variant": [
+         "registryEntryHolder",
+         {
+          "baseName": "variantId",
+          "otherwise": {
+           "name": "variantData",
+           "type": "EntityMetadataPaintingVariant"
+          }
+         }
+        ],
+        "sniffer_state": "varint",
+        "armadillo_state": "varint",
+        "copper_golem_state": "varint",
+        "weathering_copper_golem_state": "varint",
+        "vector3": "vec3f",
+        "quaternion": "vec4f",
+        "resolvable_profile": "ResolvableProfile",
+        "humanoid_arm": [
+         "mapper",
+         {
+          "type": "varint",
+          "mappings": {
+           "0": "left",
+           "1": "right"
+          }
+         }
+        ],
+        "dye_color": "varint"
+       }
+      }
+     ]
+    }
+   ]
+  ]
+ },
  "play": {
   "SpawnInfo": [
    "container",

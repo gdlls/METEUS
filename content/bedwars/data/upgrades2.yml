@@ -156,6 +156,7 @@ category-traps:
   - base-trap-2,11
   - base-trap-3,12
   - base-trap-4,13
+  - base-trap-5,14
   - separator-back,31
 separator-glass:
   on-click: ''
@@ -220,6 +221,14 @@ base-trap-4:
     enchanted: false
   receive:
   - 'player-effect: MINING_FATIGUE,1,15,enemy'
+base-trap-5:
+  display-item:
+    material: ICICLE
+    data: 0
+    amount: 1
+    enchanted: false
+  receive:
+  - 'player-effect: FREEZING,0,12,enemy'
 separator-back:
   on-click:
     player:
