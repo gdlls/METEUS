@@ -133,6 +133,14 @@ fn main() -> std::io::Result<()> {
                 }
             }
             "--no-console" => ops.console = false,
+            "--help" | "-h" => {
+                println!(
+                    "usage: meteus [--bind ADDR] [--offline] [--data DIR] [--profile dev|lobby|full]\n\
+                     \x20             [--guard enforce|log|off] [--drain-grace SECS] [--metrics-interval SECS]\n\
+                     \x20             [--no-console]\n       meteus content check [--content DIR]"
+                );
+                return Ok(());
+            }
             other => cli_error(format!("unknown argument {other}")),
         }
     }

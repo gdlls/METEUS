@@ -19,9 +19,9 @@ METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaB
 
 | 계층 | 크레이트 | 역할 |
 |---|---|---|
-| L0 | `mc-types`, `mc-nbt` | 좌표·AABB·Identifier·Java LCG/Xoroshiro 난수·`Mth` 사인표·반복형 NBT 코덱/SNBT |
+| L0 | `mc-types`, `mc-nbt` | 좌표·AABB·Identifier·Java LCG 난수·`Mth` 사인표·반복형 NBT 코덱/SNBT |
 | L1 | `mc-data`, `mc-text` | 1.21.11 추출 표·엔티티/블록/아이템/인챈트·ViaBackwards(`765..=773`) 체인 매퍼 / Text Component·MiniMessage TOML·PlayerHead·버전별 인코딩 |
-| L2 | `mc-proto`, `mc-world`, `meteus-runtime` | `765..=774` 패킷 코덱·프레임·AES-CFB8·libdeflate / 섹션·팔레트·CoW 템플릿·증분 조명·Slime v13/Anvil/Schem v3 / EDF 스케줄러·워치독·메트릭 스냅샷 |
+| L2 | `mc-proto`, `mc-world`, `meteus-runtime` | `765..=774` 패킷 코덱·프레임·AES-CFB8·libdeflate / 섹션·팔레트·CoW 템플릿·조명 계산·Slime v13/Anvil/Schem v3 / EDF 스케줄러·워치독·메트릭 스냅샷 |
 | L3 | `meteus-net`, `vanilla-combat`, `vanilla-loot` | TCP 리스너·Mojang 인증·세션 송수신함·방송 프레임 캐시 / 근접·원거리·폭발 계산 / 루트 테이블 |
 | L4 | `meteus-sim` | 인스턴스·월드·세대형 엔티티 저장소·청크 추적기·쌍별 가시성·인벤토리/메뉴·스코어보드/보스바/탭·`ClientMirror`·`SimProfile`·훅 레지스트리·충돌·이동 물리(`physics`)·안티치트 이음매(`Guard`) |
 | L5 | `meteus-guard`, `platform-db`, `vanilla-*` | Grim 대체 예측/전투/패킷 안티치트(`LogOnly`/`Enforce`) / PostgreSQL 풀·마이그레이션·지갑·스풀 / 바닐라 규칙 크레이트 |

@@ -29,7 +29,7 @@ Rust 재작성(계획: v7, "쓰는 것만, 쓰는 건 전부")의 구현·시험
 | PvP | `lobby.schem`, `POT.schem`(플러그인 리소스), `meteus_ffa`(코드 생성), UHC 고정 시드 월드 | — |
 | **합계** | 슬라임 76개(8.9 MB) + 스키매틱 2 + UHC | |
 
-- 스캔기의 자동 판정은 84개로 나오지만 8개는 거짓 참조다: `pvp_lobby`·`pvp_kit_arena`(`content/pvp/pvp.json` 이 가리키는 월드. 이 파일은 원본 Java 설정의 **참조용**이며 Rust 런타임은 읽지 않는다. 값은 코드 상수와 일치한다 — `hubSpawn`=`game-pvp::lobby::HUB_SPAWN`/`HUB_YAW`, `ffaSpawn`=`game-pvp::lib` 의 `pvp_kit_arena` 스폰(311.5, 65.0, 497.5), `voidY`=-10.0=`game-pvp::pot::VOID_Y`, `combatTagSeconds`=5=`game-pvp::uhc::COMBAT_TAG_TICKS`), `pvplobby`·`tntlobby`(무한 파쿠르 영역 2개가 부르는 안 불러지는 월드 — 버그 목록에 있음), `tnt1`·`tnt2`(아레나 id와 이름이 같은 다른 월드), `pernicious`·`lighthouse2v2`(문구·다른 문맥). Rust 콘텐츠에는 위 표의 76개만 넣는다.
+- 스캔기의 자동 판정은 84개로 나오지만 8개는 거짓 참조다: `pvp_lobby`·`pvp_kit_arena`(`content/pvp/pvp.json` 이 가리키는 월드. `game-pvp`가 시작할 때 읽으며, 파일이 없을 때 쓰는 코드 기본값과 일치한다 — `hubSpawn`=`game-pvp::lobby::HUB_SPAWN`/`HUB_YAW`, `ffaSpawn`=`game-pvp::lib` 의 `pvp_kit_arena` 스폰(311.5, 65.0, 497.5), `voidY`=-10.0=`game-pvp::pot::VOID_Y`, `combatTagSeconds`=5=`game-pvp::uhc::COMBAT_TAG_TICKS`), `pvplobby`·`tntlobby`(무한 파쿠르 영역 2개가 부르는 안 불러지는 월드 — 버그 목록에 있음), `tnt1`·`tnt2`(아레나 id와 이름이 같은 다른 월드), `pernicious`·`lighthouse2v2`(문구·다른 문맥). Rust 콘텐츠에는 위 표의 76개만 넣는다.
 - 슬라임 맵 239개 중 237개는 깨끗하게 읽힌다. 읽기 오류는 안 쓰는 `swlobby3`(53건)·`desert`(29건)에만 있다(팔레트 범위를 벗어난 인덱스 — 원본부터 손상).
 - UHC 월드: 디스크의 6,084청크 중 완전 생성(FULL) 3,136청크(= 경계 500 + 시야 여유, 56×56)만 콘텐츠로 쓴다. 나머지 2,948청크는 지형 생성 바깥 고리(구조물·장식 미배치)라 버린다.
 
