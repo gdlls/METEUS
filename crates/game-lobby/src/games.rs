@@ -11,7 +11,6 @@ use meteus_hub::routing::InstanceRole;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::instance::Instance;
 use platform_db::profiles::Audience;
-use platform_ui::display::instance_label;
 use platform_ui::npc::{NpcAction, label_lines};
 use uuid::Uuid;
 

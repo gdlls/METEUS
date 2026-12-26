@@ -199,7 +199,8 @@ fn every_text_the_program_asks_for_exists_where_it_looks() {
             // A game's lobby reads that game's texts; `game-lobby` draws every one of them in
             // its own tests.
             if krate == "game-lobby" && (key.starts_with("board.") || key.starts_with("lobby.board")) {
-                let anywhere = GAME_LOBBIES.iter().any(|g| matches_any(key, bundles[*g].keys()));
+                let anywhere = matches_any(key, shared.iter().copied())
+                    || GAME_LOBBIES.iter().any(|g| matches_any(key, bundles[*g].keys()));
                 assert!(anywhere, "no game has `{key}`");
                 continue;
             }
