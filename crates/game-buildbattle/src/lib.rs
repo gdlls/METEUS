@@ -381,6 +381,7 @@ pub fn install(reg: &mut Registry) {
     reg.hooks.block_break.on(on_block_break);
     reg.hooks.interact.on(on_interact);
     reg.hooks.entity_interact.on(on_entity_interact);
+    reg.hooks.cushion_place.on(on_cushion_place);
     reg.hooks.inventory_click.on(on_inventory_click);
     reg.hooks.chat.on(on_chat);
     reg.hooks.tick.on(on_tick);
@@ -720,8 +721,32 @@ fn spawn_mob(inst: &mut Instance, player: Uuid, at: BlockPos, egg: &str) {
     });
 }
 
+/// Cushions lie on the builder's own plot (its floor included), at most `cushionsPerPlot`.
+fn on_cushion_place(inst: &mut Instance, ev: &mut hk::CushionPlace) {
+    let room = plot_box(inst, ev.player).is_some_and(|p| {
+        let limit = inst
+            .resource::<BuildBattleGame>()
+            .map_or(0, |g| g.settings.cushions_per_plot);
+        can_edit_at(inst, ev.player, ev.pos)
+            && inst
+                .cushions()
+                .filter(|c| p.contains_with_margin(c.pos, 0.0))
+                .count()
+                < limit
+    });
+    if !room {
+        ev.cancelled = true;
+    }
+}
+
 /// Hitting a mob takes it off the player's own plot; the floor villager changes the floor.
 fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
+    // Everybody may sit down on a cushion; only its builder takes it away.
+    if let Some(at) = inst.cushion_at(ev.entity_id) {
+        ev.cancelled =
+            ev.attack && !plot_box(inst, ev.player).is_some_and(|p| p.contains_with_margin(at, 0.0));
+        return;
+    }
     let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
         return;
     };
@@ -1899,6 +1924,20 @@ mod tests {
         assert!(!c.options.biomes.is_empty());
         assert!(!c.options.particles.is_empty());
         assert!(!c.options.votes.is_empty());
+        // Biomes and particles exist, and every client has something to show for the particles.
+        for b in &c.options.biomes {
+            let name = format!("minecraft:{}", b.biome.to_ascii_lowercase());
+            assert!(sim_ctx().maps.biome_id(&name).is_some(), "{name}");
+        }
+        for p in &c.options.particles {
+            let name = format!("minecraft:{}", p.particle.to_ascii_lowercase());
+            for v in mc_proto::ProtocolVersion::ALL {
+                assert!(
+                    sim_ctx().globals.ids[&v].particles.contains_key(&name),
+                    "{name} {v:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2440,6 +2479,157 @@ mod tests {
         let inv = inst.inventory_mut(player).unwrap();
         inv.selected = 0;
         inv.items[0] = ItemStack::new(id, 1);
+    }
+
+    /// A right click on top of a block, as a client sends it.
+    fn click_on(inst: &mut Instance, player: Uuid, pos: BlockPos, face: i32) {
+        let pk = mc_proto::packets::inventory::UseItemOn {
+            hand: 0,
+            pos,
+            face,
+            cursor: [0.5, 1.0, 0.5],
+            inside: false,
+            world_border_hit: false,
+            sequence: 1,
+        };
+        let body = mc_proto::packets::encode_to_vec(&pk, mc_proto::ProtocolVersion::LATEST).unwrap();
+        inst.push_input(meteus_sim::InMsg::Packet { player, body });
+        inst.drain();
+    }
+
+    #[test]
+    fn every_new_block_can_be_picked_placed_and_is_cleared_with_the_plot() {
+        let (mut inst, _hub) = hub_instance("buildbattle");
+        let [a, b] = [1, 2].map(|n| Uuid::from_u128(320 + n));
+        attach(&mut inst, a, "Alpha");
+        attach(&mut inst, b, "Beta");
+        run_until(&mut inst, 200, |g| g.state == BbMatchState::Build);
+        let plot = game(&inst).plots[game(&inst).plot_of[&a]].clone();
+        let palette = game(&inst).options.palette.clone();
+        assert!(palette.iter().all(|p| !p.items.is_empty() && p.items.len() <= 45));
+
+        // The menu hands out one of each; its label is Korean.
+        inst.execute_command(a, "bb options");
+        click(&mut inst, a, "opt:palette");
+        click(&mut inst, a, "palette:0");
+        click(&mut inst, a, "pick:0:0");
+        let first = format!("minecraft:{}", palette[0].items[0].to_ascii_lowercase());
+        let id = inst.item_table().get(&first).unwrap();
+        assert!(inst.inventory(a).unwrap().items.iter().any(|s| s.item == id));
+        close_menu(&mut inst, a);
+
+        let floor = BlockPos::new(
+            (plot.min_x + plot.max_x) / 2,
+            plot.min_y,
+            (plot.min_z + plot.max_z) / 2,
+        );
+        let above = BlockPos::new(floor.x, floor.y + 1, floor.z);
+        inst.teleport(
+            a,
+            [
+                f64::from(floor.x) + 3.0,
+                f64::from(floor.y) + 1.0,
+                f64::from(floor.z) + 0.5,
+            ],
+            None,
+        );
+        // No block is placed before the client confirms where it is.
+        for id in 0..64 {
+            let pk = mc_proto::packets::play::AcceptTeleportation {
+                id,
+                at: Some((inst.position(a).unwrap(), (0.0, 0.0))),
+            };
+            let body = mc_proto::packets::encode_to_vec(&pk, mc_proto::ProtocolVersion::LATEST).unwrap();
+            inst.push_input(meteus_sim::InMsg::Packet { player: a, body });
+        }
+        inst.drain();
+        let name_at = |inst: &Instance, p| inst.block_table().block_of(inst.block(p)).name.clone();
+        let mut placed = 0;
+        for item in palette.iter().flat_map(|p| &p.items) {
+            let item = format!("minecraft:{}", item.to_ascii_lowercase());
+            assert!(
+                inst.korean_item_name(&item).is_some(),
+                "{item} has no Korean name"
+            );
+            if item.ends_with("_spawn_egg") {
+                assert!(mobs::of_egg(&item).is_some(), "{item}");
+                continue;
+            }
+            // What is clicked, on which face, and where the block goes.
+            let up = BlockPos::new(above.x, above.y + 1, above.z);
+            let east = BlockPos::new(above.x + 1, above.y, above.z);
+            let (ground, clicked, face, at) = match item.as_str() {
+                "minecraft:shelf_mushroom" => ("minecraft:oak_log", above, 5, east),
+                "minecraft:poplar_hanging_sign" => ("minecraft:stone", up, 0, above),
+                "minecraft:golden_dandelion" | "minecraft:red_shrub" | "minecraft:poplar_sapling" => {
+                    ("minecraft:grass_block", floor, 1, above)
+                }
+                _ => ("minecraft:stone", floor, 1, above),
+            };
+            let state = inst.block_table().state(ground, &[]).unwrap();
+            inst.place(clicked, state);
+            hold(&mut inst, a, &item);
+            click_on(&mut inst, a, clicked, face);
+            if item.ends_with("_cushion") {
+                assert_eq!(inst.cushions().count(), 1, "{item}");
+                inst.clear_all_entities();
+                continue;
+            }
+            assert_eq!(name_at(&inst, at), item);
+            placed += 1;
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    for dy in 1..=3 {
+                        inst.place(
+                            BlockPos::new(floor.x + dx, floor.y + dy, floor.z + dz),
+                            mc_data::blocks::BlockState::AIR,
+                        );
+                    }
+                }
+            }
+        }
+        assert!(placed > 120, "{placed}");
+
+        // Cushions: nobody lays one on another's plot, everybody may sit, the reset takes them.
+        hold(&mut inst, a, "minecraft:red_cushion");
+        click_on(&mut inst, a, floor, 1);
+        let seat = inst.cushions().next().unwrap().id;
+        for (player, stays) in [(b, true), (a, false)] {
+            let mut ev = hk::EntityInteract {
+                player,
+                entity_id: seat,
+                attack: true,
+                hand: 0,
+                cancelled: false,
+            };
+            inst.fire(&mut ev);
+            assert_eq!(ev.cancelled, stays);
+        }
+        let mut ev = hk::CushionPlace {
+            player: b,
+            pos: above,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(ev.cancelled);
+        inst.resource_mut::<BuildBattleGame>()
+            .unwrap()
+            .settings
+            .cushions_per_plot = 1;
+        inst.place(
+            BlockPos::new(floor.x + 1, floor.y, floor.z),
+            inst.block_table().state("minecraft:stone", &[]).unwrap(),
+        );
+        click_on(&mut inst, a, BlockPos::new(floor.x + 1, floor.y, floor.z), 1);
+        assert_eq!(inst.cushions().count(), 1, "the plot's limit");
+        assert!(inst.sit_down(b, seat));
+        inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+            let floor = g.settings.default_floor.clone();
+            let k = g.plot_of[&a];
+            g.plots[k].reset(inst, &floor);
+        });
+        inst.tick();
+        assert_eq!((inst.cushions().count(), inst.seat_of(b)), (0, None));
     }
 
     #[test]

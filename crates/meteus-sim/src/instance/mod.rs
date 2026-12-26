@@ -1513,6 +1513,12 @@ impl Instance {
         }
     }
 
+    /// Korean name of an item newer than 1.20.4 (`ice_ball` or `minecraft:ice_ball`).
+    pub fn korean_item_name(&self, name: &str) -> Option<&str> {
+        let id = self.globals.items.get(&name.to_ascii_lowercase())?;
+        self.globals.ids[&ProtocolVersion::LATEST].items.new_item_name(id)
+    }
+
     pub fn discard_dropped_items(&mut self, item: mc_data::items::ItemId) -> usize {
         let mut count = 0;
         for entity in &mut self.items {

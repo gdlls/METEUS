@@ -111,6 +111,13 @@ impl Instance {
         self.cushions.iter().filter(|c| !c.removed)
     }
 
+    /// Where the cushion with this entity id lies; `None` when it is something else.
+    pub fn cushion_at(&self, entity_id: i32) -> Option<[f64; 3]> {
+        self.cushions()
+            .find(|c| c.id == entity_id || c.cover == entity_id)
+            .map(|c| c.pos)
+    }
+
     /// The cushion `u` sits on.
     pub fn seat_of(&self, u: Uuid) -> Option<i32> {
         self.players[self.index(u)?].seat
