@@ -148,7 +148,7 @@ WITH ins AS ( \
     SELECT w.uuid, $2, w.coins + $2, $3, $4 FROM wallet w \
     WHERE w.uuid = $1 AND w.coins + $2 >= 0 \
     ON CONFLICT (uuid, reason, ref) DO NOTHING \
-    RETURNING balance \
+    RETURNING uuid, balance \
 ) \
 UPDATE wallet w SET coins = ins.balance \
 FROM ins WHERE w.uuid = ins.uuid";

@@ -201,7 +201,9 @@ fn run(inst: &mut Instance, p: Uuid, cmd: &str, args: &str) {
             let target = if raw.is_empty() {
                 p
             } else {
-                let Some(q) = context(inst).hub.lock().online_id(raw) else {
+                let ctx = context(inst);
+                let online = ctx.hub.lock().online_id(raw);
+                let Some(q) = online.or_else(|| ctx.game.lock().known_id(raw)) else {
                     notify(inst, p, "플레이어를 찾을 수 없습니다.");
                     return;
                 };

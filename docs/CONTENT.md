@@ -20,7 +20,7 @@
 |---|---|
 | `content/maps/*.slime` | Slime v13 월드 템플릿 241개(1.21.11, 데이터 버전 4671). `manifest.json`·`converted.json`은 변환 기록 |
 | `content/lobby/lobby.json` | 메인 로비 `lobby2`: 스폰·런치패드·더블점프·NPC 12개·홀로그램 6개 |
-| `content/pvp/pvp.json` | **참조용** — Rust 런타임이 읽지 않는다. 값은 코드 상수와 일치한다(`docs/SCOPE.md:32`) |
+| `content/pvp/pvp.json` | `game-pvp`가 시작할 때 읽는다: 로비·연습장 월드와 스폰, POT 낙사 높이, 전투 태그 초, 규칙 동의 게이트(`rules.enabled`). 없는 항목은 코드 기본값을 쓴다 |
 | `content/cosmetics.json` | 통합 치장품 256종 |
 | `content/inventory.json` | 임포트 도구가 남긴 원본 맵·메뉴 목록 — 런타임이 읽지 않는다(`cargo xtask scan-maps`가 제외) |
 | `content/leaderboards.json` | 통합 리더보드 정의 41개 |

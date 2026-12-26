@@ -791,13 +791,8 @@ mod tests {
         };
         let mut db = Db::connect(&cfg).await.unwrap();
         migrate(&mut db, MIGRATIONS).await.unwrap();
-        let pvp_sql: Vec<&str> = RUNTIME_SQL
-            .iter()
-            .copied()
-            .filter(|s| s.contains("pvp_") || s.contains("custom_kit") || s.contains("rules_agreed_at"))
-            .collect();
-        assert!(pvp_sql.len() >= 16);
-        db.check(&pvp_sql).await.unwrap();
+        // The server falls back to memory when any of these does not prepare.
+        db.check(RUNTIME_SQL).await.unwrap();
         let (a, b) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
         for (u, n) in [(a, "Alpha"), (b, "Beta")] {
             db.client()

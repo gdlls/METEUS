@@ -1,6 +1,6 @@
 //! What PvP keeps across restarts, and the kill log behind the period leaderboards.
 
-use crate::kits::{KitItemSpec, KitLayouts, VANILLA_CATALOG_ALLOWED, canonical_kit_id, validate_layout};
+use crate::kits::{KitItemSpec, VANILLA_CATALOG_ALLOWED, canonical_kit_id, validate_layout};
 use crate::network::{MatchRecord, PvpNetwork, Stats};
 use crate::ranked::{DAY_MS, KitRating, Tier};
 use platform_db::Writer;
@@ -174,7 +174,7 @@ impl PvpNetwork {
             if let Some(map) = layout_from_json(&value) {
                 self.layouts
                     .entry(player)
-                    .or_insert_with(KitLayouts::new)
+                    .or_default()
                     .insert(canonical_kit_id(&kit), map);
             } else {
                 tracing::error!("broken pvp_kit_layout row for {player} {kit}");

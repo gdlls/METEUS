@@ -269,6 +269,14 @@ impl PvpNetwork {
             && (!self.rules_required || h.profile(p).is_some_and(|prof| prof.rules_agreed_at_ms.is_some()))
     }
 
+    /// A player with PvP records by name, online or not.
+    pub fn known_id(&self, name: &str) -> Option<Uuid> {
+        self.names
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case(name))
+            .map(|(&id, _)| id)
+    }
+
     /// A display name that also works for players who have not joined since the last restart.
     pub fn name(&self, h: &HubService, p: Uuid) -> String {
         h.profile(p)
@@ -1145,14 +1153,7 @@ mod tests {
             let ctx = crate::test_support::sim_ctx();
             let template = || ctx.maps.template("lobby2").unwrap();
             let make = |name: &str, setup| {
-                Instance::new_with_services(
-                    ctx,
-                    name,
-                    template(),
-                    ([0.0; 3], 0.0),
-                    &setup,
-                    services.clone(),
-                )
+                Instance::new_with_services(ctx, name, template(), ([0.0; 3], 0.0), &setup, services.clone())
             };
             let lobby = make("pvp_lobby", crate::setup_lobby());
             let ffa = make("pvp_ffa", crate::setup_ffa());
@@ -1247,12 +1248,7 @@ mod tests {
         n.queue(c, "UHC").unwrap();
         n.ticks(70);
         assert_eq!(
-            n.ffa
-                .resource::<PvpArenaState>()
-                .unwrap()
-                .fight(c)
-                .unwrap()
-                .state,
+            n.ffa.resource::<PvpArenaState>().unwrap().fight(c).unwrap().state,
             crate::duel::FightState::Fighting
         );
         Network::drop_player(&mut n.ffa, c);

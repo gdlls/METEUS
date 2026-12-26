@@ -526,7 +526,10 @@ mod tests {
         inst.resource_scope(|inst, st: &mut UhcState| st.trigger_reset(inst));
         let feet = inst.position(p).unwrap()[1].floor() as i32;
         assert!(solid(&inst, floor), "the map is back");
-        assert!(!solid(&inst, feet) && !solid(&inst, feet + 1), "standing at {feet}");
+        assert!(
+            !solid(&inst, feet) && !solid(&inst, feet + 1),
+            "standing at {feet}"
+        );
     }
 
     #[test]

@@ -1368,8 +1368,14 @@ pub fn install_ffa_hooks(r: &mut Registry) {
             ev.cancelled = true;
         }
     });
-    r.hooks.item_pickup.on(|_, ev| {
-        ev.cancelled = true;
+    r.hooks.item_pickup.on(|inst, ev| {
+        // Only the thrower ever touches a trident; without this a loyalty trident flies back
+        // and can never be caught.
+        let own_trident = inst.combat_scope(ev.player).is_some()
+            && inst.item_table().info(ev.stack.item).name == "minecraft:trident";
+        if !own_trident {
+            ev.cancelled = true;
+        }
     });
     r.hooks.attack.add(Priority::High, true, |inst, ev| {
         let (a, v) = (ev.attacker, ev.victim);
@@ -1767,6 +1773,29 @@ mod tests {
         inst.teleport(b, low, None);
         inst.tick();
         assert!(inst.resource::<PvpArenaState>().unwrap().fights.is_empty());
+    }
+
+    #[test]
+    fn a_returning_trident_can_be_caught_during_the_round_only() {
+        let mut inst = arena();
+        let a = attach(&mut inst, "SpearA");
+        let b = attach(&mut inst, "SpearB");
+        start(&mut inst, a, b, "UNDERWATER", 1);
+        let caught = |inst: &mut Instance, item: &str| {
+            let id = inst.item_table().get(item).unwrap();
+            let mut ev = hk::ItemPickup {
+                item_entity: 0,
+                player: a,
+                stack: meteus_sim::item::ItemStack::new(id, 1),
+                cancelled: false,
+            };
+            inst.fire(&mut ev);
+            !ev.cancelled
+        };
+        assert!(!caught(&mut inst, "minecraft:trident"), "countdown");
+        ticks(&mut inst, 60);
+        assert!(caught(&mut inst, "minecraft:trident"));
+        assert!(!caught(&mut inst, "minecraft:arrow"));
     }
 
     #[test]
