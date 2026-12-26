@@ -4,6 +4,7 @@
 pub mod cosmetics;
 #[cfg(test)]
 mod db_tests;
+pub mod decor;
 pub mod elo;
 #[cfg(test)]
 mod instance_tests;

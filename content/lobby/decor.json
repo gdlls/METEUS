@@ -1,0 +1,187 @@
+{
+  "_comment": "로비 장식. cushions: 맵 이름별 방석 묶음(가운데 칸의 서·북·동·남, y는 바닥 높이). seasons: 한국 달력의 달마다 로비 공중에 날리는 파티클.",
+  "seasons": [
+    {
+      "months": [
+        12,
+        1,
+        2
+      ],
+      "particle": "minecraft:snowflake",
+      "count": 14
+    },
+    {
+      "months": [
+        3,
+        4,
+        5
+      ],
+      "particle": "minecraft:cherry_leaves",
+      "count": 6
+    },
+    {
+      "months": [
+        6,
+        7,
+        8
+      ],
+      "particle": "minecraft:firefly",
+      "count": 6
+    },
+    {
+      "months": [
+        9,
+        10,
+        11
+      ],
+      "particle": "minecraft:orange_poplar_leaves",
+      "count": 6
+    }
+  ],
+  "cushions": {
+    "lobby2": [
+      {
+        "x": -9,
+        "y": 62.0,
+        "z": -16,
+        "colors": [
+          "light_blue",
+          "white",
+          "light_blue",
+          "white"
+        ]
+      },
+      {
+        "x": 9,
+        "y": 62.0,
+        "z": -16,
+        "colors": [
+          "light_blue",
+          "white",
+          "light_blue",
+          "white"
+        ]
+      }
+    ],
+    "bwlobby": [
+      {
+        "x": 202,
+        "y": 111.0,
+        "z": 240,
+        "colors": [
+          "red",
+          "blue",
+          "lime",
+          "yellow"
+        ]
+      },
+      {
+        "x": 202,
+        "y": 111.0,
+        "z": 257,
+        "colors": [
+          "red",
+          "blue",
+          "lime",
+          "yellow"
+        ]
+      }
+    ],
+    "tblobby": [
+      {
+        "x": -7,
+        "y": 75.0,
+        "z": 26,
+        "colors": [
+          "red",
+          "blue",
+          "red",
+          "blue"
+        ]
+      },
+      {
+        "x": 7,
+        "y": 75.0,
+        "z": 26,
+        "colors": [
+          "red",
+          "blue",
+          "red",
+          "blue"
+        ]
+      }
+    ],
+    "swlobby7": [
+      {
+        "x": 281,
+        "y": 73.0,
+        "z": 282,
+        "colors": [
+          "light_blue",
+          "white",
+          "light_blue",
+          "white"
+        ]
+      },
+      {
+        "x": 303,
+        "y": 73.0,
+        "z": 282,
+        "colors": [
+          "light_blue",
+          "white",
+          "light_blue",
+          "white"
+        ]
+      }
+    ],
+    "tntlobby1": [
+      {
+        "x": 19,
+        "y": 62.0,
+        "z": -5,
+        "colors": [
+          "red",
+          "white",
+          "red",
+          "white"
+        ]
+      },
+      {
+        "x": 19,
+        "y": 62.0,
+        "z": 5,
+        "colors": [
+          "red",
+          "white",
+          "red",
+          "white"
+        ]
+      }
+    ],
+    "nice": [
+      {
+        "x": -9,
+        "y": 78.0,
+        "z": -26,
+        "colors": [
+          "orange",
+          "lime",
+          "pink",
+          "light_blue"
+        ]
+      },
+      {
+        "x": 9,
+        "y": 78.0,
+        "z": -26,
+        "colors": [
+          "orange",
+          "lime",
+          "pink",
+          "light_blue"
+        ]
+      }
+    ]
+  }
+}

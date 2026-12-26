@@ -230,6 +230,7 @@ fn global(inst: &mut Instance, p: Uuid, command: &str) {
 }
 
 pub fn install(r: &mut Registry) {
+    crate::decor::install(r);
     r.hooks.join.add(Priority::Lowest, false, |inst, ev| {
         if let Some(h) = inst.service::<SharedHub>()
             && let Some(name) = inst.player_name(ev.player)
