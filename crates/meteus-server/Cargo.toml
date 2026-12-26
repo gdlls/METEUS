@@ -34,6 +34,8 @@ game-skywars.workspace = true
 game-bridge.workspace = true
 game-buildbattle.workspace = true
 game-build.workspace = true
+mc-text.workspace = true
+parking_lot = "0.12"
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -47,7 +49,6 @@ zstd.workspace = true
 [dev-dependencies]
 mc-world.workspace = true
 meteus-testkit.workspace = true
-mc-text.workspace = true
 
 [lints]
 workspace = true

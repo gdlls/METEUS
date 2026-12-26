@@ -36,6 +36,12 @@ pub struct VersionIds {
     pub menus: HashMap<String, i32>,
 }
 
+/// First id handed out by [`Globals::allocate_entity_ids`]. Lower ones belong to the
+/// packet-only entities the lobbies number themselves (holograms from 100000, NPCs from
+/// 200000, leaderboards from 210000); counting from 1 reached those after some hours of
+/// drops and arrows, and clients then replaced one entity by the other.
+pub const FIRST_DYNAMIC_ENTITY: i32 = 1_000_000;
+
 pub struct Globals {
     pub ids: HashMap<ProtocolVersion, VersionIds>,
     pub items: ItemTable,
@@ -206,7 +212,7 @@ impl Globals {
                 },
             );
         }
-        // Entity id 0 is never used; players keep their id for the whole session.
+        // Players keep their id for the whole session.
         Ok(Self {
             ids,
             items,
@@ -219,7 +225,7 @@ impl Globals {
             recipes,
             enchanting,
             flammable,
-            next_entity: AtomicI32::new(1),
+            next_entity: AtomicI32::new(FIRST_DYNAMIC_ENTITY),
         })
     }
 

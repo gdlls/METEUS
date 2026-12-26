@@ -14,7 +14,7 @@ use std::marker::PhantomData;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Poll, Waker};
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
 /// Messages of the in-memory channel transport ([`SessionTx::channel`]).
 pub enum OutMsg {
@@ -127,6 +127,9 @@ struct Shared {
     state: Mutex<State>,
     /// In-memory transport: messages are forwarded here instead of being queued.
     channel: Option<mpsc::UnboundedSender<OutMsg>>,
+    /// Signalled with a close: a writer stuck on a peer that stopped reading would not come
+    /// back to the queue to see it.
+    closing: Arc<Notify>,
 }
 
 impl Shared {
@@ -171,6 +174,7 @@ impl Shared {
                 st.close.get_or_insert(body);
             }
         }
+        self.closing.notify_one();
     }
 }
 
@@ -285,6 +289,7 @@ impl SessionTx {
         let shared = Arc::new(Shared {
             state: Mutex::default(),
             channel,
+            closing: Arc::default(),
         });
         Self {
             _alive: Arc::new(Senders(shared.clone())),
@@ -411,6 +416,25 @@ impl SessionTx {
         }
     }
 
+    /// Closes the connection whatever epoch this handle belongs to: `body` (if not empty) goes
+    /// out after what is already queued.
+    pub(crate) fn push_close(&self, body: Vec<u8>) {
+        let waker = {
+            let mut st = self.shared.lock();
+            self.shared.append_close(&mut st, body);
+            st.waker.take()
+        };
+        if let Some(w) = waker {
+            w.wake();
+        }
+    }
+
+    /// Signalled once the session is to be closed.
+    pub(crate) fn closing(&self) -> Arc<Notify> {
+        self.shared.closing.clone()
+    }
+
+    /// The writer is gone: everything was sent, or the connection is dead.
     pub fn is_closed(&self) -> bool {
         match &self.shared.channel {
             Some(ch) => ch.is_closed(),

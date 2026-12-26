@@ -9,7 +9,8 @@ pub struct ContentReport {
     pub errors: Vec<String>,
 }
 
-/// Validates all JSON/TOML configs, Slime v13 map headers, and parkour world references under `content_dir`.
+/// Validates all JSON/TOML configs, Slime v13 map headers, parkour world references and the
+/// BedWars YAML under `content_dir`.
 pub fn validate_content(content_dir: &Path) -> ContentReport {
     let mut report = ContentReport::default();
     if !content_dir.is_dir() {
@@ -116,6 +117,53 @@ pub fn validate_content(content_dir: &Path) -> ContentReport {
         }
     }
 
+    // 5. BedWars YAML, read by the loader the server uses at startup.
+    let bedwars_dir = content_dir.join("bedwars");
+    if bedwars_dir.is_dir() {
+        let mut ymls = Vec::new();
+        collect_files(&bedwars_dir, "yml", &mut ymls);
+        ymls.sort();
+        for p in ymls {
+            report.checked_files += 1;
+            match std::fs::read_to_string(&p) {
+                Ok(text) => {
+                    if text.to_ascii_lowercase().contains("examplemc") {
+                        report
+                            .errors
+                            .push(format!("{}: forbidden branding `examplemc`", p.display()));
+                    }
+                    // The server does not read `Languages/`, whose multi-line strings are
+                    // outside the YAML subset it understands.
+                    if !p.components().any(|c| c.as_os_str() == "Languages")
+                        && let Err(e) = game_bedwars::yaml::parse_yaml(&text)
+                    {
+                        report
+                            .errors
+                            .push(format!("{}: invalid YAML: {e:#}", p.display()));
+                    }
+                }
+                Err(e) => report.errors.push(format!("{}: read error: {e}", p.display())),
+            }
+        }
+        match game_bedwars::content::BedWarsContent::load_from(&bedwars_dir) {
+            Ok(content) => {
+                // An arena plays on the map of the same name (`MapStore` ignores its case).
+                for arena in &content.arenas {
+                    if !map_names.iter().any(|m| m.eq_ignore_ascii_case(&arena.id)) {
+                        report
+                            .errors
+                            .push(format!("bedwars arena `{}` has no map", arena.id));
+                    }
+                }
+            }
+            Err(e) => report.errors.push(format!("bedwars: {e:#}")),
+        }
+    } else {
+        report
+            .errors
+            .push(format!("missing bedwars directory: {}", bedwars_dir.display()));
+    }
+
     report
 }
 
@@ -130,5 +178,49 @@ fn collect_files(dir: &Path, ext: &str, out: &mut Vec<std::path::PathBuf>) {
         } else if p.extension().and_then(|e| e.to_str()) == Some(ext) {
             out.push(p);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for e in std::fs::read_dir(from).unwrap().flatten() {
+            let (path, target) = (e.path(), to.join(e.file_name()));
+            if path.is_dir() {
+                copy(&path, &target);
+            } else {
+                std::fs::copy(path, target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn bedwars_yaml_errors_are_reported() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let dir = std::env::temp_dir().join(format!("meteus-content-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy(&content.join("bedwars"), &dir.join("bedwars"));
+        let errors = |dir: &Path| {
+            let mut e = validate_content(dir).errors;
+            // This copy has neither `lang/` nor `maps/`.
+            e.retain(|e| e.contains("bedwars") && !e.contains("has no map"));
+            e
+        };
+        assert_eq!(errors(&dir), Vec::<String>::new());
+
+        let data = dir.join("bedwars/data");
+        let arena = data.join("Arenas/atlantis.yml");
+        let good = std::fs::read_to_string(&arena).unwrap();
+        std::fs::write(&arena, "group: Solo\n   minPlayers: 2\n").unwrap();
+        assert!(errors(&dir).iter().any(|e| e.contains("atlantis")));
+        std::fs::write(&arena, good.replace("Loc: ", "Loc: x")).unwrap();
+        assert!(!errors(&dir).is_empty(), "values are checked by the loader");
+        std::fs::write(&arena, good).unwrap();
+        std::fs::remove_file(data.join("shop.yml")).unwrap();
+        assert!(!errors(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub const MAGIC: &[u8; 4] = b"MPAK";
 pub const VERSION: u32 = 1;
 pub const DATA_HASH_FILE: &str = ".meteus-bundle-hash";
+/// Exists in `content/` while it is being extracted; still there at startup = interrupted.
+pub const CONTENT_PARTIAL_FILE: &str = ".meteus-extracting";
 
 /// Computes a deterministic 16-hex-char FNV-1a 64-bit fingerprint.
 pub fn fnv1a_64_hex(bytes: &[u8]) -> String {
@@ -53,8 +55,13 @@ fn read_u64_le<R: Read>(r: &mut R) -> io::Result<u64> {
     Ok(u64::from_le_bytes(buf))
 }
 
-/// Extracts all entries whose archive path starts with `prefix` into `dest_root`.
+/// Extracts all entries whose archive path starts with `prefix` into `dest_root`, replacing
+/// existing files.
 pub fn extract_prefix(compressed: &[u8], dest_root: &Path, prefix: &str) -> io::Result<usize> {
+    extract(compressed, dest_root, prefix, true)
+}
+
+fn extract(compressed: &[u8], dest_root: &Path, prefix: &str, replace: bool) -> io::Result<usize> {
     let mut decoder = zstd::stream::Decoder::new(Cursor::new(compressed))?;
 
     let mut magic = [0u8; 4];
@@ -86,12 +93,15 @@ pub fn extract_prefix(compressed: &[u8], dest_root: &Path, prefix: &str) -> io::
         validate_entry_path(&rel_path)?;
 
         let data_len = read_u64_le(&mut decoder)?;
-        if rel_path.starts_with(prefix) {
-            let out_path = dest_root.join(&rel_path);
+        let out_path = dest_root.join(&rel_path);
+        if rel_path.starts_with(prefix) && (replace || !out_path.exists()) {
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent)?;
             }
-            let out_file = File::create(&out_path)?;
+            // Written beside the target and renamed, so no file is ever half written.
+            let mut tmp_path = out_path.clone().into_os_string();
+            tmp_path.push(".meteus-tmp");
+            let out_file = File::create(&tmp_path)?;
             let mut writer = BufWriter::new(out_file);
             let mut limited = decoder.by_ref().take(data_len);
             let copied = io::copy(&mut limited, &mut writer)?;
@@ -102,6 +112,8 @@ pub fn extract_prefix(compressed: &[u8], dest_root: &Path, prefix: &str) -> io::
                 ));
             }
             writer.flush()?;
+            drop(writer);
+            fs::rename(&tmp_path, &out_path)?;
             extracted += 1;
         } else {
             let mut limited = decoder.by_ref().take(data_len);
@@ -120,9 +132,11 @@ pub fn extract_prefix(compressed: &[u8], dest_root: &Path, prefix: &str) -> io::
 
 /// Ensures runtime `data/` and `content/` directories exist.
 ///
-/// If both exist in `cwd`, uses them untouched. Otherwise extracts missing assets beside
-/// `exe_dir` (falling back to `cwd`), keeping any user-modified `content/` intact while
-/// refreshing managed `data/` when the embedded bundle hash changes.
+/// If both exist in `cwd` and were not extracted by this function (a source checkout), uses
+/// them untouched. Otherwise extracts missing assets beside `exe_dir` (falling back to
+/// `cwd`), keeping any user-modified `content/` intact while refreshing managed `data/` when
+/// the embedded bundle hash changes. An extraction that was interrupted is completed by the
+/// next start.
 pub fn ensure_runtime_assets(
     compressed: &[u8],
     cwd: &Path,
@@ -130,11 +144,14 @@ pub fn ensure_runtime_assets(
 ) -> io::Result<(PathBuf, PathBuf)> {
     let cwd_data = cwd.join("data");
     let cwd_content = cwd.join("content");
-    if cwd_data.join("vanilla-1.21.11").is_dir() && cwd_content.join("lang").is_dir() {
+    let managed = cwd_data.join(DATA_HASH_FILE).is_file() || cwd_content.join(CONTENT_PARTIAL_FILE).is_file();
+    let complete = cwd_data.join("vanilla-1.21.11").is_dir() && cwd_content.join("lang").is_dir();
+    if complete && !managed {
         return Ok((cwd_data, cwd_content));
     }
 
-    let base = exe_dir.unwrap_or(cwd);
+    // The usual start from the executable's own directory lands here with `cwd == exe_dir`.
+    let base = if complete { cwd } else { exe_dir.unwrap_or(cwd) };
     let hash = fnv1a_64_hex(compressed);
 
     let data_dir = base.join("data");
@@ -145,15 +162,22 @@ pub fn ensure_runtime_assets(
             .map(|s| s.trim() != hash)
             .unwrap_or(true);
     if !has_data || stale_managed_data {
-        let count = extract_prefix(compressed, base, "data/")?;
+        // A stamp that matches no bundle marks the directory as managed and unfinished.
         fs::create_dir_all(&data_dir)?;
+        fs::write(&stamp_path, "extracting\n")?;
+        let count = extract_prefix(compressed, base, "data/")?;
         fs::write(&stamp_path, format!("{hash}\n"))?;
         tracing::info!("extracted {count} embedded data files to {}", data_dir.display());
     }
 
     let content_dir = base.join("content");
-    if !content_dir.join("lang").is_dir() {
-        let count = extract_prefix(compressed, base, "content/")?;
+    let partial = content_dir.join(CONTENT_PARTIAL_FILE);
+    if !content_dir.join("lang").is_dir() || partial.is_file() {
+        fs::create_dir_all(&content_dir)?;
+        fs::write(&partial, "")?;
+        // Files that exist may already have been edited; each of them is complete.
+        let count = extract(compressed, base, "content/", false)?;
+        fs::remove_file(&partial)?;
         tracing::info!(
             "extracted {count} embedded content files to {}",
             content_dir.display()
@@ -250,6 +274,54 @@ mod tests {
         assert_eq!(cwd_content, cwd.join("content"));
         assert!(!cwd.join("data").join(DATA_HASH_FILE).exists());
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn interrupted_extraction_is_completed_by_the_next_start() {
+        let full = encode_test_bundle(&[
+            ("content/lang/en.toml", b"a = 1\n"),
+            ("content/maps/lobby2.slime", b"SLIME"),
+            ("data/vanilla-1.21.11/a.json", b"1"),
+            ("data/vanilla-1.21.11/b.json", b"2"),
+        ]);
+        let root = temp_dir("partial");
+        // Cut the archive off inside each part in turn; `lang/` and `vanilla-1.21.11/` exist
+        // afterwards, which used to pass for a finished extraction.
+        let raw = zstd::stream::decode_all(Cursor::new(&full)).unwrap();
+        let cut_at = |needle: &[u8]| {
+            let at = raw.windows(needle.len()).position(|w| w == needle).unwrap();
+            zstd::stream::encode_all(Cursor::new(&raw[..at + needle.len()]), 1).unwrap()
+        };
+        assert!(ensure_runtime_assets(&cut_at(b"b.json"), &root, Some(&root)).is_err());
+        assert!(root.join("data/vanilla-1.21.11/a.json").is_file());
+        fs::remove_file(root.join("data").join(DATA_HASH_FILE)).unwrap();
+        fs::write(
+            root.join("data").join(DATA_HASH_FILE),
+            fnv1a_64_hex(&cut_at(b"lobby2.slime")),
+        )
+        .unwrap();
+        assert!(ensure_runtime_assets(&cut_at(b"lobby2.slime"), &root, Some(&root)).is_err());
+        assert!(root.join("content/lang/en.toml").is_file());
+        assert!(!root.join("content/maps/lobby2.slime").exists());
+        fs::write(root.join("content/lang/en.toml"), b"edited").unwrap();
+
+        ensure_runtime_assets(&full, &root, Some(&root)).unwrap();
+        assert_eq!(fs::read(root.join("data/vanilla-1.21.11/b.json")).unwrap(), b"2");
+        assert_eq!(
+            fs::read(root.join("content/maps/lobby2.slime")).unwrap(),
+            b"SLIME"
+        );
+        assert_eq!(fs::read(root.join("content/lang/en.toml")).unwrap(), b"edited");
+        assert!(!root.join("content").join(CONTENT_PARTIAL_FILE).exists());
+
+        // Started from the executable's directory, a new version still refreshes `data/`.
+        let next = encode_test_bundle(&[("data/vanilla-1.21.11/a.json", b"new")]);
+        ensure_runtime_assets(&next, &root, Some(&root)).unwrap();
+        assert_eq!(
+            fs::read(root.join("data/vanilla-1.21.11/a.json")).unwrap(),
+            b"new"
+        );
         let _ = fs::remove_dir_all(&root);
     }
 

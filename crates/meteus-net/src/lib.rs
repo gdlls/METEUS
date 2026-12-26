@@ -7,12 +7,12 @@ mod codec;
 mod config;
 mod outbox;
 
-pub use codec::{Inbound, Outbound};
+pub use codec::{Inbound, InboundLimits, Outbound};
 pub use config::ConfigBundle;
 pub use outbox::{Cork, FrameFormat, FrameRun, Next, OutItem, OutMsg, OutQueue, SessionTx, cork};
 
 use auth::ServerKey;
-use codec::Conn;
+use codec::{Conn, LINGER};
 use mc_proto::packets::config::{
     ConfigClientInformation, ConfigCustomPayloadOut, FinishConfigurationIn, FinishConfigurationOut,
     SelectKnownPacksIn, SelectKnownPacksOut,
@@ -22,17 +22,18 @@ use mc_proto::packets::login::{
     EncryptionRequest, GameProfile, Hello, Key, LoginAcknowledged, LoginCompression, LoginDisconnect,
     LoginFinished, LoginGameProfile,
 };
+use mc_proto::packets::play::PlayDisconnect;
 use mc_proto::packets::status::{PingRequest, PongResponse, StatusResponse};
-use mc_proto::packets::{CustomPayload, Packet, decode, split};
+use mc_proto::packets::{CustomPayload, Packet, decode, encode, split};
 use mc_proto::{Direction, ProtocolVersion, State};
 use std::collections::HashMap;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 pub use mc_proto::packets::config::ClientInformation;
 
@@ -50,7 +51,46 @@ pub struct NetConfig {
     pub unsupported_message: String,
     /// Server brand shown in F3.
     pub brand: String,
+    /// `hasJoined` endpoint of the session server (online mode).
+    pub session_server: String,
+    pub limits: NetLimits,
 }
+
+/// Protection against slow, stuck and abusive peers.
+#[derive(Clone, Copy, Debug)]
+pub struct NetLimits {
+    /// Connecting until play (login, authentication, configuration).
+    pub login_timeout: Duration,
+    /// Connecting until the first packet; also a whole server-list ping.
+    pub handshake_timeout: Duration,
+    /// A peer that accepts no byte for this long is dropped.
+    pub write_stall: Duration,
+    /// Connections that have not reached play yet, in total and per address (loopback, i.e. a
+    /// local proxy, counts only towards the total).
+    pub max_pending: usize,
+    pub max_pending_per_ip: usize,
+    pub inbound: InboundLimits,
+}
+
+impl Default for NetLimits {
+    fn default() -> Self {
+        Self {
+            login_timeout: Duration::from_secs(30),
+            handshake_timeout: Duration::from_secs(10),
+            write_stall: Duration::from_secs(30),
+            max_pending: 4096,
+            max_pending_per_ip: 128,
+            inbound: InboundLimits::default(),
+        }
+    }
+}
+
+/// Largest frame accepted before play. Login and configuration packets of a client are small;
+/// the 2 MiB of the protocol would let strangers pin that much memory per connection.
+const MAX_LOGIN_FRAME: usize = 256 * 1024;
+
+/// How long a closing connection may take to accept what is still queued for it.
+const CLOSE_GRACE: Duration = Duration::from_secs(5);
 
 /// What the game provides to the front.
 pub trait Hooks: Send + Sync + 'static {
@@ -101,6 +141,42 @@ struct Shared {
     http: reqwest::Client,
     hooks: Arc<dyn Hooks>,
     bundles: Mutex<HashMap<ProtocolVersion, Arc<ConfigBundle>>>,
+    pending: Mutex<HashMap<IpAddr, usize>>,
+}
+
+/// A connection counted in [`Shared::pending`] until it reaches play or ends.
+struct PendingSlot {
+    shared: Arc<Shared>,
+    ip: IpAddr,
+}
+
+impl PendingSlot {
+    fn take(shared: &Arc<Shared>, ip: IpAddr) -> Option<Self> {
+        let limits = &shared.cfg.limits;
+        let mut pending = shared.pending.lock().unwrap();
+        let total: usize = pending.values().sum();
+        let same = pending.get(&ip).copied().unwrap_or(0);
+        if total >= limits.max_pending || (!ip.is_loopback() && same >= limits.max_pending_per_ip) {
+            return None;
+        }
+        *pending.entry(ip).or_insert(0) += 1;
+        Some(Self {
+            shared: shared.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for PendingSlot {
+    fn drop(&mut self) {
+        let mut pending = self.shared.pending.lock().unwrap();
+        if let Some(n) = pending.get_mut(&self.ip) {
+            *n -= 1;
+            if *n == 0 {
+                pending.remove(&self.ip);
+            }
+        }
+    }
 }
 
 impl Shared {
@@ -131,6 +207,7 @@ pub async fn serve_listener(listener: TcpListener, cfg: NetConfig, hooks: Arc<dy
         http: reqwest::Client::new(),
         hooks,
         bundles: Mutex::new(HashMap::new()),
+        pending: Mutex::new(HashMap::new()),
     });
     // Build the latest protocol's bundle up front so data problems show at startup.
     shared.bundle(ProtocolVersion::LATEST)?;
@@ -143,10 +220,18 @@ pub async fn serve_listener(listener: TcpListener, cfg: NetConfig, hooks: Arc<dy
                 continue;
             }
         };
+        let Some(slot) = PendingSlot::take(&shared, addr.ip()) else {
+            tracing::debug!("{addr}: refused, too many connections are logging in");
+            continue;
+        };
         let shared = shared.clone();
         tokio::spawn(async move {
-            let conn = Conn::new(stream);
-            match tokio::time::timeout(Duration::from_secs(30), handshake(conn, addr, &shared)).await {
+            let _slot = slot;
+            let mut conn = Conn::new(stream);
+            conn.inbound.limit(shared.cfg.limits.inbound);
+            conn.inbound.limit_pending(MAX_LOGIN_FRAME);
+            let limit = shared.cfg.limits.login_timeout;
+            match tokio::time::timeout(limit, handshake(conn, addr, &shared)).await {
                 Ok(Ok(Some(session))) => shared.hooks.on_play(session),
                 Ok(Ok(None)) => {}
                 Ok(Err(e)) => tracing::debug!("{addr}: {e}"),
@@ -181,23 +266,32 @@ fn text_json(s: &str) -> String {
     serde_json::json!({ "text": s }).to_string()
 }
 
+/// Refuses a login with `reason_json` and closes.
+async fn refuse(mut conn: Conn, reason_json: String, v: ProtocolVersion) -> io::Result<Option<Session>> {
+    conn.send(&LoginDisconnect { reason_json }, v).await?;
+    conn.finish().await;
+    Ok(None)
+}
+
 async fn handshake(mut conn: Conn, addr: SocketAddr, shared: &Shared) -> io::Result<Option<Session>> {
     // The handshake layout is the same for every version; decode with any.
     let any = ProtocolVersion::LATEST;
-    let hello: Intention = expect(&mut conn, any, State::Handshake).await?;
+    let first = shared.cfg.limits.handshake_timeout;
+    let slow = |_| io::Error::new(io::ErrorKind::TimedOut, "handshake timed out");
+    let hello: Intention = tokio::time::timeout(first, expect(&mut conn, any, State::Handshake))
+        .await
+        .map_err(slow)??;
     let version = ProtocolVersion::from_number(hello.protocol);
     match hello.intent {
         Intent::Status => {
-            status(&mut conn, hello.protocol, shared).await?;
+            tokio::time::timeout(first, status(&mut conn, hello.protocol, shared))
+                .await
+                .map_err(slow)??;
             Ok(None)
         }
         Intent::Login | Intent::Transfer => {
             let Some(v) = version else {
-                let reason = LoginDisconnect {
-                    reason_json: text_json(&shared.cfg.unsupported_message),
-                };
-                conn.send(&reason, any).await?;
-                return Ok(None);
+                return refuse(conn, text_json(&shared.cfg.unsupported_message), any).await;
             };
             login(conn, v, addr, hello.clean_host().to_owned(), shared).await
         }
@@ -236,14 +330,7 @@ async fn login(
 ) -> io::Result<Option<Session>> {
     let hello: Hello = expect(&mut conn, v, State::Login).await?;
     if !valid_player_name(&hello.name) {
-        conn.send(
-            &LoginDisconnect {
-                reason_json: text_json("Invalid name"),
-            },
-            v,
-        )
-        .await?;
-        return Ok(None);
+        return refuse(conn, text_json("Invalid name"), v).await;
     }
     let profile = match &shared.key {
         Some(key) => {
@@ -264,22 +351,16 @@ async fn login(
             conn.inbound.enable_encryption(&secret);
             conn.outbound.enable_encryption(&secret);
             let hash = auth::server_hash("", &secret, &key.public_der);
-            match auth::has_joined(&shared.http, &hello.name, &hash).await {
+            match auth::has_joined(&shared.http, &shared.cfg.session_server, &hello.name, &hash).await {
                 Ok(Some(p)) => p,
                 Ok(None) => {
-                    let msg = LoginDisconnect {
-                        reason_json: r#"{"translate":"multiplayer.disconnect.unverified_username"}"#.into(),
-                    };
-                    conn.send(&msg, v).await?;
-                    return Ok(None);
+                    let reason = r#"{"translate":"multiplayer.disconnect.unverified_username"}"#;
+                    return refuse(conn, reason.into(), v).await;
                 }
                 Err(e) => {
                     tracing::warn!("session server error for {}: {e}", hello.name);
-                    let msg = LoginDisconnect {
-                        reason_json: r#"{"translate":"multiplayer.disconnect.authservers_down"}"#.into(),
-                    };
-                    conn.send(&msg, v).await?;
-                    return Ok(None);
+                    let reason = r#"{"translate":"multiplayer.disconnect.authservers_down"}"#;
+                    return refuse(conn, reason.into(), v).await;
                 }
             }
         }
@@ -291,13 +372,11 @@ async fn login(
     };
 
     if let Err(reason) = shared.hooks.prepare_login(&profile, addr, &host).await {
-        conn.send(&LoginDisconnect { reason_json: reason }, v).await?;
-        return Ok(None);
+        return refuse(conn, reason, v).await;
     }
 
     if let Err(reason) = shared.hooks.admit(&profile, addr, &host) {
-        conn.send(&LoginDisconnect { reason_json: reason }, v).await?;
-        return Ok(None);
+        return refuse(conn, reason, v).await;
     }
 
     let threshold = shared.cfg.compression_threshold;
@@ -408,31 +487,30 @@ async fn configure(
         mut inbound,
         outbound,
     } = conn;
-    let reader = tokio::spawn(async move {
-        loop {
-            match inbound.read_body().await {
-                Ok(Some(body)) => {
-                    if in_tx.send(body).await.is_err() {
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    tracing::debug!("{addr}: read error: {e}");
-                    break;
-                }
+    inbound.limit_pending(usize::MAX);
+    let (writer_alive, writer_done) = oneshot::channel::<()>();
+    let (reader_alive, reader_done) = oneshot::channel::<()>();
+    let stall = shared.cfg.limits.write_stall;
+    let closing = session_tx.closing();
+    tokio::spawn(async move {
+        let _alive = writer_alive;
+        let give_up = async {
+            tokio::select! {
+                // The peer is gone.
+                _ = reader_done => {}
+                _ = async { closing.notified().await; tokio::time::sleep(CLOSE_GRACE).await } => {}
             }
+        };
+        tokio::select! {
+            _ = writer(outbound, out_rx, stall) => {}
+            _ = give_up => {}
         }
     });
+    // Not `session_tx` itself: its epoch ends when the player is evacuated.
+    let raw = session_tx.clone();
     tokio::spawn(async move {
-        writer(outbound, out_rx).await;
-        // The client normally answers the close by closing its side. One that does not (or
-        // that stopped reading) must not keep the connection and its player around; the
-        // delay lets a disconnect message arrive before the socket goes away.
-        if !reader.is_finished() {
-            tokio::time::sleep(CLOSE_GRACE).await;
-            reader.abort();
-        }
+        let _alive = reader_alive;
+        reader(inbound, in_tx, writer_done, raw, addr).await;
     });
     Ok(Some(Session {
         profile,
@@ -528,29 +606,67 @@ async fn recv_until(
         .ok_or_else(|| io::Error::new(io::ErrorKind::ConnectionAborted, "connection closed"))
 }
 
-/// Bytes collected before a write even though more output is already queued.
-const WRITE_CHUNK: usize = 256 * 1024;
-/// A peer that does not take one write (at most about [`WRITE_CHUNK`]) in this time is gone.
-/// Same as the vanilla read timeout.
-const WRITE_TIMEOUT: Duration = if cfg!(test) {
-    Duration::from_secs(2)
-} else {
-    Duration::from_secs(30)
-};
-/// How long the peer may keep its side open after the writer finished.
-const CLOSE_GRACE: Duration = if cfg!(test) {
-    Duration::from_millis(50)
-} else {
-    Duration::from_secs(5)
-};
-
-async fn write_out<W: tokio::io::AsyncWrite + Unpin>(out: &mut Outbound<W>) -> io::Result<()> {
-    tokio::time::timeout(WRITE_TIMEOUT, out.flush())
-        .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "peer stopped reading"))?
+/// Forwards the peer's packets until either side is finished, then tears down the other one,
+/// so neither task, socket nor queue outlives the connection.
+async fn reader(
+    mut inbound: Inbound<tokio::net::tcp::OwnedReadHalf>,
+    in_tx: mpsc::Sender<Vec<u8>>,
+    mut writer_done: oneshot::Receiver<()>,
+    raw: SessionTx,
+    addr: SocketAddr,
+) {
+    loop {
+        let read = tokio::select! {
+            read = inbound.read_body() => read,
+            // Kicked, or the peer stopped reading.
+            _ = &mut writer_done => break,
+            // The game dropped the session.
+            _ = in_tx.closed() => {
+                raw.push_close(Vec::new());
+                let _ = (&mut writer_done).await;
+                break;
+            }
+        };
+        match read {
+            Ok(Some(body)) => {
+                tokio::select! {
+                    // A closed channel is noticed above.
+                    _ = in_tx.send(body) => {}
+                    _ = &mut writer_done => break,
+                }
+            }
+            Ok(None) => return,
+            Err(e) if e.kind() == io::ErrorKind::QuotaExceeded => {
+                tracing::warn!("{addr}: {e}; disconnecting");
+                drop(in_tx);
+                let reason = PlayDisconnect(mc_nbt::Tag::String(
+                    "너무 많은 패킷을 보내 연결을 끊었습니다.".into(),
+                ));
+                let mut body = Vec::new();
+                let _ = encode(&reason, raw.version, &mut body);
+                raw.push_close(body);
+                let _ = writer_done.await;
+                let _ = tokio::time::timeout(LINGER, inbound.discard()).await;
+                return;
+            }
+            Err(e) => {
+                tracing::debug!("{addr}: read error: {e}");
+                return;
+            }
+        }
+    }
+    drop(in_tx);
+    let _ = tokio::time::timeout(LINGER, inbound.discard()).await;
 }
 
-async fn writer<W: tokio::io::AsyncWrite + Unpin>(mut out: Outbound<W>, mut queue: OutQueue) {
+/// Bytes collected before a write even though more output is already queued.
+const WRITE_CHUNK: usize = 256 * 1024;
+
+async fn writer<W: tokio::io::AsyncWrite + Unpin>(
+    mut out: Outbound<W>,
+    mut queue: OutQueue,
+    stall: Duration,
+) {
     let mut items = Vec::new();
     loop {
         // Everything queued so far becomes one write (in chunks when it is very large).
@@ -563,7 +679,7 @@ async fn writer<W: tokio::io::AsyncWrite + Unpin>(mut out: Outbound<W>, mut queu
                 OutItem::Frames(b, r) => out.queue_frames(&b[r]),
             }
             if out.pending() >= WRITE_CHUNK {
-                if write_out(&mut out).await.is_err() {
+                if out.flush_within(stall).await.is_err() {
                     return;
                 }
                 queue.written(std::mem::take(&mut bytes));
@@ -574,7 +690,7 @@ async fn writer<W: tokio::io::AsyncWrite + Unpin>(mut out: Outbound<W>, mut queu
         {
             out.queue_body(last);
         }
-        if write_out(&mut out).await.is_err() {
+        if out.flush_within(stall).await.is_err() {
             return;
         }
         queue.written(bytes);
@@ -636,6 +752,8 @@ mod session_tests {
         assert!(third.is_closed());
     }
 
+    const STALL: Duration = Duration::from_secs(2);
+
     fn compressed() -> FrameFormat {
         FrameFormat {
             compression: Some((64, 2)),
@@ -688,7 +806,7 @@ mod session_tests {
             }
             assert_eq!(out.format(), format);
             let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, format);
-            let w = tokio::spawn(writer(out, q));
+            let w = tokio::spawn(writer(out, q, STALL));
             let r = tokio::spawn(read_all(client, format.compression.is_some()));
             let mut want = Vec::new();
             for round in 0..20u8 {
@@ -805,7 +923,7 @@ mod session_tests {
     async fn a_peer_that_stops_reading_is_dropped_with_its_backlog() {
         let (io, client) = tokio::io::duplex(1024);
         let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
-        let w = tokio::spawn(writer(Outbound::new(io), q));
+        let w = tokio::spawn(writer(Outbound::new(io), q, STALL));
         let chunk = Arc::new(vec![7u8; 64 * 1024]);
         let mut sent = 0;
         while tx.is_live() {
@@ -829,7 +947,7 @@ mod session_tests {
     async fn written_output_stops_counting_and_dropping_all_handles_closes() {
         let (io, client) = tokio::io::duplex(64 * 1024);
         let (tx, q) = SessionTx::queue(ProtocolVersion::LATEST, FrameFormat::default());
-        tokio::spawn(writer(Outbound::new(io), q));
+        tokio::spawn(writer(Outbound::new(io), q, STALL));
         let reader = tokio::spawn(read_all(client, false));
         let chunk = Arc::new(vec![7u8; 1024 * 1024]);
         for _ in 0..40 {

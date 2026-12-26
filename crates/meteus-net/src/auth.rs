@@ -8,6 +8,9 @@ use std::io;
 use std::time::Duration;
 use uuid::Uuid;
 
+/// Mojang's session server.
+pub const SESSION_SERVER: &str = "https://sessionserver.mojang.com/session/minecraft/hasJoined";
+
 /// The server's RSA key pair (1024 bit, like vanilla), generated at startup.
 pub struct ServerKey {
     private: RsaPrivateKey,
@@ -70,9 +73,14 @@ pub fn java_hex_digest(digest: &[u8]) -> String {
 }
 
 /// Asks the session server whether `name` joined with `hash`. `Ok(None)` = not authenticated.
-pub async fn has_joined(client: &reqwest::Client, name: &str, hash: &str) -> io::Result<Option<GameProfile>> {
+pub async fn has_joined(
+    client: &reqwest::Client,
+    endpoint: &str,
+    name: &str,
+    hash: &str,
+) -> io::Result<Option<GameProfile>> {
     let url = format!(
-        "https://sessionserver.mojang.com/session/minecraft/hasJoined?username={}&serverId={}",
+        "{endpoint}?username={}&serverId={}",
         urlencode(name),
         urlencode(hash)
     );

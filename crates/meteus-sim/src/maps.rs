@@ -413,7 +413,7 @@ impl MapStore {
         if let Some(t) = self.templates.lock().get(map) {
             return Ok(t.clone());
         }
-        let path = self.content_maps.join(format!("{map}.slime"));
+        let path = self.map_path(map);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let w = mc_world::slime::read(&bytes).map_err(|e| format!("{map}: {e}"))?;
         let ids = &self.biome_ids;
@@ -439,6 +439,22 @@ impl MapStore {
         self.templates.lock().insert(map.to_owned(), t.clone());
         tracing::info!("map {map} loaded ({} chunks)", t.chunks.len());
         Ok(t)
+    }
+
+    /// The map's file. Content names a few maps in another case than the file (`yue_1` and
+    /// `Yue_1.slime`), which only case-insensitive file systems forgive.
+    fn map_path(&self, map: &str) -> std::path::PathBuf {
+        let file = format!("{map}.slime");
+        let exact = self.content_maps.join(&file);
+        if exact.is_file() {
+            return exact;
+        }
+        std::fs::read_dir(&self.content_maps)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(&file))
+            .map_or(exact, |e| e.path())
     }
 
     /// Biome names indexed by internal biome id (`biome_ids`).

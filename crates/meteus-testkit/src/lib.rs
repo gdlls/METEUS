@@ -130,6 +130,12 @@ impl Client {
         self.outbound.flush().await
     }
 
+    /// Sends a packet body (id + payload) as it is, valid or not.
+    pub async fn send_raw(&mut self, body: &[u8]) -> io::Result<()> {
+        self.outbound.queue_body(body);
+        self.outbound.flush().await
+    }
+
     /// Next play packet (kind + body). Keep-alives and teleports are answered on the way, and
     /// a server-initiated reconfiguration (`start_configuration`) is followed like the vanilla
     /// client does; the `login` packet that ends it is returned as a normal play packet.
