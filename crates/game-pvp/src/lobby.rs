@@ -1,4 +1,4 @@
-//! PvP Hub Lobby (`pvp_lobby`): hub spawn `(584.5, 89.0, -39.5, yaw=-90.0)`, Hypixel-style
+//! PvP Hub Lobby (`pvp_lobby`): hub spawn `(10.5, 101.0, -90.0, yaw=0.0)`, Hypixel-style
 //! `LobbyLaunchPad` (`forward=2.6, upward=1.02, cooldown=500ms`), `RuleService` agreement gate,
 //! 6 lobby NPCs (including `UNDERWATER` / `r1oe` and space-excluding gradient `STATS`), and
 //! interactive leaderboard holograms.
@@ -49,15 +49,16 @@ pub const DEFAULT_RULES_LIST: [&str; 5] = [
     "관리자의 정당한 지시에 협조하며 공정한 PvP 문화를 만들어갑니다.",
 ];
 
-pub const HUB_SPAWN: [f64; 3] = [584.5, 89.0, -39.5];
-pub const HUB_YAW: f32 = -90.0;
+pub const HUB_SPAWN: [f64; 3] = [10.5, 101.0, -90.0];
+pub const HUB_YAW: f32 = 0.0;
 
 pub const DEFAULT_FORWARD_SPEED: f64 = 2.6;
 pub const DEFAULT_UPWARD_SPEED: f64 = 1.02;
-pub const DEFAULT_COOLDOWN_TICKS: u64 = 10; // 500ms
 pub const PAD_DETECTION_FOOTPRINT: f64 = 0.3;
 pub const PAD_SURFACE_TOLERANCE: f64 = 0.45;
 pub const FALL_PROTECTION_TICKS: u64 = 200; // 10s
+/// Clicks on NPCs closer together than this count as one.
+const NPC_CLICK_TICKS: u64 = 5;
 
 const NPC_ENTITY_BASE: i32 = 200_000;
 const LEADERBOARD_ENTITY_BASE: i32 = 210_000;
@@ -142,12 +143,12 @@ impl PvpNpcKind {
 
     pub fn default_pos(self) -> ([f64; 3], f32) {
         match self {
-            Self::Stats => ([591.5, 89.0, -35.0], 145.0),
-            Self::Underwater => ([592.5, 89.0, -38.0], 120.0),
-            Self::Ffa => ([595.5, 89.0, -38.0], 105.0),
-            Self::FieldFight => ([597.5, 89.0, -39.5], 90.0),
-            Self::Ranked => ([595.5, 89.0, -41.5], 75.0),
-            Self::Pot => ([592.5, 89.0, -42.0], 60.0),
+            Self::FieldFight => ([10.5, 95.0, -42.5], 180.0),
+            Self::Ranked => ([5.0, 95.0, -42.0], 180.0),
+            Self::Pot => ([16.0, 95.0, -42.0], 180.0),
+            Self::Underwater => ([19.0, 95.0, -43.0], 180.0),
+            Self::Ffa => ([2.0, 95.0, -43.0], 180.0),
+            Self::Stats => ([28.5, 101.0625, -93.5], 90.0),
         }
     }
 
@@ -260,12 +261,10 @@ impl PvpLeaderboard {
 }
 
 pub fn sanitize_speed(raw: f64, fallback: f64) -> f64 {
-    if !raw.is_finite() {
-        fallback.max(0.0)
-    } else if raw < 0.0 {
-        0.0
-    } else {
+    if raw.is_finite() && raw >= 0.0 {
         raw
+    } else {
+        fallback
     }
 }
 
@@ -278,26 +277,23 @@ pub fn compute_launch_velocity(yaw_deg: f32, forward_speed: f64, upward_speed: f
     [-rad.sin() * fwd, up, rad.cos() * fwd]
 }
 
-/// Checks the 4-corner footprint `(±0.3)` around player position for a `minecraft:slime_block`.
-pub fn is_stepping_on_slime_pad(inst: &Instance, pos: [f64; 3]) -> bool {
-    let blocks = inst.block_table();
-    let Some(slime) = blocks.state("minecraft:slime_block", &[]) else {
+/// Whether the feet at `pos` rest on a slime block. The body is 0.6 wide, so a pad also works
+/// from its edge; from half a block above it (a slab beside the pad) it does not.
+pub fn is_stepping_on_slime_pad(inst: &Instance, [x, y, z]: [f64; 3]) -> bool {
+    if y - y.floor() > PAD_SURFACE_TOLERANCE {
+        return false;
+    }
+    let Some(slime) = inst.block_table().state("minecraft:slime_block", &[]) else {
         return false;
     };
-    let y_below = (pos[1] - PAD_SURFACE_TOLERANCE).floor() as i32;
-    let y_foot = pos[1].floor() as i32;
-    for dx in [-PAD_DETECTION_FOOTPRINT, PAD_DETECTION_FOOTPRINT] {
-        for dz in [-PAD_DETECTION_FOOTPRINT, PAD_DETECTION_FOOTPRINT] {
-            let bx = (pos[0] + dx).floor() as i32;
-            let bz = (pos[2] + dz).floor() as i32;
-            if inst.block(BlockPos::new(bx, y_below, bz)) == slime
-                || inst.block(BlockPos::new(bx, y_foot, bz)) == slime
-            {
-                return true;
-            }
-        }
-    }
-    false
+    let below = y.floor() as i32 - 1;
+    let edges = [-PAD_DETECTION_FOOTPRINT, PAD_DETECTION_FOOTPRINT];
+    edges.iter().any(|dx| {
+        edges.iter().any(|dz| {
+            let pos = BlockPos::new((x + dx).floor() as i32, below, (z + dz).floor() as i32);
+            inst.block(pos) == slime
+        })
+    })
 }
 
 /// PvP Rules Agreement state machine (`RuleService.java`). `accepted` mirrors the hub profile
@@ -373,6 +369,7 @@ pub struct PvpLobbyState {
     pub leaderboard_entities: HashMap<i32, usize>,
     pub visuals: LobbyVisuals,
     last_interact: HashMap<(Uuid, i32, bool), u64>,
+    npc_clicked: HashMap<Uuid, u64>,
 }
 
 impl Default for PvpLobbyState {
@@ -395,22 +392,24 @@ impl Default for PvpLobbyState {
                 false,
             );
         }
+        let content = crate::content::get();
+        let pads = content.launchpad;
         let leaderboards = vec![
             PvpLeaderboard {
                 id: "kills".into(),
                 entity_id: LEADERBOARD_ENTITY_BASE,
                 title: "처치 순위".into(),
                 filters: vec!["1일".into(), "1달".into(), "1년".into(), "전체".into()],
-                current_index: 3,
-                pos: leaderboard_pos("kills").unwrap_or([585.5, 89.0, -45.5]),
+                current_index: 0,
+                pos: leaderboard_pos("kills").unwrap_or(HUB_SPAWN),
             },
             PvpLeaderboard {
                 id: "streak".into(),
                 entity_id: LEADERBOARD_ENTITY_BASE + 1,
                 title: "연킬 순위".into(),
                 filters: vec!["1일".into(), "1달".into(), "1년".into(), "전체".into()],
-                current_index: 3,
-                pos: leaderboard_pos("streak").unwrap_or([589.5, 89.0, -45.5]),
+                current_index: 0,
+                pos: leaderboard_pos("streak").unwrap_or(HUB_SPAWN),
             },
             PvpLeaderboard {
                 id: "category_rating".into(),
@@ -418,7 +417,7 @@ impl Default for PvpLobbyState {
                 title: "종목별 레이팅".into(),
                 filters: vec!["SWORD".into(), "AXE".into(), "UHC".into(), "POT".into()],
                 current_index: 0,
-                pos: leaderboard_pos("category_rating").unwrap_or([585.5, 89.0, -34.5]),
+                pos: leaderboard_pos("category_rating").unwrap_or(HUB_SPAWN),
             },
             PvpLeaderboard {
                 id: "overall_rating".into(),
@@ -426,7 +425,7 @@ impl Default for PvpLobbyState {
                 title: "종합 레이팅".into(),
                 filters: vec!["종합".into()],
                 current_index: 0,
-                pos: leaderboard_pos("overall_rating").unwrap_or([589.0, 89.0, -34.5]),
+                pos: leaderboard_pos("overall_rating").unwrap_or(HUB_SPAWN),
             },
         ];
         let mut leaderboard_entities = HashMap::new();
@@ -445,12 +444,12 @@ impl Default for PvpLobbyState {
         let mut visuals = LobbyVisuals::default();
         visuals.init(220_000, &npc_id_map, &lb_id_map);
         Self {
-            enabled: true,
-            forward_speed: DEFAULT_FORWARD_SPEED,
-            upward_speed: DEFAULT_UPWARD_SPEED,
-            cooldown_ticks: DEFAULT_COOLDOWN_TICKS,
-            give_hotbar: true,
-            allow_flight: true,
+            enabled: pads.enabled,
+            forward_speed: sanitize_speed(pads.forward_speed, DEFAULT_FORWARD_SPEED),
+            upward_speed: sanitize_speed(pads.upward_speed, DEFAULT_UPWARD_SPEED),
+            cooldown_ticks: pads.cooldown_ms.div_ceil(50),
+            give_hotbar: content.give_hotbar,
+            allow_flight: content.allow_flight,
             last_launch_tick: HashMap::new(),
             fall_protection_until: HashMap::new(),
             launch_trails: HashMap::new(),
@@ -464,6 +463,7 @@ impl Default for PvpLobbyState {
             leaderboard_entities,
             visuals,
             last_interact: HashMap::new(),
+            npc_clicked: HashMap::new(),
         }
     }
 }
@@ -486,14 +486,14 @@ impl PvpLobbyState {
     pub fn npc_count(&self, inst: &Instance, kind: PvpNpcKind) -> usize {
         let ctx = context(inst);
         let h = ctx.hub.lock();
-        let q_len = ctx.game.lock().ranked.queue.len();
+        let q_len = ctx.game.lock().ranked_players();
         kind.online_count(&h, q_len)
     }
 
     pub fn collect_npc_counts(&self, inst: &Instance) -> HashMap<PvpNpcKind, usize> {
         let ctx = context(inst);
         let h = ctx.hub.lock();
-        let q_len = ctx.game.lock().ranked.queue.len();
+        let q_len = ctx.game.lock().ranked_players();
         PvpNpcKind::ALL
             .into_iter()
             .map(|k| (k, k.online_count(&h, q_len)))
@@ -515,7 +515,7 @@ impl PvpLobbyState {
         if !self.enabled || !self.rules.is_accepted(player) {
             return false;
         }
-        if inst.is_flying(player) || inst.game_mode(player) == Some(3) {
+        if inst.is_flying(player) || inst.game_mode(player) == Some(3) || inst.seat_of(player).is_some() {
             return false;
         }
         if !is_stepping_on_slime_pad(inst, to) {
@@ -879,7 +879,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             }
             return;
         }
-        if to[1] < VOID_RECOVERY_Y {
+        if to[1] < crate::content::get().hub_void_y {
             // The move handler teleports to `ev.to` when it differs from the requested position;
             // calling `teleport` here would be overwritten by the handler's `p.pos = pos`.
             let hub = crate::content::get().hub_spawn;
@@ -900,6 +900,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             st.rule_reminders.remove(&p);
             st.reopening_rule_gui.remove(&p);
             st.last_interact.retain(|&(u, _, _), _| u != p);
+            st.npc_clicked.remove(&p);
             st.holograms.remove_player(p);
             st.visuals.despawn_for(inst, p);
         });
@@ -1061,8 +1062,13 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
                 .get(&ev.entity_id)
                 .copied()
                 .or_else(|| st.visuals.entity_to_npc.get(&ev.entity_id).copied())?;
-            let dup = st.last_interact.get(&(p, ev.entity_id, ev.attack)) == Some(&now);
-            st.last_interact.insert((p, ev.entity_id, ev.attack), now);
+            let dup = st
+                .npc_clicked
+                .get(&p)
+                .is_some_and(|&last| now.saturating_sub(last) < NPC_CLICK_TICKS);
+            if !dup {
+                st.npc_clicked.insert(p, now);
+            }
             Some((k, st.rules.is_accepted(p), dup))
         }) else {
             return;
@@ -1136,9 +1142,10 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             let now = inst.ticks();
             let immune = inst
                 .resource_scope(|_, st: &mut PvpLobbyState| {
+                    // One landing per launch.
                     st.fall_protection_until
-                        .get(&ev.victim)
-                        .is_some_and(|&until| now <= until)
+                        .remove(&ev.victim)
+                        .is_some_and(|until| now <= until)
                 })
                 .unwrap_or(false);
             if immune {
@@ -1157,6 +1164,7 @@ mod tests {
     use super::*;
     use crate::test_support::{attach, attach_with_rx, drain_packets, spawn_instance};
     use mc_proto::ids::PacketKind as K;
+    use meteus_runtime::Runnable;
 
     fn lobby_instance() -> Instance {
         spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW))
@@ -1169,8 +1177,8 @@ mod tests {
         accept_rules(&mut inst, p);
         let mut falling = meteus_sim::hooks::PlayerMove {
             player: p,
-            from: [584.5, 51.0, -39.5],
-            to: [584.5, 49.0, -39.5],
+            from: [10.5, 51.0, -90.0],
+            to: [10.5, 49.0, -90.0],
             cancelled: false,
         };
         inst.fire(&mut falling);
@@ -1182,53 +1190,167 @@ mod tests {
 
         let mut above = meteus_sim::hooks::PlayerMove {
             player: p,
-            from: [584.5, 80.0, -39.5],
-            to: [584.5, 79.0, -39.5],
+            from: [10.5, 80.0, -90.0],
+            to: [10.5, 79.0, -90.0],
             cancelled: false,
         };
         inst.fire(&mut above);
         assert!(!above.cancelled);
-        assert_eq!(above.to, [584.5, 79.0, -39.5]);
+        assert_eq!(above.to, [10.5, 79.0, -90.0]);
     }
 
     #[test]
-    fn lobby_hotbar_is_given_by_default_and_opens_play_menu() {
+    fn the_lobby_inventory_is_empty_and_the_hotbar_is_a_setting() {
         let mut inst = lobby_instance();
         let p = attach(&mut inst, "HotbarPlayer");
         accept_rules(&mut inst, p);
-        assert!(inst.resource::<PvpLobbyState>().unwrap().give_hotbar);
-        {
-            let inv = inst.inventory(p).unwrap();
-            let names: Vec<Option<String>> = [0usize, 1, 4, 5, 8]
-                .into_iter()
-                .map(|slot| {
-                    (!inv.items[slot].is_empty())
-                        .then(|| inst.item_table().info(inv.items[slot].item).name.clone())
-                })
-                .collect();
-            assert_eq!(
-                names,
-                vec![
-                    Some("minecraft:compass".to_owned()),
-                    Some("minecraft:nether_star".to_owned()),
-                    Some("minecraft:golden_apple".to_owned()),
-                    Some("minecraft:splash_potion".to_owned()),
-                    Some("minecraft:book".to_owned()),
-                ]
-            );
-        }
+        assert!(inst.inventory(p).unwrap().items.iter().all(ItemStack::is_empty));
+        assert!(inst.allow_flight(p), "lobby flight");
+        let click = |inst: &mut Instance| {
+            let mut ev = meteus_sim::hooks::Interact {
+                player: p,
+                action: meteus_sim::hooks::InteractAction::RightClickAir,
+                pos: None,
+                face: 1,
+                hand: 0,
+                cancelled: false,
+            };
+            inst.fire(&mut ev);
+            ev.cancelled
+        };
+        assert!(!click(&mut inst));
+        assert!(menus::current_page(&inst, p).is_none());
+
+        inst.resource_mut::<PvpLobbyState>().unwrap().give_hotbar = true;
+        apply_lobby_player_state(&mut inst, p, true, true);
+        let inv = inst.inventory(p).unwrap();
+        let names: Vec<_> = [0usize, 1, 4, 5, 8]
+            .map(|slot| inst.item_table().info(inv.items[slot].item).name.as_str())
+            .to_vec();
+        assert_eq!(
+            names,
+            [
+                "minecraft:compass",
+                "minecraft:nether_star",
+                "minecraft:golden_apple",
+                "minecraft:splash_potion",
+                "minecraft:book",
+            ]
+        );
         inst.inventory_mut(p).unwrap().selected = 0;
-        let mut click = meteus_sim::hooks::Interact {
-            player: p,
-            action: meteus_sim::hooks::InteractAction::RightClickAir,
-            pos: None,
-            face: 1,
-            hand: 0,
+        assert!(click(&mut inst));
+        assert!(matches!(menus::current_page(&inst, p), Some(Page::Play)));
+    }
+
+    /// `LobbyLaunchPadTest`: direction, pads felt from their edge, cooldown and the guards.
+    #[test]
+    fn launch_velocity_follows_the_facing_yaw() {
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1.0e-6);
+        let d = 2.6 / 2f64.sqrt();
+        for (yaw, want) in [
+            (0.0, [0.0, 1.02, 2.6]),
+            (90.0, [-2.6, 1.02, 0.0]),
+            (180.0, [0.0, 1.02, -2.6]),
+            (-90.0, [2.6, 1.02, 0.0]),
+            (45.0, [-d, 1.02, d]),
+        ] {
+            let got = compute_launch_velocity(yaw, 2.6, 1.02);
+            assert!(near(got, want), "yaw {yaw}: {got:?}");
+        }
+        assert!(near(compute_launch_velocity(f32::NAN, -5.0, f64::NAN), [0.0; 3]));
+        assert_eq!(sanitize_speed(-1.0, 2.6), 2.6);
+        assert_eq!(sanitize_speed(f64::INFINITY, 2.6), 2.6);
+        assert_eq!(sanitize_speed(0.0, 2.6), 0.0);
+    }
+
+    #[test]
+    fn pads_of_the_lobby_map_launch_once_per_cooldown() {
+        let mut inst = lobby_instance();
+        let p = attach(&mut inst, "PadPlayer");
+        // The 3 x 3 pad in front of the spawn (9..=11, 100, -86..=-84).
+        for (pos, on) in [
+            ([10.5, 101.0, -85.0], true),
+            ([10.5, 101.0625, -85.0], true),
+            ([12.25, 101.0, -85.0], true),
+            ([12.35, 101.0, -85.0], false),
+            ([11.5, 101.5, -85.0], false),
+        ] {
+            assert_eq!(is_stepping_on_slime_pad(&inst, pos), on, "{pos:?}");
+        }
+        let pad = [10.5, 101.0, -84.5];
+        let launch = |inst: &mut Instance| {
+            inst.resource_scope(|inst, st: &mut PvpLobbyState| st.try_launch(inst, p, pad, -90.0))
+                .unwrap()
+        };
+        inst.resource_mut::<PvpLobbyState>().unwrap().rules.enabled = true;
+        assert!(!launch(&mut inst), "rules first");
+        accept_rules(&mut inst, p);
+        inst.set_allow_flight(p, true);
+        inst.set_flying(p, true);
+        assert!(!launch(&mut inst), "flying");
+        inst.set_flying(p, false);
+        inst.set_game_mode_of(p, 3);
+        assert!(!launch(&mut inst), "spectator");
+        inst.set_game_mode_of(p, 2);
+        inst.set_flying(p, false);
+        assert!(launch(&mut inst));
+        assert!(!launch(&mut inst), "cooldown");
+        for _ in 0..10 {
+            inst.tick();
+        }
+        assert!(launch(&mut inst));
+        // One landing is free per launch.
+        let protected = |inst: &mut Instance| {
+            inst.resource::<PvpLobbyState>()
+                .unwrap()
+                .fall_protection_until
+                .contains_key(&p)
+        };
+        assert!(protected(&mut inst));
+        let mut fall = meteus_sim::hooks::EntityDamage {
+            victim: p,
+            attacker: None,
+            damage_type: "minecraft:fall".into(),
+            damage: 4.0,
+            final_damage: 4.0,
             cancelled: false,
         };
-        inst.fire(&mut click);
-        assert!(click.cancelled);
-        assert!(matches!(menus::current_page(&inst, p), Some(Page::Play)));
+        inst.fire(&mut fall);
+        assert!(fall.cancelled && !protected(&mut inst));
+        inst.resource_mut::<PvpLobbyState>().unwrap().enabled = false;
+        for _ in 0..10 {
+            inst.tick();
+        }
+        assert!(!launch(&mut inst), "switched off");
+    }
+
+    /// Everything placed in the lobby stands on the ground of its map, in the open.
+    #[test]
+    fn spawn_npcs_and_boards_fit_the_lobby_map() {
+        let inst = lobby_instance();
+        let solid = |x: f64, y: f64, z: f64| {
+            let state = inst.block(BlockPos::new(
+                x.floor() as i32,
+                y.floor() as i32,
+                z.floor() as i32,
+            ));
+            inst.block_table().info(state).blocks_motion
+        };
+        let mut spots = vec![("spawn", HUB_SPAWN)];
+        spots.extend(PvpNpcKind::ALL.map(|k| (k.id(), k.default_pos().0)));
+        for (name, [x, y, z]) in spots {
+            assert!(solid(x, y - 0.1, z), "{name} stands on nothing");
+            assert!(
+                !solid(x, y + 0.9, z) && !solid(x, y + 1.7, z),
+                "{name} is walled in"
+            );
+        }
+        for id in ["kills", "streak", "category_rating", "overall_rating"] {
+            let [x, y, z] = leaderboard_pos(id).unwrap();
+            for up in [2.0, 3.0, 4.0, 5.0] {
+                assert!(!solid(x, y + up, z), "{id} is inside a wall at +{up}");
+            }
+        }
     }
 
     #[test]

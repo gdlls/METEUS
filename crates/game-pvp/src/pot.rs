@@ -1,5 +1,5 @@
-//! POT Arena (`pvp_pot`): fixed spawns from `POTService.java`, `voidY = -10.0`,
-//! DPOT/NPOT kit application & refill, and 5-second combat tag (`docs/SCOPE.md`).
+//! POT Arena (`pvp_pot`): random spawns out of the list of `POTService.java`, falling below
+//! `voidY = 20.0` leads back to one, DPOT/NPOT kit application & refill, and the combat tag.
 
 use crate::arena::{self, Arena};
 use crate::kits::KitRegistry;
@@ -10,7 +10,7 @@ use meteus_sim::profile::SimProfile;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-pub const VOID_Y: f64 = -10.0;
+pub const VOID_Y: f64 = 20.0;
 
 pub const SPAWN_POINTS: [[f64; 3]; 15] = [
     [19.5, 68.0, -6.5],
@@ -37,16 +37,13 @@ pub struct PotState {
     pub combat_tag: CombatTagMap,
     pub kills: HashMap<Uuid, i32>,
     pub deaths: HashMap<Uuid, i32>,
-    next_spawn: usize,
+}
+
+fn random_spawn() -> [f64; 3] {
+    SPAWN_POINTS[(Uuid::new_v4().as_u128() % SPAWN_POINTS.len() as u128) as usize]
 }
 
 impl PotState {
-    pub fn next_spawn_point(&mut self) -> [f64; 3] {
-        let p = SPAWN_POINTS[self.next_spawn % SPAWN_POINTS.len()];
-        self.next_spawn = self.next_spawn.wrapping_add(1);
-        p
-    }
-
     pub fn give_pot_kit(&self, inst: &mut Instance, player: Uuid) {
         let id = self
             .selected_kit
@@ -75,8 +72,8 @@ impl Arena for PotState {
     fn tags(&mut self) -> &mut CombatTagMap {
         &mut self.combat_tag
     }
-    fn spawn(&mut self) -> ([f64; 3], f32) {
-        (self.next_spawn_point(), 0.0)
+    fn spawn(&mut self, _inst: &Instance) -> ([f64; 3], f32) {
+        (random_spawn(), 0.0)
     }
     fn equip(&self, inst: &mut Instance, p: Uuid) {
         self.give_pot_kit(inst, p);
@@ -97,14 +94,13 @@ pub fn install_pot_hooks(r: &mut Registry) {
     arena::protect(r);
     r.hooks.tick.on(|inst, _| {
         let void_y = crate::content::get().void_y;
-        inst.resource_scope(|inst, st: &mut PotState| {
-            for p in inst.players() {
-                if inst.is_alive(p) && inst.position(p).is_some_and(|pos| pos[1] < void_y) {
-                    st.defeat(inst, p, None);
-                    st.enter(inst, p);
-                }
+        for p in inst.players() {
+            if inst.is_alive(p) && inst.position(p).is_some_and(|pos| pos[1] < void_y) {
+                inst.clear_hazards(p);
+                inst.set_velocity(p, [0.0; 3]);
+                inst.teleport(p, random_spawn(), None);
             }
-        });
+        }
     });
 }
 
@@ -114,18 +110,19 @@ mod tests {
     use meteus_runtime::Runnable;
 
     #[test]
-    fn pot_void_contract_matches_scope_and_refills() {
-        assert_eq!(VOID_Y, -10.0);
+    fn falling_off_the_pot_arena_leads_back_without_a_death() {
         let mut inst =
             crate::test_support::spawn_instance("pvp_pot", crate::setup_pot(), (SPAWN_POINTS[0], 0.0));
         let p = crate::test_support::attach(&mut inst, "PotVoid");
+        assert!(SPAWN_POINTS.contains(&inst.position(p).unwrap()));
+        inst.teleport(p, [0.0, 20.5, 0.0], None);
+        inst.tick();
+        assert!(inst.position(p).unwrap()[1] > 19.0, "still falling");
         inst.teleport(p, [0.0, VOID_Y - 1.0, 0.0], None);
         inst.tick();
-        let pos = inst.position(p).unwrap();
-        assert_eq!(
-            pos, SPAWN_POINTS[1],
-            "void death respawns at the next fixed spawn"
-        );
-        assert!(inst.resource::<PotState>().unwrap().deaths[&p] >= 1);
+        assert!(SPAWN_POINTS.contains(&inst.position(p).unwrap()));
+        assert!(inst.resource::<PotState>().unwrap().deaths.is_empty());
+        let seen: std::collections::HashSet<_> = (0..200).map(|_| random_spawn().map(f64::to_bits)).collect();
+        assert_eq!(seen.len(), SPAWN_POINTS.len(), "every spawn point is used");
     }
 }

@@ -29,6 +29,9 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use uuid::Uuid;
 
+/// The countdown of a duel and the moment both still wait after it.
+const DUEL_START: usize = 60 + 10;
+
 fn sim_ctx() -> &'static SimContext {
     static CTX: OnceLock<SimContext> = OnceLock::new();
     CTX.get_or_init(|| {
@@ -95,10 +98,9 @@ fn kits_and_vanilla_editor_specs() {
     assert!(uw.requires_isolation);
     assert_eq!(uw.isolation_radius, 25);
 
-    // Decision 8: MACE is an isolated cell kit and allows shulker placement/opening.
+    // MACE is fought in the hall, where nothing can be built.
     let mace = reg.get("MACE").unwrap();
-    assert!(mace.requires_isolation);
-    assert!(mace.allow_shulker_in_cell);
+    assert!(!mace.requires_isolation && !mace.map_damaging);
     let items_tbl = &sim_ctx().globals.items;
     let mace_shulker = mace.items[17].as_ref().unwrap().to_item_stack(items_tbl).unwrap();
     assert_eq!(
@@ -110,19 +112,15 @@ fn kits_and_vanilla_editor_specs() {
         other => panic!("expected potion shulker container, got {other:?}"),
     }
 
-    // MACE live cell test: shulker box place + open works in cell and rolls back at round end.
-    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
-    let p1 = attach(&mut inst, "MaceOne");
-    let p2 = attach(&mut inst, "MaceTwo");
-    let mace_settings = DuelSettings::from_kit(mace, 1);
+    // Shulker boxes of the VANILLA kit can be placed in its cell and are gone at round end.
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
+    let p1 = attach(&mut inst, "BoxOne");
+    let p2 = attach(&mut inst, "BoxTwo");
+    let settings = DuelSettings::from_kit(reg.get("VANILLA").unwrap(), 1);
     let fid = inst
-        .resource_scope(|inst, st: &mut PvpArenaState| {
-            st.start_fight(inst, p1, p2, mace_settings, false).unwrap()
-        })
+        .resource_scope(|inst, st: &mut PvpArenaState| st.start_fight(inst, p1, p2, settings, false).unwrap())
         .unwrap();
-    for _ in 0..60 {
-        inst.tick();
-    }
+    ticks(&mut inst, DUEL_START);
     let cell_idx = inst
         .resource::<PvpArenaState>()
         .unwrap()
@@ -141,19 +139,18 @@ fn kits_and_vanilla_editor_specs() {
         .block_table()
         .state("minecraft:yellow_shulker_box", &[])
         .unwrap();
-    let stone_blk = inst.block_table().state("minecraft:stone", &[]).unwrap();
 
-    // Non-shulker block in MACE cell is denied; shulker box in MACE cell is allowed and restored on end.
-    let mut non_shulker_place = BlockPlace {
+    // Outside the cell nothing may be placed.
+    let mut outside_place = BlockPlace {
         player: p1,
-        pos: place_pos,
-        state: stone_blk,
+        pos: BlockPos::new(place_pos.x + 200, place_pos.y, place_pos.z),
+        state: shulker_blk,
         against: place_pos,
         hand: 0,
         cancelled: false,
     };
-    inst.fire(&mut non_shulker_place);
-    assert!(non_shulker_place.cancelled);
+    inst.fire(&mut outside_place);
+    assert!(outside_place.cancelled);
 
     let air_before = inst.block(place_pos);
     let mut shulker_place = BlockPlace {
@@ -439,7 +436,7 @@ fn practice_duels_creeper_and_party_battle_specs() {
     assert!((c.x - 0.5).hypot(c.z + 116.5) <= 2.41);
 
     // Practice Hub hit-to-challenge (same kit, 15s, 3-2-1) & pairwise visibility isolation.
-    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
     let p1 = attach(&mut inst, "DuelOne");
     let p2 = attach(&mut inst, "DuelTwo");
     let observer = attach(&mut inst, "Observer");
@@ -475,12 +472,10 @@ fn practice_duels_creeper_and_party_battle_specs() {
     assert_eq!(inst.resource::<PvpArenaState>().unwrap().fights.len(), 1);
     assert!(inst.can_see(p1, p2));
     assert!(inst.can_see(p2, p1));
-    assert!(!inst.can_see(observer, p1));
-    assert!(!inst.can_see(p1, observer));
+    assert!(inst.can_see(observer, p1), "the hall watches the fight");
+    assert!(!inst.can_see(p1, observer), "a fighter sees nobody else");
 
-    for _ in 0..60 {
-        inst.tick();
-    }
+    ticks(&mut inst, 60);
     let fid = *inst
         .resource::<PvpArenaState>()
         .unwrap()
@@ -519,9 +514,7 @@ fn practice_duels_creeper_and_party_battle_specs() {
         st.start_fight(inst, p1, p2, DuelSettings::from_kit(creeper, 1), false)
             .unwrap();
     });
-    for _ in 0..60 {
-        inst.tick();
-    }
+    ticks(&mut inst, DUEL_START);
     let cid = *inst
         .resource::<PvpArenaState>()
         .unwrap()
@@ -555,9 +548,7 @@ fn practice_duels_creeper_and_party_battle_specs() {
         st.start_fight(inst, b1, b2, DuelSettings::from_kit(boxing, 1), false)
             .unwrap();
     });
-    for _ in 0..60 {
-        inst.tick();
-    }
+    ticks(&mut inst, DUEL_START);
     for _ in 0..BOXING_HIT_LIMIT {
         inst.fire(&mut EntityDamage {
             victim: b2,
@@ -704,14 +695,14 @@ fn uhc_decision9_pot_and_lobby_launchpad_specs() {
     assert!(reset_count >= 1);
     assert_eq!(inst.block(reset_pos), original);
 
-    // POT Arena: void_y < -10 respawns and refills DPOT kit.
+    // POT Arena: falling out leads back to a spawn point.
     let mut pot_inst = spawn_test_instance("pvp_pot", setup_pot(), ([19.5, 68.0, -6.5], 0.0));
     let pot_p = attach(&mut pot_inst, "PotPlayer");
     pot_inst.teleport(pot_p, [0.0, VOID_Y - 1.0, 0.0], None);
     pot_inst.tick();
     let new_pos = pot_inst.position(pot_p).unwrap();
     assert!(new_pos[1] > 60.0);
-    assert!(pot_inst.resource::<PotState>().unwrap().deaths[&pot_p] >= 1);
+    assert!(pot_inst.resource::<PotState>().unwrap().deaths.is_empty());
 
     // PvP Lobby LaunchPad velocity + RuleState gate.
     let south = compute_launch_velocity(0.0, 2.6, 1.02);
@@ -721,25 +712,25 @@ fn uhc_decision9_pot_and_lobby_launchpad_specs() {
     let nan = compute_launch_velocity(f32::NAN, -5.0, f64::NAN);
     assert!(nan.iter().all(|v| v.is_finite() && *v == 0.0));
 
-    let mut lobby_inst = spawn_test_instance("pvp_lobby", setup_lobby(), (HUB_SPAWN, -90.0));
+    let mut lobby_inst = spawn_test_instance("pvp_lobby", setup_lobby(), (HUB_SPAWN, 0.0));
     let lp = attach(&mut lobby_inst, "LobbyPlayer");
     let slime = lobby_inst
         .block_table()
         .state("minecraft:slime_block", &[])
         .unwrap();
-    let pad_pos = BlockPos::new(584, 88, -40);
+    let pad_pos = BlockPos::new(10, 100, -90);
     lobby_inst.place(pad_pos, slime);
     let launched_before = lobby_inst
         .resource_scope(|inst, st: &mut PvpLobbyState| {
             st.rules.enabled = true;
-            st.try_launch(inst, lp, [584.5, 89.0, -39.5], 0.0)
+            st.try_launch(inst, lp, HUB_SPAWN, 0.0)
         })
         .unwrap();
     assert!(!launched_before, "blocked before accepting rules");
     let launched_after = lobby_inst
         .resource_scope(|inst, st: &mut PvpLobbyState| {
             st.rules.accept(lp);
-            st.try_launch(inst, lp, [584.5, 89.0, -39.5], 0.0)
+            st.try_launch(inst, lp, HUB_SPAWN, 0.0)
         })
         .unwrap();
     assert!(launched_after);
@@ -812,7 +803,7 @@ fn combat_and_duel_rounds_scope_and_spawn_uniqueness() {
                 inst,
                 p,
                 q,
-                DuelSettings::from_kit(st.registry.get("SWORD").unwrap(), 2),
+                DuelSettings::from_kit(st.registry.get("UHC").unwrap(), 2),
                 practice,
             )
             .unwrap()
@@ -825,6 +816,8 @@ fn combat_and_duel_rounds_scope_and_spawn_uniqueness() {
     assert!(!move_frozen(&mut inst, c));
     assert!(damage(&mut inst, c, None).cancelled);
     ticks(&mut inst, 60);
+    assert!(move_frozen(&mut inst, a), "the grace after the countdown");
+    ticks(&mut inst, 10);
     let origin = inst.combat_scope(a);
     assert!(origin.is_some() && inst.can_affect(Some(a), origin, b, false));
     assert!(!inst.can_affect(Some(a), origin, d, false));
@@ -838,7 +831,7 @@ fn combat_and_duel_rounds_scope_and_spawn_uniqueness() {
     let ci = f.cell_index.unwrap();
     ticks(&mut inst, 20);
     assert!(move_frozen(&mut inst, b));
-    ticks(&mut inst, 60);
+    ticks(&mut inst, DUEL_START);
     assert!(
         !inst.can_affect(Some(a), origin, b, false),
         "a stale lingering cloud must expire"
@@ -882,8 +875,11 @@ fn battle_flow_teams_league_withdraw_and_old_cleanup() {
             .unwrap()
         })
         .unwrap();
-    assert!(move_frozen(&mut inst, a));
-    assert!(!move_frozen(&mut inst, e));
+    assert!(
+        !move_frozen(&mut inst, a),
+        "teams take their places during the countdown"
+    );
+    assert!(damage(&mut inst, a, Some(c)).cancelled);
     ticks(&mut inst, 60);
     assert!(damage(&mut inst, b, Some(a)).cancelled);
     assert!(!damage(&mut inst, a, Some(a)).cancelled);
@@ -928,6 +924,55 @@ fn battle_flow_teams_league_withdraw_and_old_cleanup() {
     let st = inst.resource::<PvpArenaState>().unwrap();
     assert!(st.by_party_player.is_empty() && st.party_battles.is_empty());
     assert!(!st.cells[0].occupied);
+}
+
+/// A side whose players are all gone loses its next match without a fight.
+#[test]
+fn a_league_match_without_opponents_is_a_walkover() {
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.0; 3], 0.0));
+    let [a, b, c] = ["WalkA", "WalkB", "WalkC"].map(|n| attach(&mut inst, n));
+    let id = inst
+        .resource_scope(|inst, st: &mut PvpArenaState| {
+            let teams = vec![vec![a], vec![b], vec![c]];
+            st.start_party_battle(inst, BattleMode::League, "SWORD", teams)
+                .unwrap()
+        })
+        .unwrap();
+    ticks(&mut inst, 60);
+    death(&mut inst, b, a);
+    inst.resource_scope(|inst, st: &mut PvpArenaState| assert!(st.withdraw(inst, c, false)));
+    ticks(&mut inst, 140);
+    let battle = &inst.resource::<PvpArenaState>().unwrap().party_battles[&id];
+    assert_eq!((battle.match_index, battle.state), (1, FightState::Result));
+    assert_eq!((battle.winner_team, battle.team_scores[0]), (Some(0), 2));
+}
+
+/// Nobody can hide for ever: after five minutes the larger rest wins, an equal rest draws.
+#[test]
+fn a_battle_ends_when_its_time_is_up() {
+    for (losses, winner) in [(1, Some(0)), (0, None)] {
+        let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.0; 3], 0.0));
+        let [a, b, c, d] = ["TimeA", "TimeB", "TimeC", "TimeD"].map(|n| attach(&mut inst, n));
+        let id = inst
+            .resource_scope(|inst, st: &mut PvpArenaState| {
+                let teams = vec![vec![a, b], vec![c, d]];
+                st.start_party_battle(inst, BattleMode::Random, "SWORD", teams)
+                    .unwrap()
+            })
+            .unwrap();
+        ticks(&mut inst, 60);
+        if losses == 1 {
+            death(&mut inst, c, a);
+        }
+        ticks(&mut inst, 300 * 20 - 1);
+        let battle = |inst: &Instance| inst.resource::<PvpArenaState>().unwrap().party_battles[&id].clone();
+        assert_eq!(battle(&inst).state, FightState::Fighting);
+        ticks(&mut inst, 1);
+        assert_eq!(battle(&inst).state, FightState::Result);
+        assert_eq!(battle(&inst).winner_team, winner);
+        ticks(&mut inst, 100);
+        assert!(inst.resource::<PvpArenaState>().unwrap().party_battles.is_empty());
+    }
 }
 
 #[test]
@@ -1013,7 +1058,13 @@ fn shared_underwater_geometry_refill_totem_and_only_empty_bottles() {
     let st = inst.resource::<UnderwaterState>().unwrap();
     assert_eq!(st.kills[&p], 1);
     assert_eq!(st.deaths[&q], 1);
-    assert_eq!(st.combat_tag.remaining(p, inst.ticks()), 0);
+    let now = inst.ticks();
+    assert!(
+        st.combat_tag.remaining(p, now) > 0,
+        "a kill does not end the own tag"
+    );
+    assert_eq!(st.combat_tag.opponent(p, now), None);
+    assert_eq!(st.combat_tag.remaining(q, now), 0);
 }
 
 #[test]
@@ -1116,7 +1167,7 @@ fn request_and_presentation_specs() {
     use game_pvp::ranked::{Tier, TierStatus, TierView};
     use mc_proto::ids::PacketKind as K;
 
-    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
     let (a, mut rx_a) = attach_with_rx(&mut inst, "ReqAlpha");
     let (b, mut rx_b) = attach_with_rx(&mut inst, "ReqBeta");
     let (blocked, _) = attach_with_rx(&mut inst, "BlockedUser");
@@ -1307,7 +1358,7 @@ fn request_and_presentation_specs() {
 
     // 6. Green "시작!" title & zero start actionbar packets.
     let _ = drain_packets(&mut rx_a);
-    game_pvp::duel::show_countdown(&mut inst, a, 0);
+    game_pvp::duel::show_start(&mut inst, a, true);
     let start_pkts = drain_packets(&mut rx_a);
     assert!(
         start_pkts.iter().any(|(k, body)| {
@@ -1389,7 +1440,7 @@ fn social_menu_flow_specs() {
     use game_pvp::menus::{DuelPage, MenuState, Page, PartyPage, TeamPage, open};
     use game_pvp::network::context;
 
-    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
     let me = attach(&mut inst, "FlowLead");
     let member = attach(&mut inst, "FlowMember");
 
@@ -1590,9 +1641,10 @@ fn lobby_npc_leaderboard_and_locator_specs() {
     let uw_eid = lobby.npc_entity_id(PvpNpcKind::Underwater).unwrap();
     let stats_eid = lobby.npc_entity_id(PvpNpcKind::Stats).unwrap();
     let lb_eid = lobby.leaderboard_entity_id("kills").unwrap();
-    assert_eq!(lobby.leaderboard("kills").unwrap().current_filter(), "전체");
+    assert_eq!(lobby.leaderboard("kills").unwrap().current_filter(), "1일");
 
-    // Leaderboard left-click (attack=true) -> prev filter ("1년"), right-click (attack=false) -> next ("전체"), sound only (no actionbar).
+    // Leaderboard left-click (attack=true) -> prev filter ("전체"), right-click (attack=false) -> next ("1일"), sound only (no actionbar).
+    inst.teleport(p, [55.5, 94.0, -51.5], None);
     let _ = drain_packets(&mut rx_p);
     let mut left = meteus_sim::hooks::EntityInteract {
         player: p,
@@ -1609,7 +1661,7 @@ fn lobby_npc_leaderboard_and_locator_specs() {
             .leaderboard("kills")
             .unwrap()
             .current_filter(),
-        "1년"
+        "전체"
     );
 
     let mut right = meteus_sim::hooks::EntityInteract {
@@ -1627,7 +1679,7 @@ fn lobby_npc_leaderboard_and_locator_specs() {
             .leaderboard("kills")
             .unwrap()
             .current_filter(),
-        "전체"
+        "1일"
     );
 
     let lb_pkts = drain_packets(&mut rx_p);
@@ -1652,10 +1704,10 @@ fn lobby_npc_leaderboard_and_locator_specs() {
     assert!(!hub_rx.try_iter().any(|m| moved(&m)), "out of reach");
     let beside = |kind: PvpNpcKind| {
         let ([x, y, z], _) = kind.default_pos();
-        [x - 2.0, y, z]
+        [x, y, z - 2.0]
     };
     inst.teleport(p, beside(PvpNpcKind::Underwater), None);
-    inst.tick();
+    ticks(&mut inst, 5); // clicks closer together count once
     uw_click.cancelled = false;
     inst.fire(&mut uw_click);
     let transfers: Vec<_> = hub_rx.try_iter().collect();
@@ -1669,6 +1721,7 @@ fn lobby_npc_leaderboard_and_locator_specs() {
         cancelled: false,
     };
     inst.teleport(p, beside(PvpNpcKind::Stats), None);
+    ticks(&mut inst, 5);
     inst.fire(&mut stats_click);
     assert!(matches!(inst.resource::<MenuState>().unwrap().page(p), Some(Page::Stats(u)) if *u == p));
 }
@@ -1682,7 +1735,7 @@ fn kit_editor_and_combat_compatibility_specs() {
     use game_pvp::menus::{MenuState, Page, open};
     use game_pvp::network::{action_restriction, context};
 
-    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+    let mut inst = spawn_test_instance("pvp_ffa", setup_ffa(), ([0.5, 2.0, 0.5], 0.0));
     let p = attach(&mut inst, "EditPlayer");
 
     // 1. Spectator can edit kits in pvp_ffa; UHC/POT/Underwater reject kit editing.

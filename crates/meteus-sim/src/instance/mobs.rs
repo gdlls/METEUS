@@ -461,6 +461,19 @@ impl Instance {
         true
     }
 
+    /// Lights a creeper that explodes after `fuse` ticks in the name of `by`.
+    pub fn prime_creeper(&mut self, id: i32, fuse: i32, by: Uuid) -> bool {
+        let Some(creeper) = self.mobs.iter_mut().find(|mob| mob.id == id && !mob.removed) else {
+            return false;
+        };
+        if let MobKind::Creeper { max_swell, swell, .. } = &mut creeper.kind {
+            *max_swell = fuse.max(1);
+            *swell = 0;
+        }
+        creeper.ignite(Some(by));
+        true
+    }
+
     /// Attaches a status effect to a creeper (`Creeper.spawnLingeringCloud`).
     pub fn add_creeper_effect(&mut self, id: i32, effect: Effect) -> bool {
         let Some(mob) = self.mobs.iter_mut().find(|m| m.id == id && !m.removed) else {

@@ -29,7 +29,7 @@ Rust 재작성(계획: v7, "쓰는 것만, 쓰는 건 전부")의 구현·시험
 | PvP | `lobby.schem`, `POT.schem`(플러그인 리소스), `meteus_ffa`(코드 생성), UHC 고정 시드 월드 | — |
 | **합계** | 슬라임 76개(8.9 MB) + 스키매틱 2 + UHC | |
 
-- 스캔기의 자동 판정은 84개로 나오지만 8개는 거짓 참조다: `pvp_lobby`·`pvp_kit_arena`(`content/pvp/pvp.json` 이 가리키는 월드. `game-pvp`가 시작할 때 읽으며, 파일이 없을 때 쓰는 코드 기본값과 일치한다 — `hubSpawn`=`game-pvp::lobby::HUB_SPAWN`/`HUB_YAW`, `ffaSpawn`=`game-pvp::lib` 의 `pvp_kit_arena` 스폰(311.5, 65.0, 497.5), `voidY`=-10.0=`game-pvp::pot::VOID_Y`, `combatTagSeconds`=5=`game-pvp::uhc::COMBAT_TAG_TICKS`), `pvplobby`·`tntlobby`(무한 파쿠르 영역 2개가 부르는 안 불러지는 월드 — 버그 목록에 있음), `tnt1`·`tnt2`(아레나 id와 이름이 같은 다른 월드), `pernicious`·`lighthouse2v2`(문구·다른 문맥). Rust 콘텐츠에는 위 표의 76개만 넣는다.
+- 스캔기의 자동 판정은 84개로 나오지만 8개는 거짓 참조다: `pvp_lobby`·`pvp_kit_arena`(`content/pvp/pvp.json` 이 가리키는 월드. `game-pvp`가 시작할 때 읽으며, 파일이 없을 때 쓰는 코드 기본값과 일치한다 — `hubSpawn`=`game-pvp::lobby::HUB_SPAWN`/`HUB_YAW`, `ffaSpawn`=`game-pvp::duel::HALL_SPAWN`(0.5, 2.0, 0.5), `voidY`=20.0=`game-pvp::pot::VOID_Y`, `combatTagSeconds`=15=`game-pvp::uhc::COMBAT_TAG_TICKS`; 연습장은 이제 코드로 만드는 `meteus_ffa` 이고 `pvp_kit_arena` 는 쓰지 않는다), `pvplobby`·`tntlobby`(무한 파쿠르 영역 2개가 부르는 안 불러지는 월드 — 버그 목록에 있음), `tnt1`·`tnt2`(아레나 id와 이름이 같은 다른 월드), `pernicious`·`lighthouse2v2`(문구·다른 문맥). Rust 콘텐츠에는 위 표의 76개만 넣는다.
 - 슬라임 맵 239개 중 237개는 깨끗하게 읽힌다. 읽기 오류는 안 쓰는 `swlobby3`(53건)·`desert`(29건)에만 있다(팔레트 범위를 벗어난 인덱스 — 원본부터 손상).
 - UHC 월드: 디스크의 6,084청크 중 완전 생성(FULL) 3,136청크(= 경계 500 + 시야 여유, 56×56)만 콘텐츠로 쓴다. 나머지 2,948청크는 지형 생성 바깥 고리(구조물·장식 미배치)라 버린다.
 
@@ -415,7 +415,7 @@ Rust 재작성(계획: v7, "쓰는 것만, 쓰는 건 전부")의 구현·시험
   - `kits.rs`: `DISPLAY_ORDER` 15종 킷(`SWORD`, `AXE`, `DPOT`, `NPOT`, `UHC`, `SMP`, `MACE`, `VANILLA`, `SUMO`, `CLASSIC`, `BOXING`, `BOW`, `CREEPER`, `COMBO`, `UNDERWATER`) 및 `CRYSTAL -> VANILLA` 마이그레이션, 결정 8(`MACE` 격리 칸 + 셜커 설치/열기 허용 후 라운드 종료 복원), `FoodPolicy`, `LayoutCodec`·`VanillaCustomPreset`·`VanillaCustomItem` 에디터·카탈로그·`KitRegistry::admin_update`.
   - `ranked.rs`: `Glicko2`, `Tier`(`UNRANKED` + `LT5..HT1`), 공식 킷 `["SWORD", "AXE", "UHC", "POT"]` 통일, 배치 5판·고티어 검증(15판 & `RD <= 100`, 미통과 상한 `LT3`), `TierPolicy` 히스테리시스 버퍼 30.0, `SeatTable` 좌석 배정, 05:00 `TierCalibrator`, `OverallRating` 가중 평균, `AntiAbuseTracker`(`SUMO` 면제·반복 감쇄·닷지 락아웃), 전역 `RankedQueue`.
   - `duel.rs`: `MatchSpawns`·격리 `Cell` 풀/롤백, 연습장(`pvp_ffa`) 상호 타격 15초/동일킷/3-2-1 대전 및 쌍별 가시성 격리(`set_visible`), `DuelSettings`(1~10선승·토글 유지), `CREEPER` TNT·크리퍼 알 즉시 점화, `BOXING` 100타·`COMBO` 무적틱·`SUMO` 낙사·`PartyBattle`(`RANDOM`/`VERSUS`/`LEAGUE`)·관전.
-  - `uhc.rs` / `pot.rs` / `lobby.rs` / `lib.rs`: `pvp_uhc`(500×500 `(0,-116)` 보더·`Y=202`·10분 템플릿 리셋·골든 헤드·5초 전투 태그·결정 9 차단 [보트/광산수레·레드스톤 회로 — TNT+인접 `redstone_block` 점화는 유지·모루 외 유틸 작업대·뼛가루 성장]), `pvp_pot`(15개 고정 스폰·`voidY=-10` 리필), `pvp_lobby`(`LobbyLaunchPad` `2.6`/`1.02` + `RuleState`), 한/영 `SubCommands`·오타 제안, 결정 7(`/discord` 중복 미등록), `ServerConfig::pvp_setups()` 연결 및 4종 통합 명세 테스트 통과.
+  - `uhc.rs` / `pot.rs` / `lobby.rs` / `lib.rs`: `pvp_uhc`(500×500 `(0,-116)` 보더·`Y=202`·10분 템플릿 리셋·골든 헤드·15초 전투 태그·결정 9 차단 [보트/광산수레·레드스톤 회로 — TNT+인접 `redstone_block` 점화는 유지·모루 외 유틸 작업대·뼛가루 성장]), `pvp_pot`(15개 스폰 중 무작위·`voidY=20` 아래는 스폰으로 복귀), `pvp_lobby`(`LobbyLaunchPad` `2.6`/`1.02` + `RuleState`), 한/영 `SubCommands`·오타 제안, 결정 7(`/discord` 중복 미등록), `ServerConfig::pvp_setups()` 연결 및 4종 통합 명세 테스트 통과.
 
 
 ## 43차 P6 빌드·WorldEdit 구현 (`game-build`, 2026-12-12)

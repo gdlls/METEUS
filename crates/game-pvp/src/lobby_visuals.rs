@@ -35,7 +35,7 @@ pub struct NpcEntitySlot {
     pub count_id: i32,
     pub interact_id: i32,
     pub last_count: usize,
-    /// The skin everyone sees it with.
+    /// The skin everyone sees it with; the NPC of the own record looks like its viewer.
     skin: Option<Arc<SkinTexture>>,
 }
 
@@ -44,7 +44,11 @@ impl NpcEntitySlot {
         npc_uuid(&format!("pvp:{}", self.kind.id()))
     }
 
-    fn body(&self) -> NpcBody<'_> {
+    fn is_viewer(&self) -> bool {
+        self.kind == PvpNpcKind::Stats
+    }
+
+    fn body<'a>(&'a self, skin: Option<&'a SkinTexture>) -> NpcBody<'a> {
         let (pos, yaw) = self.kind.default_pos();
         NpcBody {
             entity_id: self.body_id,
@@ -53,7 +57,7 @@ impl NpcEntitySlot {
             pos,
             yaw,
             pitch: 0.0,
-            skin: self.skin.as_deref(),
+            skin,
         }
     }
 }
@@ -77,6 +81,8 @@ pub struct LobbyVisuals {
     pub unlisting: Unlisting,
     /// [`Skins::version`] when the NPCs were last given their skins.
     skins_seen: u64,
+    /// The viewers' own skins on the NPC of their record.
+    own: HashMap<Uuid, Option<Arc<SkinTexture>>>,
 }
 
 impl LobbyVisuals {
@@ -143,6 +149,7 @@ impl LobbyVisuals {
 
     pub fn despawn_for(&mut self, inst: &Instance, viewer: Uuid) {
         self.spawned_for.remove(&viewer);
+        self.own.remove(&viewer);
         self.unlisting.finish(inst, viewer);
         let mut ids = Vec::new();
         for n in &self.npcs {
@@ -173,10 +180,14 @@ impl LobbyVisuals {
         }
 
         self.refresh_skins(inst);
+        let own = Skins::of(inst).viewer(inst, viewer);
+        self.own.insert(viewer, own.clone());
         for slot in &mut self.npcs {
             let count = *npc_counts.get(&slot.kind).unwrap_or(&0);
             slot.last_count = count;
-            spawn_npc_for_viewer(inst, viewer, v, slot, count, &mut self.unlisting);
+            let skin = if slot.is_viewer() { &own } else { &slot.skin };
+            let body = slot.body(skin.as_deref());
+            spawn_npc_for_viewer(inst, viewer, v, slot, &body, count, &mut self.unlisting);
         }
 
         for lb in &mut self.leaderboards {
@@ -197,7 +208,9 @@ impl LobbyVisuals {
         if std::mem::replace(&mut self.skins_seen, skins.version()) == skins.version() {
             return;
         }
-        for (place, slot) in self.npcs.iter_mut().enumerate() {
+        self.refresh_own(inst, &skins);
+        let cast = self.npcs.iter_mut().filter(|slot| !slot.is_viewer());
+        for (place, slot) in cast.enumerate() {
             let skin = skins.cast(place);
             if slot.skin == skin {
                 continue;
@@ -205,7 +218,25 @@ impl LobbyVisuals {
             slot.skin = skin;
             for &viewer in &self.spawned_for {
                 if let Some(v) = inst.player_version(viewer)
-                    && respawn_body(inst, viewer, v, &slot.body())
+                    && respawn_body(inst, viewer, v, &slot.body(slot.skin.as_deref()))
+                {
+                    self.unlisting.schedule(inst, viewer, slot.uuid());
+                }
+            }
+        }
+    }
+
+    /// Skins of players who came without textures arrive some time after them.
+    fn refresh_own(&mut self, inst: &Instance, skins: &Skins) {
+        for slot in self.npcs.iter().filter(|slot| slot.is_viewer()) {
+            for (&viewer, shown) in &mut self.own {
+                let skin = skins.viewer(inst, viewer);
+                if skin == *shown {
+                    continue;
+                }
+                *shown = skin;
+                if let Some(v) = inst.player_version(viewer)
+                    && respawn_body(inst, viewer, v, &slot.body(shown.as_deref()))
                 {
                     self.unlisting.schedule(inst, viewer, slot.uuid());
                 }
@@ -279,12 +310,13 @@ fn spawn_npc_for_viewer(
     viewer: Uuid,
     v: ProtocolVersion,
     slot: &NpcEntitySlot,
+    body: &NpcBody<'_>,
     count: usize,
     unlisting: &mut Unlisting,
 ) {
     // 1. Body (`Mannequin` on 1.21.9+, fake `Player` on < 1.21.9).
     let (pos, _) = slot.kind.default_pos();
-    if spawn_body(inst, viewer, v, &slot.body()) {
+    if spawn_body(inst, viewer, v, body) {
         unlisting.schedule(inst, viewer, slot.uuid());
     }
 
@@ -456,10 +488,10 @@ fn text_entry(v: ProtocolVersion, text: &Component) -> DataEntry {
 
 pub fn leaderboard_pos(id: &str) -> Option<[f64; 3]> {
     match id {
-        "kills" => Some([585.5, 89.0, -45.5]),
-        "streak" => Some([589.5, 89.0, -45.5]),
-        "category_rating" => Some([585.5, 89.0, -34.5]),
-        "overall_rating" => Some([589.0, 89.0, -34.5]),
+        "kills" => Some([58.5, 93.0, -51.5]),
+        "streak" => Some([58.5, 93.0, -47.5]),
+        "category_rating" => Some([-37.5, 93.0, -51.5]),
+        "overall_rating" => Some([-37.5, 93.0, -47.5]),
         _ => None,
     }
 }
@@ -634,7 +666,20 @@ mod tests {
     use meteus_runtime::Runnable;
 
     #[test]
-    fn the_six_npcs_wear_the_six_skins_in_order_and_old_clients_forget_their_entries() {
+    fn the_npc_of_the_own_record_looks_like_its_viewer() {
+        let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
+        // Two accounts whose skins are known by name stand for two different viewers.
+        let a = attach(&mut inst, "des_346");
+        let b = attach(&mut inst, "venhit");
+        let known = Skins::default();
+        let own = |p: &Uuid| inst.resource::<PvpLobbyState>().unwrap().visuals.own[p].clone();
+        assert!(own(&a).is_some() && own(&a) != own(&b));
+        assert_eq!(own(&a), known.get("des_346"));
+        assert_eq!(own(&b), known.get("venhit"));
+    }
+
+    #[test]
+    fn the_npcs_wear_the_skins_in_order_and_old_clients_forget_their_entries() {
         let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
         let viewer = attach(&mut inst, "VisViewer");
         let known = Skins::default();
@@ -642,7 +687,8 @@ mod tests {
         assert!(st.visuals.spawned_for.contains(&viewer));
         for (place, slot) in st.visuals.npcs.iter().enumerate() {
             assert_eq!(slot.kind, PvpNpcKind::ALL[place]);
-            assert_eq!(slot.skin, known.cast(place), "{:?}", slot.kind);
+            let want = known.cast(place).filter(|_| slot.kind != PvpNpcKind::Stats);
+            assert_eq!(slot.skin, want, "{:?}", slot.kind);
         }
 
         let fake = Uuid::new_v4();

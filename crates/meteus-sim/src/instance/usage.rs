@@ -73,6 +73,25 @@ impl Instance {
         });
     }
 
+    /// Ends every item cooldown of a player.
+    pub fn clear_cooldowns(&mut self, u: Uuid) {
+        let Some(i) = self.index(u) else { return };
+        let g = self.globals.clone();
+        let now = self.ticks;
+        let p = &mut self.players[i];
+        for (group, until) in std::mem::take(&mut p.cooldowns) {
+            if until > now
+                && let Some(item) = g.items.get(&group)
+            {
+                p.send(&Cooldown {
+                    item: g.ids[&p.carry.version].items.item_id(item),
+                    group,
+                    ticks: 0,
+                });
+            }
+        }
+    }
+
     // ------------------------------------------------------------ using items
 
     /// `Item.use` for the items the server simulates; returns true if use started.

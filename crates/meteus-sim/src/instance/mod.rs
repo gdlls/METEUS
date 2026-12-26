@@ -776,6 +776,10 @@ impl Instance {
         }
     }
 
+    pub fn is_sneaking(&self, u: Uuid) -> bool {
+        self.index(u).is_some_and(|i| self.players[i].sneaking)
+    }
+
     pub fn is_flying(&self, u: Uuid) -> bool {
         self.index(u).is_some_and(|i| self.players[i].flying)
     }

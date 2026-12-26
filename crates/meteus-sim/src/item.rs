@@ -4,6 +4,7 @@
 //! Components are the subset METEUS produces; more are added with the vanilla item crates.
 //! Defaults come from the item (max stack size, max damage); a stack stores only its patch.
 
+use crate::effects::CustomPotion;
 use mc_data::VersionData;
 use mc_data::items::{ItemId, ItemTable};
 use mc_nbt::{Compound, List, Tag};
@@ -397,6 +398,7 @@ pub struct ItemProtocol {
     unsplit_tooltip: Option<i32>,
     enchantments: HashMap<String, i32>,
     potions: HashMap<String, i32>,
+    mob_effects: HashMap<String, i32>,
     banner_patterns: HashMap<String, i32>,
     entity_types: HashMap<String, i32>,
 }
@@ -472,6 +474,11 @@ impl ItemProtocol {
                 .flatten(),
             enchantments,
             potions: d.static_ids.get("minecraft:potion").cloned().unwrap_or_default(),
+            mob_effects: d
+                .static_ids
+                .get("minecraft:mob_effect")
+                .cloned()
+                .unwrap_or_default(),
             banner_patterns: match d.synced("minecraft:banner_pattern") {
                 Some(r) => r
                     .entries
@@ -655,8 +662,26 @@ impl ItemProtocol {
                         }
                         None => entries.put_bool(false),
                     }
-                    entries.put_bool(false);
-                    entries.put_varint(0);
+                    let mix = CustomPotion::find(name);
+                    entries.put_bool(mix.is_some());
+                    if let Some(mix) = mix {
+                        entries.put_i32(mix.color);
+                    }
+                    let effects: Vec<_> = mix
+                        .into_iter()
+                        .flat_map(|mix| mix.effects)
+                        .filter_map(|&(id, amp, ticks)| Some((*self.mob_effects.get(id)?, amp, ticks)))
+                        .collect();
+                    entries.put_varint(effects.len() as i32);
+                    for (id, amplifier, ticks) in effects {
+                        entries.put_varint(id);
+                        entries.put_varint(i32::from(amplifier));
+                        entries.put_varint(ticks);
+                        // Not ambient, particles, icon, no hidden effect.
+                        for flag in [false, true, true, false] {
+                            entries.put_bool(flag);
+                        }
+                    }
                     if v >= ProtocolVersion::V768 {
                         entries.put_bool(false);
                     }
@@ -972,7 +997,22 @@ fn legacy_nbt(s: &ItemStack, names: &[String]) -> Compound {
                 }
             }
             Comp::Potion(name) => {
-                tag.insert("Potion", name.as_str());
+                let Some(mix) = CustomPotion::find(name) else {
+                    tag.insert("Potion", name.as_str());
+                    continue;
+                };
+                tag.insert("CustomPotionColor", mix.color);
+                let mut effects = List::new();
+                for &(id, amplifier, ticks) in mix.effects {
+                    let mut effect = Compound::new();
+                    effect.insert("id", id);
+                    effect.insert("amplifier", amplifier);
+                    effect.insert("duration", ticks);
+                    effect.insert("show_particles", 1i8);
+                    effect.insert("show_icon", 1i8);
+                    effects.push(Tag::Compound(effect));
+                }
+                tag.insert("custom_potion_effects", effects);
             }
             Comp::Fireworks(fireworks) => {
                 tag.insert("Fireworks", fireworks.legacy());
@@ -1208,7 +1248,30 @@ fn hash_comp(c: &Comp, names: &[String], v: ProtocolVersion) -> i32 {
         Comp::GlintOverride(b) => hash::boolean(*b),
         Comp::DyedColor(rgb) => hash::int(*rgb),
         Comp::CustomData(c) => hash_nbt(&Tag::Compound(c.clone())),
-        Comp::Potion(name) => hash::map(vec![(hash::string("potion"), hash::string(name))]),
+        Comp::Potion(name) => match CustomPotion::find(name) {
+            None => hash::map(vec![(hash::string("potion"), hash::string(name))]),
+            Some(mix) => {
+                let effects: Vec<u32> = mix
+                    .effects
+                    .iter()
+                    .map(|&(id, amplifier, ticks)| {
+                        let mut fields = vec![
+                            (hash::string("id"), hash::string(id)),
+                            (hash::string("duration"), hash::int(ticks)),
+                            (hash::string("show_icon"), hash::boolean(true)),
+                        ];
+                        if amplifier != 0 {
+                            fields.push((hash::string("amplifier"), hash::byte(amplifier)));
+                        }
+                        hash::map(fields)
+                    })
+                    .collect();
+                hash::map(vec![
+                    (hash::string("custom_color"), hash::int(mix.color)),
+                    (hash::string("custom_effects"), hash::list(&effects)),
+                ])
+            }
+        },
         Comp::Container(_) => hash::empty_map(),
         Comp::Fireworks(fireworks) => fireworks.hash(),
         Comp::FireworkExplosion(explosion) => explosion.hash(),
@@ -1365,6 +1428,49 @@ mod tests {
                 assert_eq!(reader.varint().unwrap(), 0);
                 reader.finish().unwrap();
             }
+        }
+    }
+
+    #[test]
+    fn custom_potions_carry_their_colour_and_effects_to_every_client() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let table = ItemTable::load(&data).unwrap();
+        let potion =
+            ItemStack::new(table.get("potion").unwrap(), 1).with(Comp::Potion("meteus:combo".into()));
+        let mix = CustomPotion::find("meteus:combo").unwrap();
+        for version in ProtocolVersion::ALL {
+            let vd = VersionData::load(&data, version.number()).unwrap();
+            let stack = ItemProtocol::new(&table, &vd, version).encode(&potion).unwrap();
+            let mut reader = mc_proto::buf::Reader::new(&stack.data);
+            if version == ProtocolVersion::V765 {
+                let tag = reader.nbt().unwrap().unwrap();
+                let tag = tag.as_compound().unwrap();
+                assert_eq!(tag.get_i32("CustomPotionColor"), Some(mix.color));
+                let effects = tag.get_list("custom_potion_effects").unwrap();
+                let ids: Vec<_> = effects.compounds().filter_map(|e| e.get_str("id")).collect();
+                assert_eq!(ids, mix.effects.iter().map(|e| e.0).collect::<Vec<_>>());
+                continue;
+            }
+            assert_eq!((reader.varint().unwrap(), reader.varint().unwrap()), (1, 0));
+            reader.varint().unwrap();
+            assert!(!reader.bool().unwrap(), "no built-in potion");
+            assert!(reader.bool().unwrap());
+            assert_eq!(reader.i32().unwrap(), mix.color);
+            assert_eq!(reader.varint().unwrap(), 3);
+            for &(id, amplifier, ticks) in mix.effects {
+                assert_eq!(
+                    Some(reader.varint().unwrap()),
+                    vd.static_id("minecraft:mob_effect", id)
+                );
+                assert_eq!(reader.varint().unwrap(), i32::from(amplifier));
+                assert_eq!(reader.varint().unwrap(), ticks);
+                let flags: Vec<bool> = (0..4).map(|_| reader.bool().unwrap()).collect();
+                assert_eq!(flags, [false, true, true, false]);
+            }
+            if version >= ProtocolVersion::V768 {
+                assert!(!reader.bool().unwrap());
+            }
+            reader.finish().unwrap();
         }
     }
 
