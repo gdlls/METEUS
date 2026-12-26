@@ -1,0 +1,2290 @@
+{
+ "types": {
+  "command_node": [
+   "container",
+   [
+    {
+     "name": "flags",
+     "type": [
+      "bitfield",
+      [
+       {
+        "name": "unused",
+        "size": 2,
+        "signed": false
+       },
+       {
+        "name": "allows_restricted",
+        "size": 1,
+        "signed": false
+       },
+       {
+        "name": "has_custom_suggestions",
+        "size": 1,
+        "signed": false
+       },
+       {
+        "name": "has_redirect_node",
+        "size": 1,
+        "signed": false
+       },
+       {
+        "name": "has_command",
+        "size": 1,
+        "signed": false
+       },
+       {
+        "name": "command_node_type",
+        "size": 2,
+        "signed": false
+       }
+      ]
+     ]
+    },
+    {
+     "name": "children",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": "varint"
+      }
+     ]
+    },
+    {
+     "name": "redirectNode",
+     "type": [
+      "switch",
+      {
+       "compareTo": "flags/has_redirect_node",
+       "fields": {
+        "1": "varint"
+       },
+       "default": "void"
+      }
+     ]
+    },
+    {
+     "name": "extraNodeData",
+     "type": [
+      "switch",
+      {
+       "compareTo": "flags/command_node_type",
+       "fields": {
+        "0": "void",
+        "1": [
+         "container",
+         [
+          {
+           "name": "name",
+           "type": "string"
+          }
+         ]
+        ],
+        "2": [
+         "container",
+         [
+          {
+           "name": "name",
+           "type": "string"
+          },
+          {
+           "name": "parser",
+           "type": [
+            "mapper",
+            {
+             "type": "varint",
+             "mappings": {
+              "0": "brigadier:bool",
+              "1": "brigadier:float",
+              "2": "brigadier:double",
+              "3": "brigadier:integer",
+              "4": "brigadier:long",
+              "5": "brigadier:string",
+              "6": "minecraft:entity",
+              "7": "minecraft:game_profile",
+              "8": "minecraft:block_pos",
+              "9": "minecraft:column_pos",
+              "10": "minecraft:vec3",
+              "11": "minecraft:vec2",
+              "12": "minecraft:block_state",
+              "13": "minecraft:block_predicate",
+              "14": "minecraft:item_stack",
+              "15": "minecraft:item_predicate",
+              "16": "minecraft:color",
+              "17": "minecraft:hex_color",
+              "18": "minecraft:component",
+              "19": "minecraft:style",
+              "20": "minecraft:message",
+              "21": "minecraft:nbt",
+              "22": "minecraft:nbt_tag",
+              "23": "minecraft:nbt_path",
+              "24": "minecraft:objective",
+              "25": "minecraft:objective_criteria",
+              "26": "minecraft:operation",
+              "27": "minecraft:particle",
+              "28": "minecraft:angle",
+              "29": "minecraft:rotation",
+              "30": "minecraft:scoreboard_slot",
+              "31": "minecraft:score_holder",
+              "32": "minecraft:swizzle",
+              "33": "minecraft:team",
+              "34": "minecraft:item_slot",
+              "35": "minecraft:item_slots",
+              "36": "minecraft:resource_location",
+              "37": "minecraft:function",
+              "38": "minecraft:entity_anchor",
+              "39": "minecraft:int_range",
+              "40": "minecraft:float_range",
+              "41": "minecraft:dimension",
+              "42": "minecraft:gamemode",
+              "43": "minecraft:time",
+              "44": "minecraft:resource_or_tag",
+              "45": "minecraft:resource_or_tag_key",
+              "46": "minecraft:resource",
+              "47": "minecraft:resource_key",
+              "48": "minecraft:resource_selector",
+              "49": "minecraft:template_mirror",
+              "50": "minecraft:template_rotation",
+              "51": "minecraft:heightmap",
+              "52": "minecraft:loot_table",
+              "53": "minecraft:loot_predicate",
+              "54": "minecraft:loot_modifier",
+              "55": "minecraft:dialog",
+              "56": "minecraft:uuid"
+             }
+            }
+           ]
+          },
+          {
+           "name": "properties",
+           "type": [
+            "switch",
+            {
+             "compareTo": "parser",
+             "fields": {
+              "minecraft:bool": "void",
+              "minecraft:double": [
+               "container",
+               [
+                {
+                 "name": "flags",
+                 "type": [
+                  "bitfield",
+                  [
+                   {
+                    "name": "unused",
+                    "size": 6,
+                    "signed": false
+                   },
+                   {
+                    "name": "max_present",
+                    "size": 1,
+                    "signed": false
+                   },
+                   {
+                    "name": "min_present",
+                    "size": 1,
+                    "signed": false
+                   }
+                  ]
+                 ]
+                },
+                {
+                 "name": "min",
+                 "type": [
+                  "switch",
+                  {
+                   "compareTo": "flags/min_present",
+                   "fields": {
+                    "1": "f64"
+                   },
+                   "default": "void"
+                  }
+                 ]
+                },
+                {
+                 "name": "max",
+                 "type": [
+                  "switch",
+                  {
+                   "compareTo": "flags/max_present",
+                   "fields": {
+                    "1": "f64"
+                   },
+                   "default": "void"
+                  }
+                 ]
+                }
+               ]
+              ],
+              "minecraft:integer": [
+               "container",
+               [
+                {
+                 "name": "flags",
+                 "type": [
+                  "bitfield",
+                  [
+                   {
+                    "name": "unused",
+                    "size": 6,
+                    "signed": false
+                   },
+                   {
+                    "name": "max_present",
+                    "size": 1,
+                    "signed": false
+                   },
+                   {
+                    "name": "min_present",
+                    "size": 1,
+                    "signed": false
+                   }
+                  ]
+                 ]
+                },
+                {
+                 "name": "min",
+                 "type": [
+                  "switch",
+                  {
+                   "compareTo": "flags/min_present",
+                   "fields": {
+                    "1": "i32"
+                   },
+                   "default": "void"
+                  }
+                 ]
+                },
+                {
+                 "name": "max",
+                 "type": [
+                  "switch",
+                  {
+                   "compareTo": "flags/max_present",
+                   "fields": {
+                    "1": "i32"
+                   },
+                   "default": "void"
+                  }
+                 ]
+                }
+               ]
+              ],
+              "minecraft:word": "void",
+              "minecraft:quoted_string": "void",
+              "minecraft:greedy_string": "void"
+             }
+            }
+           ]
+          },
+          {
+           "name": "suggestionType",
+           "type": [
+            "switch",
+            {
+             "compareTo": "../flags/has_custom_suggestions",
+             "fields": {
+              "1": [
+               "mapper",
+               {
+                "type": "varint",
+                "mappings": {
+                 "0": "ask_server",
+                 "1": "available_sounds",
+                 "2": "summonable_entities",
+                 "3": "post_effects"
+                }
+               }
+              ]
+             },
+             "default": "void"
+            }
+           ]
+          }
+         ]
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  ],
+  "SlotComponent": [
+   "container",
+   [
+    {
+     "name": "type",
+     "type": "SlotComponentType"
+    },
+    {
+     "name": "data",
+     "type": [
+      "switch",
+      {
+       "compareTo": "type",
+       "fields": {
+        "custom_data": "anonymousNbt",
+        "max_stack_size": "varint",
+        "max_damage": "varint",
+        "damage": "varint",
+        "unbreakable": "void",
+        "use_effects": [
+         "container",
+         [
+          {
+           "name": "can_sprint",
+           "type": "bool"
+          },
+          {
+           "name": "interact_vibrations",
+           "type": "bool"
+          },
+          {
+           "name": "speed_multiplier",
+           "type": "f32"
+          }
+         ]
+        ],
+        "custom_name": "anonymousNbt",
+        "minimum_attack_charge": "f32",
+        "damage_type": [
+         "container",
+         [
+          {
+           "name": "hasHolder",
+           "type": "bool"
+          },
+          {
+           "name": "damageType",
+           "type": [
+            "switch",
+            {
+             "compareTo": "hasHolder",
+             "fields": {
+              "true": [
+               "registryEntryHolder",
+               {
+                "baseName": "damageTypeId",
+                "otherwise": {
+                 "name": "data",
+                 "type": "DamageTypeData"
+                }
+               }
+              ],
+              "false": "string"
+             }
+            }
+           ]
+          }
+         ]
+        ],
+        "item_name": "anonymousNbt",
+        "item_model": "string",
+        "lore": [
+         "array",
+         {
+          "countType": "varint",
+          "type": "anonymousNbt"
+         }
+        ],
+        "rarity": [
+         "mapper",
+         {
+          "type": "varint",
+          "mappings": {
+           "0": "common",
+           "1": "uncommon",
+           "2": "rare",
+           "3": "epic"
+          }
+         }
+        ],
+        "enchantments": [
+         "container",
+         [
+          {
+           "name": "enchantments",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "id",
+                "type": "varint"
+               },
+               {
+                "name": "level",
+                "type": "varint"
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "stored_enchantments": [
+         "container",
+         [
+          {
+           "name": "enchantments",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "id",
+                "type": "varint"
+               },
+               {
+                "name": "level",
+                "type": "varint"
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "can_place_on": [
+         "container",
+         [
+          {
+           "name": "predicates",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemBlockPredicate"
+            }
+           ]
+          }
+         ]
+        ],
+        "can_break": [
+         "container",
+         [
+          {
+           "name": "predicates",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemBlockPredicate"
+            }
+           ]
+          }
+         ]
+        ],
+        "attribute_modifiers": [
+         "array",
+         {
+          "countType": "varint",
+          "type": [
+           "container",
+           [
+            {
+             "name": "typeId",
+             "type": "varint"
+            },
+            {
+             "name": "name",
+             "type": "string"
+            },
+            {
+             "name": "value",
+             "type": "f64"
+            },
+            {
+             "name": "operation",
+             "type": [
+              "mapper",
+              {
+               "type": "varint",
+               "mappings": {
+                "0": "add",
+                "1": "multiply_base",
+                "2": "multiply_total"
+               }
+              }
+             ]
+            },
+            {
+             "name": "slot",
+             "type": [
+              "mapper",
+              {
+               "type": "varint",
+               "mappings": {
+                "0": "any",
+                "1": "main_hand",
+                "2": "off_hand",
+                "3": "hand",
+                "4": "feet",
+                "5": "legs",
+                "6": "chest",
+                "7": "head",
+                "8": "armor",
+                "9": "body",
+                "10": "saddle"
+               }
+              }
+             ]
+            },
+            {
+             "name": "display",
+             "type": [
+              "container",
+              [
+               {
+                "name": "type",
+                "type": [
+                 "mapper",
+                 {
+                  "type": "varint",
+                  "mappings": {
+                   "0": "default",
+                   "1": "hidden",
+                   "2": "override"
+                  }
+                 }
+                ]
+               },
+               {
+                "name": "component",
+                "type": [
+                 "switch",
+                 {
+                  "compareTo": "type",
+                  "fields": {
+                   "override": "anonymousNbt"
+                  }
+                 }
+                ]
+               }
+              ]
+             ]
+            }
+           ]
+          ]
+         }
+        ],
+        "custom_model_data": [
+         "container",
+         [
+          {
+           "name": "floats",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "f32"
+            }
+           ]
+          },
+          {
+           "name": "flags",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "bool"
+            }
+           ]
+          },
+          {
+           "name": "strings",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "string"
+            }
+           ]
+          },
+          {
+           "name": "colors",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "i32"
+            }
+           ]
+          }
+         ]
+        ],
+        "tooltip_display": [
+         "container",
+         [
+          {
+           "name": "splitLines",
+           "type": "bool"
+          },
+          {
+           "name": "hideTooltip",
+           "type": "bool"
+          },
+          {
+           "name": "hiddenComponents",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "varint"
+            }
+           ]
+          }
+         ]
+        ],
+        "repair_cost": "varint",
+        "creative_slot_lock": "void",
+        "enchantment_glint_override": "bool",
+        "intangible_projectile": "anonymousNbt",
+        "blocks_attacks": [
+         "container",
+         [
+          {
+           "name": "blockDelaySeconds",
+           "type": "f32"
+          },
+          {
+           "name": "disableCooldownScale",
+           "type": "f32"
+          },
+          {
+           "name": "damageReductions",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "horizontalBlockingAngle",
+                "type": "f32"
+               },
+               {
+                "name": "type",
+                "type": [
+                 "option",
+                 "IDSet"
+                ]
+               },
+               {
+                "name": "base",
+                "type": "f32"
+               },
+               {
+                "name": "factor",
+                "type": "f32"
+               }
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "name": "itemDamage",
+           "type": [
+            "container",
+            [
+             {
+              "name": "threshold",
+              "type": "f32"
+             },
+             {
+              "name": "base",
+              "type": "f32"
+             },
+             {
+              "name": "factor",
+              "type": "f32"
+             }
+            ]
+           ]
+          },
+          {
+           "name": "bypassedBy",
+           "type": [
+            "option",
+            "string"
+           ]
+          },
+          {
+           "name": "blockSound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          },
+          {
+           "name": "disableSound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          }
+         ]
+        ],
+        "food": [
+         "container",
+         [
+          {
+           "name": "nutrition",
+           "type": "varint"
+          },
+          {
+           "name": "saturationModifier",
+           "type": "f32"
+          },
+          {
+           "name": "canAlwaysEat",
+           "type": "bool"
+          }
+         ]
+        ],
+        "consumable": [
+         "container",
+         [
+          {
+           "name": "consume_seconds",
+           "type": "f32"
+          },
+          {
+           "name": "animation",
+           "type": [
+            "mapper",
+            {
+             "type": "varint",
+             "mappings": {
+              "0": "none",
+              "1": "eat",
+              "2": "drink",
+              "3": "block",
+              "4": "bow",
+              "5": "spear",
+              "6": "crossbow",
+              "7": "spyglass",
+              "8": "toot_horn",
+              "9": "brush",
+              "10": "bundle"
+             }
+            }
+           ]
+          },
+          {
+           "name": "sound",
+           "type": "ItemSoundHolder"
+          },
+          {
+           "name": "makes_particles",
+           "type": "bool"
+          },
+          {
+           "name": "effects",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemConsumeEffect"
+            }
+           ]
+          }
+         ]
+        ],
+        "use_remainder": "ItemStackTemplate",
+        "use_cooldown": [
+         "container",
+         [
+          {
+           "name": "seconds",
+           "type": "f32"
+          },
+          {
+           "name": "cooldownGroup",
+           "type": [
+            "option",
+            "string"
+           ]
+          }
+         ]
+        ],
+        "damage_resistant": "string",
+        "tool": [
+         "container",
+         [
+          {
+           "name": "rules",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "blocks",
+                "type": "IDSet"
+               },
+               {
+                "name": "speed",
+                "type": [
+                 "option",
+                 "f32"
+                ]
+               },
+               {
+                "name": "correctDropForBlocks",
+                "type": [
+                 "option",
+                 "bool"
+                ]
+               }
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "name": "defaultMiningSpeed",
+           "type": "f32"
+          },
+          {
+           "name": "damagePerBlock",
+           "type": "varint"
+          },
+          {
+           "name": "canDestroyBlocksInCreative",
+           "type": "bool"
+          }
+         ]
+        ],
+        "weapon": [
+         "container",
+         [
+          {
+           "name": "itemDamagePerAttack",
+           "type": "varint"
+          },
+          {
+           "name": "disableBlockingForSeconds",
+           "type": "f32"
+          }
+         ]
+        ],
+        "attack_range": [
+         "container",
+         [
+          {
+           "name": "minRange",
+           "type": "f32"
+          },
+          {
+           "name": "maxRange",
+           "type": "f32"
+          },
+          {
+           "name": "minCreativeRange",
+           "type": "f32"
+          },
+          {
+           "name": "maxCreativeRange",
+           "type": "f32"
+          },
+          {
+           "name": "hitboxMargin",
+           "type": "f32"
+          },
+          {
+           "name": "mobFactor",
+           "type": "f32"
+          }
+         ]
+        ],
+        "enchantable": "varint",
+        "equippable": [
+         "container",
+         [
+          {
+           "name": "slot",
+           "type": [
+            "mapper",
+            {
+             "type": "varint",
+             "mappings": {
+              "0": "main_hand",
+              "1": "off_hand",
+              "2": "feet",
+              "3": "legs",
+              "4": "chest",
+              "5": "head",
+              "6": "body",
+              "7": "saddle"
+             }
+            }
+           ]
+          },
+          {
+           "name": "sound",
+           "type": "ItemSoundHolder"
+          },
+          {
+           "name": "model",
+           "type": [
+            "option",
+            "string"
+           ]
+          },
+          {
+           "name": "cameraOverlay",
+           "type": [
+            "option",
+            "string"
+           ]
+          },
+          {
+           "name": "allowedEntities",
+           "type": [
+            "option",
+            "IDSet"
+           ]
+          },
+          {
+           "name": "dispensable",
+           "type": "bool"
+          },
+          {
+           "name": "swappable",
+           "type": "bool"
+          },
+          {
+           "name": "damageable",
+           "type": "bool"
+          },
+          {
+           "name": "equipOnInteract",
+           "type": "bool"
+          },
+          {
+           "name": "shearable",
+           "type": "bool"
+          },
+          {
+           "name": "shearingSound",
+           "type": "ItemSoundHolder"
+          }
+         ]
+        ],
+        "repairable": [
+         "container",
+         [
+          {
+           "name": "items",
+           "type": "IDSet"
+          }
+         ]
+        ],
+        "glider": "void",
+        "tooltip_style": "string",
+        "death_protection": [
+         "container",
+         [
+          {
+           "name": "effects",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemConsumeEffect"
+            }
+           ]
+          }
+         ]
+        ],
+        "piercing_weapon": [
+         "container",
+         [
+          {
+           "name": "dealsKnockback",
+           "type": "bool"
+          },
+          {
+           "name": "dismounts",
+           "type": "bool"
+          },
+          {
+           "name": "sound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          },
+          {
+           "name": "hitSound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          }
+         ]
+        ],
+        "kinetic_weapon": [
+         "container",
+         [
+          {
+           "name": "contactCooldownTicks",
+           "type": "varint"
+          },
+          {
+           "name": "delayTicks",
+           "type": "varint"
+          },
+          {
+           "name": "dismountConditions",
+           "type": [
+            "option",
+            "KineticWeaponCondition"
+           ]
+          },
+          {
+           "name": "knockbackConditions",
+           "type": [
+            "option",
+            "KineticWeaponCondition"
+           ]
+          },
+          {
+           "name": "damageConditions",
+           "type": [
+            "option",
+            "KineticWeaponCondition"
+           ]
+          },
+          {
+           "name": "forwardMovement",
+           "type": "f32"
+          },
+          {
+           "name": "damageMultiplier",
+           "type": "f32"
+          },
+          {
+           "name": "sound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          },
+          {
+           "name": "hitSound",
+           "type": [
+            "option",
+            "ItemSoundHolder"
+           ]
+          }
+         ]
+        ],
+        "swing_animation": [
+         "container",
+         [
+          {
+           "name": "type",
+           "type": [
+            "mapper",
+            {
+             "type": "varint",
+             "mappings": {
+              "0": "none",
+              "1": "whack",
+              "2": "stab"
+             }
+            }
+           ]
+          },
+          {
+           "name": "duration",
+           "type": "varint"
+          }
+         ]
+        ],
+        "additional_trade_cost": "varint",
+        "dye": "DyeColor",
+        "dyed_color": "i32",
+        "map_color": "i32",
+        "map_id": "varint",
+        "map_decorations": "anonymousNbt",
+        "map_post_processing": "varint",
+        "potion_duration_scale": "f32",
+        "charged_projectiles": [
+         "container",
+         [
+          {
+           "name": "projectiles",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemStackTemplate"
+            }
+           ]
+          }
+         ]
+        ],
+        "bundle_contents": [
+         "container",
+         [
+          {
+           "name": "contents",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemStackTemplate"
+            }
+           ]
+          }
+         ]
+        ],
+        "potion_contents": [
+         "container",
+         [
+          {
+           "name": "potionId",
+           "type": [
+            "option",
+            "varint"
+           ]
+          },
+          {
+           "name": "customColor",
+           "type": [
+            "option",
+            "i32"
+           ]
+          },
+          {
+           "name": "customEffects",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemPotionEffect"
+            }
+           ]
+          },
+          {
+           "name": "customName",
+           "type": [
+            "option",
+            "string"
+           ]
+          }
+         ]
+        ],
+        "suspicious_stew_effects": [
+         "container",
+         [
+          {
+           "name": "effects",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "effect",
+                "type": "varint"
+               },
+               {
+                "name": "duration",
+                "type": "varint"
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "writable_book_content": [
+         "container",
+         [
+          {
+           "name": "pages",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemBookPage"
+            }
+           ]
+          }
+         ]
+        ],
+        "written_book_content": [
+         "container",
+         [
+          {
+           "name": "rawTitle",
+           "type": "string"
+          },
+          {
+           "name": "filteredTitle",
+           "type": [
+            "option",
+            "string"
+           ]
+          },
+          {
+           "name": "author",
+           "type": "string"
+          },
+          {
+           "name": "generation",
+           "type": "varint"
+          },
+          {
+           "name": "pages",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemWrittenBookPage"
+            }
+           ]
+          },
+          {
+           "name": "resolved",
+           "type": "bool"
+          }
+         ]
+        ],
+        "trim": [
+         "container",
+         [
+          {
+           "name": "material",
+           "type": [
+            "registryEntryHolder",
+            {
+             "baseName": "materialId",
+             "otherwise": {
+              "name": "data",
+              "type": "ArmorTrimMaterial"
+             }
+            }
+           ]
+          },
+          {
+           "name": "pattern",
+           "type": [
+            "registryEntryHolder",
+            {
+             "baseName": "patternId",
+             "otherwise": {
+              "name": "data",
+              "type": "ArmorTrimPattern"
+             }
+            }
+           ]
+          }
+         ]
+        ],
+        "debug_stick_state": "anonymousNbt",
+        "entity_data": [
+         "container",
+         [
+          {
+           "name": "type",
+           "type": "varint"
+          },
+          {
+           "name": "data",
+           "type": "anonymousNbt"
+          }
+         ]
+        ],
+        "block_entity_data": [
+         "container",
+         [
+          {
+           "name": "type",
+           "type": "varint"
+          },
+          {
+           "name": "data",
+           "type": "anonymousNbt"
+          }
+         ]
+        ],
+        "bucket_entity_data": "anonymousNbt",
+        "instrument": [
+         "container",
+         [
+          {
+           "name": "hasHolder",
+           "type": "bool"
+          },
+          {
+           "name": "data",
+           "type": [
+            "switch",
+            {
+             "compareTo": "hasHolder",
+             "fields": {
+              "true": [
+               "registryEntryHolder",
+               {
+                "baseName": "instrumentId",
+                "otherwise": {
+                 "name": "data",
+                 "type": "InstrumentData"
+                }
+               }
+              ],
+              "false": "string"
+             }
+            }
+           ]
+          }
+         ]
+        ],
+        "provides_trim_material": [
+         "container",
+         [
+          {
+           "name": "hasHolder",
+           "type": "bool"
+          },
+          {
+           "name": "material",
+           "type": [
+            "switch",
+            {
+             "compareTo": "hasHolder",
+             "fields": {
+              "true": [
+               "registryEntryHolder",
+               {
+                "baseName": "materialId",
+                "otherwise": {
+                 "name": "data",
+                 "type": "ArmorTrimMaterial"
+                }
+               }
+              ],
+              "false": "string"
+             }
+            }
+           ]
+          }
+         ]
+        ],
+        "ominous_bottle_amplifier": "varint",
+        "jukebox_playable": [
+         "container",
+         [
+          {
+           "name": "hasHolder",
+           "type": "bool"
+          },
+          {
+           "name": "song",
+           "type": [
+            "switch",
+            {
+             "compareTo": "hasHolder",
+             "fields": {
+              "true": [
+               "registryEntryHolder",
+               {
+                "baseName": "songId",
+                "otherwise": {
+                 "name": "data",
+                 "type": "JukeboxSongData"
+                }
+               }
+              ],
+              "false": "string"
+             }
+            }
+           ]
+          }
+         ]
+        ],
+        "provides_banner_patterns": "string",
+        "recipes": "anonymousNbt",
+        "lodestone_tracker": [
+         "container",
+         [
+          {
+           "name": "globalPosition",
+           "type": [
+            "option",
+            "GlobalPos"
+           ]
+          },
+          {
+           "name": "tracked",
+           "type": "bool"
+          }
+         ]
+        ],
+        "firework_explosion": "ItemFireworkExplosion",
+        "fireworks": [
+         "container",
+         [
+          {
+           "name": "flightDuration",
+           "type": "varint"
+          },
+          {
+           "name": "explosions",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "ItemFireworkExplosion"
+            }
+           ]
+          }
+         ]
+        ],
+        "profile": "ResolvableProfile",
+        "note_block_sound": "string",
+        "banner_patterns": [
+         "container",
+         [
+          {
+           "name": "layers",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "BannerPatternLayer"
+            }
+           ]
+          }
+         ]
+        ],
+        "base_color": "DyeColor",
+        "pot_decorations": [
+         "container",
+         [
+          {
+           "name": "decorations",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": "varint"
+            }
+           ]
+          }
+         ]
+        ],
+        "container": [
+         "container",
+         [
+          {
+           "name": "contents",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "option",
+              "ItemStackTemplate"
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "block_state": [
+         "container",
+         [
+          {
+           "name": "properties",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "name",
+                "type": "string"
+               },
+               {
+                "name": "value",
+                "type": "string"
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "bees": [
+         "container",
+         [
+          {
+           "name": "bees",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "nbtData",
+                "type": "anonymousNbt"
+               },
+               {
+                "name": "ticksInHive",
+                "type": "varint"
+               },
+               {
+                "name": "minTicksInHive",
+                "type": "varint"
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ]
+        ],
+        "lock": "anonymousNbt",
+        "container_loot": "anonymousNbt",
+        "break_sound": "ItemSoundHolder",
+        "villager/variant": "varint",
+        "wolf/variant": "varint",
+        "wolf/sound_variant": "varint",
+        "wolf/collar": "DyeColor",
+        "fox/variant": "varint",
+        "salmon/size": "varint",
+        "parrot/variant": "varint",
+        "tropical_fish/pattern": "varint",
+        "tropical_fish/base_color": "DyeColor",
+        "tropical_fish/pattern_color": "DyeColor",
+        "mooshroom/variant": "varint",
+        "rabbit/variant": "varint",
+        "pig/variant": "varint",
+        "pig/sound_variant": "varint",
+        "cow/variant": "varint",
+        "cow/sound_variant": "varint",
+        "chicken/variant": [
+         "registryEntryHolder",
+         {
+          "baseName": "variantId",
+          "otherwise": {
+           "name": "variantData",
+           "type": "string"
+          }
+         }
+        ],
+        "chicken/sound_variant": [
+         "registryEntryHolder",
+         {
+          "baseName": "variantId",
+          "otherwise": {
+           "name": "variantData",
+           "type": "string"
+          }
+         }
+        ],
+        "zombie_nautilus/variant": [
+         "registryEntryHolder",
+         {
+          "baseName": "variantId",
+          "otherwise": {
+           "name": "variantData",
+           "type": "string"
+          }
+         }
+        ],
+        "frog/variant": "varint",
+        "horse/variant": "varint",
+        "painting/variant": [
+         "registryEntryHolder",
+         {
+          "baseName": "variantId",
+          "otherwise": {
+           "name": "data",
+           "type": "EntityMetadataPaintingVariant"
+          }
+         }
+        ],
+        "llama/variant": "varint",
+        "axolotl/variant": "varint",
+        "cat/variant": "varint",
+        "cat/sound_variant": "varint",
+        "cat/collar": "DyeColor",
+        "sheep/color": "DyeColor",
+        "shulker/color": "DyeColor"
+       }
+      }
+     ]
+    }
+   ]
+  ],
+  "Particle": [
+   "container",
+   [
+    {
+     "name": "type",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "angry_villager",
+        "1": "block",
+        "2": "block_marker",
+        "3": "bubble",
+        "4": "cloud",
+        "5": "copper_fire_flame",
+        "6": "crit",
+        "7": "damage_indicator",
+        "8": "dragon_breath",
+        "9": "dripping_lava",
+        "10": "falling_lava",
+        "11": "landing_lava",
+        "12": "dripping_water",
+        "13": "falling_water",
+        "14": "dust",
+        "15": "dust_color_transition",
+        "16": "effect",
+        "17": "elder_guardian",
+        "18": "enchanted_hit",
+        "19": "enchant",
+        "20": "end_rod",
+        "21": "entity_effect",
+        "22": "explosion_emitter",
+        "23": "explosion",
+        "24": "gust",
+        "25": "small_gust",
+        "26": "gust_emitter_large",
+        "27": "gust_emitter_small",
+        "28": "sonic_boom",
+        "29": "falling_dust",
+        "30": "firework",
+        "31": "fishing",
+        "32": "flame",
+        "33": "infested",
+        "34": "cherry_leaves",
+        "35": "pale_oak_leaves",
+        "36": "tinted_leaves",
+        "37": "sculk_soul",
+        "38": "sculk_charge",
+        "39": "sculk_charge_pop",
+        "40": "soul_fire_flame",
+        "41": "soul",
+        "42": "flash",
+        "43": "happy_villager",
+        "44": "composter",
+        "45": "heart",
+        "46": "instant_effect",
+        "47": "item",
+        "48": "vibration",
+        "49": "trail",
+        "50": "pause_mob_growth",
+        "51": "reset_mob_growth",
+        "52": "item_slime",
+        "53": "item_cobweb",
+        "54": "item_snowball",
+        "55": "large_smoke",
+        "56": "lava",
+        "57": "mycelium",
+        "58": "note",
+        "59": "poof",
+        "60": "portal",
+        "61": "rain",
+        "62": "smoke",
+        "63": "white_smoke",
+        "64": "sneeze",
+        "65": "spit",
+        "66": "squid_ink",
+        "67": "sweep_attack",
+        "68": "totem_of_undying",
+        "69": "underwater",
+        "70": "splash",
+        "71": "witch",
+        "72": "bubble_pop",
+        "73": "current_down",
+        "74": "bubble_column_up",
+        "75": "nautilus",
+        "76": "dolphin",
+        "77": "campfire_cosy_smoke",
+        "78": "campfire_signal_smoke",
+        "79": "dripping_honey",
+        "80": "falling_honey",
+        "81": "landing_honey",
+        "82": "falling_nectar",
+        "83": "falling_spore_blossom",
+        "84": "ash",
+        "85": "crimson_spore",
+        "86": "warped_spore",
+        "87": "spore_blossom_air",
+        "88": "dripping_obsidian_tear",
+        "89": "falling_obsidian_tear",
+        "90": "landing_obsidian_tear",
+        "91": "reverse_portal",
+        "92": "white_ash",
+        "93": "small_flame",
+        "94": "snowflake",
+        "95": "dripping_dripstone_lava",
+        "96": "falling_dripstone_lava",
+        "97": "dripping_dripstone_water",
+        "98": "falling_dripstone_water",
+        "99": "glow_squid_ink",
+        "100": "glow",
+        "101": "wax_on",
+        "102": "wax_off",
+        "103": "electric_spark",
+        "104": "scrape",
+        "105": "shriek",
+        "106": "egg_crack",
+        "107": "dust_plume",
+        "108": "trial_spawner_detected_player",
+        "109": "trial_spawner_detected_player_ominous",
+        "110": "vault_connection",
+        "111": "dust_pillar",
+        "112": "ominous_spawning",
+        "113": "raid_omen",
+        "114": "trial_omen",
+        "115": "block_crumble",
+        "116": "firefly"
+       }
+      }
+     ]
+    },
+    {
+     "name": "data",
+     "type": [
+      "switch",
+      {
+       "compareTo": "type",
+       "fields": {
+        "block": "varint",
+        "block_marker": "varint",
+        "falling_dust": "varint",
+        "dust_pillar": "varint",
+        "block_crumble": "varint",
+        "dust": [
+         "container",
+         [
+          {
+           "name": "color",
+           "type": "i32"
+          },
+          {
+           "name": "scale",
+           "type": "f32"
+          }
+         ]
+        ],
+        "dust_color_transition": [
+         "container",
+         [
+          {
+           "name": "fromColor",
+           "type": "i32"
+          },
+          {
+           "name": "toColor",
+           "type": "i32"
+          },
+          {
+           "name": "scale",
+           "type": "f32"
+          }
+         ]
+        ],
+        "entity_effect": "i32",
+        "item": "ItemStackTemplate",
+        "sculk_charge": "f32",
+        "shriek": "varint",
+        "vibration": [
+         "container",
+         [
+          {
+           "name": "positionType",
+           "type": [
+            "mapper",
+            {
+             "type": "varint",
+             "mappings": {
+              "0": "block",
+              "1": "entity"
+             }
+            }
+           ]
+          },
+          {
+           "name": "position",
+           "type": [
+            "switch",
+            {
+             "compareTo": "positionType",
+             "fields": {
+              "block": "position",
+              "entity": [
+               "container",
+               [
+                {
+                 "name": "entityId",
+                 "type": "varint"
+                },
+                {
+                 "name": "entityEyeHeight",
+                 "type": "f32"
+                }
+               ]
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "name": "ticks",
+           "type": "varint"
+          }
+         ]
+        ],
+        "trail": [
+         "container",
+         [
+          {
+           "name": "target",
+           "type": "vec3f64"
+          },
+          {
+           "name": "color",
+           "type": "i32"
+          },
+          {
+           "name": "duration",
+           "type": "varint"
+          }
+         ]
+        ],
+        "tinted_leaves": "i32",
+        "firefly": "void",
+        "dragon_breath": [
+         "container",
+         [
+          {
+           "name": "power",
+           "type": "f32"
+          }
+         ]
+        ],
+        "effect": [
+         "container",
+         [
+          {
+           "name": "color",
+           "type": "i32"
+          },
+          {
+           "name": "power",
+           "type": "f32"
+          }
+         ]
+        ],
+        "instant_effect": [
+         "container",
+         [
+          {
+           "name": "color",
+           "type": "i32"
+          },
+          {
+           "name": "power",
+           "type": "f32"
+          }
+         ]
+        ],
+        "flash": "i32",
+        "geyser": [
+         "container",
+         [
+          {
+           "name": "waterBlocks",
+           "type": "varint"
+          }
+         ]
+        ],
+        "geyser_plume": [
+         "container",
+         [
+          {
+           "name": "waterBlocks",
+           "type": "varint"
+          }
+         ]
+        ],
+        "geyser_base": [
+         "container",
+         [
+          {
+           "name": "waterBlocks",
+           "type": "varint"
+          },
+          {
+           "name": "burst",
+           "type": "f32"
+          }
+         ]
+        ],
+        "geyser_poof": [
+         "container",
+         [
+          {
+           "name": "waterBlocks",
+           "type": "varint"
+          },
+          {
+           "name": "burst",
+           "type": "f32"
+          }
+         ]
+        ],
+        "current_down": "f32",
+        "bubble_column_up": "f32"
+       }
+      }
+     ]
+    }
+   ]
+  ]
+ },
+ "login": {
+  "packet_success": [
+   "container",
+   [
+    {
+     "name": "uuid",
+     "type": "UUID"
+    },
+    {
+     "name": "username",
+     "type": "string"
+    },
+    {
+     "name": "properties",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "container",
+        [
+         {
+          "name": "name",
+          "type": "string"
+         },
+         {
+          "name": "value",
+          "type": "string"
+         },
+         {
+          "name": "signature",
+          "type": [
+           "option",
+           "string"
+          ]
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "name": "sessionId",
+     "type": "UUID"
+    },
+    {
+     "name": "options",
+     "type": "i8"
+    }
+   ]
+  ],
+  "packet_apply_options": [
+   "container",
+   [
+    {
+     "name": "options",
+     "type": "i8"
+    }
+   ]
+  ],
+  "packet_encryption_begin": [
+   "container",
+   [
+    {
+     "name": "salt",
+     "type": "i64"
+    },
+    {
+     "name": "serverId",
+     "type": "string"
+    },
+    {
+     "name": "publicKey",
+     "type": [
+      "buffer",
+      {
+       "countType": "varint"
+      }
+     ]
+    },
+    {
+     "name": "shouldAuthenticate",
+     "type": "bool"
+    }
+   ]
+  ]
+ },
+ "play": {
+  "SpawnInfo": [
+   "container",
+   [
+    {
+     "name": "dimension",
+     "type": "varint"
+    },
+    {
+     "name": "name",
+     "type": "string"
+    },
+    {
+     "name": "gamemode",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "survival",
+        "1": "creative",
+        "2": "adventure",
+        "3": "spectator"
+       }
+      }
+     ]
+    },
+    {
+     "name": "previousGamemode",
+     "type": "optvarint"
+    },
+    {
+     "name": "isFlat",
+     "type": "bool"
+    },
+    {
+     "name": "death",
+     "type": [
+      "option",
+      "GlobalPos"
+     ]
+    },
+    {
+     "name": "portalCooldown",
+     "type": "varint"
+    },
+    {
+     "name": "seaLevel",
+     "type": "varint"
+    }
+   ]
+  ],
+  "packet_sync_entity_position": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "pathType",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "linear",
+        "1": "stepped"
+       }
+      }
+     ]
+    },
+    {
+     "name": "path",
+     "type": [
+      "switch",
+      {
+       "compareTo": "pathType",
+       "fields": {
+        "linear": "vec3f64",
+        "stepped": [
+         "container",
+         [
+          {
+           "name": "steps",
+           "type": [
+            "array",
+            {
+             "countType": "varint",
+             "type": [
+              "container",
+              [
+               {
+                "name": "at",
+                "type": "vec3f64"
+               },
+               {
+                "name": "ticks",
+                "type": "varint"
+               }
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "name": "startImmediately",
+           "type": "bool"
+          }
+         ]
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "yaw",
+     "type": "f32"
+    },
+    {
+     "name": "pitch",
+     "type": "f32"
+    },
+    {
+     "name": "headYaw",
+     "type": "f32"
+    },
+    {
+     "name": "onGround",
+     "type": "bool"
+    }
+   ]
+  ],
+  "packet_add_entity_motion": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "motion",
+     "type": "lpVec3"
+    }
+   ]
+  ],
+  "packet_explosion": [
+   "container",
+   [
+    {
+     "name": "center",
+     "type": "vec3f64"
+    },
+    {
+     "name": "radius",
+     "type": "f32"
+    },
+    {
+     "name": "blockCount",
+     "type": "i32"
+    },
+    {
+     "name": "explosionParticle",
+     "type": [
+      "option",
+      "Particle"
+     ]
+    },
+    {
+     "name": "sound",
+     "type": [
+      "option",
+      "ItemSoundHolder"
+     ]
+    },
+    {
+     "name": "blockParticles",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": "ExplosionParticleEntry"
+      }
+     ]
+    }
+   ]
+  ],
+  "packet_rel_entity_move": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "move",
+     "type": "entityPathImmediate"
+    }
+   ]
+  ],
+  "packet_entity_move_look": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "move",
+     "type": "entityPathImmediate"
+    },
+    {
+     "name": "yaw",
+     "type": "i8"
+    },
+    {
+     "name": "pitch",
+     "type": "i8"
+    }
+   ]
+  ]
+ }
+}

@@ -161,10 +161,12 @@ async fn tnt_crystals_anchors_and_fireballs() {
     click(&mut a, BlockPos::new(x + 2, floor_y + 1, z), 2).await;
     let tnt = add_entity(&mut b).await;
     move_to(&mut a, [p[0] - 4.0, p[1], p[2]]).await;
-    let ex = a.expect::<Explode>(Duration::from_secs(8)).await.unwrap();
+    // Since 26.4 the push comes in a packet of its own, right before the explosion.
+    let push = a.expect::<AddEntityMotion>(Duration::from_secs(8)).await.unwrap();
+    assert_eq!(push.id, a.entity_id);
+    let ex = a.expect::<Explode>(T).await.unwrap();
     assert_eq!(ex.radius, 4.0);
     assert!(ex.block_count > 0, "the floor around the TNT breaks");
-    assert!(ex.knockback.is_some(), "A is pushed");
     let mut hp = 20.0;
     for _ in 0..6 {
         hp = a.expect::<SetHealth>(T).await.unwrap().health;

@@ -1,0 +1,561 @@
+{
+ "play": {
+  "SpawnInfo": [
+   "container",
+   [
+    {
+     "name": "dimension",
+     "type": "varint"
+    },
+    {
+     "name": "name",
+     "type": "string"
+    },
+    {
+     "name": "hashedSeed",
+     "type": "i64"
+    },
+    {
+     "name": "gamemode",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "survival",
+        "1": "creative",
+        "2": "adventure",
+        "3": "spectator"
+       }
+      }
+     ]
+    },
+    {
+     "name": "previousGamemode",
+     "type": "optvarint"
+    },
+    {
+     "name": "isDebug",
+     "type": "bool"
+    },
+    {
+     "name": "isFlat",
+     "type": "bool"
+    },
+    {
+     "name": "death",
+     "type": [
+      "option",
+      "GlobalPos"
+     ]
+    },
+    {
+     "name": "portalCooldown",
+     "type": "varint"
+    },
+    {
+     "name": "seaLevel",
+     "type": "varint"
+    }
+   ]
+  ],
+  "packet_map_chunk": [
+   "container",
+   [
+    {
+     "name": "x",
+     "type": "i32"
+    },
+    {
+     "name": "z",
+     "type": "i32"
+    },
+    {
+     "name": "heightmaps",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "container",
+        [
+         {
+          "name": "type",
+          "type": [
+           "mapper",
+           {
+            "type": "varint",
+            "mappings": {
+             "0": "world_surface_wg",
+             "1": "world_surface",
+             "2": "ocean_floor_wg",
+             "3": "ocean_floor",
+             "4": "motion_blocking",
+             "5": "motion_blocking_no_leaves"
+            }
+           }
+          ]
+         },
+         {
+          "name": "data",
+          "type": [
+           "array",
+           {
+            "countType": "varint",
+            "type": "i64"
+           }
+          ]
+         }
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "name": "chunkData",
+     "type": "ByteArray"
+    },
+    {
+     "name": "blockEntities",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": "chunkBlockEntity"
+      }
+     ]
+    },
+    {
+     "name": "skyLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "blockLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "emptySkyLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "emptyBlockLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "skyLight",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "array",
+        {
+         "countType": "varint",
+         "type": "u8"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "blockLight",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "array",
+        {
+         "countType": "varint",
+         "type": "u8"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  ],
+  "packet_update_light": [
+   "container",
+   [
+    {
+     "name": "chunkX",
+     "type": "varint"
+    },
+    {
+     "name": "chunkZ",
+     "type": "varint"
+    },
+    {
+     "name": "skyLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "blockLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "emptySkyLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "emptyBlockLightMask",
+     "type": "ByteArray"
+    },
+    {
+     "name": "skyLight",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "array",
+        {
+         "countType": "varint",
+         "type": "u8"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "blockLight",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": [
+        "array",
+        {
+         "countType": "varint",
+         "type": "u8"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  ],
+  "packet_rel_entity_move": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "move",
+     "type": "entityPath"
+    }
+   ]
+  ],
+  "packet_entity_move_look": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "move",
+     "type": "entityPath"
+    },
+    {
+     "name": "yaw",
+     "type": "i8"
+    },
+    {
+     "name": "pitch",
+     "type": "i8"
+    }
+   ]
+  ],
+  "packet_entity_look": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "onGround",
+     "type": "bool"
+    },
+    {
+     "name": "yaw",
+     "type": "i8"
+    },
+    {
+     "name": "pitch",
+     "type": "i8"
+    }
+   ]
+  ],
+  "packet_sync_entity_position": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "pathType",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "linear",
+        "1": "stepped"
+       }
+      }
+     ]
+    },
+    {
+     "name": "path",
+     "type": [
+      "switch",
+      {
+       "compareTo": "pathType",
+       "fields": {
+        "linear": "vec3f64",
+        "stepped": [
+         "array",
+         {
+          "countType": "varint",
+          "type": [
+           "container",
+           [
+            {
+             "name": "at",
+             "type": "vec3f64"
+            },
+            {
+             "name": "ticks",
+             "type": "varint"
+            }
+           ]
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "yaw",
+     "type": "f32"
+    },
+    {
+     "name": "pitch",
+     "type": "f32"
+    },
+    {
+     "name": "onGround",
+     "type": "bool"
+    }
+   ]
+  ],
+  "packet_animation": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "animation",
+     "type": [
+      "mapper",
+      {
+       "type": "u8",
+       "mappings": {
+        "0": "wake_up",
+        "1": "critical_hit",
+        "2": "magic_critical_hit"
+       }
+      }
+     ]
+    }
+   ]
+  ],
+  "packet_swing_animation": [
+   "container",
+   [
+    {
+     "name": "entityId",
+     "type": "varint"
+    },
+    {
+     "name": "hand",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "main",
+        "1": "off"
+       }
+      }
+     ]
+    },
+    {
+     "name": "type",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "none",
+        "1": "whack",
+        "2": "stab"
+       }
+      }
+     ]
+    },
+    {
+     "name": "duration",
+     "type": "varint"
+    }
+   ]
+  ],
+  "packet_world_particles": [
+   "container",
+   [
+    {
+     "name": "particle",
+     "type": "Particle"
+    },
+    {
+     "name": "longDistance",
+     "type": "bool"
+    },
+    {
+     "name": "alwaysShow",
+     "type": "bool"
+    },
+    {
+     "name": "x",
+     "type": "f64"
+    },
+    {
+     "name": "y",
+     "type": "f64"
+    },
+    {
+     "name": "z",
+     "type": "f64"
+    },
+    {
+     "name": "offsetX",
+     "type": "f32"
+    },
+    {
+     "name": "offsetY",
+     "type": "f32"
+    },
+    {
+     "name": "offsetZ",
+     "type": "f32"
+    },
+    {
+     "name": "speedX",
+     "type": "f32"
+    },
+    {
+     "name": "speedY",
+     "type": "f32"
+    },
+    {
+     "name": "speedZ",
+     "type": "f32"
+    },
+    {
+     "name": "amount",
+     "type": "varint"
+    },
+    {
+     "name": "randomization",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "default",
+        "1": "uniform"
+       }
+      }
+     ]
+    }
+   ]
+  ],
+  "packet_explosion": [
+   "container",
+   [
+    {
+     "name": "center",
+     "type": "vec3f64"
+    },
+    {
+     "name": "radius",
+     "type": "f32"
+    },
+    {
+     "name": "blockCount",
+     "type": "i32"
+    },
+    {
+     "name": "playerKnockback",
+     "type": [
+      "option",
+      "vec3f64"
+     ]
+    },
+    {
+     "name": "explosionParticle",
+     "type": "Particle"
+    },
+    {
+     "name": "sound",
+     "type": "ItemSoundHolder"
+    },
+    {
+     "name": "blockParticles",
+     "type": [
+      "array",
+      {
+       "countType": "varint",
+       "type": "ExplosionParticleEntry"
+      }
+     ]
+    },
+    {
+     "name": "playSound",
+     "type": "bool"
+    }
+   ]
+  ],
+  "packet_open_sign_entity": [
+   "container",
+   [
+    {
+     "name": "location",
+     "type": "position"
+    },
+    {
+     "name": "textSlot",
+     "type": [
+      "mapper",
+      {
+       "type": "varint",
+       "mappings": {
+        "0": "back",
+        "1": "front"
+       }
+      }
+     ]
+    }
+   ]
+  ]
+ }
+}

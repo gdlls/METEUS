@@ -1,4 +1,4 @@
-//! P8 integration matrix: verifies all 10 client protocols (765..=774 / 1.20.3–1.21.11) end-to-end
+//! P8 integration matrix: verifies every client protocol (1.20.4–26.4.1) end-to-end
 //! across handshake, login, configuration, chunks, movement, chat, instance transfer, fallback
 //! items (`diamond_spear`, `mace`), fallback blocks, UI dialogs/menus, NPC kinds, and player heads.
 
@@ -56,7 +56,7 @@ fn decode_slot_update(body: &[u8], v: ProtocolVersion) -> Option<(i16, i32, i32)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn all_ten_protocols_matrix() {
+async fn all_protocols_matrix() {
     let addr = free_addr();
     let cfg = ServerConfig::dev(addr, data_dir(), false).with_guard(meteus_guard::GuardMode::Enforce);
     common::start(cfg).await;
@@ -93,7 +93,7 @@ async fn all_ten_protocols_matrix() {
         let spawn = peer.expect::<AddEntity>(T).await.unwrap();
         assert_eq!(spawn.id, c.entity_id, "{v:?}: peer entity id mismatch");
 
-        // Movement replicates cleanly through MeteusGuard onto the V774 peer.
+        // Movement replicates cleanly through MeteusGuard onto the newest peer.
         let p = c.position;
         c.send(&MovePlayerPos(MovePlayer {
             pos: Some([p[0] + 0.21, p[1], p[2]]),
@@ -135,10 +135,10 @@ async fn all_ten_protocols_matrix() {
                     })
                     .is_some_and(|s| s.content.to_string().contains(&needle))
             }),
-            "{v:?}: chat message did not reach V774 peer"
+            "{v:?}: chat message did not reach the peer"
         );
 
-        // Give 1.21.11-native diamond_spear and 1.20.5-native mace -> non-air WireStack on ALL 10 protocols!
+        // A 1.21.11 item and a 1.20.5 item: no protocol may get air for them.
         for item_name in ["diamond_spear", "mace"] {
             c.command(&format!("give {item_name} 1")).await.unwrap();
             let got = c.collect(Duration::from_millis(250)).await.unwrap();
@@ -222,7 +222,7 @@ fn protocol_fallbacks_and_ui_matrix() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn pvp_ten_protocols_ui_and_underwater_matrix() {
+async fn pvp_ui_and_underwater_matrix() {
     use mc_proto::packets::inventory::OpenScreen;
 
     let mut instances = vec![("lobby-1".into(), game_lobby::setup())];
@@ -267,7 +267,7 @@ async fn pvp_ten_protocols_ui_and_underwater_matrix() {
             );
         }
 
-        // Open anvil duel request input and verify live RenameItem -> ContainerSetSlot head sync across 765..=774.
+        // Open anvil duel request input and verify live RenameItem -> ContainerSetSlot head sync.
         c.command("결투").await.unwrap();
         let anvil = c.expect::<OpenScreen>(T).await.unwrap();
         let anvil_init = c.collect(Duration::from_millis(150)).await.unwrap();

@@ -18,6 +18,8 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
+pub mod schema;
+
 pub struct Client {
     pub name: String,
     pub version: ProtocolVersion,
@@ -29,6 +31,9 @@ pub struct Client {
     awaiting_load: bool,
     outbound: Outbound<OwnedWriteHalf>,
     state: State,
+    /// Every packet body so far with the state it came in, for [`schema::Schema`].
+    pub log: Vec<(State, Vec<u8>)>,
+    keep_log: bool,
 }
 
 fn bad(m: impl Into<String>) -> io::Error {
@@ -38,6 +43,20 @@ fn bad(m: impl Into<String>) -> io::Error {
 impl Client {
     /// Connects and logs in; returns once the `login` (join game) packet arrived.
     pub async fn join(addr: SocketAddr, name: &str, version: ProtocolVersion) -> io::Result<Client> {
+        Self::connect(addr, name, version, false).await
+    }
+
+    /// [`Client::join`], keeping every received packet in [`Client::log`].
+    pub async fn join_logged(addr: SocketAddr, name: &str, version: ProtocolVersion) -> io::Result<Client> {
+        Self::connect(addr, name, version, true).await
+    }
+
+    async fn connect(
+        addr: SocketAddr,
+        name: &str,
+        version: ProtocolVersion,
+        keep_log: bool,
+    ) -> io::Result<Client> {
         // Ephemeral-port startup has a small race between the readiness probe and this
         // connection. Keep readiness retries out of gameplay assertion deadlines.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -64,6 +83,8 @@ impl Client {
             awaiting_load: true,
             outbound: Outbound::new(w),
             state: State::Handshake,
+            log: Vec::new(),
+            keep_log,
         };
         let v = version;
         c.outbound.queue(
@@ -91,6 +112,9 @@ impl Client {
                 .read_body()
                 .await?
                 .ok_or_else(|| bad("closed during join"))?;
+            if c.keep_log {
+                c.log.push((c.state, body.to_vec()));
+            }
             let (kind, r) =
                 split(&body, v, c.state, Direction::Clientbound).map_err(|e| bad(e.to_string()))?;
             use PacketKind as K;
@@ -161,6 +185,9 @@ impl Client {
                 .read_body()
                 .await?
                 .ok_or_else(|| bad("connection closed"))?;
+            if self.keep_log {
+                self.log.push((self.state, body.to_vec()));
+            }
             let v = self.version;
             let (kind, r) =
                 split(&body, v, self.state, Direction::Clientbound).map_err(|e| bad(e.to_string()))?;

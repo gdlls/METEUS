@@ -12,6 +12,7 @@ mc-nbt.workspace = true
 meteus-net.workspace = true
 tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt"] }
 uuid = "1"
+serde_json = "1"
 
 [lints]
 workspace = true

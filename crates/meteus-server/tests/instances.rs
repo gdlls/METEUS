@@ -167,10 +167,19 @@ async fn sneak_metadata_and_swing_replicate() {
         "no sneak metadata"
     );
 
-    // Off-hand swing -> animate action 3 for the watcher.
-    a.send(&Swing { hand: 1 }).await.unwrap();
-    let anim = b.expect::<Animate>(T).await.unwrap();
-    assert_eq!((anim.entity_id, anim.action), (a.entity_id, 3));
+    // Off-hand swing -> animate action 3 for the watcher, `swing_animation` since 26.3.
+    // 26.3 clients only report punches; older ones tell the hand.
+    let mut old = Client::join(addr, "TkSwing", ProtocolVersion::V776)
+        .await
+        .unwrap();
+    old.collect(Duration::from_millis(300)).await.unwrap();
+    b.collect(Duration::from_millis(100)).await.unwrap();
+    old.send(&Swing { hand: 1 }).await.unwrap();
+    let swing = b.expect::<SwingAnimation>(T).await.unwrap();
+    assert_eq!((swing.entity_id, swing.hand), (old.entity_id, 1));
+    a.send(&Swing { hand: 0 }).await.unwrap();
+    let anim = old.expect::<Animate>(T).await.unwrap();
+    assert_eq!((anim.entity_id, anim.action), (a.entity_id, 0));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
