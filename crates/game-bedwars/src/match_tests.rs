@@ -6,6 +6,7 @@ use crate::tests::{attach, sim_ctx, test_hub, test_instance, test_instance_with_
 use crate::*;
 use meteus_runtime::Runnable;
 use meteus_sim::InMsg;
+use meteus_sim::item::CompKind;
 use std::sync::Arc;
 
 fn content() -> &'static BedWarsContent {
@@ -870,4 +871,95 @@ fn eight_teams_fit_the_sidebar_and_the_result_lines_up() {
         mc_text::layout::stops(table[1], '|')
     );
     assert!(lines.iter().all(|l| mc_text::layout::width(l) <= 320));
+}
+
+/// Right click with the held item, as a client sends it.
+fn use_item(inst: &mut Instance, u: Uuid, yaw: f32, pitch: f32) {
+    let pk = mc_proto::packets::inventory::UseItem {
+        hand: 0,
+        sequence: 1,
+        yaw,
+        pitch,
+    };
+    let body = mc_proto::packets::encode_to_vec(&pk, mc_proto::ProtocolVersion::LATEST).unwrap();
+    inst.push_input(InMsg::Packet { player: u, body });
+    inst.drain();
+}
+
+#[test]
+fn ice_from_the_shop_freezes_enemies_only_and_the_trap_does_too() {
+    let [a, b, c] = ids(0xC20);
+    let hub = hub_with(&[(a, "A"), (b, "B"), (c, "C")]);
+    let mut inst = real_arena("speedway2", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1), (c, 0)]);
+    for (item, n) in [("minecraft:gold_ingot", 2), ("minecraft:iron_ingot", 8)] {
+        let s = stack(&inst, item, n);
+        inst.give(a, s);
+    }
+    assert!(shop::buy_by_path(
+        &mut inst,
+        a,
+        "utility-category.category-content.ice-ball"
+    ));
+    assert!(shop::buy_by_path(
+        &mut inst,
+        a,
+        "blocks-category.category-content.brittle-ice"
+    ));
+    assert_eq!(count(&inst, a, "minecraft:ice_ball"), 4);
+    assert_eq!(count(&inst, a, "minecraft:brittle_ice"), 16);
+    assert_eq!(count(&inst, a, "minecraft:gold_ingot"), 0);
+    assert_eq!(count(&inst, a, "minecraft:iron_ingot"), 0);
+    let rules = inst.frost_rules();
+    assert!(rules.keep_cracking && !rules.leather_protects, "{rules:?}");
+
+    let inv = inst.inventory_mut(a).unwrap();
+    let k = inv.items.iter().position(|s| s.count == 4).unwrap();
+    inv.items.swap(0, k);
+    inv.selected = 0;
+    // The bought stack says what it is on clients that show a snowball.
+    assert!(inv.items[0].get(CompKind::ItemName).is_some() && inv.items[0].get(CompKind::Lore).is_some());
+    let mid = arena("speedway2").waiting;
+    let at = [mid.x.floor() + 0.5, 170.0, mid.z.floor() + 0.5];
+    for (target, frozen) in [(c, false), (b, true)] {
+        for u in [a, b, c] {
+            inst.set_allow_flight(u, true);
+            inst.teleport(u, [at[0] + 40.0, at[1], at[2]], None);
+        }
+        inst.teleport(a, at, Some((0.0, 0.0)));
+        inst.teleport(target, [at[0], at[1], at[2] + 4.0], None);
+        inst.set_health(target, 20.0);
+        use_item(&mut inst, a, 0.0, 0.0);
+        let left = count(&inst, a, "minecraft:ice_ball");
+        // The cooldown keeps a second one in the hand.
+        use_item(&mut inst, a, 0.0, 0.0);
+        assert_eq!(count(&inst, a, "minecraft:ice_ball"), left);
+        for _ in 0..12 {
+            inst.tick();
+        }
+        assert_eq!(inst.has_effect(target, "minecraft:freezing"), frozen);
+        assert_eq!(inst.health(target).unwrap() < 20.0, frozen);
+    }
+    assert_eq!(count(&inst, a, "minecraft:ice_ball"), 2);
+
+    // Brittle ice counts as a placed block: anyone may break it again.
+    let pos = BlockPos::new(at[0] as i32 + 20, 95, at[2] as i32);
+    assert!(place(&mut inst, a, pos, "minecraft:brittle_ice"));
+    assert!(dig(&mut inst, b, pos));
+
+    // The trap freezes the intruder in the leather everyone wears.
+    let diamond = stack(&inst, "minecraft:diamond", 10);
+    inst.give(a, diamond);
+    inst.clear_player_effects(b);
+    assert!(upgrades::buy_trap(&mut inst, a, "base-trap-5"));
+    let home = arena("speedway2").teams[0].spawn;
+    inst.teleport(b, home.pos(), None);
+    inst.set_allow_flight(b, true);
+    upgrades::tick_upgrades_second(&mut inst);
+    assert!(inst.has_effect(b, "minecraft:freezing"));
+    assert!(!inst.has_effect(a, "minecraft:freezing"));
+    for _ in 0..30 {
+        inst.tick();
+    }
+    assert!(inst.frozen_ticks(b) > 0);
 }

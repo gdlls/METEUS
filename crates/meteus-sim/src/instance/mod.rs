@@ -2356,10 +2356,8 @@ impl Instance {
             K::PlayServerboundPlayerInput => {
                 if let Ok(inp) = decode::<PlayerInput>(r, v) {
                     let shift = inp.flags & PlayerInput::SHIFT != 0;
-                    if self.players[i].seat.is_some() {
-                        if shift {
-                            self.stand_up(uuid);
-                        }
+                    if shift && self.players[i].seat.is_some() {
+                        self.stand_up(uuid);
                     }
                     // Older clients send this only while they sit.
                     if v < ProtocolVersion::V768 {

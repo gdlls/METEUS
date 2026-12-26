@@ -723,6 +723,15 @@ shop-items-messages:
     - '{buy_status}'
     content-item-slime_block-name: '&c이름 미설정'
     content-item-slime_block-lore: '&c설명 미설정'
+    content-item-brittle-ice-name: '{color}살얼음'
+    content-item-brittle-ice-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7밟으면 금이 가다가 1.6초 뒤에 깨집니다.'
+    - '&7나만 건너고 사라지는 다리를 놓아 보세요!'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
     content-item-scaffolding-name: '{color}비계'
     content-item-scaffolding-lore:
     - '&7가격: &f{cost} {currency}'
@@ -766,7 +775,6 @@ shop-items-messages:
     content-item-iron-spear-lore:
     - '&7가격: {cost} {currency}'
     - ''
-    - '&71.21.11 신규 무기!'
     - '&7우클릭 차지 시 전방으로 돌진하며'
     - '&7긴 리치로 적을 찌릅니다.'
     - ''
@@ -1060,7 +1068,7 @@ shop-items-messages:
     content-item-magic-milk-lore:
     - '&7가격: {cost} {currency}'
     - ''
-    - '&7마시면 60초 동안'
+    - '&7마시면 30초 동안'
     - '&7함정을 발동시키지 않습니다.'
     - ''
     - '{quick_buy}'
@@ -1097,6 +1105,15 @@ shop-items-messages:
     - ''
     - '&7발 밑에 던져 높게 바람 점프를 하거나'
     - '&7다리 위의 적을 공허로 날려버리세요!'
+    - ''
+    - '{quick_buy}'
+    - '{buy_status}'
+    content-item-ice-ball-name: '{color}얼음 공'
+    content-item-ice-ball-lore:
+    - '&7가격: {cost} {currency}'
+    - ''
+    - '&7맞은 적을 밀어내고 3초 동안 얼려'
+    - '&7점점 느려지게 합니다. (피해: 하트 반 칸)'
     - ''
     - '{quick_buy}'
     - '{buy_status}'
@@ -1227,7 +1244,7 @@ upgrades-base-trap-lore-1:
 - ''
 upgrades-base-trap-name-2: '{color}반격 함정'
 upgrades-base-trap-lore-2:
-- '&7기지 주변의 아군에게 신속 I을'
+- '&7기지 주변의 아군에게 신속 II를'
 - '&715초 동안 부여합니다.'
 - ''
 upgrades-base-trap-name-3: '{color}경보 함정'
@@ -1237,8 +1254,13 @@ upgrades-base-trap-lore-3:
 - ''
 upgrades-base-trap-name-4: '{color}채굴 피로 함정'
 upgrades-base-trap-lore-4:
-- '&7채굴 피로를 10초 동안'
+- '&7채굴 피로 II를 15초 동안'
 - '&7부여합니다.'
+- ''
+upgrades-base-trap-name-5: '{color}빙결 함정'
+upgrades-base-trap-lore-5:
+- '&7침입자를 12초 동안 얼립니다. 갈수록 느려지고'
+- '&7완전히 얼면 피해를 입습니다.'
 - ''
 upgrades-separator-item-name-back: '&a뒤로'
 upgrades-separator-item-lore-back:

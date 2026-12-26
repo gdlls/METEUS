@@ -38,6 +38,14 @@ shop-specials:
   tower:
     enable: true
     material: CHEST
+  # 26.4 의 얼음. 피해량(체력 1 = 하트 반 칸), 얼어붙는 시간(초), 재사용 대기(틱),
+  # 살얼음에 금이 가는 간격(틱, 네 번째에 깨짐).
+  ice-ball:
+    damage: 1.0
+    freeze: 3
+    cooldown: 10
+  brittle-ice:
+    crack-ticks: 8
 armor-category:
   category-content:
     diamond-armor:
@@ -358,6 +366,27 @@ blocks-category:
               material: SCAFFOLDING
               data: 0
               amount: 8
+    brittle-ice:
+      content-settings:
+        content-slot: 29
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: BRITTLE_ICE
+            data: 0
+            amount: 16
+            enchanted: false
+          tier-settings:
+            cost: 8
+            currency: iron
+          buy-items:
+            brittle-ice:
+              material: BRITTLE_ICE
+              data: 0
+              amount: 16
+              name: 살얼음
 melee-category:
   category-slot: 2
   category-item:
@@ -1247,3 +1276,24 @@ utility-category:
               material: WIND_CHARGE
               data: 0
               amount: 2
+    ice-ball:
+      content-settings:
+        content-slot: 33
+        is-permanent: false
+        is-downgradable: false
+      content-tiers:
+        tier1:
+          tier-item:
+            material: ICE_BALL
+            data: 0
+            amount: 4
+            enchanted: false
+          tier-settings:
+            cost: 2
+            currency: gold
+          buy-items:
+            ice-ball:
+              material: ICE_BALL
+              data: 0
+              amount: 4
+              name: 얼음 공

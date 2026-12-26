@@ -181,6 +181,7 @@ fn init_arena_default(inst: &mut Instance) {
     if let Err(e) = inst.use_map(&arena.id) {
         tracing::error!("bedwars arena {}: {e}", arena.id);
     }
+    inst.set_frost_rules(c.shop.frost);
     let center = arena.waiting;
     inst.set_world_border(center.x, center.z, arena.world_border);
     inst.insert_resource(BedWarsGame::new(
@@ -1332,6 +1333,12 @@ fn on_launch_projectile(inst: &mut Instance, ev: &mut hk::PlayerLaunchProjectile
         "minecraft:egg" => specials::start_egg_bridge(inst, ev.player, ev.projectile),
         "minecraft:snowball" => specials::track_thrown(inst, ev.player, ev.projectile, true),
         "minecraft:ender_pearl" => specials::track_thrown(inst, ev.player, ev.projectile, false),
+        "minecraft:ice_ball" => {
+            let ticks = inst
+                .resource::<BedWarsGame>()
+                .map_or(0, |g| g.shop.ice_ball_cooldown_ticks);
+            inst.set_cooldown(ev.player, ev.item.item, ticks);
+        }
         _ => {}
     }
 }

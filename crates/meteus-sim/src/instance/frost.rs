@@ -34,6 +34,8 @@ pub struct FrostRules {
     pub crack_ticks: u64,
     /// Brittle ice goes on cracking once stepped on, also after the player left.
     pub keep_cracking: bool,
+    /// Leather armour keeps the frost off, as in vanilla. Off where everyone wears it.
+    pub leather_protects: bool,
 }
 
 impl Default for FrostRules {
@@ -43,6 +45,7 @@ impl Default for FrostRules {
             ice_ball_freeze: 0,
             crack_ticks: 10,
             keep_cracking: false,
+            leather_protects: true,
         }
     }
 }
@@ -77,17 +80,18 @@ impl Instance {
         if matches!(p.game_mode, 1 | 3) || p.living.fire_ticks > 0 || p.in_lava {
             return false;
         }
-        !EQUIPMENT.iter().any(|(_, slot)| {
-            let s = crate::living::equipped(&p.inventory, *slot);
-            slot.is_some_and(|n| (36..40).contains(&n))
-                && !s.is_empty()
-                && self
-                    .globals
-                    .items
-                    .info(s.item)
-                    .name
-                    .starts_with("minecraft:leather_")
-        })
+        !self.frost.leather_protects
+            || !EQUIPMENT.iter().any(|(_, slot)| {
+                let s = crate::living::equipped(&p.inventory, *slot);
+                slot.is_some_and(|n| (36..40).contains(&n))
+                    && !s.is_empty()
+                    && self
+                        .globals
+                        .items
+                        .info(s.item)
+                        .name
+                        .starts_with("minecraft:leather_")
+            })
     }
 
     /// `LivingEntity.aiStep`, the freezing part.

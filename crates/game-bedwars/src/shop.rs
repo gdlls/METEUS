@@ -186,10 +186,22 @@ fn display_item(
         legacy(&format!("{code}{}", content_name(content, index))).italic(false),
     ));
     let price = legacy(&format!("&7가격: &f{} {currency}", tier.cost));
-    st.set(Comp::Lore(
-        [price, status].into_iter().map(|l| l.italic(false)).collect(),
-    ));
+    let mut lore = item_description(content);
+    if !lore.is_empty() {
+        lore.push(Component::text(""));
+    }
+    lore.extend([price, status]);
+    st.set(Comp::Lore(lore.into_iter().map(|l| l.italic(false)).collect()));
     st
+}
+
+/// What an entry does, from its `-lore` text without the price and status lines.
+fn item_description(content: &ShopContentDef) -> Vec<Component> {
+    let category = content.path.split('.').next().unwrap_or("");
+    crate::lang::description(&format!(
+        "shop-items-messages.{category}.content-item-{}-lore",
+        content.id
+    ))
 }
 
 pub fn team_colored_material(mat: &str, color: TeamColor) -> String {
@@ -396,6 +408,11 @@ pub fn buy_by_path(inst: &mut Instance, player: Uuid, path: &str) -> bool {
             stack.set(Comp::Lore(vec![
                 legacy(&format!("&7지속 시간: {secs}초")).italic(false),
             ]));
+        }
+        // Items of newer versions look like something else on older clients: say what they do.
+        if bi.name.is_some() && bi.potion_effects.is_empty() {
+            let lines = item_description(&content);
+            stack.set(Comp::Lore(lines.into_iter().map(|l| l.italic(false)).collect()));
         }
         let offhand_free = inst
             .inventory(player)

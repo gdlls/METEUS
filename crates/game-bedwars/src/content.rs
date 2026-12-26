@@ -489,6 +489,9 @@ pub struct ShopConfig {
     pub iron_golem_health: f32,
     pub iron_golem_speed: f64,
     pub iron_golem_despawn_secs: u64,
+    /// Ice balls and brittle ice.
+    pub frost: meteus_sim::instance::frost::FrostRules,
+    pub ice_ball_cooldown_ticks: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -1007,7 +1010,21 @@ fn load_shop(path: &Path) -> Result<ShopConfig> {
     quick_buy_defaults.sort_by_key(|q| q.slot);
 
     let sp = v.get("shop-specials");
+    let special = |path: &str, default: f64| {
+        sp.and_then(|s| s.pointer(path))
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(default)
+    };
     Ok(ShopConfig {
+        frost: meteus_sim::instance::frost::FrostRules {
+            ice_ball_damage: special("/ice-ball/damage", 1.0) as f32,
+            ice_ball_freeze: (special("/ice-ball/freeze", 3.0) * 20.0) as i32,
+            crack_ticks: special("/brittle-ice/crack-ticks", 8.0) as u64,
+            keep_cracking: true,
+            leather_protects: false,
+        },
+        ice_ball_cooldown_ticks: special("/ice-ball/cooldown", 10.0) as i32,
         categories,
         quick_buy_defaults,
         silverfish_health: sp
