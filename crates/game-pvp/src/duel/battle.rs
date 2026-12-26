@@ -214,14 +214,13 @@ impl PartyBattleSession {
             } else {
                 "팀전 종료".into()
             };
-            let won = winner.map(|w| self.teams[w].contains(&p));
-            let title = match won {
-                Some(true) => "승리!",
-                Some(false) => "패배",
-                None => "무승부",
-            };
-            let subtitle = Component::text(subtitle).color(Named::Gray);
-            result_title(inst, p, won, title, subtitle, false);
+            result_title(
+                inst,
+                p,
+                winner.map(|w| self.teams[w].contains(&p)),
+                subtitle,
+                false,
+            );
         }
     }
 
@@ -243,14 +242,7 @@ impl PartyBattleSession {
         }
         self.hit_counts[a] += 1;
         if self.kit_id == "BOXING" {
-            boxing_score(
-                inst,
-                "우리팀",
-                attacker,
-                victim,
-                self.hit_counts[a],
-                self.hit_counts[b],
-            );
+            boxing_score(inst, attacker, victim, self.hit_counts[a], self.hit_counts[b]);
             if self.hit_counts[a] >= BOXING_HIT_LIMIT {
                 self.resolve(inst, Some(a));
             }
