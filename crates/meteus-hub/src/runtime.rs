@@ -409,10 +409,23 @@ pub fn install(r: &mut Registry) {
             crate::rank_command::apply_change(inst, p, old, new);
         }
     });
-    for name in ["discord", "디스코드", "lobby", "hub", "로비", "rejoin", "재접속"] {
+    for name in [
+        "discord",
+        "디스코드",
+        "dc",
+        "youtube",
+        "유튜브",
+        "yt",
+        "lobby",
+        "hub",
+        "로비",
+        "rejoin",
+        "재접속",
+    ] {
         let node = r.commands.literal(ROOT, name);
         let handler = match name {
-            "discord" | "디스코드" => CommandFn(|inst, p, _| global(inst, p, "discord")),
+            "discord" | "디스코드" | "dc" => CommandFn(|inst, p, _| global(inst, p, "discord")),
+            "youtube" | "유튜브" | "yt" => CommandFn(|inst, p, _| global(inst, p, "youtube")),
             "rejoin" | "재접속" => CommandFn(|inst, p, _| global(inst, p, "rejoin")),
             _ => CommandFn(|inst, p, _| global(inst, p, "lobby")),
         };

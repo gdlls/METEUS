@@ -666,6 +666,11 @@ impl TierView {
         }
     }
 
+    /// The rating as players see it.
+    pub fn display_rating(&self) -> i64 {
+        self.rating.round() as i64
+    }
+
     pub fn points_to_next(&self) -> Option<i64> {
         (!self.next_threshold.is_nan()).then(|| ((self.next_threshold - self.rating).ceil() as i64).max(0))
     }
@@ -1450,6 +1455,12 @@ impl RankedService {
         }
         fresh.peak_rating = fresh.rating;
         fresh
+    }
+
+    /// Wins and losses over all kits.
+    pub fn record(&self, player: Uuid) -> (i32, i32) {
+        let kits = self.profiles.get(&player).into_iter().flat_map(HashMap::values);
+        kits.fold((0, 0), |(w, l), k| (w + k.wins, l + k.losses))
     }
 
     /// Rating and present uncertainty for the matchmaker.

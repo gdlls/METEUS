@@ -15,8 +15,8 @@ use mc_proto::ids::PacketKind as K;
 use mc_proto::packets::play::*;
 use mc_proto::{Direction, ProtocolVersion, State};
 use meteus_guard::GuardMode;
+use meteus_hub::HubService;
 use meteus_hub::routing::InstanceRole;
-use meteus_hub::{DISCORD_INVITE, HubService};
 use meteus_server::content_check::validate_content;
 use meteus_server::ops::metrics_summary;
 use meteus_server::{ServerConfig, start_embedded};
@@ -174,7 +174,7 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     let out = hub.handle_global_command(u1, "/discord", 1000);
     match out {
         meteus_hub::GlobalCommandOutput::Handled { reply, .. } => {
-            assert!(reply[0].1.plain().contains(DISCORD_INVITE));
+            assert!(reply[0].1.plain().contains("discord.gg/E4SjTRDRk"));
         }
         other => panic!("unexpected /discord result: {other:?}"),
     }

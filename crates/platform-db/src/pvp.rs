@@ -40,7 +40,8 @@ pub struct PvpData {
     pub players: Vec<(Uuid, serde_json::Value, Option<String>)>,
     /// `(player, kit, layout)`; the caller validates and must not overwrite broken rows.
     pub layouts: Vec<(Uuid, String, serde_json::Value)>,
-    pub vanilla: Vec<(Uuid, serde_json::Value)>,
+    /// `(player, preset 1..=6, contents)`; 0 is a kit of the first editor.
+    pub vanilla: Vec<(Uuid, i32, serde_json::Value)>,
     /// `(killer, epoch hour, kills, best streak)` of the last 366 days.
     pub kills: Vec<(Uuid, i64, i64, i32)>,
     /// Oldest first.
@@ -54,7 +55,7 @@ SELECT uuid, kit, rating, rd, volatility, wins, losses, streak, best_streak, las
 tier_state, peak_tier, peak_rating FROM pvp_glicko";
 pub const LOAD_PLAYERS_SQL: &str = "SELECT uuid, stats, selected_kit FROM pvp_player";
 pub const LOAD_LAYOUTS_SQL: &str = "SELECT uuid, kit, layout FROM pvp_kit_layout";
-pub const LOAD_VANILLA_SQL: &str = "SELECT uuid, contents FROM custom_kit WHERE slot = 0";
+pub const LOAD_VANILLA_SQL: &str = "SELECT uuid, slot, contents FROM custom_kit";
 pub const PRUNE_KILLS_SQL: &str = "DELETE FROM pvp_kill_log WHERE at < now() - interval '366 days'";
 pub const LOAD_KILLS_SQL: &str = "\
 SELECT killer, floor(extract(epoch FROM at) / 3600)::bigint AS hour, count(*) AS kills, \
@@ -90,8 +91,12 @@ pub const UPSERT_LAYOUT_SQL: &str = "\
 INSERT INTO pvp_kit_layout (uuid, kit, layout) VALUES ($1, $2, $3) \
 ON CONFLICT (uuid, kit) DO UPDATE SET layout = EXCLUDED.layout";
 pub const UPSERT_VANILLA_SQL: &str = "\
-INSERT INTO custom_kit (uuid, slot, name, contents) VALUES ($1, 0, 'VANILLA', $2) \
-ON CONFLICT (uuid, slot) DO UPDATE SET contents = EXCLUDED.contents, updated_at = now()";
+INSERT INTO custom_kit (uuid, slot, name, contents) VALUES ($1, $2, $3, $4) \
+ON CONFLICT (uuid, slot) DO UPDATE SET name = EXCLUDED.name, contents = EXCLUDED.contents, \
+updated_at = now()";
+pub const DELETE_VANILLA_SQL: &str = "DELETE FROM custom_kit WHERE uuid = $1 AND slot = $2";
+pub const DELETE_LAYOUT_SQL: &str = "DELETE FROM pvp_kit_layout WHERE uuid = $1 AND kit = $2";
+pub const DELETE_GLICKO_SQL: &str = "DELETE FROM pvp_glicko WHERE uuid = $1 AND kit = $2";
 pub const UPSERT_STATE_SQL: &str = "\
 INSERT INTO pvp_state (key, value) VALUES ($1, $2) \
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value";
@@ -124,7 +129,7 @@ pub async fn load(db: &Db) -> Result<PvpData, DbError> {
         out.layouts.push((r.get(0), r.get(1), r.get(2)));
     }
     for r in c.query(LOAD_VANILLA_SQL, &[]).await? {
-        out.vanilla.push((r.get(0), r.get(1)));
+        out.vanilla.push((r.get(0), r.get(1), r.get(2)));
     }
     for r in c.query(LOAD_KILLS_SQL, &[]).await? {
         out.kills.push((r.get(0), r.get(1), r.get(2), r.get(3)));
@@ -204,10 +209,33 @@ pub fn write_layout(writer: &Writer, player: Uuid, kit: &str, layout: serde_json
     );
 }
 
-pub fn write_vanilla(writer: &Writer, player: Uuid, contents: serde_json::Value) {
+pub fn write_vanilla(writer: &Writer, player: Uuid, slot: i32, name: &str, contents: serde_json::Value) {
     writer.write(
         UPSERT_VANILLA_SQL,
-        vec![Value::Uuid(player), Value::Json(contents)],
+        vec![
+            Value::Uuid(player),
+            Value::Int(slot),
+            Value::Text(name.to_owned()),
+            Value::Json(contents),
+        ],
+    );
+}
+
+pub fn delete_vanilla(writer: &Writer, player: Uuid, slot: i32) {
+    writer.write(DELETE_VANILLA_SQL, vec![Value::Uuid(player), Value::Int(slot)]);
+}
+
+pub fn delete_layout(writer: &Writer, player: Uuid, kit: &str) {
+    writer.write(
+        DELETE_LAYOUT_SQL,
+        vec![Value::Uuid(player), Value::Text(kit.to_owned())],
+    );
+}
+
+pub fn delete_glicko(writer: &Writer, player: Uuid, kit: &str) {
+    writer.write(
+        DELETE_GLICKO_SQL,
+        vec![Value::Uuid(player), Value::Text(kit.to_owned())],
     );
 }
 

@@ -33,3 +33,1178 @@
 "ranked.note-abnormal" = "<red><bold>[랭크전]</bold></red> <yellow>비정상 경기(실제 교전 없음 또는 초단시간 종료) — 양측 레이팅이 반영되지 않습니다."
 "ranked.new-first" = "<gold>★ <bold>[랭크전]</bold></gold> <yellow><name></yellow> <white>님이 <scope> <tier> 자리에 올랐습니다!</white> <gold>★"
 "match.cancelled" = "<red>참가자가 이탈했거나 입장 시간이 지나 경기가 취소되었습니다."
+
+# ----- shared by the menus
+"common.close" = "<gray>닫기"
+"common.close-bold" = "<red><bold>닫기"
+"common.close-red" = "<red>닫기"
+"common.back-arrow" = "<red>◀ 뒤로가기"
+"common.previous" = "<white><bold>◀ 이전 페이지"
+"common.next" = "<white><bold>다음 페이지 ▶"
+"common.previous-page" = "<yellow>◀ 이전 페이지"
+"common.next-page" = "<yellow>다음 페이지 ▶"
+"common.page" = "<gray><page> / <pages>"
+"common.main-lobby" = """
+<gold><bold>METEUS 메인 로비</bold></gold>
+<gray>PvP에서 나가 다른 미니게임으로 이동합니다."""
+"common.no-permission" = "<red>권한이 없습니다."
+"common.no-player" = "<red>플레이어를 찾을 수 없습니다: <name>"
+"common.no-kit" = "<red>존재하지 않는 킷입니다: <name>"
+"common.usage" = "<red>사용법:</red> <white><usage>"
+"common.unknown" = "<red>알 수 없는 명령어입니다:</red> <white><name>"
+"common.guess" = "<gray>혹시 <yellow><name></yellow> 를 찾으셨나요?"
+
+"game.uhc" = """
+<aqua>난투장</aqua>
+<gray>자연 지형에서 자유롭게 전투합니다.
+<gray>접속 <white><count>명</white> · 맵 복구 <white><left>"""
+"game.pot" = """
+<aqua>POT</aqua>
+<gray>포션 킷으로 자유롭게 전투합니다.
+<gray>접속 <white><count>명"""
+"game.ranked" = """
+<aqua>랭크전</aqua>
+<gray>종목을 선택하고 실력이 비슷한 상대와 겨룹니다.
+<progress>
+<state>"""
+"game.ffa" = """
+<aqua>연습장</aqua>
+<gray>같은 킷을 선택하고 서로 타격하면 대결합니다.
+<gray>접속 <white><count>명"""
+"game.ffa-joined" = "<green>1v1 연습장 아레나에 입장하였습니다!"
+
+"main.title" = "<white>메뉴"
+"main.profile" = """
+<gold><bold>내 프로필</bold></gold> <gray>·</gray> <white><name></white>
+<gray>종합 티어 <tier>
+<gray>랭크전 전적 <green><wins>승</green> <red><losses>패</red> <dark_gray>·</dark_gray> 승률 <white><winrate>
+<dark_gray>────────────────
+<gray>전체 킬 <white><kills></white> <dark_gray>·</dark_gray> 데스 <white><deaths></white> <dark_gray>·</dark_gray> 승률 <green><killrate>
+<gray>현재 연킬 <yellow><streak></yellow> <dark_gray>·</dark_gray> 최고 연킬 <yellow><best>
+<dark_gray>클릭하여 상세 전적 보기"""
+"main.duel" = """
+<aqua>듀얼 신청</aqua>
+<gray>상대를 선택하고 킷과 규칙을 정합니다."""
+"main.kit" = """
+<white>킷 선택</white>
+<gray>연습장에서 사용할 킷을 고릅니다."""
+"main.edit" = """
+<white>킷 편집</white>
+<gray>내 킷의 장비와 아이템 배치를 편집합니다."""
+"main.friends" = """
+<white>친구</white>
+<gray>친구 목록과 요청을 관리합니다."""
+"main.stats" = """
+<white>내 전적</white>
+<gray>전적과 최근 경기 기록을 확인합니다."""
+"main.party" = """
+<white>파티</white>
+<gray>파티를 관리하고 팀전을 시작합니다."""
+"main.settings" = """
+<white>요청 설정</white>
+<gray>모루 입력 · 머리 클릭 선택"""
+"main.lobby" = "<white>로비로 이동"
+"play.title" = "<white>게임 모드 선택"
+
+# ----- the rules gate
+"rules.title" = "<dark_gray><bold>서버 이용 규칙 동의"
+"rules.agree" = """
+<green><bold>[ 규칙에 동의합니다 ]</bold></green>
+<gray>클릭하면 서버 이용 규칙에 동의하고
+<gray>서버 플레이를 즉시 시작합니다.
+
+<green><bold>▶ 클릭하여 동의 완료하기"""
+"rules.book" = """
+<gold><bold>📜 METEUS 서버 이용 규칙</bold></gold>
+<gray>아래 규칙을 반드시 읽고 준수해 주십시오.
+
+<rules>
+
+<dark_gray>규칙을 준수하여 깨끗하고 즐거운 서버를 만들어주세요."""
+"rules.refuse" = """
+<red><bold>[ 동의하지 않음 ]</bold></red>
+<gray>서버 규칙에 동의하지 않는 경우
+<gray>서버 플레이가 불가능하며 접속이 종료됩니다.
+
+<red><bold>▶ 클릭 시 접속 종료 (퇴장)"""
+"rules.header" = "<gold><bold>━━━━━━━━━━━━━ [ METEUS 서버 규칙 ] ━━━━━━━━━━━━━"
+"rules.footer" = "<gold><bold>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+"rules.prompt" = "<red><bold>서버 규칙에 먼저 동의해야 플레이할 수 있습니다!"
+"rules.prompt-how" = "<gray>채팅창에 <yellow>/동의</yellow> 를 입력하거나 아래 버튼을 클릭하세요."
+"rules.agree-button" = "<green><bold>[ ✔ 규칙에 동의하고 시작하기 (클릭) ]"
+"rules.agree-hover" = "<green>클릭하여 서버 이용 규칙에 동의하고 플레이를 시작합니다."
+"rules.gui-button" = "<gray>[ <yellow><underlined>규칙 확인 창 열기</underlined></yellow> ]"
+"rules.gui-hover" = "<yellow>클릭하여 규칙 확인 창을 엽니다."
+"rules.needed-title" = "<red><bold>규칙 동의 필요"
+"rules.needed-subtitle" = "<yellow>/동의 를 입력하거나 버튼을 클릭하세요."
+"rules.accepted" = "<green><bold>규칙에 동의하셨습니다. METEUS 서버에 오신 것을 환영합니다!"
+"rules.already" = "<yellow>이미 서버 이용 규칙에 동의하셨습니다."
+"rules.chat-blocked" = "<red>서버 규칙에 동의한 후 채팅할 수 있습니다. (/동의)"
+"rules.command-blocked" = "<red>서버 규칙에 동의한 후 명령어를 사용할 수 있습니다. (/동의)"
+
+# ----- kits
+"kits.title" = "<dark_gray>[ <yellow><bold>킷 선택</bold></yellow> <dark_gray>]"
+"kits.info" = """
+<yellow><bold>킷 선택</bold></yellow>
+<gray>연습장에서 사용할 킷을 선택합니다.
+<gray>현재 선택: <white><kit>
+
+<green>▶ 좌클릭</green> <gray>킷 선택
+<yellow>▶ 우클릭</yellow> <gray>개인 배치 커스터마이징
+<red>▶ Shift+우클릭</red> <gray>개인 배치 초기화"""
+"kits.customize" = """
+<aqua><bold>개인 킷 커스터마이징</bold></aqua>
+<gray>내 개인 슬롯 배치를 편집합니다.
+<gray>/kit 또는 /킷 으로도 열 수 있습니다.
+
+<aqua>▶ 클릭하여 커스터마이징"""
+"kits.kit" = """
+<title>
+<dark_gray>────────────────
+<selected>
+<gray>사용 중: <white><count>명
+
+<green>▶ 좌클릭</green> <gray>킷 선택
+<yellow>▶ 우클릭</yellow> <gray><right>
+<red>▶ Shift+우클릭</red> <gray>개인 배치 초기화"""
+"kits.selected" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <white><kit></white> <gray>킷을 선택했습니다."
+"customize.title" = "<dark_gray>[ <aqua><bold>킷 커스터마이징</bold></aqua> <dark_gray>]"
+"customize.info" = """
+<aqua><bold>개인 킷 커스터마이징</bold></aqua>
+<gray>아이템 배치를 편집할 킷을 선택하세요.
+<gray>여기서 바꾼 배치는 <white>개인(내 계정)</white>에게만 적용됩니다.
+
+<aqua>▶ 클릭하여 편집"""
+"customize.kit" = """
+<title>
+<dark_gray>────────────────
+<aqua>▶ 클릭하여 배치 편집"""
+
+"layout.title" = "<dark_gray>[ <blue><bold><kit></bold></blue> 배치 ] <green>개인 설정"
+"layout.title-common" = "<dark_gray>[ <blue><bold><kit></bold></blue> 기본 배치 ] <red>전체 공통"
+"layout.reset" = """
+<red>기본 배치로 초기화</red>
+<gray>내 개인 배치를 서버 기본값으로 되돌립니다."""
+"layout.reset-common" = """
+<red>기본 배치로 초기화</red>
+<gray>서버 전체 공통 배치를 기본값으로 되돌립니다."""
+"layout.save" = """
+<green>저장하고 닫기</green>
+<gray>내 계정에만 저장되며 다른 플레이어에게 영향을 주지 않습니다."""
+"layout.save-common" = """
+<green>저장하고 닫기</green>
+<gray>여기서 바꾼 배치는 <yellow>서버 전체 공통</yellow>으로 적용됩니다."""
+"layout.guide" = """
+<gray>[슬롯 안내]</gray>
+<yellow>넷째 줄: 신발 · 바지 · 갑옷 · 투구</yellow> <aqua>· 왼손
+<dark_gray>방어구 칸에는 해당 부위 원본 장비만 둘 수 있습니다."""
+"layout.armor" = "<red>방어구 칸에는 해당 부위 원본 장비만 둘 수 있습니다."
+"layout.corrupt" = "<red>저장된 킷을 읽을 수 없어 기존 데이터를 그대로 두었습니다. 운영진에게 알려 주세요."
+"layout.saved" = "<gray>[킷] <white><kit></white> 개인 배치를 <green>저장했습니다."
+"layout.saved-common" = "<green>[킷] <white><kit></white> 배치를 저장했습니다. <dark_gray>(서버 전체 공통)"
+"layout.cleared" = "<gray>[킷] <white><kit></white> 개인 배치를 기본값으로 초기화했습니다."
+"layout.cleared-common" = "<gray>[킷] <white><kit></white> 배치를 기본값으로 초기화했습니다. <dark_gray>(전체 공통)"
+
+"presets.title" = "<blue>✿ <kit> 킷 목록"
+"presets.active" = """
+<green><bold>✔ <name></bold></green>
+<gray>상태: <green>[ 활성화됨 ]
+
+<green>▶ 좌클릭으로 킷 선택
+<yellow>▶ 우클릭으로 킷 편집
+<red>▶ Shift+우클릭으로 킷 삭제"""
+"presets.other" = """
+<white><bold><name></bold></white>
+<gray>상태: [ 비활성화 ]
+
+<green>▶ 좌클릭으로 킷 선택
+<yellow>▶ 우클릭으로 킷 편집
+<red>▶ Shift+우클릭으로 킷 삭제"""
+"presets.empty" = """
+<white><bold>빈 킷</bold></white>
+<green>+ 클릭하여 킷 생성"""
+"presets.free" = """
+<light_purple>빈 슬롯 <dark_gray>#<number></dark_gray></light_purple>
+<green>+ 클릭하여 킷 생성"""
+"presets.deleted" = "<gray>[킷] <white><name></white> 프리셋을 삭제했습니다."
+"presets.saved" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <white><name></white> <gray>킷을 저장했습니다."
+
+# ----- the VANILLA kit editor
+"editor.title" = "<dark_red>✿ <red>킷 에디터 <white><name>"
+"editor.box-title" = "<light_purple>✿ 셜커 상자 에디터"
+"editor.item-title" = "<light_purple>✿ 아이템 에디터"
+"editor.enchantments-title" = "<light_purple>✿ 마법 부여"
+"editor.material-title" = "<light_purple>✿ 재질 변경"
+"editor.trim-title" = "<aqua>✿ 갑옷 장식"
+"editor.hint-catalog" = "<gold>ⓘ 인벤토리로 가져와 편집할 수 있습니다."
+"editor.hint-own" = """
+<gold>✿ 편집: <gray>Shift+클릭
+<light_purple>◐ 복사: <gray>우클릭
+<red>✕ 버리기: <gray>Q키"""
+"editor.hint-worn" = """
+<gold>✿ 편집: <gray>클릭
+<red>✕ 버리기: <gray>Q키"""
+"editor.hint-rename" = "<gold>✎ 클릭하여 이름 변경"
+"editor.empty-worn" = """
+<gray><name></gray>
+<dark_gray>(아이템을 클릭하여 장착)"""
+"editor.back-kit" = """
+<red>◀ 뒤로가기</red>
+<gray>(킷이 자동 저장됩니다)"""
+"editor.back-box" = """
+<red>◀ 뒤로가기</red>
+<gray>(셜커 상자 내용물이 저장됩니다)"""
+"editor.back-item" = """
+<red>◀ 뒤로가기</red>
+<gray>(변경사항이 저장됩니다)"""
+"editor.page-up" = "<red>↑ 이전 페이지"
+"editor.page-down" = "<white>↓ 다음 페이지"
+"editor.tab-0" = "<red>✿ 무기/방어구"
+"editor.tab-1" = "<gold>✿ 유틸리티"
+"editor.tab-2" = "<light_purple>✿ 포션"
+"editor.tab-3" = "<white>✿ 기타 아이템"
+"editor.to-trim" = "<gold>갑옷 장식 변경"
+"editor.to-enchantments" = "<light_purple>마법 부여"
+"editor.to-material" = "<gold>재질 변경"
+"editor.to-box" = "<light_purple>셜커 상자 에디터"
+"editor.enchantment" = """
+<gold><name></gold>
+<gray>레벨: <level><gray>/<max>
+
+<gray>▲ 클릭하여 레벨 변경"""
+"editor.enchantment-conflict" = """
+<gold><name></gold>
+<gray>레벨: <level><gray>/<max>
+<red><other> 마법과 함께 쓸 수 없습니다!"""
+"editor.reset" = "<green>⟳ <yellow>초기화"
+"editor.choice" = "<white><name>"
+"editor.choice-on" = "<green><bold>✔ <name>"
+"editor.remove-trim" = """
+<red>장식 제거</red>
+<gray>방어구의 장식을 제거합니다."""
+"editor.bad-name" = "<red>사용할 수 없는 이름입니다."
+"editor.cursor-full" = "<red>커서의 아이템을 보관함에 놓거나 버린 뒤 저장하세요."
+"editor.no-nesting" = "<red>셜커 상자 안에는 다른 셜커 상자를 넣을 수 없습니다."
+"editor.full" = "<red>인벤토리가 가득 찼습니다."
+"editor.box-full" = "<red>보관함이 가득 찼습니다."
+
+"prompt.hint" = "<gray>(채팅창에 내용을 입력하거나 '취소' 입력 시 취소됩니다.)"
+"prompt.cancelled" = "<red>입력이 취소되었습니다."
+"prompt.item-name" = "<white>아이템의 새 이름을 입력하세요 (색상 코드 & 지원, '초기화' 입력 시 기본 이름):"
+"prompt.duel-goal" = "<white>1v1 목표 승수를 입력하세요 (1 ~ 10):"
+"prompt.duel-goal-set" = "<green>[!] 1v1 목표 승수가 <gold><bold><wins>선승제</bold></gold>(으)로 설정되었습니다."
+"prompt.duel-goal-range" = "<red>목표 승수는 1 ~ 10 사이의 정수여야 합니다."
+"prompt.duel-goal-number" = "<red>올바른 숫자를 입력해주세요. 예: 3"
+
+# ----- ranked queues, profiles, records
+"queue.title" = "<dark_gray>[ <aqua><bold>랭크전 종목 선택</bold></aqua> <dark_gray>]"
+"queue.info" = """
+<aqua><bold>랭크전 1v1</bold></aqua>
+<gray>종목을 선택하면 매칭 대기열에 등록됩니다.
+<gray>같은 종목을 다시 누르면 대기열이 취소됩니다.
+
+<gray>· 라운드: <yellow>2
+<gray>· 배치 <yellow><count></yellow>판 완료 후 티어 확정"""
+"queue.others" = """
+<aqua><bold>기타 종목</bold></aqua>
+<gray>바닐라, 네더라이트 폿(NPOT), MACE, 스모 등
+<gray>다른 모든 종목으로 랭크 매칭을 진행합니다.
+
+<aqua>▶ 클릭하여 기타 종목 보기"""
+"queue.other-title" = "<dark_gray>[ <gold><bold>기타 종목 랭크전 선택</bold></gold> <dark_gray>]"
+"queue.other-info" = """
+<yellow><bold>기타 종목 랭크전</bold></yellow>
+<gray>원하는 종목을 골라 매칭 대기열에 등록합니다.
+<gray>라운드: <yellow>2"""
+"queue.back" = """
+<green>◀ 메인 4종목으로 돌아가기</green>
+<gray>소드, 도끼, UHC, POT 선택 화면으로 복귀합니다."""
+"queue.kit" = """
+<yellow><bold><name></bold></yellow>
+<dark_gray>────────────────
+<gray>라운드: <yellow>2
+<gray>내 티어: <tier> <white><rating></white> <dark_gray><title>
+<progress>
+<gray>전적: <green><wins>승</green> <red><losses>패
+<streak>
+<gray>대기 인원: <yellow><waiting>명
+
+<state>"""
+"queue.kit-placing" = """
+<yellow><bold><name></bold></yellow>
+<dark_gray>────────────────
+<gray>라운드: <yellow>2
+<gray>배치: <yellow><played>/<total>판
+<gray>전적: <green><wins>승</green> <red><losses>패
+<streak>
+<gray>대기 인원: <yellow><waiting>명
+
+<state>"""
+
+"rank.title" = "<dark_gray>[ <gold><bold><name> 랭크 프로필</bold></gold> <dark_gray>]"
+"rank.title-own" = "<dark_gray>[ <gold><bold>내 랭크 프로필</bold></gold> <dark_gray>]"
+"rank.head" = """
+<white><bold><name></bold></white> <gray>종합 랭크</gray>
+<dark_gray>────────────────
+<gray>종합 티어 <tier> <white><title>
+<gray>종합 레이팅 <aqua><rating> RR
+<gray>진행도 <bar> <white><percent>
+<next>
+<dark_gray>────────────────
+<gray>전체 랭크 전적 <green><wins>승</green> <red><losses>패</red> <dark_gray>·</dark_gray> <white><winrate>
+<peak>
+<dark_gray>────────────────
+<dark_gray><skin>이 표시됩니다."""
+"rank.head-placing" = """
+<white><bold><name></bold></white> <gray>종합 랭크</gray>
+<dark_gray>────────────────
+<gray>종합 배치 <yellow><played>/<total></yellow> <dark_gray>(<left>판 남음)
+<gray>공식 종목 하나를 배치 완료하면
+<gray>종합 티어가 부여됩니다.
+<dark_gray>────────────────
+<gray>전체 랭크 전적 <green><wins>승</green> <red><losses>패</red> <dark_gray>·</dark_gray> <white><winrate>
+<peak>
+<dark_gray>────────────────
+<dark_gray><skin>이 표시됩니다."""
+"rank.kit" = """
+<white><bold><name></bold></white>
+<dark_gray>────────────────
+<gray>티어 <tier> <white><title>
+<gray>레이팅 <aqua><rating>
+<gray>진행도 <bar> <white><percent>
+<progress>
+<dark_gray>────────────────
+<gray>전적 <green><wins>승</green> <red><losses>패</red> <dark_gray>·</dark_gray> <white><winrate>
+<streak>
+<peak>"""
+"rank.kit-placing" = """
+<white><bold><name></bold></white>
+<dark_gray>────────────────
+<gray>배치 <yellow><played>/<total>
+<gray>배치를 완료하면 종목 티어가 확정됩니다.
+<dark_gray>────────────────
+<gray>전적 <green><wins>승</green> <red><losses>패</red> <dark_gray>·</dark_gray> <white><winrate>
+<streak>
+<peak>"""
+"rank.guide" = """
+<gold><bold>티어 기준</bold></gold>
+<dark_gray>────────────────
+<gray>종목별 Glicko-2 레이팅
+<gray>강한 상대를 이기면 많이, 약한 상대에게 지면 많이 변합니다.
+<dark_gray>────────────────
+<gray>티어 분포 <dark_gray>(최근 활동 유저 기준)
+<ht5> <white><ht5-title></white> <dark_gray>(<ht5-share>)
+<ht4> <white><ht4-title></white> <dark_gray>(<ht4-share>)
+<ht3> <white><ht3-title></white> <dark_gray>(<ht3-share>)
+<lt1> <white><lt1-title></white> <dark_gray>·</dark_gray> <ht1> <white><ht1-title>
+<dark_gray>────────────────
+<gray>배치 <yellow><count>판</yellow> <dark_gray>·</dark_gray> 강등선 <yellow><buffer>점
+<gray>휴면 <yellow><days>일"""
+"rank.back" = """
+<white><bold>◀ 뒤로가기</bold></white>
+<gray>이전 메뉴로 돌아갑니다."""
+"rank.close" = """
+<red><bold>닫기</bold></red>
+<gray>랭크 프로필을 닫습니다."""
+
+"stats.title" = "<white>전적: <#8AB4FF><bold><name>"
+"stats.ranked" = """
+<#8AB4FF><bold>랭크전 전적</bold></#8AB4FF>
+<white>종합 티어: <tier>
+<white>레이팅: <#8AB4FF><rating>
+
+<white>승리: <#8AB4FF><wins>
+<white>패배: <#8AB4FF><losses>
+<white>승률: <#8AB4FF><winrate>
+
+<white>소드: <sword>
+<white>도끼: <axe>
+<white>네더폿: <npot>
+<white>UHC: <uhc>
+<white>POT: <pot>
+
+<gray>▶ 클릭하여 최근 경기 기록 보기
+<dark_gray>(우클릭: 랭크 상세 프로필)"""
+"stats.profile" = """
+<white>닉네임: <#8AB4FF><bold><name>
+
+<white>티어: <tier>
+<rank>
+<joined>"""
+"stats.overall" = """
+<#8AB4FF><bold>전체 전적</bold></#8AB4FF>
+<white>하루 킬: <day-kills>
+<white>한달 킬: <month-kills>
+<white>전체 킬: <kills>
+
+<white>하루 데스: <day-deaths>
+<white>한달 데스: <month-deaths>
+<white>전체 데스: <deaths>
+
+<white>승률: <#8AB4FF><winrate>
+<white>최대 연속 킬: <best>
+<streak>"""
+"stats.menu" = "<white>◀ PvP 메뉴"
+"history.title" = "<white>최근 경기: <#8AB4FF><bold><name>"
+"history.won" = """
+<green><bold>승리</bold></green> <gray>|</gray> <white><name></white>
+<white>종목: <#8AB4FF><kit></#8AB4FF> <gray>(<mode>)
+<white>상대: <#8AB4FF><name>
+<white>점수: <#8AB4FF><mine> : <theirs>
+<white>시간: <#8AB4FF><time>"""
+"history.lost" = """
+<red><bold>패배</bold></red> <gray>|</gray> <white><name></white>
+<white>종목: <#8AB4FF><kit></#8AB4FF> <gray>(<mode>)
+<white>상대: <#8AB4FF><name>
+<white>점수: <#8AB4FF><mine> : <theirs>
+<white>시간: <#8AB4FF><time>"""
+"history.empty" = """
+<white><bold>기록 없음</bold></white>
+<gray>아직 완료된 경기 기록이 없습니다.
+<gray>1v1 랭크전 또는 결투를 진행하면 기록됩니다."""
+"history.back" = """
+<white><bold>◀ 전적 메인으로</bold></white>
+<gray>클릭하여 전적 화면으로 돌아갑니다."""
+
+"rank-top.title" = "<gold>====== [ 🏆 <scope> 랭킹 TOP 10 ] ======"
+"rank-top.none" = "<gray>아직 배치를 마친 랭커가 없습니다."
+"rank-top.row" = "<yellow>#<place> <white><name></white> <gray>— <tier> <aqua><rating></aqua> (<green><wins>승</green> <red><losses>패</red>)"
+"tier-table.title" = "<gold>====== [ 📊 <scope> 티어표 ] ======"
+"tier-table.info" = "<gray>최근 <days>일 활동 · 배치 완료 <white><count>명</white> 기준 (기준선은 매일 자동 보정)"
+"tier-table.row" = "<tier> <gray><title></gray> <white><count>명</white> <dark_gray>(<percent>)</dark_gray> <gray><rule>"
+"tier-table.footer" = "<dark_gray>HT3 이상은 해당 종목 <matches>판 이상 + 안정 레이팅 필요 · 강등은 기준선 −<buffer> 미만일 때"
+"rank-help.player" = "<yellow>/랭크 <gray>[큐 (종목) | 전적 (플레이어) | 랭킹 (종목·종합) | 티어표 (종목·종합) | 취소]"
+"rank-help.admin" = """
+<red>관리자: <gray>/랭크 setrating (플레이어) (종목) (레이팅) (RD) <dark_gray>|</dark_gray> /랭크 reset (플레이어) (종목)
+<red>관리자: <gray>/랭크 보정 <dark_gray>|</dark_gray> /랭크 정보 (플레이어) (종목)"""
+"rank-admin.usage-set" = "<red>사용법: /랭크 setrating (플레이어) (종목) (레이팅) (RD)"
+"rank-admin.usage-reset" = "<red>사용법: /랭크 reset (플레이어) (종목)"
+"rank-admin.usage-info" = "<red>사용법: /랭크 정보 (플레이어) (종목)"
+"rank-admin.offline" = "<red>온라인 플레이어만 설정할 수 있습니다: <name>"
+"rank-admin.bad-rating" = "<red>레이팅은 0~4000 범위의 숫자여야 합니다."
+"rank-admin.bad-rd" = "<red>RD는 30~500 범위의 숫자여야 합니다."
+"rank-admin.set" = "<green><name> 님의 <kit> 레이팅을 <rating> (RD <rd>)로 설정했습니다. 현재 <tier>"
+"rank-admin.unplaced" = "<gray>(배치 <played>/<total> — 배치를 마쳐야 티어가 표시됩니다)"
+"rank-admin.changed" = "<yellow>관리자에 의해 <kit> 레이팅이 <rating>(으)로 변경되었습니다."
+"rank-admin.reset" = "<green><name> 님의 <kit> 랭크 기록을 초기화했습니다."
+"rank-admin.calibrating" = "<yellow>[랭크] 티어 기준선 보정을 실행합니다..."
+"rank-admin.calibration-off" = "<red>기준선 자동 보정이 꺼져 있습니다."
+"rank-admin.calibrated" = "<yellow><scope></yellow> <gray>(<source>, <count>명)</gray> <white><values>"
+"rank-admin.info" = "<yellow>[<name> / <kit>]</yellow> <tier>"
+"rank-admin.info-none" = "<gray>이 종목 기록 없음"
+"rank-admin.info-details" = """
+<gray>μ=<mu> RD=<rd> σ=<sigma> 전적 <wins>승 <losses>패 연승 <streak> (최고 <best>) 히스테리시스=<state>
+<gray>최고 <peak> / <peak-rating> · 마지막 경기 <ago> · <progress>"""
+
+# ----- duels
+"duel.ok" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <gray><text>"
+"duel.error" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <red><text>"
+"duel.invite" = "<dark_gray>[<aqua>듀얼</aqua>]</dark_gray> <white><name></white><gray> · </gray><white><kit></white><gray> · </gray><white><wins>선승제</white>  <click:run_command:'/duel accept {player}'><hover:show_text:'<green>클릭하여 수락'><green><bold>[수락]</bold></green></hover></click> <click:run_command:'/duel deny {player}'><hover:show_text:'<red>클릭하여 거절'><red><bold>[거절]</bold></red></hover></click>"
+"duel.sent" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <white><name></white><gray>님에게 대결 신청 · </gray><yellow><kit></yellow><gray> · <wins>선승제"
+"duel.declined-sender" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <white><name></white><gray>님이 대결 신청을 거절했습니다."
+"duel.declined-target" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> <white><name></white><gray>님의 대결 신청을 거절했습니다."
+"duel.help" = """
+<aqua>듀얼 명령어
+<white>/듀얼</white> <gray>상대 선택
+<white>/듀얼 [플레이어] [킷]</white> <gray>듀얼 신청
+<white>/듀얼 수락 [플레이어]</white> <gray>신청 수락
+<white>/듀얼 거절 [플레이어]</white> <gray>신청 거절"""
+"duel-menu.title" = "<white>듀얼 설정 · <name>"
+"duel-menu.head" = """
+<white>기본 설정 · <name></white>
+<gray>핑: <green><ping>ms
+<gray>선택한 설정으로 1v1 대결을 신청합니다."""
+"duel-menu.head-kits" = """
+<white>킷 선택 · <name></white>
+<gray>핑: <green><ping>ms
+<gray>선택한 설정으로 1v1 대결을 신청합니다."""
+"duel-menu.head-rules" = """
+<white>전투 규칙 · <name></white>
+<gray>핑: <green><ping>ms
+<gray>선택한 설정으로 1v1 대결을 신청합니다."""
+"duel-menu.head-rounds" = """
+<white>목표 승수 · <name></white>
+<gray>핑: <green><ping>ms
+<gray>선택한 설정으로 1v1 대결을 신청합니다."""
+"duel-menu.close" = "<gray>닫기"
+"duel-menu.back" = "<white>기본 설정으로"
+"duel-menu.done" = """
+<green>설정 완료</green>
+<gray>선택을 저장하고 기본 화면으로 돌아갑니다."""
+"duel-menu.send" = """
+<green>대결 신청 보내기</green>
+<gray>상대 <white><name>
+<gray>킷 <yellow><kit></yellow> · <wins>선승"""
+"duel-menu.kit" = """
+<white>킷 선택</white>
+<gray>현재 <yellow><kit>
+<aqua>클릭하여 변경"""
+"duel-menu.rules" = """
+<white>전투 규칙</white>
+<gray>체력 표시·허기·재생 등 6가지 설정
+<aqua>클릭하여 세부 설정"""
+"duel-menu.rounds" = """
+<white>목표 승수</white>
+<gray>현재 <yellow><wins>선승
+<aqua>클릭하여 변경"""
+"duel-menu.summary" = """
+<white>신청 내용</white>
+<gray>상대 <white><name>
+<gray>킷 <yellow><kit></yellow> · <wins>선승
+<gray>오른쪽 아래에서 신청을 보냅니다."""
+"duel-menu.choice" = """
+<white><name></white>
+<gray>클릭하여 선택"""
+"duel-menu.choice-on" = """
+<aqua>✔ <name></aqua>
+<aqua>선택됨"""
+"duel-menu.previous" = """
+<white>이전 킷</white>
+<gray>클릭하여 킷 목록 페이지 이동"""
+"duel-menu.next" = """
+<white>다음 킷</white>
+<gray>클릭하여 킷 목록 페이지 이동"""
+"duel-menu.rule-hp" = """
+<white>체력 표시</white>
+<gray>이름 아래에 체력을 표시합니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.rule-hunger" = """
+<white>허기 고정</white>
+<gray>전투 중 허기가 줄지 않습니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.rule-regen" = """
+<white>자연 재생</white>
+<gray>포만감으로 체력을 회복합니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.rule-exp" = """
+<white>빠른 경험치 흡수</white>
+<gray>경험치를 빠르게 흡수해 수선합니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.rule-swap" = """
+<white>무기 전환</white>
+<gray>무기를 바꿔도 공격 충전을 유지합니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.rule-stun" = """
+<white>방패 스턴</white>
+<gray>방패 피격 뒤의 무적 시간을 건너뜁니다.
+<gray>현재 <state>
+<gray>클릭하여 전환"""
+"duel-menu.default" = """
+<gray>킷 기본 규칙으로 초기화</gray>
+<gray>킷과 목표 승수는 유지합니다."""
+"duel-menu.goal" = """
+<white><wins>선승</white>
+<gray>먼저 <wins>승을 달성하면 승리합니다.
+<gray>클릭하여 선택"""
+"duel-menu.goal-on" = """
+<aqua>✔ <wins>선승</aqua>
+<gray>먼저 <wins>승을 달성하면 승리합니다.
+<aqua>현재 선택"""
+"duel-menu.custom" = """
+<white>직접 입력</white>
+<gray>현재 <yellow><wins>선승
+<gray>채팅으로 1~10 사이의 승수를 입력합니다."""
+
+# ----- party battles
+"battle.ok" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <gray><text>"
+"battle.error" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <red><text>"
+"battle.invite" = """
+<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <white><name></white><gray>님의 도전 · </gray><yellow><kit></yellow><gray> · <count>명</gray>  <click:run_command:'/pb accept'><hover:show_text:'클릭하여 파티 대항전을 수락합니다'><green>[수락]</green></hover></click> <click:run_command:'/pb deny'><hover:show_text:'클릭하여 도전장을 거절합니다'><red>[거절]</red></hover></click>"""
+"battle.sent" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <white><name></white><gray>님에게 도전장을 보냈습니다."
+"battle.declined" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <white><name></white><gray>님이 도전장을 거절했습니다."
+"battle.status" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <gray>내 팀전: <white><mode></white> · <status>"
+"battle.no-status" = "<dark_gray>[<aqua>팀전</aqua>]</dark_gray> <gray>참가 중인 팀전이 없습니다."
+"battle.usage-invite" = "<red>사용법:</red> <white>/팀전 도전 [상대 파티장] [킷]"
+"battle.usage-league" = "<red>사용법:</red> <white>/팀전 리그 [팀당 인원] [킷]"
+"battle.usage-size" = "<red>팀당 인원은 1~8명이어야 합니다."
+"battle.help" = """
+<dark_gray>────────── <gold><bold>팀전 명령어</bold></gold> ──────────
+<commands>
+<dark_gray>킷 인자를 생략하면 선택한 킷을 씁니다."""
+"battle-menu.title" = "<white>팀전"
+"battle-menu.close" = """
+<red><bold>닫기</bold></red>
+<gray>메뉴를 닫습니다."""
+"battle-menu.to-party" = """
+<white>◀ 뒤로</white>
+<gray>파티 메뉴로 돌아갑니다."""
+"battle-menu.back" = """
+<white>◀ 뒤로</white>
+<gray>이전 단계로 돌아갑니다."""
+"battle-menu.running" = """
+<aqua>팀전 진행 중</aqua>
+<gray><mode> · <match> / <matches>경기
+<white><status>
+<gray>경기 진행은 자동으로 이어집니다."""
+"battle-menu.withdraw" = """
+<red>팀전에서 나가기</red>
+<gray>이번 경기에서 탈락하고 이후 경기에서도 빠집니다."""
+"battle-menu.accept" = """
+<aqua>받은 도전 수락</aqua>
+<gray>수락하면 상대 파티와 경기를 시작합니다."""
+"battle-menu.deny" = "<gray>도전 거절"
+"battle-menu.mode" = """
+<white>팀전 모드 선택</white>
+<gray>출전 가능 <white><count>명</white> · 전투·관전 중인 인원 제외"""
+"battle-menu.random" = """
+<white>내전</white>
+<gray>같은 파티를 무작위로 <white>절반씩</white> 갈라
+<gray>단판으로 붙습니다.
+<gray>최소 2명 · 출전 가능 인원 자동 참가
+<green>클릭하여 킷 선택"""
+"battle-menu.versus" = """
+<white>파티 대항전</white>
+<gray>다른 파티에 도전장을 보내
+<gray>파티 대 파티로 겨룹니다.
+<dark_gray>상대 파티장이 수락하면 시작
+<green>클릭하여 킷 선택"""
+"battle-menu.league" = """
+<white>리그전</white>
+<gray>파티를 여러 팀으로 나눠
+<gray>모든 팀이 서로 한 번씩 붙는
+<gray>풀리그를 진행합니다.
+<dark_gray>순위표 · 부전승 · 우승 발표
+<green>클릭하여 팀 인원 선택"""
+"battle-menu.size-head" = """
+<white>팀당 인원 선택</white>
+<gray>팀 하나에 몇 명씩 넣을지 고릅니다.
+<dark_gray>남는 인원도 한 팀으로 참가합니다."""
+"battle-menu.size" = """
+<yellow><bold><size>인 팀</bold></yellow>
+<gray>예상 팀 수 <white><teams></white>개
+<gray>예상 경기 수 <white><matches></white>경기
+<dark_gray>현재 출전 가능 인원 <count>명
+<state>"""
+"battle-menu.kits" = """
+<white>킷 선택</white>
+<gray>모드: <white><mode></white><team>
+<gray>모든 참가자에게 이 킷의 장비가 지급됩니다."""
+"battle-menu.kit" = """
+<white><name></white>
+<gray>모든 참가자에게 같은 킷을 지급합니다.
+<rule>
+<green>클릭하여 선택"""
+"battle-menu.confirm" = """
+<white>시작 전 확인</white>
+<gray>설정을 확인하고 아래 버튼을 누르세요."""
+"battle-menu.chosen" = """
+<white>선택한 경기</white>
+<gray>모드 <white><mode>
+<gray>킷 <yellow><kit>
+<gray>우리 파티 출전 가능 <white><count>명
+<extra>"""
+"battle-menu.challenge" = "<aqua>도전장 보내기"
+"battle-menu.start" = "<aqua>팀전 시작"
+
+# ----- picking a player
+"input.settings-title" = "<white>요청 설정"
+"input.by-anvil" = """
+<white>모루에 닉네임 입력</white>
+<state>
+<gray>친구 요청·파티 초대·듀얼·대항전에 적용"""
+"input.by-heads" = """
+<white>플레이어 머리 클릭</white>
+<state>
+<gray>접속 중인 플레이어 목록에서 선택합니다."""
+"input.back" = "<white>뒤로"
+"input.previous" = "<white>이전 페이지"
+"input.next" = "<white>다음 페이지"
+"input.anvil-title" = "<title> · 닉네임 입력"
+"input.placeholder" = """
+닉네임
+<gray>위에 닉네임 입력 → 오른쪽 머리 클릭
+<gray>이 머리를 클릭하면 목록 선택으로 전환합니다."""
+"input.chosen" = """
+<aqua><name></aqua>
+<gray>클릭하여 선택"""
+"input.invalid" = """
+<gray>닉네임을 입력하세요</gray>
+<gray>영문·숫자·밑줄, 최대 16자"""
+"input.heads-title" = "<white><title>"
+"input.head" = """
+<title>
+<aqua>클릭하여 선택"""
+"input.nobody" = "<gray>선택할 플레이어가 없습니다."
+"input.to-anvil" = """
+<aqua>모루로 닉네임 입력</aqua>
+<gray>기본 입력 방식도 모루로 변경합니다."""
+"confirm.title" = "<white>확인"
+"confirm.question" = "<white><question>"
+"confirm.no" = "<white>돌아가기"
+"confirm.yes" = "<red>확인"
+
+# ----- friends
+"friend.ok" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <gray><text>"
+"friend.error" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <red><text>"
+"friend.list" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><bold>친구 <count>명"
+"friend.list-empty" = "  <gray>아직 친구가 없습니다. <white>/친구 추가 [닉네임]"
+"friend.list-here" = "  <green>●</green> <white><name>"
+"friend.list-away" = "  <dark_gray>●</dark_gray> <white><name>"
+"friend.list-requests" = "  <dark_gray>받은 요청 <incoming> · 보낸 요청 <outgoing>"
+"friend.help" = """
+<dark_gray>────────── <aqua><bold>친구 명령어</bold></aqua> ──────────
+<commands>
+<dark_gray>닉네임만 써도 됩니다. <white>/친구 스티브</white> = 친구 요청"""
+"friends.title" = "<white>친구"
+"friends.tab" = """
+<title>
+<dark_gray>──────────
+<state>
+<dark_gray>항목 <count>개"""
+"friends.add" = """
+<aqua>친구 요청</aqua>
+<dark_gray>──────────
+<gray>닉네임을 입력하거나 접속 중인
+<gray>플레이어 목록에서 골라 요청합니다.
+<dark_gray>──────────
+<green>클릭하여 열기"""
+"friends.close" = """
+<red>닫기</red>
+<gray>친구 메뉴를 닫습니다."""
+"friends.previous" = """
+<yellow>이전 페이지</yellow>
+<gray>이전 페이지로 이동합니다."""
+"friends.next" = """
+<yellow>다음 페이지</yellow>
+<gray>다음 페이지로 이동합니다."""
+"friends.entry-friends" = """
+<title>
+<dark_gray>──────────
+<gray>상태 <state>
+<dark_gray>──────────
+<aqua>좌클릭</aqua> <gray>— 파티 초대
+<red>우클릭</red> <gray>— 친구 삭제"""
+"friends.entry-incoming" = """
+<title>
+<dark_gray>──────────
+<gray>상태 <state>
+<dark_gray>──────────
+<green>좌클릭</green> <gray>— 수락
+<red>우클릭</red> <gray>— 거절"""
+"friends.entry-outgoing" = """
+<title>
+<dark_gray>──────────
+<gray>상태 <state>
+<yellow>아직 상대가 응답하지 않았습니다.
+<dark_gray>──────────
+<yellow>클릭</yellow> <gray>— 요청 취소"""
+"friends.entry-blocks" = """
+<title>
+<dark_gray>──────────
+<gray>상태 <state>
+<dark_gray>──────────
+<gray>채팅 · 귓속말이 보이지 않고,
+<gray>친구 요청 · 파티 초대도 오지 않습니다.
+<green>클릭</green> <gray>— 차단 해제"""
+"friends.empty-friends" = """
+<yellow>아직 친구가 없습니다</yellow>
+<dark_gray>──────────
+<gray>'친구 요청'으로 첫 친구를 만들어 보세요."""
+"friends.empty-incoming" = """
+<gray>받은 요청이 없습니다</gray>
+<dark_gray>──────────
+<gray>상대가 요청을 보내면 여기에 표시됩니다."""
+"friends.empty-outgoing" = """
+<gray>보낸 요청이 없습니다</gray>
+<dark_gray>──────────
+<gray>요청을 보내면 응답 전까지 여기에 남습니다."""
+"friends.empty-blocks" = """
+<gray>차단한 플레이어가 없습니다</gray>
+<dark_gray>──────────
+<gray>/친구 차단 [닉네임] 으로 차단할 수 있습니다."""
+"friends.page-friends" = """
+<gold>페이지 <page> / <pages></gold>
+<dark_gray>──────────
+<gray>표시 중 <white><shown>
+<gray>온라인 친구가 위쪽에 먼저 정렬됩니다."""
+"friends.page-incoming" = """
+<gold>페이지 <page> / <pages></gold>
+<dark_gray>──────────
+<gray>표시 중 <white><shown>
+<gray>좌클릭으로 수락, 우클릭으로 거절합니다."""
+"friends.page-outgoing" = """
+<gold>페이지 <page> / <pages></gold>
+<dark_gray>──────────
+<gray>표시 중 <white><shown>
+<gray>상대방이 수락할 때까지 요청이 유지됩니다."""
+"friends.page-blocks" = """
+<gold>페이지 <page> / <pages></gold>
+<dark_gray>──────────
+<gray>표시 중 <white><shown>
+<gray>클릭하면 차단을 해제합니다."""
+
+"block.ok" = "<dark_gray>[<red>차단</red>]</dark_gray> <gray><text>"
+"block.error" = "<dark_gray>[<red>차단</red>]</dark_gray> <red><text>"
+"ignore.help" = """
+<dark_gray>────────── <red><bold>차단 명령어</bold></red> ──────────
+<commands>
+<dark_gray><white>/차단 스티브</white> 처럼 닉네임만 써도 차단됩니다."""
+
+"say.friend-made" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><name></white><gray>님과 친구가 되었습니다!"
+"say.friend-asked" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><name></white><gray>님에게 친구 요청을 보냈습니다."
+"say.friend-denied" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><name></white><gray>님의 요청을 거절했습니다."
+"say.friend-cancelled" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><name></white><gray>님에게 보낸 요청을 취소했습니다."
+"say.friend-removed" = "<dark_gray>[<aqua>친구</aqua>]</dark_gray> <white><name></white><gray>님을 친구 목록에서 삭제했습니다."
+"say.blocked" = "<dark_gray>[<red>차단</red>]</dark_gray> <white><name></white><gray>님을 차단했습니다. 채팅과 귓속말이 보이지 않고, <white>친구 요청 · 파티 초대</white>도 오지 않습니다."
+"say.unblocked" = "<dark_gray>[<red>차단</red>]</dark_gray> <white><name></white><gray>님의 차단을 해제했습니다."
+"say.party-invited" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <white><name></white><gray>님에게 파티 초대를 보냈습니다."
+"say.party-created-for" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <gray>파티를 만들었습니다. <white><name></white>님을 초대합니다."
+"say.party-joined" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <white><name></white><gray>님의 파티에 참가했습니다."
+"say.party-transferred" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <white><name></white><gray>님에게 파티장을 위임했습니다."
+"say.party-kicked" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <white><name></white><gray>님을 파티에서 추방했습니다."
+
+# ----- parties
+"party.ok" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <gray><text>"
+"party.error" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <red><text>"
+"party.help" = """
+<dark_gray>────────── <#55FFFF><bold>파티 명령어</bold></#55FFFF> ──────────
+<commands>
+<dark_gray>닉네임만 써도 됩니다. <white>/파티 스티브</white> = 파티 만들기 + 초대"""
+"party.info" = """
+<dark_gray>[<aqua>파티</aqua>]</dark_gray> <white><bold>파티 정보
+  <gray>파티장 <white><leader>
+  <gray>인원 <white><count>명</white> <dark_gray>(접속 <online>명)
+  <gray>공개 <open>
+  <gray>멤버 <members>"""
+"party.info-none" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <gray>파티에 속해 있지 않습니다. <white>/파티 생성"
+"party.info-invited" = "<dark_gray>[<aqua>파티</aqua>]</dark_gray> <yellow>대기 중인 초대가 있습니다. <white>/파티 수락"
+"party.title" = "<white>파티"
+"party.to-main" = "<white>◀ PvP 메뉴"
+"party.to-friends" = "<white>친구 메뉴"
+"party.to-home" = "<white>파티 홈으로"
+"party.refresh" = "<gray>새로고침"
+"party.alone" = """
+<white>함께 플레이하기</white>
+<gray>파티를 만들거나 초대에 참가하세요."""
+"party.create" = "<aqua>파티 만들기"
+"party.public" = "<white>공개 파티 찾기"
+"party.accept" = """
+<aqua>받은 초대 수락</aqua>
+<gray>초대는 <seconds>초 동안 유효합니다."""
+"party.no-invite" = """
+<gray>받은 초대 없음</gray>
+<gray>초대는 <seconds>초 동안 유효합니다."""
+"party.deny" = "<gray>초대 거절"
+"party.head" = """
+<white><leader>님의 파티</white>
+<gray>접속 <white><online> / <count>명
+<gray>공개 여부 <white><open>"""
+"party.invite" = """
+<aqua>파티원 초대</aqua>
+<gray>닉네임으로 초대를 보냅니다. 파티장 전용."""
+"party.battle" = """
+<aqua>팀전</aqua>
+<gray>내전 · 대항전 · 리그전
+<gray>출전 가능 <white><ready>명"""
+"party.members" = """
+<white>파티원 보기</white>
+<gray>목록에서 멤버를 골라 관리합니다."""
+"party.chat" = """
+<white>파티 채팅</white>
+<gray>현재 <chat>
+<gray>클릭하여 전환"""
+"party.settings" = """
+<white>파티 관리</white>
+<gray>공개 설정 · 나가기 · 해산"""
+"party.members-head" = """
+<white>파티원</white>
+<gray>멤버를 클릭하면 관리 화면이 열립니다."""
+"party.member" = """
+<title>
+<gray>역할 <white><role>
+<gray>클릭하여 보기"""
+"party.public-head" = """
+<white>공개 파티</white>
+<gray>파티장을 클릭하면 참가합니다."""
+"party.public-none" = "<gray>참가할 공개 파티가 없습니다."
+"party.public-entry" = """
+<title>
+<gray>접속 <white><online>명</white> · 전체 <count>명
+<aqua>클릭하여 참가"""
+"party.settings-head" = "<white>파티 관리"
+"party.open" = """
+<white><title></white>
+<gray><hint>"""
+"party.leave" = """
+<red>파티 나가기</red>
+<gray>현재 파티에서 나갑니다."""
+"party.leave-leader" = """
+<red>파티 나가기</red>
+<gray>다른 파티원이 파티장이 됩니다."""
+"party.disband" = """
+<red>파티 해산</red>
+<gray>모든 파티원이 나갑니다. 클릭 후 확인."""
+"party.person-head" = "<white><name>"
+"party.person" = """
+<title>
+<gray>파티원 정보"""
+"party.transfer" = """
+<yellow>파티장 위임</yellow>
+<gray>클릭 후 확인합니다."""
+"party.kick" = """
+<red>파티에서 추방</red>
+<gray>클릭 후 확인합니다."""
+
+"channel.now" = "<gray>현재 채팅 채널  <channel>"
+"channel.changed" = "<gray>채팅 채널을 <channel> (으)로 바꿨습니다."
+"channel.help" = """
+<gray>사용법: <white>/채팅 전체</white> · <white>/채팅 친구</white> · <white>/채팅 파티
+<dark_gray>같은 채널을 다시 고르면 전체로 돌아갑니다."""
+
+# ----- /kitadmin
+"kit-admin.title" = "<dark_gray>[ <red><bold>관리자 킷 설정 메뉴</bold></red> <dark_gray>]"
+"kit-admin.help" = """
+<yellow><bold>[ 💡 도움말 ]</bold></yellow>
+<gray>- 킷 클릭: 해당 킷 상세 설정 열기
+<gray>- ➕ 버튼 클릭: 새 킷 등록"""
+"kit-admin.create" = """
+<green><bold>[ ➕ 새 킷 생성 ]</bold></green>
+<gray>새로운 킷을 등록합니다.
+<gray>클릭 후 채팅창에 킷 ID를 입력하세요.
+
+<yellow>▶ 클릭하여 생성"""
+"kit-admin.entry" = """
+<title> <gray>(<id>)</gray>
+<gray>색상: <color>
+<gray>등록된 아이템: <yellow><items>개</yellow>, 방어구: <yellow><armor>개
+
+<gold>[전투]
+<gray>  불사(대미지 무효): <undying>
+<gray>  맵 파괴: <map-damage>
+<gray>  HP 네임태그: <hp>
+<gray>  추락 탈락: <void> <gray>(Y:<yellow><void-y></yellow>)
+<gold>[격리 아레나]
+<gray>  격리 필요: <isolation>
+<gray>  모양: <yellow><shape></yellow> / 반경: <yellow><radius>m
+<gray>  배리어: <barrier> <gray>/ 바닥Y: <yellow><floor></yellow> / 두께: <yellow><thickness>층
+<gray>  수중 아레나: <underwater>
+
+<green>▶ 클릭하여 킷 편집 열기"""
+"kit-admin.kit-title" = "<dark_gray>[ <red>관리자: 킷 편집 - <id></red> <dark_gray>]"
+"kit-admin.section-info" = "<yellow><bold>킷 정보"
+"kit-admin.section-items" = "<yellow><bold>킷 아이템"
+"kit-admin.section-combat" = "<yellow><bold>전투 규칙"
+"kit-admin.section-arena" = "<yellow><bold>격리 아레나"
+"kit-admin.section-actions" = "<yellow><bold>아레나 / 추락 / 액션"
+"kit-admin.info" = """
+<title> <gray>(<id>)</gray>
+<gray>색상: <color>
+<gray>아이템: <yellow><items>개</yellow>, 방어구: <yellow><armor>개</yellow>, 왼손: <white><offhand>
+
+<gold>[전투]
+<gray>  불사: <undying> <gray>· 자연 재생: <regen>
+<gray>  배고픔 고정: <hunger> <gray>· HP 네임태그: <hp>
+<gray>  경험치 흡수: <exp> <gray>· 속성스왑: <swap>
+<gray>  방패스턴: <stun>
+<gray>  추락 탈락: <void> <gray>(Y:<yellow><void-y></yellow>)
+<gold>[격리 아레나]
+<gray>  격리 필요: <isolation> <gray>· 맵 파괴 허용: <map-damage>
+<gray>  모양: <yellow><shape></yellow> / 반경: <yellow><radius>m
+<gray>  배리어: <barrier> <gray>/ 바닥Y: <yellow><floor></yellow> / 두께: <yellow><thickness>층
+<gray>  수중 아레나: <underwater>"""
+"kit-admin.icon" = """
+<aqua><bold>[ 🎨 아이콘 변경 ]</bold></aqua>
+<gray>주손에 든 아이템 종류로
+<gray>킷 대표 아이콘을 변경합니다.
+
+<yellow>▶ 클릭하여 변경"""
+"kit-admin.name" = """
+<yellow><bold>[ 🏷 표시 이름 변경 ]</bold></yellow>
+<gray>현재 표시 이름: <title>
+
+<yellow>▶ 클릭 → 채팅으로 입력"""
+"kit-admin.color" = """
+<light_purple><bold>[ 🌈 색상 변경 ]</bold></light_purple>
+<gray>현재 색상: <color>
+
+<yellow>▶ 클릭하여 색상 선택"""
+"kit-admin.items" = """
+<green><bold>[ 📦 킷 인벤토리 관리 ]</bold></green>
+<gray>이 킷의 아이템/방어구/왼손을 관리합니다.
+
+<yellow>▶ 클릭: 킷 인벤토리 직접 편집
+<aqua>▶ Shift + 우클릭: 내 인벤토리 내용으로 저장"""
+"kit-admin.offhand" = """
+<white><bold>[ 🛡 왼손 (표시) ]</bold></white>
+<gray>현재 왼손: <white><offhand>
+
+<gray>킷 인벤토리 관리에서 변경 가능"""
+"kit-admin.layout" = """
+<aqua><bold>[ 🧩 기본 배치 편집 (전체 공통) ]</bold></aqua>
+<gray>서버 전체 유저에게 적용되는 기본 슬롯 배치를 편집합니다.
+<gray>개인 커스터마이징을 하지 않은 유저에게 이 배치가 적용됩니다.
+
+<yellow>▶ 클릭하여 전체 기본 배치 편집"""
+"kit-admin.switch-undying" = """
+<gold><bold>[ 🛡 불사(대미지 무효) ]</bold></gold>
+<gray>이 킷을 장착하면 대미지를 0으로 처리합니다.
+<gray>밀려나기와 소리, 피격 표시는 그대로입니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-regen" = """
+<light_purple><bold>[ 💖 자연 재생 ]</bold></light_purple>
+<gray>포만감에 의한 체력 자연 회복 여부.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-hunger" = """
+<gold><bold>[ 🍖 배고픔 고정 ]</bold></gold>
+<gray>켜면 달리기/점프 등으로 배고픔이 줄지 않습니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-hp" = """
+<red><bold>[ 🏷 네임태그 HP 표시 ]</bold></red>
+<gray>PvP 중 네임태그 아래에 HP 표시 여부.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-exp" = """
+<green><bold>[ ✨ 경험치 흡수 ]</bold></green>
+<gray>켜면 경험치 병이 딜레이 없이 즉시 수선/흡수됩니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-swap" = """
+<aqua><bold>[ ⚡ 속성스왑 ]</bold></aqua>
+<gray>무기 교체 시 공격 충전을 유지합니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-stun" = """
+<gold><bold>[ 🛡 방패스턴 ]</bold></gold>
+<gray>도끼로 방패를 깰 때 바로 후속타를 넣을 수 있습니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-void" = """
+<red><bold>[ 🌋 추락 탈락 ]</bold></red>
+<gray>전투 중 설정한 Y좌표 아래로 떨어지면 즉시 탈락.
+<gray>현재 상태: <state>
+<gray>현재 Y좌표: <yellow><void-y>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-isolation" = """
+<gold><bold>[ 🔒 격리 아레나 필요 ]</bold></gold>
+<gray>바닐라/UHC 등 격리 구역 필요 여부.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-map-damage" = """
+<red><bold>[ 💥 맵 파괴 허용 ]</bold></red>
+<gray>폭발/화염 등 맵 파괴 여부.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-shape" = """
+<green><bold>[ ⭕/⬛ 격리 구역 모양 ]</bold></green>
+<gray>독립 구역 형태: 원형 / 사각형.
+<gray>현재 모양: <state>
+
+<yellow>▶ 클릭하여 원형/사각형 전환"""
+"kit-admin.switch-barrier" = """
+<blue><bold>[ 🛡 배리어 벽 생성 ]</bold></blue>
+<gray>독립 구역 외곽/천장 배리어 벽 생성 여부.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.switch-underwater" = """
+<aqua><bold>[ 🌊 수중 아레나 ]</bold></aqua>
+<gray>격리 구역 내부를 물로 채우고 6면을 배리어로 밀폐합니다.
+<gray>현재 상태: <state>
+
+<yellow>▶ 클릭하여 전환"""
+"kit-admin.radius" = """
+<aqua><bold>[ 📐 격리 구역 반경 ]</bold></aqua>
+<gray>독립 구역의 반경(반지름) 크기 (블록 단위).
+<gray>현재: <yellow><radius>m</yellow> (가로/세로 <width>m)
+
+<yellow>▶ 클릭 → 채팅에 숫자 입력 (5~500)"""
+"kit-admin.floor" = """
+<aqua><bold>[ 📍 아레나 바닥 Y좌표 ]</bold></aqua>
+<gray>바닥 표면이 위치할 Y좌표.
+<gray>현재 바닥Y: <yellow><floor></yellow> (범위: -60 ~ 200)
+
+<yellow>▶ 클릭 → 채팅에 숫자 입력"""
+"kit-admin.thickness" = """
+<light_purple><bold>[ 🧱 바닥 두께 ]</bold></light_purple>
+<gray>바닥 표면 아래 돌 층 수.
+<gray>현재 두께: <yellow><thickness>층</yellow> (범위: 1 ~ 20)
+
+<yellow>▶ 클릭 → 채팅에 숫자 입력"""
+"kit-admin.void-y" = """
+<red><bold>[ 📏 추락 탈락 Y좌표 입력 ]</bold></red>
+<gray>해당 Y좌표 아래로 떨어지면 탈락 처리.
+<gray>현재 설정값: <yellow><void-y></yellow> (범위: -256 ~ 320)
+
+<yellow>▶ 클릭 → 채팅에 숫자 입력"""
+"kit-admin.void-here" = """
+<green><bold>[ 📍 내 현재 Y좌표로 설정 ]</bold></green>
+<gray>지금 서 있는 위치의 Y좌표로 즉시 설정.
+<gray>현재 설정값: <yellow><void-y>
+
+<yellow>▶ 클릭 시 내 현재 Y좌표로 설정"""
+"kit-admin.delete" = """
+<dark_red><bold>[ 🗑 킷 삭제 ]</bold></dark_red>
+<red>이 킷을 영구히 삭제합니다.
+
+<red>▶ Shift + 우클릭으로 삭제"""
+"kit-admin.keep" = """
+<dark_red><bold>[ 🗑 킷 삭제 ]</bold></dark_red>
+<gray>기본 킷은 삭제할 수 없습니다."""
+"kit-admin.back" = "<red>◀ 킷 목록으로 돌아가기"
+"kit-admin.back-kit" = "<red>◀ 돌아가기"
+"kit-admin.color-title" = "<dark_gray>[ <light_purple>킷 색상 변경</light_purple> <dark_gray>]"
+"kit-admin.color-choice" = """
+<color>
+<gray>클릭하여 킷 색상을 변경합니다."""
+"kit-admin.color-on" = """
+✔ <color>
+<green>[현재 적용됨]"""
+"kit-admin.stock-title" = "<dark_gray>[ <red>킷 편집: <id> 인벤토리</red> <dark_gray>]"
+"kit-admin.stock-divider" = "<dark_gray>◀ 투구 · 갑옷 · 바지 · 신발 · 왼손"
+"kit-admin.stock-save" = """
+<green><bold>[ 💾 킷 인벤토리 저장 ]</bold></green>
+<gray>현재 놓인 아이템/방어구를
+<gray>킷 <yellow><id></yellow>의 인벤토리로 저장합니다.
+
+<yellow>▶ 클릭하여 저장 후 돌아가기"""
+"kit-admin.stock-help" = """
+<yellow><bold>[ 💡 편집 안내 ]</bold></yellow>
+<gray>- 위 네 줄 : 킷 인벤토리 (첫 줄이 단축바)
+<gray>- 다섯째 줄 : 투구 · 갑옷 · 바지 · 신발 · 왼손
+<gray>- 내 인벤토리의 아이템을 누르면 복사해 옵니다.
+<gray>- 위쪽 아이템은 Shift+클릭으로 지웁니다."""
+"kit-admin.stock-cancel" = """
+<red><bold>[ ✖ 취소 및 돌아가기 ]</bold></red>
+<gray>변경 사항을 저장하지 않고
+<gray>킷 편집 메뉴로 돌아갑니다.
+
+<red>▶ 클릭하여 취소"""
+"kit-admin.stock-saved" = "<green>[!] 킷 <yellow><id></yellow>의 인벤토리가 저장되었습니다!"
+"kit-admin.stock-cancelled" = "<red>[!] 킷 인벤토리 편집이 취소되었습니다."
+"kit-admin.ask-id" = "<white>새로 생성할 킷의 ID(영문/숫자, 예: SWORD, POT)를 입력하세요:"
+"kit-admin.ask-name" = "<white>새로 적용할 킷의 표시 이름을 입력하세요:"
+"kit-admin.ask-number" = "<yellow><label> 입력 (<min> ~ <max>):"
+"kit-admin.bad-id" = "<red>올바른 킷 ID를 입력해주세요 (영문, 숫자, 밑줄만 가능)."
+"kit-admin.id-taken" = "<red>이미 존재하는 킷 ID입니다: <id>"
+"kit-admin.created" = "<green>[!] 새 킷이 생성되었습니다: <yellow><id>"
+"kit-admin.renamed" = "<green>[!] 킷 <yellow><id></yellow>의 표시 이름을 <yellow>'<name>'</yellow>(으)로 변경했습니다."
+"kit-admin.icon-set" = "<green>[!] 킷 <yellow><id></yellow>의 아이콘을 변경했습니다."
+"kit-admin.color-set" = "<green>[!] 킷 <yellow><id></yellow>의 색상을 <color>(으)로 설정했습니다."
+"kit-admin.bad-color" = "<red>잘못된 색상입니다. (예: red, blue, gold, light_purple)"
+"kit-admin.number-set" = "<green>[!] 킷 <yellow><id></yellow>의 <label>: <yellow><value>"
+"kit-admin.number-range" = "<red><label>: <min> ~ <max> 사이의 숫자여야 합니다."
+"kit-admin.switched" = "<green>킷 <yellow><id></yellow> <label> → <state>"
+"kit-admin.deleted" = "<green>[!] 킷 <yellow><id></yellow>을(를) 삭제했습니다."
+"kit-admin.built-in" = "<red>기본 킷은 삭제할 수 없습니다: <id>"
+"kit-admin.list" = "<yellow>킷: <white><ids>"
+"kit-admin.usage" = """
+<red>사용법: /kitadmin (menu | list | create | delete | setinv | seticon | setname | setcolor) (킷)
+<red>/kitadmin (setradius | setvoidy | setfloory | setfloorthickness | setshape | setbarrier) (킷) (값)"""

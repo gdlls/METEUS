@@ -1666,58 +1666,42 @@ fn kit_editor_and_combat_compatibility_specs() {
     );
     assert!(action_restriction(&uw_inst, p, true).is_some());
 
-    // 2. Kit selector icons have no enchants/attributes; editor shows real kit enchantments; save returns to kit list.
-    open(&mut inst, p, Page::Kits(false));
+    // 2. Selector icons hide what the items can do; arranging shows the real kit.
+    open(&mut inst, p, Page::Kits(0));
     let sel_sword = &inst.menu_items(p).unwrap()[10];
     assert!(sel_sword.get(CompKind::Enchantments).is_none());
 
-    open(&mut inst, p, Page::Kits(true));
-    click_slot(&mut inst, p, 10, 0);
-    inst.tick(); // Open SWORD editor
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Editor(_))
-    ));
-    let edit_sword = &inst.menu_items(p).unwrap()[0];
-    assert!(
-        edit_sword.get(CompKind::Enchantments).is_some(),
-        "editor displays actual kit enchantments"
-    );
-
-    // Corrupt layout flag refuses overwriting saved data; clearing allows save & returns to Kits(true).
+    let arrange = |inst: &mut Instance| {
+        open(inst, p, Page::Customize(0));
+        click_slot(inst, p, 10, 0);
+        inst.tick();
+        assert!(matches!(
+            inst.resource::<MenuState>().unwrap().page(p),
+            Some(Page::Layout)
+        ));
+        // The sword moves to the second slot.
+        click_slot(inst, p, 0, 0);
+        click_slot(inst, p, 1, 0);
+        assert_ne!(item_name_at(inst, p, 1).as_deref(), None);
+        click_slot(inst, p, 49, 0);
+        inst.tick();
+        assert!(matches!(
+            inst.resource::<MenuState>().unwrap().page(p),
+            Some(Page::Customize(0))
+        ));
+    };
+    // Stored rows that could not be read are never overwritten.
     context(&inst).game.lock().invalid_layouts.insert(p);
-    click_slot(&mut inst, p, 0, 0);
-    inst.tick();
-    click_slot(&mut inst, p, 1, 0);
-    inst.tick();
-    click_slot(&mut inst, p, 49, 0);
-    inst.tick(); // Save
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Editor(_))
-    ));
+    arrange(&mut inst);
     assert!(!context(&inst).game.lock().layouts.contains_key(&p));
-
     context(&inst).game.lock().invalid_layouts.remove(&p);
-    click_slot(&mut inst, p, 49, 0);
-    inst.tick();
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Kits(true))
-    ));
-    assert!(
-        context(&inst)
-            .game
-            .lock()
-            .layouts
-            .get(&p)
-            .is_some_and(|m| m.contains_key("SWORD"))
-    );
+    arrange(&mut inst);
+    assert_eq!(context(&inst).game.lock().layouts[&p]["SWORD"][&0], 1);
 
     // 3. Korean subcommand help lines avoid duplicate English labels and include battle aliases.
     let battle = subcommands_for("팀전").unwrap();
-    let help = battle.help_lines("/팀전").join("\n");
-    assert!(help.contains("/팀전 내전") && help.contains("/팀전 리그"));
+    let help = battle.help_lines("팀전").join("\n");
+    assert!(help.contains("<white>/팀전 내전 [킷]</white>") && help.contains("/팀전 리그"));
     assert_eq!(battle.resolve("도전장"), "invite");
 
     // 4. Preserve attack cooldown across weapon swap when combat rule is enabled (`NmsUtil.getAttackStrengthTicker`).

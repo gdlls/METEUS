@@ -1,5 +1,5 @@
 //! Global network coordinator unifying routing, online snapshots, queues, party/friend/moderation
-//! state, live rank-expiry sweeps, and global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
+//! state, live rank-expiry sweeps, and global commands (`/discord`, `/youtube`, `/lobby`, `/rejoin`, etc.).
 
 pub mod cosmetics;
 #[cfg(test)]
@@ -40,8 +40,6 @@ use snapshot::{HubSnapshot, OnlinePlayer, OnlineSnapshot};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use uuid::Uuid;
-
-pub const DISCORD_INVITE: &str = "discord.gg/HgA3KrC4Z";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RankExpiryUpdate {
@@ -828,8 +826,20 @@ impl HubService {
         updates
     }
 
-    /// Authoritative single handler for global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
-    /// Decision 7: `/discord` exists in ONE place and always outputs `discord.gg/HgA3KrC4Z`.
+    /// `discord.message` or `youtube.message` with the address `link.<site>` in it.
+    fn link_reply(&self, player: Uuid, site: &str) -> GlobalCommandOutput {
+        let url = self.messages.raw(&format!("link.{site}")).unwrap_or_default();
+        let text = self.messages.raw(&format!("{site}.message")).unwrap_or_default();
+        let line = self.messages.parse(&text.replace("{url}", url), &[]);
+        GlobalCommandOutput::Handled {
+            reply: vec![(player, line)],
+            transfer: None,
+        }
+    }
+
+    /// Authoritative single handler for global commands (`/discord`, `/youtube`, `/lobby`, `/rejoin`, etc.).
+    /// `/discord` and `/youtube` exist only here; their addresses are `link.*` in
+    /// `content/lang/core.toml`, for the whole network.
     pub fn handle_global_command(&mut self, player: Uuid, line: &str, now_ms: i64) -> GlobalCommandOutput {
         let trimmed = line.trim().trim_start_matches('/');
         let mut parts = trimmed.split_whitespace();
@@ -838,23 +848,8 @@ impl HubService {
         };
         let cmd_lower = cmd.to_ascii_lowercase();
         match cmd_lower.as_str() {
-            "discord" | "디스코드" => {
-                let comp = if self.messages.has("discord.message") {
-                    self.messages.get(
-                        "discord.message",
-                        &[("link", Placeholder::Text(DISCORD_INVITE.to_owned()))],
-                    )
-                } else {
-                    self.messages.parse(
-                        &format!("<prefix> <aqua>디스코드:</aqua> <yellow><click:open_url:'https://{DISCORD_INVITE}'>{DISCORD_INVITE}</click></yellow>"),
-                        &[],
-                    )
-                };
-                GlobalCommandOutput::Handled {
-                    reply: vec![(player, comp)],
-                    transfer: None,
-                }
-            }
+            "discord" | "디스코드" | "dc" => self.link_reply(player, "discord"),
+            "youtube" | "유튜브" | "yt" => self.link_reply(player, "youtube"),
             "lobby" | "hub" | "로비" => {
                 let snap = self.snapshot.read();
                 let current_role = snap.players.get(&player).map(|p| p.role.as_str());
@@ -1057,14 +1052,21 @@ mod tests {
             } => assert_eq!(inst, "bedwars-1"),
             other => panic!("expected rejoin transfer, got {other:?}"),
         }
-        // Decision 7: /discord single canonical link & no literal `<brand>`
-        match hub.handle_global_command(u, "/discord", 100_000) {
-            GlobalCommandOutput::Handled { reply, .. } => {
-                let text = reply[0].1.plain();
-                assert!(text.contains(DISCORD_INVITE), "missing link in `{text}`");
-                assert!(!text.contains("<brand>"), "unreplaced `<brand>` in `{text}`");
+        for (command, link) in [
+            ("/discord", "https://discord.gg/E4SjTRDRk"),
+            ("/dc", "https://discord.gg/E4SjTRDRk"),
+            (
+                "/유튜브",
+                "https://www.youtube.com/@%EC%A7%84%EC%A7%9C%EC%A7%80%EC%9D%B8",
+            ),
+        ] {
+            match hub.handle_global_command(u, command, 100_000) {
+                GlobalCommandOutput::Handled { reply, .. } => {
+                    let text = reply[0].1.plain();
+                    assert!(text.ends_with(link), "missing link in `{text}`");
+                }
+                other => panic!("expected a link, got {other:?}"),
             }
-            other => panic!("expected discord reply, got {other:?}"),
         }
 
         // Rank expiry sweep at 12_000 revokes fly and unequips rank-gated cosmetics immediately!

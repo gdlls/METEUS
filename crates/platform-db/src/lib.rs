@@ -253,6 +253,9 @@ pub const RUNTIME_SQL: &[&str] = &[
     pvp::INSERT_KILL_SQL,
     pvp::UPSERT_LAYOUT_SQL,
     pvp::UPSERT_VANILLA_SQL,
+    pvp::DELETE_VANILLA_SQL,
+    pvp::DELETE_LAYOUT_SQL,
+    pvp::DELETE_GLICKO_SQL,
     pvp::UPSERT_STATE_SQL,
 ];
 
@@ -752,7 +755,21 @@ mod tests {
         pvp::write_stats(&writer, a, serde_json::json!({"kills": 4}));
         pvp::write_selected_kit(&writer, a, "AXE");
         pvp::write_layout(&writer, a, "SWORD", serde_json::json!({"0": 1}));
-        pvp::write_vanilla(&writer, a, serde_json::json!({"3": {"item": "minecraft:mace"}}));
+        let preset = serde_json::json!({"name": "내 킷", "items": {}});
+        pvp::write_vanilla(&writer, a, 1, "내 킷", preset.clone());
+        pvp::write_vanilla(&writer, a, 2, "지울 킷", preset.clone());
+        pvp::delete_vanilla(&writer, a, 2);
+        pvp::write_layout(&writer, a, "AXE", serde_json::json!({"0": 1}));
+        pvp::delete_layout(&writer, a, "AXE");
+        pvp::write_glicko(
+            &writer,
+            &pvp::GlickoRow {
+                kit: "BOW".into(),
+                ..row.clone()
+            },
+            5,
+        );
+        pvp::delete_glicko(&writer, a, "BOW");
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

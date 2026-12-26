@@ -33,6 +33,10 @@ pub struct Stats {
     pub monthly: [u64; 2],
     /// The overall rating's tier state and peak ([`RankedService::overall`]).
     pub overall: crate::ranked::OverallState,
+    /// The chosen `VANILLA` preset, from 0.
+    pub vanilla_active: usize,
+    /// Rounds to win the player last chose for a duel; 0 is the default of one.
+    pub duel_goal: i32,
 }
 
 impl Stats {
@@ -140,7 +144,8 @@ pub struct PvpNetwork {
     pub ranked: RankedService,
     pub stats: HashMap<Uuid, Stats>,
     pub layouts: HashMap<Uuid, KitLayouts>,
-    pub vanilla: HashMap<Uuid, std::collections::BTreeMap<usize, crate::kits::KitItemSpec>>,
+    /// `VANILLA` presets by index.
+    pub vanilla: HashMap<Uuid, std::collections::BTreeMap<usize, crate::vanilla::Preset>>,
     pub invalid_layouts: HashSet<Uuid>,
     pub selected: HashMap<Uuid, String>,
     pub history: Vec<MatchRecord>,
@@ -152,6 +157,8 @@ pub struct PvpNetwork {
     dodge_until: HashMap<Uuid, i64>,
     cues: HashMap<Uuid, Vec<Cue>>,
     pings: HashMap<Uuid, i32>,
+    /// When the free-for-all world is rebuilt (Unix ms).
+    uhc_reset_at: i64,
     seats_refreshed: i64,
     pub(crate) last_calibration: Option<i64>,
     pub(crate) kill_log: crate::store::KillLog,
@@ -160,6 +167,8 @@ pub struct PvpNetwork {
     pub(crate) writer: Option<platform_db::Writer>,
     /// The rules gate is on: players who have not agreed cannot be pulled into a match.
     pub(crate) rules_required: bool,
+    /// Counts changes to `kits`, so that every instance knows when to copy them.
+    pub(crate) kits_version: u64,
 }
 
 #[derive(Clone)]
@@ -212,6 +221,59 @@ pub(crate) fn init(inst: &mut Instance) {
     });
     inst.insert_resource(crate::menus::MenuState::default());
     inst.insert_resource(crate::hud::HudState::default());
+}
+
+/// Why the player cannot do something now, in their words: `action` is what they tried, like
+/// "킷을 변경할".
+pub fn restriction(inst: &Instance, p: Uuid, action: &str, spectating_allowed: bool) -> Option<String> {
+    if crate::lobby::needs_rules(inst, p) {
+        return Some("먼저 서버 규칙에 동의해 주세요. (/동의)".to_owned());
+    }
+    let arena = inst.resource::<PvpArenaState>();
+    if arena.is_some_and(|st| st.by_party_player.contains_key(&p)) {
+        return Some(format!(
+            "팀전 중에는 {action} 수 없습니다. 팀전이 끝난 뒤 다시 시도하세요."
+        ));
+    }
+    if crate::arena::tag_time(inst, p) > 0 {
+        return Some(format!(
+            "전투 태그가 걸려 있어 {action} 수 없습니다. 전투가 끝난 뒤 다시 시도하세요."
+        ));
+    }
+    if arena.is_some_and(|st| st.by_player.contains_key(&p) || st.in_result(p)) {
+        return Some(format!(
+            "1v1 전투 중에는 {action} 수 없습니다. 경기가 끝난 뒤 다시 시도하세요."
+        ));
+    }
+    if spectating_allowed {
+        return None;
+    }
+    if arena.is_some_and(|st| st.spectators.contains(&p)) {
+        return Some(format!(
+            "관전 중에는 {action} 수 없습니다. /관전 으로 관전을 먼저 종료하세요."
+        ));
+    }
+    // Wandering off now would cancel the match and, if it is ranked, count as a dodge.
+    let matched = inst
+        .resource::<Context>()
+        .is_some_and(|c| c.game.lock().reserved(p));
+    matched.then(|| format!("매칭된 경기가 곧 시작되어 {action} 수 없습니다."))
+}
+
+/// [`restriction`] of editing a kit, which the fighting worlds do not allow either.
+pub fn customize_restriction(inst: &Instance, p: Uuid) -> Option<String> {
+    const ACTION: &str = "킷을 편집할";
+    restriction(inst, p, ACTION, true).or_else(|| {
+        let place = match inst.name() {
+            "pvp_uhc" => "난투장에서는",
+            "pvp_pot" => "POT 아레나에서는",
+            "pvp_underwater" => "수중전에서는",
+            _ => return None,
+        };
+        Some(format!(
+            "{place} {ACTION} 수 없습니다. 연습장이나 로비에서 편집하세요."
+        ))
+    })
 }
 
 pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'static str> {
@@ -326,30 +388,85 @@ impl PvpNetwork {
             })
     }
 
+    /// Why `a` cannot challenge `b` to a duel now.
+    pub fn duel_refusal(&self, h: &HubService, a: Uuid, b: Uuid) -> Option<&'static str> {
+        let snap = h.snapshot.read();
+        let (Some(_), Some(there)) = (snap.players.get(&a), snap.players.get(&b)) else {
+            return Some("상대방이 오프라인 상태가 되었습니다.");
+        };
+        let fights = |p| self.busy.contains(&p) || self.reserved(p);
+        if a == b {
+            Some("자기 자신에게는 대결을 신청할 수 없습니다.")
+        } else if h.friends.blocked_either_way(a, b) {
+            Some("차단 관계인 플레이어에게는 대결을 신청할 수 없습니다.")
+        } else if !self.available(h, a) {
+            Some("현재 모드나 전투 태그 상태에서는 대결을 신청할 수 없습니다.")
+        } else if there.instance.starts_with("pvp_") && fights(b) {
+            Some("상대방이 현재 전투 중이거나 관전 중입니다.")
+        } else if !self.available(h, b) {
+            Some("상대방이 지금은 대결할 수 없는 상태입니다.")
+        } else if !self.can_duel(h, a, b) {
+            Some("상대방이 대결 신청을 받지 않습니다.")
+        } else {
+            None
+        }
+    }
+
+    /// The text `key` with `<player>` in its click commands standing for `from`.
+    fn invitation(&self, h: &HubService, from: Uuid, key: &str, args: &[(&str, Placeholder)]) -> Component {
+        let name = h.name(from);
+        let safe = if crate::menus::valid_nickname(name) {
+            name
+        } else {
+            ""
+        };
+        let text = h.messages.raw_in(TEXTS, key).unwrap_or_default();
+        let mut all = vec![("name", Placeholder::text(name))];
+        all.extend_from_slice(args);
+        h.messages.parse(&text.replace("{player}", safe), &all)
+    }
+
     pub fn duel_request(&mut self, h: &mut HubService, a: Uuid, b: Uuid, settings: DuelSettings) -> Outcome {
-        if !self.can_duel(h, a, b) {
-            return Err("지금은 상대에게 결투를 신청할 수 없습니다.");
+        if let Some(reason) = self.duel_refusal(h, a, b) {
+            return Err(reason);
         }
         let kit = self
             .kits
             .get(&settings.kit_id)
             .filter(|_| (1..=10).contains(&settings.target_wins))
-            .ok_or("킷과 승수를 확인해 주세요.")?;
+            .ok_or("먼저 킷을 선택하세요.")?;
         let args = [
             ("kit", Placeholder::text(&kit.display_name)),
             ("wins", Placeholder::Text(settings.target_wins.to_string())),
         ];
         let now = now_ms();
-        self.duels.retain(|d| d.expires > now && d.sender != a);
-        let line = h.request_line(a, "duel.request", "결투", &args);
+        self.duels.retain(|d| d.expires > now);
+        if self.duels.iter().any(|d| d.sender == a && d.target != b) {
+            return Err("이미 다른 플레이어에게 보낸 대결 신청이 있습니다. 잠시 후 다시 시도하세요.");
+        }
+        self.duels.retain(|d| d.sender != a);
+        let line = self.invitation(h, a, "duel.invite", &args);
         h.notify(b, line);
+        let line = self.invitation(h, b, "duel.sent", &args);
+        h.notify(a, line);
+        self.cue(b, Cue::Sound("minecraft:block.note_block.pling", 1.0, 1.0));
         self.duels.push(Invitation {
             sender: a,
             target: b,
             expires: now + 60_000,
             payload: settings,
         });
-        Ok("결투 요청을 보냈습니다.")
+        Ok("")
+    }
+
+    /// Who is waiting for this player's answer to a duel.
+    pub fn challengers(&self, p: Uuid) -> Vec<Uuid> {
+        let now = now_ms();
+        self.duels
+            .iter()
+            .filter(|d| d.target == p && d.expires > now)
+            .map(|d| d.sender)
+            .collect()
     }
 
     pub fn duel_reply(&mut self, h: &mut HubService, p: Uuid, sender: Option<Uuid>, accept: bool) -> Outcome {
@@ -358,14 +475,20 @@ impl PvpNetwork {
             .duels
             .iter()
             .rposition(|d| d.target == p && d.expires > now && sender.is_none_or(|s| s == d.sender))
-            .ok_or("받은 결투 요청이 없습니다.")?;
+            .ok_or("수락하거나 거절할 대기 중인 대결 신청이 없습니다.")?;
         let d = self.duels.remove(i);
         if !accept {
-            h.tell(d.sender, "결투 요청이 거절되었습니다.");
-            return Ok("결투 요청을 거절했습니다.");
+            let line = self.invitation(h, p, "duel.declined-sender", &[]);
+            h.notify(d.sender, line);
+            let line = self.invitation(h, d.sender, "duel.declined-target", &[]);
+            h.notify(p, line);
+            return Ok("");
+        }
+        if h.friends.blocked_either_way(d.sender, p) {
+            return Err("차단 관계인 플레이어의 대결은 수락할 수 없습니다.");
         }
         if !self.can_duel(h, d.sender, p) {
-            return Err("지금은 결투를 시작할 수 없습니다.");
+            return Err("상대방이 지금은 대결할 수 없는 상태입니다.");
         }
         self.reserve(
             Plan::Duel {
@@ -379,13 +502,30 @@ impl PvpNetwork {
     }
 
     pub fn challenge(&mut self, h: &mut HubService, from: Uuid, to: Uuid, kit: &str) -> Outcome {
-        if !self.can_versus(h, from, to) {
-            return Err("출전 가능한 다른 파티장을 선택하세요.");
+        let party = |u| h.parties.party_of(u);
+        let own = party(from).ok_or("먼저 파티를 만들거나 참가하세요.")?;
+        if own.leader != from {
+            return Err("팀전은 파티장만 시작할 수 있습니다.");
         }
-        let from_id = h.parties.party_of(from).ok_or("파티가 없습니다.")?.id;
-        let to_id = h.parties.party_of(to).ok_or("상대 파티가 없습니다.")?.id;
-        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?;
-        let args = [("kit", Placeholder::text(&kit.display_name))];
+        if h.friends.blocked_either_way(from, to) {
+            return Err("차단 관계인 플레이어에게는 도전장을 보낼 수 없습니다.");
+        }
+        let other = party(to).ok_or("대상 파티를 찾을 수 없습니다.")?;
+        if other.id == own.id {
+            return Err("자기 자신과는 대전할 수 없습니다.");
+        }
+        if other.leader != to {
+            return Err("상대 파티장에게만 도전할 수 있습니다.");
+        }
+        if !self.can_versus(h, from, to) {
+            return Err("전투·관전 중에는 시작할 수 없습니다. 먼저 전투를 마치세요.");
+        }
+        let (from_id, to_id) = (own.id, other.id);
+        let kit = self.kits.find(kit).ok_or("해당 킷을 찾을 수 없습니다.")?;
+        let args = [
+            ("kit", Placeholder::text(&kit.display_name)),
+            ("count", Placeholder::text(self.eligible(h, from).len())),
+        ];
         let kit = kit.id.clone();
         let now = now_ms();
         self.versus.retain(|v| v.target != to && v.expires > now);
@@ -399,9 +539,12 @@ impl PvpNetwork {
                 kit,
             },
         });
-        let line = h.request_line(from, "battle.request", "팀전", &args);
+        let line = self.invitation(h, from, "battle.invite", &args);
         h.notify(to, line);
-        Ok("파티 대항전을 신청했습니다.")
+        let line = self.invitation(h, to, "battle.sent", &[]);
+        h.notify(from, line);
+        self.cue(to, Cue::Sound("minecraft:block.note_block.pling", 1.0, 1.0));
+        Ok("")
     }
     pub fn can_versus(&self, h: &HubService, a: Uuid, b: Uuid) -> bool {
         a != b
@@ -422,11 +565,12 @@ impl PvpNetwork {
             .versus
             .iter()
             .position(|v| v.target == p && v.expires > now)
-            .ok_or("받은 대항전 요청이 없습니다.")?;
+            .ok_or("대기 중인 도전장이 없습니다.")?;
         let v = self.versus.remove(i);
         if !accept {
-            h.tell(v.sender, "파티 대항전 신청이 거절되었습니다.");
-            return Ok("신청을 거절했습니다.");
+            let line = self.invitation(h, p, "battle.declined", &[]);
+            h.notify(v.sender, line);
+            return Ok("도전장을 거절했습니다.");
         }
         if !self.can_versus(h, v.sender, p)
             || h.parties.party_of(v.sender).map(|g| g.id) != Some(v.payload.from)
@@ -442,7 +586,8 @@ impl PvpNetwork {
                 teams,
             },
             now,
-        )
+        )?;
+        Ok("경기가 접수되었습니다. 아레나 준비 후 이동합니다.")
     }
 
     pub fn start_team(
@@ -453,21 +598,91 @@ impl PvpNetwork {
         kit: &str,
         size: usize,
     ) -> Outcome {
-        let mut players = self.eligible(h, p);
-        if !players.contains(&p) || players.len() < 2 {
-            return Err("파티장과 출전 가능한 멤버가 필요합니다.");
+        let party = h.parties.party_of(p).ok_or("먼저 파티를 만들거나 참가하세요.")?;
+        if party.leader != p {
+            return Err("팀전은 파티장만 시작할 수 있습니다.");
         }
-        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?.id.clone();
+        let mut players = self.eligible(h, p);
+        if !players.contains(&p) {
+            return Err("전투·관전 중에는 시작할 수 없습니다. 먼저 전투를 마치세요.");
+        }
+        if players.len() < 2 {
+            return Err("출전 인원이 부족합니다. (최소 2명)");
+        }
+        let kit = self
+            .kits
+            .find(kit)
+            .ok_or("해당 킷을 찾을 수 없습니다.")?
+            .id
+            .clone();
         players.sort_by_cached_key(|_| Uuid::new_v4());
         let teams = match mode {
             BattleMode::Random => {
                 let second = players.split_off(players.len().div_ceil(2));
                 vec![players, second]
             }
-            BattleMode::League => league_teams(&players, size).ok_or("리그는 2~8팀으로 구성해 주세요.")?,
+            BattleMode::League => match league_teams(&players, size) {
+                Some(teams) => teams,
+                None if players.len().div_ceil(size.max(1)) > 8 => {
+                    return Err("최대 8팀까지 가능합니다. 팀당 인원을 늘려 주세요.");
+                }
+                None => return Err("출전 인원이 부족합니다. (최소 2팀)"),
+            },
             BattleMode::Versus => return Err("상대 파티장을 선택해 주세요."),
         };
-        self.reserve(Plan::Team { mode, kit, teams }, now_ms())
+        self.reserve(Plan::Team { mode, kit, teams }, now_ms())?;
+        Ok("경기가 접수되었습니다. 아레나 준비 후 이동합니다.")
+    }
+
+    /// The rounds a player last chose to play for are offered again next time.
+    pub fn set_duel_goal(&mut self, p: Uuid, wins: i32) {
+        let stats = self.stats.entry(p).or_default();
+        if (1..=10).contains(&wins) && stats.duel_goal != wins {
+            stats.duel_goal = wins;
+            self.save_stats(p);
+        }
+    }
+
+    /// The last known ping of a player in the PvP hubs.
+    pub fn ping(&self, p: Uuid) -> i32 {
+        self.pings.get(&p).copied().unwrap_or(0)
+    }
+
+    /// Changes a kit for everybody and remembers it. Running matches keep the kit they started
+    /// with; the instances pick the change up on their next tick.
+    pub fn edit_kit(&mut self, id: &str, f: impl FnOnce(&mut crate::kits::KitDef)) -> bool {
+        if !self.kits.admin_update(id, f) {
+            return false;
+        }
+        self.kits_changed();
+        true
+    }
+
+    /// Nobody holds or queues for a deleted kit any more.
+    pub(crate) fn forget_kit(&mut self, id: &str) {
+        self.selected.retain(|_, kit| kit != id);
+        let queued: Vec<_> = self
+            .ranked
+            .queue
+            .tickets()
+            .iter()
+            .filter(|t| t.kit == id)
+            .map(|t| t.player)
+            .collect();
+        for p in queued {
+            self.ranked.queue.remove(p);
+        }
+        self.duels.retain(|d| d.payload.kit_id != id);
+        self.versus.retain(|v| v.payload.kit != id);
+    }
+
+    pub(crate) fn kits_changed(&mut self) {
+        self.kits_version += 1;
+        self.save_kits();
+    }
+
+    pub fn uhc_reset_seconds(&self) -> i64 {
+        ((self.uhc_reset_at - now_ms()) / 1000).clamp(0, crate::uhc::RESET_INTERVAL_SECONDS as i64)
     }
 
     pub(crate) fn cue(&mut self, p: Uuid, cue: Cue) {
@@ -713,33 +928,38 @@ fn maybe_run_daily_calibration(g: &mut PvpNetwork, now: i64) {
     if g.last_calibration == Some(day) {
         return;
     }
-    {
-        let before: HashMap<(Uuid, String), i32> = g
-            .ranked
-            .profiles
-            .iter()
-            .flat_map(|(&p, kits)| kits.iter().map(move |(k, r)| ((p, k.clone()), r.tier_state)))
-            .collect();
-        let overall = g.ranked.overall.clone();
-        g.ranked.run_daily_calibration(now);
-        let changed: Vec<Uuid> = g
-            .ranked
-            .overall
-            .iter()
-            .filter(|(p, state)| overall.get(p) != Some(state))
-            .map(|(&p, _)| p)
-            .collect();
-        for p in changed {
-            g.save_stats(p);
-        }
-        for ((p, kit), state) in before {
-            if g.ranked.kit_rating(p, &kit).tier_state != state {
-                g.save_rating(p, &kit);
-            }
-        }
-    }
+    calibrate(g, now);
     g.last_calibration = Some(day);
     g.save_calibration();
+}
+
+/// Moves the tier thresholds towards the ratings of today and stores what changed.
+pub(crate) fn calibrate(g: &mut PvpNetwork, now: i64) -> HashMap<String, crate::ranked::CalibrationResult> {
+    let before: HashMap<(Uuid, String), i32> = g
+        .ranked
+        .profiles
+        .iter()
+        .flat_map(|(&p, kits)| kits.iter().map(move |(k, r)| ((p, k.clone()), r.tier_state)))
+        .collect();
+    let overall = g.ranked.overall.clone();
+    let results = g.ranked.run_daily_calibration(now);
+    let changed: Vec<Uuid> = g
+        .ranked
+        .overall
+        .iter()
+        .filter(|(p, state)| overall.get(p) != Some(state))
+        .map(|(&p, _)| p)
+        .collect();
+    for p in changed {
+        g.save_stats(p);
+    }
+    for ((p, kit), state) in before {
+        if g.ranked.kit_rating(p, &kit).tier_state != state {
+            g.save_rating(p, &kit);
+        }
+    }
+    g.save_calibration();
+    results
 }
 
 fn play(inst: &mut Instance, p: Uuid, cue: Cue) {
@@ -762,11 +982,31 @@ fn play(inst: &mut Instance, p: Uuid, cue: Cue) {
     }
 }
 
-fn poll(inst: &mut Instance) {
-    let ctx = context(inst);
+/// Which [`PvpNetwork::kits_version`] an instance's own copy of the kits is.
+struct KitsVersion(u64);
+
+/// Shows the cues of this instance's players, and brings its kits up to date.
+fn deliver(inst: &mut Instance) {
     let players = inst.players();
+    let reset = inst
+        .resource::<crate::uhc::UhcState>()
+        .map(|st| now_ms() + st.ticks_until_reset as i64 * 50);
     let cues: Vec<_> = {
+        let ctx = context(inst);
         let mut g = ctx.game.lock();
+        if let Some(at) = reset {
+            g.uhc_reset_at = at;
+        }
+        let known = inst.resource::<KitsVersion>().map_or(0, |v| v.0);
+        if g.kits_version != known {
+            inst.insert_resource(KitsVersion(g.kits_version));
+            if let Some(st) = inst.resource_mut::<PvpArenaState>() {
+                st.registry = g.kits.clone();
+            }
+        }
+        if g.cues.is_empty() {
+            return;
+        }
         players
             .iter()
             .filter_map(|p| Some((*p, g.cues.remove(p)?)))
@@ -777,6 +1017,11 @@ fn poll(inst: &mut Instance) {
             play(inst, p, cue);
         }
     }
+}
+
+fn poll(inst: &mut Instance) {
+    let ctx = context(inst);
+    let players = inst.players();
     let arena = inst.resource::<PvpArenaState>();
     let now = now_ms();
     let mut actions = Vec::new();
@@ -1231,6 +1476,7 @@ pub(crate) fn install(r: &mut Registry) {
         }
     });
     r.hooks.tick.add(Priority::High, false, |inst, _| {
+        deliver(inst);
         if matches!(inst.name(), "pvp_lobby" | "pvp_ffa") {
             poll(inst);
         }
@@ -1543,7 +1789,7 @@ mod tests {
         );
         g.duel_request(&mut h, a, b, settings.clone()).unwrap();
         let asked = h.mailbox[&b].last().unwrap().plain();
-        assert_eq!(asked, "ReqA님의 결투 신청 · 클래식 3선승  [수락] [거절]");
+        assert_eq!(asked, "[듀얼] ReqA · 클래식 · 3선승제  [수락] [거절]");
         g.duels[0].expires = now_ms() - 1;
         assert!(
             g.duel_reply(&mut h, b, Some(a), true).is_err(),

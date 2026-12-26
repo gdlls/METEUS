@@ -205,3 +205,9 @@
 "endless.block.copper" = "구리 시련"
 "endless.block.deep_dark" = "깊은 어둠 스컬크"
 "endless.block.bamboo" = "대나무 모자이크"
+
+# The addresses `/discord` and `/youtube` give, everywhere on the network.
+"link.discord" = "https://discord.gg/E4SjTRDRk"
+"link.youtube" = "https://www.youtube.com/@%EC%A7%84%EC%A7%9C%EC%A7%80%EC%9D%B8"
+"discord.message" = "<light_purple><bold>METEUS 공식 디스코드</bold></light_purple> <dark_gray>»</dark_gray> <click:open_url:'{url}'><hover:show_text:'<yellow>클릭하여 공식 디스코드 서버로 이동합니다.'><aqua><underlined>{url}"
+"youtube.message" = "<red><bold>METEUS 공식 유튜브</bold></red> <dark_gray>»</dark_gray> <click:open_url:'{url}'><hover:show_text:'<yellow>클릭하여 공식 유튜브 채널로 이동합니다.'><aqua><underlined>{url}"
