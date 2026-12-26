@@ -959,7 +959,9 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             .resource_mut::<SkyWarsGame>()
             .and_then(|g| g.credit_kill(player, now));
         cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
-        kill_feedback(inst, killer, player);
+        if killer.is_some() {
+            kill_feedback(inst, killer, player);
+        }
         drop_inventory(inst, player);
         if let Some(g) = inst.resource_mut::<SkyWarsGame>() {
             g.quit.insert(player);
