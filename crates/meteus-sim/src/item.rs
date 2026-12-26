@@ -77,7 +77,37 @@ pub enum Comp {
     },
     /// `block_state`: block state properties forced when placing the block.
     BlockState(Vec<(String, String)>),
+    /// `trim` (armor trim) from the registries: (material key, pattern key).
+    Trim {
+        material: String,
+        pattern: String,
+    },
+    /// What the client leaves out of the tooltip (`tooltip_display`, `hide_tooltip`, `HideFlags`).
+    Tooltip(TooltipHide),
 }
+
+/// Parts of a tooltip that a menu icon does not show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TooltipHide {
+    /// Attributes, enchantments, effects and other lines of the item itself.
+    Details,
+    /// No tooltip at all (filler panes).
+    All,
+}
+
+/// Components hidden by [`TooltipHide::Details`] from 1.21.5 on.
+const DETAIL_COMPONENTS: [&str; 10] = [
+    "minecraft:attribute_modifiers",
+    "minecraft:enchantments",
+    "minecraft:stored_enchantments",
+    "minecraft:unbreakable",
+    "minecraft:dyed_color",
+    "minecraft:trim",
+    "minecraft:potion_contents",
+    "minecraft:fireworks",
+    "minecraft:charged_projectiles",
+    "minecraft:container",
+];
 
 /// Component kinds, with their registry names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -109,10 +139,13 @@ pub enum CompKind {
     Lock,
     ContainerLoot,
     BlockState,
+    Trim,
+    /// Not in [`CompKind::ALL`]: each protocol has its own component for it.
+    Tooltip,
 }
 
 impl CompKind {
-    pub const ALL: [CompKind; 25] = [
+    pub const ALL: [CompKind; 26] = [
         CompKind::CustomName,
         CompKind::ItemName,
         CompKind::Lore,
@@ -138,6 +171,7 @@ impl CompKind {
         CompKind::Lock,
         CompKind::ContainerLoot,
         CompKind::BlockState,
+        CompKind::Trim,
     ];
 
     pub fn name(self) -> &'static str {
@@ -168,6 +202,8 @@ impl CompKind {
             CompKind::Lock => "minecraft:lock",
             CompKind::ContainerLoot => "minecraft:container_loot",
             CompKind::BlockState => "minecraft:block_state",
+            CompKind::Trim => "minecraft:trim",
+            CompKind::Tooltip => "minecraft:tooltip_display",
         }
     }
 }
@@ -201,6 +237,8 @@ impl Comp {
             Comp::Lock(_) => CompKind::Lock,
             Comp::ContainerLoot { .. } => CompKind::ContainerLoot,
             Comp::BlockState(_) => CompKind::BlockState,
+            Comp::Trim { .. } => CompKind::Trim,
+            Comp::Tooltip(_) => CompKind::Tooltip,
         }
     }
 }
@@ -379,6 +417,19 @@ impl ItemStack {
 
 // ---------------------------------------------------------------- protocol tables
 
+/// Ids of the components that hide tooltip lines.
+#[derive(Clone, Debug, Default)]
+struct TooltipIds {
+    /// `tooltip_display` (1.21.5+).
+    display: Option<i32>,
+    /// Tooltips wrap long lines unless told not to (26.4+).
+    splits: bool,
+    /// The [`DETAIL_COMPONENTS`] this protocol has.
+    details: Vec<(i32, &'static str)>,
+    /// `hide_tooltip`, `hide_additional_tooltip`, `attribute_modifiers` (1.20.5 to 1.21.4).
+    unit: [Option<i32>; 3],
+}
+
 /// Item and component ids of one client protocol.
 #[derive(Clone, Debug)]
 pub struct ItemProtocol {
@@ -393,8 +444,9 @@ pub struct ItemProtocol {
     korean_names: HashMap<String, String>,
     comp_ids: HashMap<CompKind, i32>,
     comp_back: HashMap<i32, CompKind>,
-    /// `minecraft:tooltip_display` id where tooltips wrap long lines by default (26.4+).
-    unsplit_tooltip: Option<i32>,
+    tooltip: TooltipIds,
+    trim_materials: HashMap<String, i32>,
+    trim_patterns: HashMap<String, i32>,
     enchantments: HashMap<String, i32>,
     potions: HashMap<String, i32>,
     banner_patterns: HashMap<String, i32>,
@@ -440,6 +492,31 @@ impl ItemProtocol {
                 comp_back.insert(id, k);
             }
         }
+        let comp = |name: &str| d.static_id("minecraft:data_component_type", name);
+        let tooltip = TooltipIds {
+            display: comp("minecraft:tooltip_display"),
+            splits: version >= ProtocolVersion::V778,
+            details: DETAIL_COMPONENTS
+                .iter()
+                .filter_map(|&n| comp(n).map(|id| (id, n)))
+                .collect(),
+            unit: [
+                comp("minecraft:hide_tooltip"),
+                comp("minecraft:hide_additional_tooltip"),
+                comp("minecraft:attribute_modifiers"),
+            ],
+        };
+        let synced = |registry: &str| {
+            d.synced(registry).map_or_else(HashMap::new, |r| {
+                r.entries
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (n, _))| (n.clone(), i as i32))
+                    .collect()
+            })
+        };
+        let (trim_materials, trim_patterns) =
+            (synced("minecraft:trim_material"), synced("minecraft:trim_pattern"));
         let enchantments = match d.synced("minecraft:enchantment") {
             Some(r) => r
                 .entries
@@ -467,9 +544,9 @@ impl ItemProtocol {
             korean_names: HashMap::new(),
             comp_ids,
             comp_back,
-            unsplit_tooltip: (version >= ProtocolVersion::V778)
-                .then(|| d.static_id("minecraft:data_component_type", "minecraft:tooltip_display"))
-                .flatten(),
+            tooltip,
+            trim_materials,
+            trim_patterns,
             enchantments,
             potions: d.static_ids.get("minecraft:potion").cloned().unwrap_or_default(),
             banner_patterns: match d.synced("minecraft:banner_pattern") {
@@ -552,14 +629,90 @@ impl ItemProtocol {
         })
     }
 
-    /// The `tooltip_display` component id for stacks with texts of ours: 26.4 wraps tooltip
-    /// lines unless told not to, which would break the layout of the lore.
-    fn unsplit_tooltip(&self, s: &ItemStack) -> Option<i32> {
-        self.unsplit_tooltip.filter(|_| {
-            s.comps
+    /// The tooltip rule of a stack on this protocol, and its `tooltip_display` id from 1.21.5 on.
+    /// 26.4 wraps tooltip lines unless told not to, which would break the layout of our lore.
+    fn tooltip_rule(&self, s: &ItemStack) -> Option<(i32, Option<TooltipHide>, bool)> {
+        let id = self.tooltip.display?;
+        let hide = match s.get(CompKind::Tooltip) {
+            Some(Comp::Tooltip(hide)) => Some(*hide),
+            _ => None,
+        };
+        let unsplit = self.tooltip.splits
+            && s.comps
                 .iter()
-                .any(|c| matches!(c, Comp::Lore(_) | Comp::CustomName(_) | Comp::ItemName(_)))
-        })
+                .any(|c| matches!(c, Comp::Lore(_) | Comp::CustomName(_) | Comp::ItemName(_)));
+        (unsplit || hide.is_some()).then_some((id, hide, unsplit))
+    }
+
+    /// Writes the components that carry the tooltip rule; returns how many.
+    fn encode_tooltip(&self, s: &ItemStack, entries: &mut Vec<u8>) -> i32 {
+        if let Some((id, hide, unsplit)) = self.tooltip_rule(s) {
+            entries.put_varint(id);
+            if self.tooltip.splits {
+                entries.put_bool(!unsplit);
+            }
+            entries.put_bool(hide == Some(TooltipHide::All));
+            let details: &[_] = match hide {
+                Some(TooltipHide::Details) => &self.tooltip.details,
+                _ => &[],
+            };
+            entries.put_varint(details.len() as i32);
+            for (id, _) in details {
+                entries.put_varint(*id);
+            }
+            return 1;
+        }
+        if self.tooltip.display.is_some() {
+            return 0;
+        }
+        let [all, additional, attributes] = self.tooltip.unit;
+        match s.get(CompKind::Tooltip) {
+            Some(Comp::Tooltip(TooltipHide::All)) => all.map_or(0, |id| {
+                entries.put_varint(id);
+                1
+            }),
+            Some(Comp::Tooltip(TooltipHide::Details)) => {
+                let mut n = 0;
+                if let Some(id) = additional {
+                    entries.put_varint(id);
+                    n += 1;
+                }
+                if let Some(id) = attributes {
+                    // No modifiers, not shown.
+                    entries.put_varint(id);
+                    entries.put_varint(0);
+                    entries.put_bool(false);
+                    n += 1;
+                }
+                n
+            }
+            _ => 0,
+        }
+    }
+
+    fn hash_tooltip(&self, s: &ItemStack) -> Option<(i32, i32)> {
+        let (id, hide, unsplit) = self.tooltip_rule(s)?;
+        let mut fields = Vec::new();
+        if unsplit {
+            fields.push((hash::string("split_lines"), hash::boolean(false)));
+        }
+        match hide {
+            Some(TooltipHide::All) => fields.push((hash::string("hide_tooltip"), hash::boolean(true))),
+            Some(TooltipHide::Details) => {
+                let names: Vec<u32> = self.tooltip.details.iter().map(|d| hash::string(d.1)).collect();
+                fields.push((hash::string("hidden_components"), hash::list(&names)));
+            }
+            None => {}
+        }
+        Some((id, hash::map(fields) as i32))
+    }
+
+    /// Protocol ids of a trim, when this client knows both parts.
+    fn trim_ids(&self, material: &str, pattern: &str) -> Option<(i32, i32)> {
+        Some((
+            *self.trim_materials.get(material)?,
+            *self.trim_patterns.get(pattern)?,
+        ))
     }
 
     /// Whether this client protocol has a stream codec for the component value.
@@ -567,6 +720,8 @@ impl ItemProtocol {
         match c {
             // 1.21.2 (V768) changed `lock` from a legacy string key to an item predicate compound.
             Comp::Lock(_) => self.version >= ProtocolVersion::V768,
+            // 1.20.5 to 1.21.1 have no `bolt` and `flow`.
+            Comp::Trim { material, pattern } => self.trim_ids(material, pattern).is_some(),
             _ => true,
         }
     }
@@ -661,7 +816,16 @@ impl ItemProtocol {
                         entries.put_bool(false);
                     }
                 }
-                Comp::Container(_) => {}
+                Comp::Container(_) | Comp::Tooltip(_) => {}
+                Comp::Trim { material, pattern } => {
+                    if let Some((material, pattern)) = self.trim_ids(material, pattern) {
+                        entries.put_varint(material + 1);
+                        entries.put_varint(pattern + 1);
+                    }
+                    if !modern {
+                        entries.put_bool(true);
+                    }
+                }
                 Comp::Fireworks(fireworks) => fireworks.encode(&mut entries),
                 Comp::FireworkExplosion(explosion) => explosion.encode(&mut entries),
                 // No explicit stream codec: vanilla falls back to Unit.CODEC as NBT.
@@ -753,12 +917,7 @@ impl ItemProtocol {
                 }
             }
         }
-        if let Some(id) = self.unsplit_tooltip(s) {
-            n += 1;
-            entries.put_varint(id);
-            // split_lines, hide_tooltip, no hidden components
-            entries.extend([0; 3]);
-        }
+        n += self.encode_tooltip(s, &mut entries);
         let mut out = Vec::with_capacity(entries.len() + 2);
         out.put_varint(n);
         out.put_varint(0);
@@ -795,7 +954,10 @@ impl ItemProtocol {
 
     fn matches_patch(&self, patch: &ClientPatch, s: &ItemStack) -> bool {
         match patch {
-            ClientPatch::None => s.comps.iter().all(|c| self.comp_id(c.kind()).is_none()),
+            ClientPatch::None => s
+                .comps
+                .iter()
+                .all(|c| self.comp_id(c.kind()).is_none() && !matches!(c, Comp::Tooltip(_))),
             ClientPatch::Nbt(t) => Tag::Compound(legacy_nbt(s, &self.item_names)) == *t,
             ClientPatch::Hashed { added, removed } => {
                 if !removed.is_empty() {
@@ -804,15 +966,13 @@ impl ItemProtocol {
                 let mut mine: Vec<(i32, i32)> = s
                     .comps
                     .iter()
+                    .filter(|c| self.can_encode(c))
                     .filter_map(|c| {
                         self.comp_id(c.kind())
                             .map(|id| (id, hash_comp(c, &self.item_names, self.version)))
                     })
                     .collect();
-                if let Some(id) = self.unsplit_tooltip(s) {
-                    let hash = hash::map(vec![(hash::string("split_lines"), hash::boolean(false))]);
-                    mine.push((id, hash as i32));
-                }
+                mine.extend(self.hash_tooltip(s));
                 let mut theirs = added.clone();
                 mine.sort_unstable();
                 theirs.sort_unstable();
@@ -997,6 +1157,21 @@ fn legacy_nbt(s: &ItemStack, names: &[String]) -> Compound {
                     .collect();
                 tag.insert("Charged", (!projectiles.is_empty()) as i8);
                 tag.insert("ChargedProjectiles", projectiles);
+            }
+            // An entry without an id glints and adds no line.
+            Comp::GlintOverride(true) if s.get(CompKind::Enchantments).is_none() => {
+                let mut l = List::new();
+                l.push(Tag::Compound(Compound::new()));
+                tag.insert("Enchantments", l);
+            }
+            Comp::Trim { material, pattern } => {
+                let mut trim = Compound::new();
+                trim.insert("material", material.as_str());
+                trim.insert("pattern", pattern.as_str());
+                tag.insert("Trim", trim);
+            }
+            Comp::Tooltip(_) => {
+                tag.insert("HideFlags", 255);
             }
             Comp::MaxDamage(_)
             | Comp::MaxStackSize(_)
@@ -1209,7 +1384,11 @@ fn hash_comp(c: &Comp, names: &[String], v: ProtocolVersion) -> i32 {
         Comp::DyedColor(rgb) => hash::int(*rgb),
         Comp::CustomData(c) => hash_nbt(&Tag::Compound(c.clone())),
         Comp::Potion(name) => hash::map(vec![(hash::string("potion"), hash::string(name))]),
-        Comp::Container(_) => hash::empty_map(),
+        Comp::Container(_) | Comp::Tooltip(_) => hash::empty_map(),
+        Comp::Trim { material, pattern } => hash::map(vec![
+            (hash::string("material"), hash::string(material)),
+            (hash::string("pattern"), hash::string(pattern)),
+        ]),
         Comp::Fireworks(fireworks) => fireworks.hash(),
         Comp::FireworkExplosion(explosion) => explosion.hash(),
         Comp::Bees(bees) => hash_nbt(&Tag::List(
@@ -1412,6 +1591,89 @@ mod tests {
                 },
             };
             assert!(protocol.matches(&client, &named), "{version:?}");
+        }
+    }
+
+    #[test]
+    fn hidden_tooltips_and_trims_encode_on_every_protocol() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let table = ItemTable::load(&data).unwrap();
+        let helmet = ItemStack::new(table.get("iron_helmet").unwrap(), 1);
+        let trim = Comp::Trim {
+            material: "minecraft:netherite".into(),
+            pattern: "minecraft:silence".into(),
+        };
+        for version in ProtocolVersion::ALL {
+            let vd = VersionData::load(&data, version.number()).unwrap();
+            let protocol = ItemProtocol::new(&table, &vd, version);
+            let id = |name: &str| {
+                vd.static_id("minecraft:data_component_type", name)
+                    .unwrap_or_else(|| panic!("{name} on {version:?}"))
+            };
+            let wire = |c: &[Comp]| {
+                let stack = c.iter().fold(helmet.clone(), |s, c| s.with(c.clone()));
+                let wire = protocol.encode(&stack).unwrap().data;
+                if version == ProtocolVersion::V765 {
+                    return Err(mc_proto::buf::Reader::new(&wire).nbt().unwrap().unwrap());
+                }
+                Ok(wire)
+            };
+            let details = wire(&[Comp::Tooltip(TooltipHide::Details), trim.clone()]);
+            let all = wire(&[Comp::Tooltip(TooltipHide::All)]);
+            let (details, all) = match (details, all) {
+                (Ok(d), Ok(a)) => (d, a),
+                (Err(d), Err(a)) => {
+                    let d = d.as_compound().unwrap();
+                    assert_eq!(d.get_i32("HideFlags"), Some(255));
+                    let trim = d.get("Trim").unwrap().as_compound().unwrap();
+                    assert_eq!(trim.get_str("pattern"), Some("minecraft:silence"));
+                    assert_eq!(a.as_compound().unwrap().get_i32("HideFlags"), Some(255));
+                    continue;
+                }
+                _ => unreachable!(),
+            };
+            let mut r = mc_proto::buf::Reader::new(&all);
+            assert_eq!((r.varint().unwrap(), r.varint().unwrap()), (1, 0));
+            if version < ProtocolVersion::V770 {
+                assert_eq!(r.varint().unwrap(), id("minecraft:hide_tooltip"));
+            } else {
+                assert_eq!(r.varint().unwrap(), id("minecraft:tooltip_display"));
+                if version >= ProtocolVersion::V778 {
+                    assert!(r.bool().unwrap(), "lines still wrap");
+                }
+                assert!(r.bool().unwrap());
+                assert_eq!(r.varint().unwrap(), 0);
+            }
+            r.finish().unwrap();
+
+            let mut r = mc_proto::buf::Reader::new(&details);
+            let modern = version >= ProtocolVersion::V770;
+            assert_eq!(r.varint().unwrap(), if modern { 2 } else { 3 });
+            assert_eq!(r.varint().unwrap(), 0);
+            assert_eq!(r.varint().unwrap(), id("minecraft:trim"));
+            for (registry, key) in [
+                ("minecraft:trim_material", "minecraft:netherite"),
+                ("minecraft:trim_pattern", "minecraft:silence"),
+            ] {
+                let at = vd.synced(registry).unwrap().index_of(key).unwrap();
+                assert_eq!(r.varint().unwrap(), at + 1, "{version:?}");
+            }
+            if modern {
+                assert_eq!(r.varint().unwrap(), id("minecraft:tooltip_display"));
+                if version >= ProtocolVersion::V778 {
+                    assert!(r.bool().unwrap());
+                }
+                assert!(!r.bool().unwrap());
+                let hidden: Vec<i32> = (0..r.varint().unwrap()).map(|_| r.varint().unwrap()).collect();
+                assert_eq!(hidden.len(), DETAIL_COMPONENTS.len());
+                assert!(hidden.contains(&id("minecraft:attribute_modifiers")));
+            } else {
+                assert!(r.bool().unwrap());
+                assert_eq!(r.varint().unwrap(), id("minecraft:hide_additional_tooltip"));
+                assert_eq!(r.varint().unwrap(), id("minecraft:attribute_modifiers"));
+                assert_eq!((r.varint().unwrap(), r.bool().unwrap()), (0, false));
+            }
+            r.finish().unwrap();
         }
     }
 
