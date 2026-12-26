@@ -374,9 +374,7 @@ fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
             } else {
                 Outcome::Out
             }),
-            TntMatchState::Playing | TntMatchState::Pregame | TntMatchState::Ending => {
-                (!inside).then(start)
-            }
+            TntMatchState::Playing | TntMatchState::Pregame | TntMatchState::Ending => (!inside).then(start),
             TntMatchState::Waiting | TntMatchState::Starting => (ev.to[1] < WAITING_VOID_Y).then(|| {
                 let w = &g.arena.waiting;
                 Outcome::Back([w.x, w.y, w.z], (w.yaw, w.pitch))
@@ -444,8 +442,8 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
 }
 
 fn send_stats(inst: &mut Instance, player: Uuid) {
-    let [games, wins, losses] =
-        ["games", "wins", "losses"].map(|s| Placeholder::Text(mg::stat(inst, player, "tntrun", s).to_string()));
+    let [games, wins, losses] = ["games", "wins", "losses"]
+        .map(|s| Placeholder::Text(mg::stat(inst, player, "tntrun", s).to_string()));
     if let Some(msg) = inst
         .resource::<TntRunGame>()
         .map(|g| g.msg("stats", &[("games", games), ("wins", wins), ("losses", losses)]))
@@ -656,7 +654,10 @@ fn wait_second(inst: &mut Instance) {
             return;
         };
         let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.alive.contains(u)).collect();
-        (g.arena.max_players - g.alive.len().min(g.arena.max_players), g.rotation.strays(&unseated))
+        (
+            g.arena.max_players - g.alive.len().min(g.arena.max_players),
+            g.rotation.strays(&unseated),
+        )
     };
     for u in unseated.into_iter().take(room) {
         admit(inst, u);
@@ -711,7 +712,10 @@ fn refresh_board(inst: &mut Instance, g: &mut TntRunGame, player: Uuid) {
     let num = |n: usize| Placeholder::Text(n.to_string());
     let seconds = || Placeholder::Text(g.timer.to_string());
     let mut lines = vec![
-        g.msg("board.header", &[("server", Placeholder::Text(inst.name().to_owned()))]),
+        g.msg(
+            "board.header",
+            &[("server", Placeholder::Text(inst.name().to_owned()))],
+        ),
         blank(),
         g.msg("board.map", &[("map", Placeholder::Text(g.arena.name.clone()))]),
     ];
@@ -929,7 +933,10 @@ fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
         let name = winner
             .and_then(|w| inst.player_name(w).map(Component::text))
             .unwrap_or_else(|| g.msg("game.nobody", &[]));
-        g.broadcast(inst, &g.msg("game.winner", &[("name", Placeholder::Component(name))]));
+        g.broadcast(
+            inst,
+            &g.msg("game.winner", &[("name", Placeholder::Component(name))]),
+        );
         for &u in &g.everyone {
             inst.set_game_mode_of(u, 2);
             inst.set_allow_flight(u, true);
@@ -1431,7 +1438,8 @@ mod tests {
     /// An instance on the real first arena with the platform hub, as the server boots it.
     fn hub_instance() -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
         let messages =
-            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap();
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
         let hub = meteus_hub::runtime::build(Arc::new(messages), ["tntrun"].into_iter());
         let mut services = meteus_sim::Services::default();
         services.insert(hub.clone());

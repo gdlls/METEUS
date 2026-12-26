@@ -301,7 +301,9 @@ pub fn init_default(inst: &mut Instance) {
             .filter(|(_, a)| a.group() == group)
             .map(|(id, _)| id.clone())
             .collect();
-        let first = ids.first().ok_or_else(|| format!("no bridge arenas for `{group}`"))?;
+        let first = ids
+            .first()
+            .ok_or_else(|| format!("no bridge arenas for `{group}`"))?;
         let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
         let mut g = BridgeGame::new(c, first, msgs)?;
         inst.use_map(&g.arena.world)?;
@@ -444,7 +446,10 @@ fn open_kits(inst: &mut Instance, player: Uuid) {
         .resource::<BridgeGame>()
         .filter(|g| choosing(g, player))
         .map(|g| {
-            let body = g.msg("menu.kits.body", &[("level", Placeholder::Text(level.to_string()))]);
+            let body = g.msg(
+                "menu.kits.body",
+                &[("level", Placeholder::Text(level.to_string()))],
+            );
             let mut buttons: Vec<Button> = g
                 .kit_order
                 .iter()
@@ -756,7 +761,7 @@ fn on_shoot_bow(inst: &mut Instance, ev: &mut hk::ShootBow) {
     let player = ev.player;
     enum Shot {
         Refused,
-        Wait(Component),
+        Wait(Box<Component>),
         Fired(i32),
     }
     let Some(shot) = inst.resource_mut::<BridgeGame>().map(|g| {
@@ -766,7 +771,9 @@ fn on_shoot_bow(inst: &mut Instance, ev: &mut hk::ShootBow) {
         let until = g.bow_cooldown_until_tick.get(&player).copied().unwrap_or(0);
         if tick < until {
             let seconds = (until - tick).div_ceil(20).to_string();
-            return Shot::Wait(g.msg("game.bow-cooldown", &[("seconds", Placeholder::Text(seconds))]));
+            return Shot::Wait(Box::new(
+                g.msg("game.bow-cooldown", &[("seconds", Placeholder::Text(seconds))]),
+            ));
         }
         let ticks = g.bow_cooldown_secs(player).max(0) * 20;
         g.bow_cooldown_until_tick.insert(player, tick + ticks as u64);
@@ -1007,10 +1014,7 @@ fn wait_second(inst: &mut Instance) {
         }
     });
     let Some((room, unseated)) = inst.resource_mut::<BridgeGame>().map(|g| {
-        let unseated: Vec<Uuid> = players
-            .into_iter()
-            .filter(|u| !g.everyone.contains(u))
-            .collect();
+        let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.everyone.contains(u)).collect();
         (
             g.arena.slots().saturating_sub(g.everyone.len()),
             g.rotation.strays(&unseated),
@@ -1177,7 +1181,10 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
                     ("max", text(g.arena.slots().to_string())),
                 ],
             ));
-            lines.push(g.msg("board.min-players", &[("n", text(g.arena.min_players.to_string()))]));
+            lines.push(g.msg(
+                "board.min-players",
+                &[("n", text(g.arena.min_players.to_string()))],
+            ));
             lines.push(blank());
             lines.push(g.msg("board.map", &[("map", text(g.arena.name.clone()))]));
             lines.push(mode);
@@ -1189,7 +1196,11 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
                 let done = g.points[i].clamp(0, g.arena.goal) as usize;
                 let left = (g.arena.goal.max(0) as usize).saturating_sub(done);
                 let dots = g.messages.parse(
-                    &format!("<green>{}</green><gray>{}</gray>", "●".repeat(done), "●".repeat(left)),
+                    &format!(
+                        "<green>{}</green><gray>{}</gray>",
+                        "●".repeat(done),
+                        "●".repeat(left)
+                    ),
                     &[],
                 );
                 let you = if members.contains(&player) {
@@ -1595,10 +1606,7 @@ fn record_match(inst: &Instance, g: &BridgeGame) {
     for (u, before) in before {
         let now = level(mg::stat(inst, u, "bridge", "xp"));
         if now > before {
-            let msg = g.msg(
-                "game.level-up",
-                &[("level", Placeholder::Text(now.to_string()))],
-            );
+            let msg = g.msg("game.level-up", &[("level", Placeholder::Text(now.to_string()))]);
             inst.send_message(u, &msg);
         }
     }
@@ -1886,7 +1894,8 @@ mod tests {
     /// The named instance as a server boots it: real maps, rotation and the platform hub.
     fn hub_instance(name: &str) -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
         let messages =
-            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap();
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
         let hub = meteus_hub::runtime::build(Arc::new(messages), [name].into_iter());
         let mut services = meteus_sim::Services::default();
         services.insert(hub.clone());
@@ -1980,9 +1989,15 @@ mod tests {
 
             let cage = game(&inst).cages[0].unwrap();
             let floor = inst.block(cage.center_block());
-            assert!(!inst.block_table().info(floor).is_air, "the cage stands on this map");
+            assert!(
+                !inst.block_table().info(floor).is_air,
+                "the cage stands on this map"
+            );
             run_until(&mut inst, 15 * 20 + 40, |g| g.state == BridgeMatchState::Playing);
-            assert_eq!((game(&inst).base_of(a), game(&inst).base_of(b)), (Some(1), Some(0)));
+            assert_eq!(
+                (game(&inst).base_of(a), game(&inst).base_of(b)),
+                (Some(1), Some(0))
+            );
             assert!(inst.block_table().info(inst.block(cage.center_block())).is_air);
 
             // A goal counts once, however many moves report the portal, and locks the cages again.
@@ -2034,7 +2049,11 @@ mod tests {
         for (u, n) in ids.iter().zip(["A", "B", "Watcher"]) {
             attach(&mut inst, *u, n);
         }
-        assert_eq!(inst.game_mode(ids[2]), Some(3), "the third player only watches a 1v1");
+        assert_eq!(
+            inst.game_mode(ids[2]),
+            Some(3),
+            "the third player only watches a 1v1"
+        );
         inst.resource_scope(|inst, g: &mut BridgeGame| g.start_now(inst));
         let hit = |inst: &mut Instance, attacker| {
             let mut ev = hk::EntityDamage {

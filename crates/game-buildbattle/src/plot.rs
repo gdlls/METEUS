@@ -170,8 +170,16 @@ impl Plot {
         }
         self.set_floor(inst, default_floor);
         inst.clear_entities_in_aabb(
-            [self.min_x as f64 - 1.0, self.min_y as f64, self.min_z as f64 - 1.0],
-            [self.max_x as f64 + 2.0, self.max_y as f64 + 1.0, self.max_z as f64 + 2.0],
+            [
+                self.min_x as f64 - 1.0,
+                self.min_y as f64,
+                self.min_z as f64 - 1.0,
+            ],
+            [
+                self.max_x as f64 + 2.0,
+                self.max_y as f64 + 1.0,
+                self.max_z as f64 + 2.0,
+            ],
         );
         if self.biome != DEFAULT_BIOME {
             self.set_biome(inst, DEFAULT_BIOME);

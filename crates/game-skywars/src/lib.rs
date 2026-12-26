@@ -329,7 +329,9 @@ pub fn init_default(inst: &mut Instance) {
             .filter(|(_, m)| m.mode() == mode)
             .map(|(id, _)| id.clone())
             .collect();
-        let first = ids.first().ok_or_else(|| format!("no skywars maps for `{mode}`"))?;
+        let first = ids
+            .first()
+            .ok_or_else(|| format!("no skywars maps for `{mode}`"))?;
         let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
         let mut g = SkyWarsGame::new(c, first, msgs)?;
         inst.use_map(first)?;
@@ -1136,10 +1138,7 @@ fn wait_second(inst: &mut Instance) {
         }
     });
     let Some((room, unseated)) = inst.resource_mut::<SkyWarsGame>().map(|g| {
-        let unseated: Vec<Uuid> = players
-            .into_iter()
-            .filter(|u| !g.everyone.contains(u))
-            .collect();
+        let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.everyone.contains(u)).collect();
         (
             g.map.slots().saturating_sub(g.everyone.len()),
             g.rotation.strays(&unseated),
@@ -1360,10 +1359,10 @@ fn start_match(inst: &mut Instance, g: &mut SkyWarsGame) {
         apply_modifier(inst, g, u, modifier);
     }
     let named = |kind: VoteKind| {
-        Placeholder::Component(res.get(&kind).map_or_else(
-            || Component::text("-"),
-            |option| option_name(g, kind, option),
-        ))
+        Placeholder::Component(
+            res.get(&kind)
+                .map_or_else(|| Component::text("-"), |option| option_name(g, kind, option)),
+        )
     };
     let results = VoteKind::ALL.map(|k| (k.key(), named(k)));
     g.broadcast(inst, &g.msg("game.votes", &results));
@@ -1730,11 +1729,7 @@ fn record_match(inst: &Instance, g: &SkyWarsGame) {
                             (if won { "wins" } else { "losses" }, CounterOp::Add, 1),
                             ("kills", CounterOp::Add, kills),
                             ("deaths", CounterOp::Add, i64::from(!g.alive.contains(&uuid))),
-                            (
-                                "xp",
-                                CounterOp::Add,
-                                kills * s.xp_for_kill + win * s.xp_for_win,
-                            ),
+                            ("xp", CounterOp::Add, kills * s.xp_for_kill + win * s.xp_for_win),
                         ],
                     }
                 })
@@ -2107,7 +2102,8 @@ mod tests {
     /// The named instance as a server boots it: real maps, rotation and the platform hub.
     fn hub_instance(name: &str) -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
         let messages =
-            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap();
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
         let hub = meteus_hub::runtime::build(Arc::new(messages), [name].into_iter());
         let mut services = meteus_sim::Services::default();
         services.insert(hub.clone());
@@ -2236,7 +2232,11 @@ mod tests {
             assert_eq!(game(&inst).vote_result[&VoteKind::Time], "noon");
             assert!(inst.block_table().info(inst.block(floor)).is_air);
             assert!(inst.menu_id(ids[0]).is_none(), "vote menus close at the start");
-            assert!(!inst.inventory(ids[0]).unwrap().items[36..40].iter().all(ItemStack::is_empty));
+            assert!(
+                !inst.inventory(ids[0]).unwrap().items[36..40]
+                    .iter()
+                    .all(ItemStack::is_empty)
+            );
 
             // PvP grace, then a hit that is worth the kill.
             let hit = |inst: &mut Instance, attacker, victim| {
@@ -2381,8 +2381,16 @@ mod tests {
         let mut votes = VoteBox::default();
         votes.cast(Uuid::from_u128(1), VoteKind::Health, "random");
         for seed in 0..50u64 {
-            let r = votes.resolve(&["a".into()], &HashMap::new(), seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-            assert!(VoteKind::Health.options().contains(&r[&VoteKind::Health].as_str()));
+            let r = votes.resolve(
+                &["a".into()],
+                &HashMap::new(),
+                seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+            );
+            assert!(
+                VoteKind::Health
+                    .options()
+                    .contains(&r[&VoteKind::Health].as_str())
+            );
             assert_eq!(r[&VoteKind::Kit], "a");
             assert_eq!(r[&VoteKind::Time], "noon");
         }

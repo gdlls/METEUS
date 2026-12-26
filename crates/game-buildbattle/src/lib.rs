@@ -203,7 +203,10 @@ impl BuildBattleGame {
     }
 
     fn theme_name(&self) -> String {
-        self.active_theme.as_ref().map(|t| t.ko.clone()).unwrap_or_default()
+        self.active_theme
+            .as_ref()
+            .map(|t| t.ko.clone())
+            .unwrap_or_default()
     }
 
     /// Where this player may build right now.
@@ -403,7 +406,13 @@ pub fn install(reg: &mut Registry) {
         }) else {
             return;
         };
-        if !mg::command_allowed(inst, ev.player, &ev.line, &allowed, &["bb", "buildbattle", "빌드배틀"]) {
+        if !mg::command_allowed(
+            inst,
+            ev.player,
+            &ev.line,
+            &allowed,
+            &["bb", "buildbattle", "빌드배틀"],
+        ) {
             ev.cancelled = true;
             inst.send_message(ev.player, &blocked);
         }
@@ -908,10 +917,7 @@ fn seat_strays(inst: &mut Instance) {
         .resource_mut::<BuildBattleGame>()
         .filter(|g| g.state == BbMatchState::Waiting && g.tick_accum == 0)
         .map(|g| {
-            let unseated: Vec<Uuid> = players
-                .into_iter()
-                .filter(|u| !g.everyone.contains(u))
-                .collect();
+            let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.everyone.contains(u)).collect();
             let room = g.arena.max_players.saturating_sub(g.everyone.len());
             let mut ready = g.rotation.strays(&unseated);
             ready.truncate(room);
@@ -1269,10 +1275,7 @@ fn classic_results(inst: &mut Instance, g: &mut BuildBattleGame) {
     ranked.sort_by_key(|&i| std::cmp::Reverse(g.plots[i].points));
     let points: Vec<i32> = ranked.iter().map(|&i| g.plots[i].points).collect();
     let place = places(&points);
-    g.broadcast(
-        inst,
-        &g.msg("results.header", &[("theme", text(g.theme_name()))]),
-    );
+    g.broadcast(inst, &g.msg("results.header", &[("theme", text(g.theme_name()))]));
     for (n, &i) in ranked.iter().enumerate().take(3) {
         let line = g.msg(
             "results.place",
@@ -1441,19 +1444,13 @@ fn choose_gtb_theme(inst: &mut Instance, g: &mut BuildBattleGame, difficulty: i3
     }
     let yours = g.msg(
         "gtb.your-theme-chat",
-        &[
-            ("theme", text(g.theme_name())),
-            ("points", text(difficulty)),
-        ],
+        &[("theme", text(g.theme_name())), ("points", text(difficulty))],
     );
     inst.send_message(builder, &yours);
     let start = g.msg("gtb.start-guessing", &[]);
     let round = g.msg(
         "gtb.round",
-        &[
-            ("round", text(g.round + 1)),
-            ("rounds", text(g.builders.len())),
-        ],
+        &[("round", text(g.round + 1)), ("rounds", text(g.builders.len()))],
     );
     for &u in &g.everyone {
         if u != builder {
@@ -1676,7 +1673,13 @@ fn show_skies(inst: &Instance, g: &mut BuildBattleGame) {
             let rain = want.1 == PlotWeather::Rain;
             let (event, level) = if rain { (1, 1.0) } else { (2, 0.0) };
             inst.send_packet_to(u, &GameEvent { event, param: 0.0 });
-            inst.send_packet_to(u, &GameEvent { event: 7, param: level });
+            inst.send_packet_to(
+                u,
+                &GameEvent {
+                    event: 7,
+                    param: level,
+                },
+            );
         }
         if want != have {
             g.skies.insert(u, want);
@@ -1701,10 +1704,7 @@ fn refresh_bar(inst: &mut Instance, g: &BuildBattleGame) {
             timed("bar.build", "theme", g.theme_name()),
             part(g.classic_timers().build),
         ),
-        BbMatchState::PlotVote => (
-            g.msg("bar.vote", &seconds),
-            part(g.classic_timers().plot_vote),
-        ),
+        BbMatchState::PlotVote => (g.msg("bar.vote", &seconds), part(g.classic_timers().plot_vote)),
         BbMatchState::GtbSelect | BbMatchState::GtbDelay => (g.msg("bar.gtb-select", &seconds), 1.0),
         BbMatchState::GtbBuild => (
             timed("bar.gtb-build", "name", builder_name(inst, g)),
@@ -2319,7 +2319,8 @@ mod tests {
     /// The named instance as a server boots it: real maps, rotation and the platform hub.
     fn hub_instance(name: &str) -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
         let messages =
-            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap();
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
         let hub = meteus_hub::runtime::build(Arc::new(messages), [name].into_iter());
         let mut services = meteus_sim::Services::default();
         services.insert(hub.clone());
@@ -2436,7 +2437,12 @@ mod tests {
             let chosen = game(&inst).theme_choices[0].clone();
             let plot = game(&inst).plots[game(&inst).plot_of[&a]].clone();
             let (x, y, z) = (plot.min_x + 2, plot.min_y, plot.min_z + 2);
-            assert!(!place(&mut inst, a, BlockPos::new(x, y + 1, z), "minecraft:stone"));
+            assert!(!place(
+                &mut inst,
+                a,
+                BlockPos::new(x, y + 1, z),
+                "minecraft:stone"
+            ));
             run_until(&mut inst, 30, |g| g.state == BbMatchState::Build);
             assert_eq!(game(&inst).active_theme.as_ref(), Some(&chosen));
 
@@ -2444,7 +2450,12 @@ mod tests {
             let was = inst.block(BlockPos::new(x, y + 1, z));
             assert!(inst.block_table().info(was).is_air, "an empty plot");
             assert!(place(&mut inst, a, BlockPos::new(x, y + 1, z), "minecraft:stone"));
-            assert!(!place(&mut inst, b, BlockPos::new(x, y + 2, z), "minecraft:stone"));
+            assert!(!place(
+                &mut inst,
+                b,
+                BlockPos::new(x, y + 2, z),
+                "minecraft:stone"
+            ));
             assert!(!place(&mut inst, a, BlockPos::new(x, y + 2, z), "minecraft:tnt"));
             hold(&mut inst, a, "minecraft:water_bucket");
             assert!(use_item(&mut inst, a));
@@ -2514,7 +2525,12 @@ mod tests {
             let late = Uuid::from_u128(310);
             attach(&mut inst, late, "Late");
             assert_eq!(inst.game_mode(late), Some(3));
-            assert!(!place(&mut inst, late, BlockPos::new(x, y + 3, z), "minecraft:stone"));
+            assert!(!place(
+                &mut inst,
+                late,
+                BlockPos::new(x, y + 3, z),
+                "minecraft:stone"
+            ));
 
             run_until(&mut inst, 490, |g| g.state == BbMatchState::PlotVote);
             // Alpha's build gets 5, Beta's one either 1 or, without a vote, 3.
@@ -2566,7 +2582,9 @@ mod tests {
             }
             let watcher = Uuid::from_u128(410);
             for turn in 0..3usize {
-                run_until(&mut inst, 70, |g| g.state == BbMatchState::GtbSelect && g.round == turn);
+                run_until(&mut inst, 70, |g| {
+                    g.state == BbMatchState::GtbSelect && g.round == turn
+                });
                 if turn == 0 {
                     attach(&mut inst, watcher, "Watcher");
                 }
@@ -2613,8 +2631,13 @@ mod tests {
                 for u in [a, b, c] {
                     assert_eq!(hub.stat_counter(u, "buildbattle", "games"), round);
                 }
-                assert_eq!(hub.stat_counter(c, "buildbattle", "wins"), 0, "who left cannot win");
-                let wins = hub.stat_counter(a, "buildbattle", "wins") + hub.stat_counter(b, "buildbattle", "wins");
+                assert_eq!(
+                    hub.stat_counter(c, "buildbattle", "wins"),
+                    0,
+                    "who left cannot win"
+                );
+                let wins =
+                    hub.stat_counter(a, "buildbattle", "wins") + hub.stat_counter(b, "buildbattle", "wins");
                 assert!(wins >= round);
                 assert_eq!(hub.stat_counter(watcher, "buildbattle", "games"), 0);
             }
@@ -2663,9 +2686,7 @@ mod tests {
         let c = BbContent::load_dir(&dir).unwrap();
         for a in c.arenas.values() {
             let world = sim_ctx().maps.template(&a.world).unwrap().instantiate();
-            let empty = |x: i32, y: i32, z: i32| {
-                sim_ctx().maps.blocks.info(world.block(x, y, z)).is_air
-            };
+            let empty = |x: i32, y: i32, z: i32| sim_ctx().maps.blocks.info(world.block(x, y, z)).is_air;
             for (i, corners) in a.plots.iter().enumerate() {
                 let p = Plot::from_corners(i, corners, "OAK_LOG");
                 let (x, z) = ((p.min_x + p.max_x) / 2, (p.min_z + p.max_z) / 2);
@@ -2689,7 +2710,11 @@ mod tests {
         g.theme_choices = g.themes.classic[..3].to_vec();
         g.theme_votes = HashMap::from([(Uuid::from_u128(1), 1), (Uuid::from_u128(2), 2)]);
         for _ in 0..20 {
-            assert_ne!(resolve_theme_vote(&g), g.theme_choices[0], "a tie is between the leaders");
+            assert_ne!(
+                resolve_theme_vote(&g),
+                g.theme_choices[0],
+                "a tie is between the leaders"
+            );
         }
     }
 }

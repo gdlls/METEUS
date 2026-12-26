@@ -126,7 +126,8 @@ fn open_list(
     let total = entries.len();
     let page = page.min(total.saturating_sub(1) / PAGE);
     let mut buttons: Vec<Button> = entries.into_iter().skip(page * PAGE).take(PAGE).collect();
-    let turn = |arrow: &str, to: usize| Button::new("arrow", Component::text(arrow), format!("opt:{list}:{to}"));
+    let turn =
+        |arrow: &str, to: usize| Button::new("arrow", Component::text(arrow), format!("opt:{list}:{to}"));
     if page > 0 {
         buttons.push(turn("◀", page - 1));
     }
@@ -208,7 +209,12 @@ fn open_page(inst: &mut Instance, player: Uuid, list: &str, page: usize) {
 
 fn head_page(inst: &mut Instance, player: Uuid, menu: usize) {
     scoped(inst, |inst, g| {
-        let Some(m) = g.options.heads.get(menu).filter(|_| g.option_plot(player).is_some()) else {
+        let Some(m) = g
+            .options
+            .heads
+            .get(menu)
+            .filter(|_| g.option_plot(player).is_some())
+        else {
             return;
         };
         let entries = m
@@ -355,10 +361,7 @@ fn particle_type(name: &str) -> String {
 
 /// A player head with a texture of its own.
 fn head_item(inst: &Instance, name: &str, texture: &str) -> ItemStack {
-    let id = inst
-        .item_table()
-        .get("minecraft:player_head")
-        .unwrap_or_default();
+    let id = inst.item_table().get("minecraft:player_head").unwrap_or_default();
     ItemStack::new(id, 1)
         .with(Comp::ItemName(Component::text(name).italic(false)))
         .with(Comp::Profile(Box::new(GameProfile {
