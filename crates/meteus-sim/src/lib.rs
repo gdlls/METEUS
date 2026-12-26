@@ -160,10 +160,20 @@ pub enum Control {
 
 /// Messages into an instance.
 pub enum InMsg {
-    Packet { player: Uuid, body: Vec<u8> },
+    Packet {
+        player: Uuid,
+        body: Vec<u8>,
+    },
     Attach(Box<PlayerCarry>),
-    Detach { player: Uuid, ticket: u64 },
-    Disconnected { player: Uuid },
+    Detach {
+        player: Uuid,
+        ticket: u64,
+    },
+    Disconnected {
+        player: Uuid,
+    },
+    /// Dropped once everything queued before it has been handled.
+    Barrier(tokio::sync::mpsc::UnboundedSender<SessionTx>),
 }
 
 /// An instance's inbox plus its scheduler handle (to wake it).
@@ -344,12 +354,13 @@ impl Sim {
     pub fn join(&self, mut session: Session, perms: u64) {
         let route = Arc::new(Route::default());
         let uuid = session.profile.id;
+        let entity_id = self.globals.allocate_entity_ids(1);
         let carry = PlayerCarry {
             profile: session.profile.clone(),
             version: session.version,
             client_info: session.client_info.clone(),
             tx: session.tx.clone(),
-            entity_id: self.globals.allocate_entity_ids(1),
+            entity_id,
             joined: false,
             world_generation: 0,
             perms,
@@ -388,13 +399,36 @@ impl Sim {
                     }
                 }
             }
-            let _ = hub.send(hub::HubMsg::Disconnected { player: uuid });
+            let _ = hub.send(hub::HubMsg::Disconnected {
+                player: uuid,
+                entity_id,
+            });
         });
     }
 
     /// Players currently known to the hub.
     pub fn online(&self) -> usize {
         self.stats.online.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Kicks every player with `reason` and runs their leave handling. Returns when all
+    /// instances have handled it and the kick messages are sent, or after `within` (an instance
+    /// that hangs, a peer that does not read): true if nothing was left.
+    pub async fn disconnect_all(&self, reason: mc_nbt::Tag, within: std::time::Duration) -> bool {
+        let (done, mut kicked) = tokio::sync::mpsc::unbounded_channel();
+        let _ = self.hub.send(hub::HubMsg::DisconnectAll { reason, done });
+        tokio::time::timeout(within, async {
+            let mut open = Vec::new();
+            // Ends when the hub and every instance have dropped their senders.
+            while let Some(tx) = kicked.recv().await {
+                open.push(tx);
+            }
+            while open.iter().any(|tx| !tx.is_closed()) {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .is_ok()
     }
 
     pub fn hub_stats(&self) -> &hub::HubStats {

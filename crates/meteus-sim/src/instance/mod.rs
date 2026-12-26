@@ -4107,7 +4107,10 @@ impl Instance {
         for u in timed_out {
             if let Some(p) = self.remove(u, LeaveReason::Disconnect) {
                 p.carry.tx.close_with(&PlayDisconnect(text("Timed out")));
-                let _ = self.hub.send(HubMsg::Disconnected { player: u });
+                let _ = self.hub.send(HubMsg::Disconnected {
+                    player: u,
+                    entity_id: p.carry.entity_id,
+                });
             }
         }
     }
@@ -4140,6 +4143,7 @@ impl Runnable for Instance {
                         tracing::info!("{} left {}", p.carry.profile.name, self.name);
                     }
                 }
+                InMsg::Barrier(done) => drop(done),
             }
         }
         if touched {
