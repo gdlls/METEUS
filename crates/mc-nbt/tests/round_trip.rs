@@ -149,3 +149,88 @@ fn rejects_non_empty_list_of_end_and_handles_large_compound_duplicates() {
     assert_eq!(c.len(), 100);
     assert_eq!(c.get_i32("k5"), Some(999));
 }
+
+/// Small tags cost far more memory than their encoding, so the network limit counts them like
+/// vanilla `NbtAccounter` instead of counting input bytes.
+#[test]
+fn network_quota_counts_heap_size_like_vanilla() {
+    // A list of `n` empty compounds: 36 + n * (4 + 48).
+    let list = |n: i32| {
+        let mut b = vec![9u8, 10];
+        b.extend_from_slice(&n.to_be_bytes());
+        b.resize(b.len() + n as usize, 0);
+        b
+    };
+    let max = (Limits::NETWORK.max_bytes as i32 - 36) / 52;
+    assert!(read_unnamed(&list(max), Limits::NETWORK).is_ok());
+    assert_eq!(
+        read_unnamed(&list(max + 1), Limits::NETWORK).unwrap_err(),
+        NbtError::TooBig
+    );
+    assert!(read_unnamed(&list(max + 1), Limits::DISK).is_ok());
+
+    // Strings count two bytes per UTF-16 unit: 36 + 2 * len.
+    let exact = |max_bytes| Limits {
+        max_bytes,
+        max_depth: 512,
+    };
+    for (s, units) in [("abcd", 4), ("\u{d55c}\u{ae00}", 2), ("\u{1F600}", 2)] {
+        let mut out = Vec::new();
+        write_unnamed(Some(&Tag::String(s.into())), &mut out);
+        assert!(read_unnamed(&out, exact(36 + 2 * units)).is_ok(), "{s}");
+        assert!(read_unnamed(&out, exact(35 + 2 * units)).is_err(), "{s}");
+    }
+
+    // {a: 1b}: 48 + (28 + 2) + 9 + 36.
+    let mut c = Compound::new();
+    c.insert("a", 1i8);
+    let mut out = Vec::new();
+    write_unnamed(Some(&Tag::Compound(c)), &mut out);
+    assert!(read_unnamed(&out, exact(123)).is_ok());
+    assert!(read_unnamed(&out, exact(122)).is_err());
+}
+
+/// Random and mutated input never panics, and what decodes also re-encodes to the same value.
+#[test]
+fn random_and_mutated_input_never_panics() {
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut valid = Vec::new();
+    write_unnamed(Some(&sample()), &mut valid);
+    for round in 0..40_000 {
+        let bytes: Vec<u8> = if round % 2 == 0 {
+            // Mostly small values: they are valid tag types and short lengths.
+            (0..next() % 80)
+                .map(|_| {
+                    if next() % 4 == 0 {
+                        next() as u8
+                    } else {
+                        (next() % 13) as u8
+                    }
+                })
+                .collect()
+        } else {
+            let mut b = valid.clone();
+            for _ in 0..1 + next() % 4 {
+                let at = next() as usize % b.len();
+                b[at] = next() as u8;
+            }
+            b.truncate(1 + next() as usize % b.len());
+            b
+        };
+        if let Ok((Some(tag), used)) = read_unnamed(&bytes, Limits::NETWORK) {
+            assert!(used <= bytes.len());
+            let mut again = Vec::new();
+            write_unnamed(Some(&tag), &mut again);
+            let (back, _) = read_unnamed(&again, Limits::DISK).unwrap();
+            let mut third = Vec::new();
+            write_unnamed(back.as_ref(), &mut third);
+            assert_eq!(again, third);
+        }
+    }
+}

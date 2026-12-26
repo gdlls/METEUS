@@ -96,7 +96,7 @@ impl Packet for ConfigCustomPayloadIn {
         Ok(())
     }
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self(CustomPayload::read_body(r)?))
+        Ok(Self(CustomPayload::read_body(r, CustomPayload::MAX_SERVERBOUND)?))
     }
 }
 
@@ -110,7 +110,7 @@ impl Packet for ConfigCustomPayloadOut {
         Ok(())
     }
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self(CustomPayload::read_body(r)?))
+        Ok(Self(CustomPayload::read_body(r, CustomPayload::MAX_CLIENTBOUND)?))
     }
 }
 
@@ -223,7 +223,7 @@ impl Packet for RegistryCodec {
         Ok(())
     }
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self(r.nbt()?.ok_or_else(|| {
+        Ok(Self(r.nbt_trusted()?.ok_or_else(|| {
             ProtoError::Invalid("empty registry codec".into())
         })?))
     }

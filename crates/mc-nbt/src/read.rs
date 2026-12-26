@@ -5,7 +5,9 @@ use std::fmt;
 /// Bounds applied while reading, like vanilla `NbtAccounter`.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
-    /// Maximum input bytes the tag may occupy.
+    /// Maximum size of the tag as vanilla `NbtAccounter` counts it: roughly the Java heap it
+    /// would take, which is never less than the bytes it occupies on the wire. Small tags cost
+    /// far more than their encoding (an empty compound is 1 byte in a list but counts 52).
     pub max_bytes: usize,
     /// Maximum nesting depth of lists/compounds (vanilla: 512).
     pub max_depth: usize,
@@ -87,6 +89,8 @@ struct Reader<'a> {
     buf: &'a [u8],
     pos: usize,
     limits: Limits,
+    /// `NbtAccounter.usage`.
+    used: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -96,6 +100,7 @@ impl<'a> Reader<'a> {
             buf: &buf[..end],
             pos: 0,
             limits,
+            used: 0,
         }
     }
 
@@ -111,6 +116,15 @@ impl<'a> Reader<'a> {
         let s = &self.buf[self.pos..end];
         self.pos = end;
         Ok(s)
+    }
+
+    /// `NbtAccounter.accountBytes`.
+    fn account(&mut self, n: usize) -> Result<(), NbtError> {
+        self.used = self.used.saturating_add(n);
+        if self.used > self.limits.max_bytes {
+            return Err(NbtError::TooBig);
+        }
+        Ok(())
     }
 
     fn remaining(&self) -> usize {
@@ -138,8 +152,19 @@ impl<'a> Reader<'a> {
     }
 
     fn string(&mut self) -> Result<String, NbtError> {
+        Ok(self.sized_string()?.0)
+    }
+
+    /// A string and its length in UTF-16 units (what `String.length()` accounts for).
+    fn sized_string(&mut self) -> Result<(String, usize), NbtError> {
         let len = self.u16()? as usize;
-        Ok(mutf8::decode(self.take(len)?))
+        let s = mutf8::decode(self.take(len)?);
+        let units = if s.len() == len && s.is_ascii() {
+            len
+        } else {
+            s.encode_utf16().count()
+        };
+        Ok((s, units))
     }
 
     /// Reads an array length and checks it fits in the remaining input.
@@ -156,6 +181,17 @@ impl<'a> Reader<'a> {
     }
 
     fn payload(&mut self, ty: TagType, depth: usize) -> Result<Tag, NbtError> {
+        // Fixed cost of each tag (`SELF_SIZE_IN_BYTES` of the vanilla classes).
+        self.account(match ty {
+            TagType::End => 0,
+            TagType::Byte => 9,
+            TagType::Short => 10,
+            TagType::Int | TagType::Float => 12,
+            TagType::Long | TagType::Double => 16,
+            TagType::ByteArray | TagType::IntArray | TagType::LongArray => 24,
+            TagType::String | TagType::List => 36,
+            TagType::Compound => 48,
+        })?;
         Ok(match ty {
             TagType::End => return Err(NbtError::BadTagType(0)),
             TagType::Byte => Tag::Byte(self.u8()? as i8),
@@ -166,11 +202,17 @@ impl<'a> Reader<'a> {
             TagType::Double => Tag::Double(f64::from_bits(self.i64()? as u64)),
             TagType::ByteArray => {
                 let n = self.len(1)?;
+                self.account(n)?;
                 Tag::ByteArray(self.take(n)?.iter().map(|&b| b as i8).collect())
             }
-            TagType::String => Tag::String(self.string()?),
+            TagType::String => {
+                let (s, units) = self.sized_string()?;
+                self.account(2 * units)?;
+                Tag::String(s)
+            }
             TagType::IntArray => {
                 let n = self.len(4)?;
+                self.account(n * 4)?;
                 let raw = self.take(n * 4)?;
                 Tag::IntArray(
                     raw.chunks_exact(4)
@@ -180,6 +222,7 @@ impl<'a> Reader<'a> {
             }
             TagType::LongArray => {
                 let n = self.len(8)?;
+                self.account(n * 8)?;
                 let raw = self.take(n * 8)?;
                 Tag::LongArray(
                     raw.chunks_exact(8)
@@ -202,7 +245,10 @@ impl<'a> Reader<'a> {
                     }
                     return Ok(Tag::List(List::new()));
                 }
-                let mut items = Vec::with_capacity(n.min(4096));
+                self.account(n * 4)?;
+                // A nested list may claim everything that is left at every depth, so the
+                // reservation stays small; longer lists grow as elements really arrive.
+                let mut items = Vec::with_capacity(n.min(64));
                 for _ in 0..n {
                     items.push(self.payload(elem, depth + 1)?);
                 }
@@ -220,8 +266,10 @@ impl<'a> Reader<'a> {
                         break;
                     }
                     let t = TagType::from_id(id).ok_or(NbtError::BadTagType(id))?;
-                    let key = self.string()?;
+                    let (key, units) = self.sized_string()?;
+                    self.account(28 + 2 * units)?;
                     let v = self.payload(t, depth + 1)?;
+                    let before = c.len();
                     if let Some(idx) = &mut index {
                         if let Some(&pos) = idx.get(&key) {
                             c.set_at(pos, v);
@@ -239,6 +287,9 @@ impl<'a> Reader<'a> {
                             }
                             index = Some(map);
                         }
+                    }
+                    if c.len() > before {
+                        self.account(36)?;
                     }
                 }
                 Tag::Compound(c)
