@@ -82,6 +82,8 @@ pub struct Experience {
 pub mod perms {
     /// Development commands (`/give`, `/server`): granted to everyone in offline dev mode.
     pub const DEV: u64 = 1 << 63;
+    /// Shows the network owner's commands; their handlers check the rank themselves.
+    pub const OWNER: u64 = 1 << 62;
 }
 
 /// What the hub keeps of every player so it can rebuild them after their instance crashed

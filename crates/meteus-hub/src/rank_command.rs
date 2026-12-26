@@ -9,8 +9,9 @@ use crate::runtime::{SharedHub, now_ms};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use meteus_sim::commands::{Parser, ROOT};
-use meteus_sim::hooks::{CommandFn, Registry};
+use meteus_sim::hooks::{CommandFn, Priority, Registry};
 use meteus_sim::instance::Instance;
+use meteus_sim::perms::OWNER;
 use platform_db::profiles::{KnownPlayer, find_player_by_name};
 use platform_db::ranks::{Rank, RankGrant, highest_active};
 use std::sync::Arc;
@@ -236,7 +237,21 @@ pub(crate) fn apply_change(inst: &mut Instance, p: Uuid, old: Rank, new: Rank) {
     if let Some(refresh) = inst.resource::<RankRefresh>().map(|r| r.0) {
         refresh(inst, p, new);
     }
+    show_command(inst, p, new);
     crate::cosmetics::refresh_player(inst, p);
+}
+
+/// Only the owner's client knows the command (`canUse`).
+fn show_command(inst: &mut Instance, p: Uuid, rank: Rank) {
+    let old = inst.perms(p);
+    let new = if rank == Rank::Owner {
+        old | OWNER
+    } else {
+        old & !OWNER
+    };
+    if new != old {
+        inst.set_perms(p, new);
+    }
 }
 
 fn suggest(inst: &Instance, p: Uuid, typed: &str) -> (usize, Vec<String>) {
@@ -263,6 +278,12 @@ fn suggest(inst: &Instance, p: Uuid, typed: &str) -> (usize, Vec<String>) {
 }
 
 pub(crate) fn install(r: &mut Registry) {
+    r.hooks.join.add(Priority::Low, false, |inst, ev| {
+        if let Some(shared) = inst.service::<SharedHub>() {
+            let rank = shared.lock().rank(ev.player);
+            show_command(inst, ev.player, rank);
+        }
+    });
     let handler = CommandFn(|inst, p, args| {
         if let Some(shared) = inst.service::<SharedHub>() {
             run(&shared, &RankActor::Player(p), args.str("args"));
@@ -270,6 +291,7 @@ pub(crate) fn install(r: &mut Registry) {
     });
     for label in LABELS {
         let root = r.commands.literal(ROOT, label);
+        r.commands.requires(root, OWNER);
         r.commands.executes(root, handler);
         let args = r.commands.argument(root, "args", Parser::Greedy);
         r.commands.executes(args, handler);

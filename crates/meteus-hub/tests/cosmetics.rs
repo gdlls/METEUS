@@ -544,6 +544,9 @@ fn setrank_belongs_to_the_owner_and_the_console() {
         h.profile_mut(admin.id).unwrap().ranks = vec![grant(Rank::Admin, None), grant(Rank::Owner, Some(1))];
     }
     let rank = |w: &World, p: Uuid| w.hub.lock().rank(p);
+    let owner_only = meteus_sim::perms::OWNER;
+    // As their join would have done it.
+    w.inst.set_perms(boss.id, owner_only);
 
     for command in [
         "setrank Player2 owner",
@@ -558,7 +561,17 @@ fn setrank_belongs_to_the_owner_and_the_console() {
         (rank(&w, admin.id), rank(&w, target.id)),
         (Rank::Admin, Rank::Default)
     );
+    assert!(
+        admin.chat().contains("command.unknown"),
+        "the command does not exist for others"
+    );
+    // Even with the command unlocked the live rank decides.
+    w.inst.set_perms(admin.id, owner_only);
+    w.inst.execute_command(admin.id, "setrank Player2 owner");
+    w.ticks(1);
+    assert_eq!(rank(&w, admin.id), Rank::Admin);
     assert!(admin.chat().contains("권한이 없습니다"));
+    w.inst.set_perms(admin.id, 0);
     // The API refuses as well, whoever calls it.
     let by_admin = RankActor::Player(admin.id);
     let refused = w
@@ -600,6 +613,12 @@ fn setrank_belongs_to_the_owner_and_the_console() {
     let (actor, lines) = console();
     rank_command::run(&w.hub, &actor, "Player2 owner");
     assert_eq!(rank(&w, admin.id), Rank::Owner);
+    w.ticks(1);
+    assert_eq!(
+        w.inst.perms(admin.id),
+        owner_only,
+        "a new owner gets the command at once"
+    );
     assert!(lines.lock()[0].contains("Player2"));
     rank_command::run(&w.hub, &actor, "Player2 owner");
     assert!(lines.lock()[1].contains("이미"));

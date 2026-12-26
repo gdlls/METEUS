@@ -743,6 +743,10 @@ impl Instance {
         }
     }
 
+    pub fn perms(&self, u: Uuid) -> u64 {
+        self.index(u).map_or(0, |i| self.players[i].carry.perms)
+    }
+
     pub fn set_perms(&mut self, u: Uuid, perms: u64) {
         if let Some(i) = self.index(u) {
             self.players[i].carry.perms = perms;
