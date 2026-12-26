@@ -1,11 +1,22 @@
 //! Anticheat check state and GrimAC threshold evaluators.
 
 use crate::config::{AlertRule, GuardConfig, GuardMode};
-use crate::predict::{self, PlayerPredictState};
+use crate::lag::{Lag, Track};
+use crate::predict::{self, PlayerPredictState, Scratch};
+use crate::scene::{cell, hull};
 use meteus_sim::guard::{AttackContext, GuardAlert, MoveContext, Verdict};
 use meteus_sim::physics;
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use uuid::Uuid;
+
+const TICK_NS: i64 = 50_000_000;
+/// Alerts kept until someone drains them.
+const MAX_ALERTS: usize = 256;
+/// A client that moves but leaves this many tick pings (10 s) unanswered gets no more
+/// allowance for them.
+const MAX_UNANSWERED: u64 = 200;
+/// How late the first packets may be: a client that froze while joining runs 10 ticks at once.
+const TIMER_START_NS: i64 = 700_000_000;
 
 #[derive(Clone, Debug, Default)]
 pub struct CheckTracker {
@@ -59,12 +70,40 @@ pub struct PlayerCheckState {
     pub negative_timer: CheckTracker,
     pub reach: CheckTracker,
     pub bad_packets: CheckTracker,
+    pub ground: CheckTracker,
     pub brand: CheckTracker,
     pub brand_reported: Option<String>,
     pub timer_balance_ns: i64,
     pub last_move_ns: Option<u64>,
-    pub packet_timestamps: VecDeque<u64>,
     pub last_now_ns: u64,
+    /// The client's clock if it started as late as possible: 50 ms per move, never behind
+    /// `known_clock_ns`.
+    client_clock_ns: Option<i64>,
+    /// Send times of answered pings, as in Grim: the clock only counts once a move and
+    /// another reply followed, so a client catching up after a freeze is not blamed.
+    known_clock_ns: i64,
+    last_clock_ns: i64,
+    moved_since_reply: bool,
+    /// Moves in the running second.
+    second: (u64, usize),
+    /// The last packet reported (almost) no movement: more may have gone unreported.
+    still: bool,
+    /// Eye heights of the last moves; the pose follows the sneak key with a delay.
+    eye_heights: [f64; 2],
+    /// No reply counts until the first teleport of this instance is confirmed: pings of the
+    /// previous instance may still be answered.
+    pub entering: bool,
+}
+
+impl PlayerCheckState {
+    /// The client answered a ping that was sent at `sent_ns`.
+    pub fn reply(&mut self, sent_ns: u64) {
+        if self.moved_since_reply {
+            self.known_clock_ns = self.last_clock_ns;
+            self.last_clock_ns = sent_ns as i64;
+            self.moved_since_reply = false;
+        }
+    }
 }
 
 fn push_alert(
@@ -76,6 +115,9 @@ fn push_alert(
     setback: bool,
     cancelled: bool,
 ) {
+    if alerts.len() >= MAX_ALERTS {
+        return;
+    }
     alerts.push(GuardAlert {
         player,
         check: check.to_owned(),
@@ -93,11 +135,32 @@ fn is_valid_coords(pos: [f64; 3], yaw: f32, pitch: f32) -> bool {
         && pitch.abs() <= 90.001
 }
 
+/// How many players this client may be colliding with, wherever it currently sees them:
+/// between any two positions of theirs in a row, teleports included.
+fn players_around(tracks: &HashMap<Uuid, Track>, ctx: &MoveContext<'_>, confirmed: u64) -> usize {
+    let own = physics::inflate(physics::entity_box(ctx.from, 0.6, ctx.height), 0.4, 0.4, 0.4);
+    tracks
+        .iter()
+        .filter(|(id, track)| {
+            let mut last = None;
+            **id != ctx.player
+                && track.seen_since(confirmed).any(|(pos, height)| {
+                    let b = physics::entity_box(pos, 0.6, height);
+                    let from = last.replace(b).unwrap_or(b);
+                    physics::intersects(&own, &hull(&from, &b))
+                })
+        })
+        .count()
+}
+
 /// Evaluates all movement checks (`BadPackets`, `TimerA`, `NegativeTimer`, `Phase`,
-/// `Knockback`, `NoSlow`, `Simulation`) for a single client move packet.
+/// `Knockback`, `NoSlow`, `GroundSpoof`, `Simulation`) for a single client move packet.
 pub fn check_movement(
     cfg: &GuardConfig,
     st: &mut PlayerCheckState,
+    lag: &Lag,
+    tracks: &HashMap<Uuid, Track>,
+    scratch: &mut Scratch,
     ctx: &MoveContext<'_>,
     alerts: &mut Vec<GuardAlert>,
 ) -> Verdict {
@@ -129,16 +192,20 @@ pub fn check_movement(
         };
     }
 
-    // Track sliding 1s packet rate (only when timestamps are advancing cleanly)
-    st.packet_timestamps.push_back(ctx.now_nanos);
-    while let Some(&front) = st.packet_timestamps.front() {
-        if ctx.now_nanos.saturating_sub(front) > 1_000_000_000 {
-            st.packet_timestamps.pop_front();
-        } else {
-            break;
-        }
+    // The client repeats a teleport's position right after confirming it; that packet is not
+    // one of its ticks.
+    if st.predict.echo.take().is_some_and(|p| p == ctx.to) {
+        st.last_move_ns = None;
+        st.still = true;
+        return Verdict::Accept;
     }
-    if st.packet_timestamps.len() > cfg.max_packets_per_sec
+
+    // Moves per second.
+    if ctx.now_nanos.saturating_sub(st.second.0) >= 1_000_000_000 {
+        st.second = (ctx.now_nanos, 0);
+    }
+    st.second.1 += 1;
+    if st.second.1 > cfg.max_packets_per_sec
         && let Some(vl) = st
             .bad_packets
             .flag(ctx.now_nanos, cfg.vl_decay_nanos, 1.0, cfg.badpackets_alert)
@@ -148,38 +215,70 @@ pub fn check_movement(
             ctx.player,
             "BadPackets",
             vl,
-            format!("pps={} > {}", st.packet_timestamps.len(), cfg.max_packets_per_sec),
+            format!("pps={} > {}", st.second.1, cfg.max_packets_per_sec),
             false,
             false,
         );
     }
 
-    // 2. TimerA / NegativeTimer (50ms expected cadence, +120ms / -1200ms drift bounds)
+    // Moves arrive but the replies stopped.
+    if lag.sent > st.predict.confirmed_tick + MAX_UNANSWERED {
+        let tick = lag.sent - MAX_UNANSWERED;
+        predict::confirm_tick(&mut st.predict, tick);
+        if let Some(sent) = lag.sent_at(tick) {
+            st.reply(sent);
+        }
+        if let Some(vl) = st
+            .bad_packets
+            .flag(ctx.now_nanos, cfg.vl_decay_nanos, 1.0, cfg.badpackets_alert)
+        {
+            push_alert(
+                alerts,
+                ctx.player,
+                "BadPackets",
+                vl,
+                "transactions not answered".to_owned(),
+                false,
+                false,
+            );
+        }
+    }
+
+    // 2. TimerA: 50 ms of client time per move, checked against the real time.
     let mut timer_setback = false;
-    if let Some(prev_ns) = st.last_move_ns {
-        let elapsed = ctx.now_nanos.saturating_sub(prev_ns).min(2_000_000_000) as i64;
-        st.timer_balance_ns = (st.timer_balance_ns + 50_000_000 - elapsed).clamp(
-            -cfg.negative_timer_drift_ns - 500_000_000,
-            cfg.timer_drift_ns + 250_000_000,
-        );
-        if st.timer_balance_ns > cfg.timer_drift_ns {
-            timer_setback = enforce;
-            st.timer_balance_ns = cfg.timer_drift_ns;
-            if let Some(vl) = st
-                .timer
-                .flag(ctx.now_nanos, cfg.vl_decay_nanos, 1.0, cfg.timer_alert)
-            {
-                push_alert(
-                    alerts,
-                    ctx.player,
-                    "TimerA",
-                    vl,
-                    format!("balance_ms={:.1}", st.timer_balance_ns as f64 / 1.0e6),
-                    timer_setback,
-                    false,
-                );
-            }
-        } else if st.timer_balance_ns < -cfg.negative_timer_drift_ns {
+    let now = ctx.now_nanos as i64;
+    let floor = st.known_clock_ns - cfg.timer_drift_ns;
+    let clock = st.client_clock_ns.unwrap_or(now - TIMER_START_NS).max(floor) + TICK_NS;
+    st.client_clock_ns = Some(clock);
+    st.moved_since_reply = true;
+    if clock > now {
+        timer_setback = enforce;
+        st.client_clock_ns = Some(clock - TICK_NS);
+        if let Some(vl) = st
+            .timer
+            .flag(ctx.now_nanos, cfg.vl_decay_nanos, 1.0, cfg.timer_alert)
+        {
+            push_alert(
+                alerts,
+                ctx.player,
+                "TimerA",
+                vl,
+                format!("ahead_ms={:.1}", (clock - now) as f64 / 1.0e6),
+                timer_setback,
+                false,
+            );
+        }
+    }
+
+    // NegativeTimer: only a moving client has to send every tick.
+    let d2: f64 = (0..3).map(|k| (ctx.to[k] - ctx.from[k]).powi(2)).sum();
+    let still = d2 < 1.0E-6;
+    let gap = st.last_move_ns.map(|prev| ctx.now_nanos.saturating_sub(prev));
+    if let Some(elapsed) = gap.filter(|_| !still && !st.still) {
+        // Ticks lost to a freeze are forgiven over time; a clock 10% slow is not.
+        st.timer_balance_ns =
+            (st.timer_balance_ns + 2_000_000 + TICK_NS - elapsed.min(2_000_000_000) as i64).min(0);
+        if st.timer_balance_ns < -cfg.negative_timer_drift_ns {
             st.timer_balance_ns = -cfg.negative_timer_drift_ns;
             if let Some(vl) = st
                 .negative_timer
@@ -196,25 +295,46 @@ pub fn check_movement(
                 );
             }
         }
+    } else {
+        st.timer_balance_ns = 0;
     }
     st.last_move_ns = Some(ctx.now_nanos);
 
     // 3. Vanilla Physics Prediction
-    let pred = predict::predict_step(&mut st.predict, ctx);
+    let gap = gap.unwrap_or(0) as i64;
+    let late = if gap > TICK_NS * 3 / 2 { gap / TICK_NS } else { 0 };
+    let idle = late.max(if st.still { 3 } else { 0 }).min(20) as i32;
+    st.still = still;
+    st.eye_heights = [st.eye_heights[1], ctx.eye_height];
+    let confirmed = st.predict.confirmed_tick;
+    let others = || ctx.nearby_mobs + players_around(tracks, ctx, confirmed);
+    let pred = predict::predict(&mut st.predict, ctx, lag, idle, others, scratch);
+
+    let mut ground_setback = false;
+    if pred.ground_spoof {
+        ground_setback = enforce;
+        let crossed = st
+            .ground
+            .flag(ctx.now_nanos, cfg.vl_decay_nanos, 1.0, cfg.ground_alert);
+        if let Some(vl) = crossed {
+            push_alert(
+                alerts,
+                ctx.player,
+                "GroundSpoof",
+                vl,
+                format!("on_ground at {:?}", ctx.to),
+                ground_setback,
+                false,
+            );
+        }
+    } else {
+        st.ground.decay(cfg.phase_decay);
+    }
 
     // 4. Phase check (moving into a solid block from an unobstructed box)
     let mut phase_setback = false;
     if !ctx.flying && !ctx.gliding && ctx.game_mode != 3 {
-        let from_bb = physics::inflate(
-            physics::entity_box(ctx.from, 0.6, ctx.height),
-            -0.01,
-            -0.01,
-            -0.01,
-        );
-        let to_bb = physics::inflate(physics::entity_box(ctx.to, 0.6, ctx.height), -0.01, -0.01, -0.01);
-        let was_clear = !physics::colliding(ctx.world, ctx.blocks, from_bb);
-        let now_inside = physics::colliding(ctx.world, ctx.blocks, to_bb);
-        if was_clear && now_inside {
+        if pred.entered_block {
             st.phase.maybe_decay_expired(ctx.now_nanos, cfg.vl_decay_nanos);
             let crossed_alert = st
                 .phase
@@ -354,7 +474,7 @@ pub fn check_movement(
         st.simulation_advantage *= cfg.simulation_decay;
     }
 
-    if timer_setback || phase_setback || kb_setback || noslow_setback || sim_setback {
+    if timer_setback || ground_setback || phase_setback || kb_setback || noslow_setback || sim_setback {
         Verdict::Setback
     } else {
         Verdict::Accept
@@ -367,10 +487,30 @@ fn dist2_to_box(pt: [f64; 3], b: &physics::Aabb) -> f64 {
         .sum()
 }
 
+fn part_visible(ctx: &AttackContext<'_>, eye: [f64; 3], b: &physics::Aabb) -> bool {
+    let samples = |lo: f64, hi: f64| [(lo + hi) * 0.5, lo + 0.01, hi - 0.01];
+    let ys = [
+        b[1] + (b[4] - b[1]) * 0.85,
+        (b[1] + b[4]) * 0.5,
+        b[1] + 0.2,
+        b[4] - 0.01,
+        b[1] + 0.01,
+    ];
+    ys.iter().any(|&y| {
+        samples(b[0], b[3]).iter().any(|&x| {
+            samples(b[2], b[5])
+                .iter()
+                .any(|&z| !physics::clips_anything(ctx.world, ctx.blocks, eye, [x, y, z]))
+        })
+    })
+}
+
 /// Evaluates melee reach and solid-wall line of sight.
 pub fn check_attack(
     cfg: &GuardConfig,
     st: &mut PlayerCheckState,
+    lag: &Lag,
+    tracks: &HashMap<Uuid, Track>,
     ctx: &AttackContext<'_>,
     alerts: &mut Vec<GuardAlert>,
 ) -> bool {
@@ -381,9 +521,37 @@ pub fn check_attack(
         ctx.reach_attribute
     } + cfg.reach_expand;
 
+    // The attacker aimed at the target where its own client showed it: anywhere on the path
+    // since the last state it confirmed, one interpolation (5 ticks) at a time.
+    let confirmed = st.predict.confirmed_tick;
+    let mut seen = vec![ctx.target_box];
+    let mut hulls = vec![ctx.target_box];
+    if let Some(track) = tracks.get(&ctx.target) {
+        for (pos, height) in track.hittable_since(confirmed) {
+            seen.push(physics::entity_box(pos, 0.6, height));
+            let recent = &seen[1.max(seen.len().saturating_sub(5))..];
+            hulls.push(recent.iter().fold(recent[0], |h, b| hull(&h, b)));
+        }
+    }
+    // The pose, and with it the eye, changes a tick after the sneak key.
+    let mut eyes = [ctx.attacker_eye; 3];
+    if let Some((pos, _)) = tracks.get(&ctx.attacker).and_then(Track::last) {
+        for (eye, height) in eyes[1..].iter_mut().zip(st.eye_heights) {
+            if height > 0.0 {
+                eye[1] = pos[1] + height;
+            }
+        }
+    }
+
     // 0.1 hitbox margin matches vanilla entity targeting border tolerance.
-    let target = physics::inflate(ctx.target_box, 0.1, 0.1, 0.1);
-    let distance = dist2_to_box(ctx.attacker_eye, &target).sqrt();
+    let distance = hulls
+        .iter()
+        .flat_map(|b| {
+            let b = physics::inflate(*b, 0.1, 0.1, 0.1);
+            eyes.map(|eye| dist2_to_box(eye, &b))
+        })
+        .fold(f64::MAX, f64::min)
+        .sqrt();
 
     if distance > max_reach {
         let cancel = enforce && cfg.block_impossible_hits;
@@ -403,26 +571,12 @@ pub fn check_attack(
         return !cancel;
     }
 
-    // Wall LOS check across horizontal center + inset corners and 3 vertical heights so corner peeks are allowed.
-    let [min_x, min_y, min_z, max_x, max_y, max_z] = ctx.target_box;
-    let cx = (min_x + max_x) * 0.5;
-    let cz = (min_z + max_z) * 0.5;
-    let inset_x = ((max_x - min_x) * 0.4).min(0.25);
-    let inset_z = ((max_z - min_z) * 0.4).min(0.25);
-    let xs = [cx, cx - inset_x, cx + inset_x];
-    let zs = [cz, cz - inset_z, cz + inset_z];
-    let ys = [min_y + 0.2, (min_y + max_y) * 0.5, min_y + (max_y - min_y) * 0.85];
-    let mut all_blocked = true;
-    'los: for &y in &ys {
-        for &x in &xs {
-            for &z in &zs {
-                if !physics::clips_anything(ctx.world, ctx.blocks, ctx.attacker_eye, [x, y, z]) {
-                    all_blocked = false;
-                    break 'los;
-                }
-            }
-        }
-    }
+    // Wall LOS check: some part of the target must be visible, corners and edges included.
+    // Blocks that may look different to the attacker settle nothing.
+    let all_blocked = !lag.changed_near(confirmed, cell(ctx.attacker_eye), 6)
+        && !seen
+            .iter()
+            .any(|b| eyes.iter().any(|eye| part_visible(ctx, *eye, b)));
 
     if all_blocked {
         let cancel = enforce && cfg.block_impossible_hits;
@@ -452,6 +606,8 @@ pub fn check_brand(
     brand: &str,
     alerts: &mut Vec<GuardAlert>,
 ) {
+    // The packet allows 32767 characters; the start is enough to tell clients apart.
+    let brand = brand.char_indices().nth(64).map_or(brand, |(i, _)| &brand[..i]);
     if brand.is_empty() || st.brand_reported.as_deref() == Some(brand) {
         return;
     }
@@ -484,6 +640,24 @@ pub fn check_brand(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn check_movement(
+        cfg: &GuardConfig,
+        st: &mut PlayerCheckState,
+        ctx: &MoveContext<'_>,
+        alerts: &mut Vec<GuardAlert>,
+    ) -> Verdict {
+        let tracks = HashMap::new();
+        super::check_movement(
+            cfg,
+            st,
+            &Lag::default(),
+            &tracks,
+            &mut Scratch::default(),
+            ctx,
+            alerts,
+        )
+    }
     use mc_data::blocks::BlockTable;
     use mc_proto::ProtocolVersion;
     use mc_world::chunk::{Dimension, World};
@@ -533,6 +707,8 @@ mod tests {
             gliding: false,
             game_mode: 0,
             using_item: false,
+            sneaking_speed: 0.3,
+            nearby_mobs: 0,
             move_speed: 0.1,
             jump_boost_amp: None,
             speed_amp: None,

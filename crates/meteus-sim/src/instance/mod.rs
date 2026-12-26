@@ -324,6 +324,9 @@ struct Player {
     flags: u8,
     sneaking: bool,
     sprinting: bool,
+    /// The client's own sprint state. The server clears `sprinting` after a sprint hit
+    /// without the client necessarily stopping (`Player.attack`).
+    client_sprinting: bool,
     invisible: bool,
     invisible_override: bool,
     glowing: bool,
@@ -453,6 +456,8 @@ pub struct Instance {
     resources: HashMap<TypeId, Box<dyn Any + Send>>,
     services: Arc<crate::Services>,
     guard: Box<dyn crate::guard::Guard>,
+    /// Alerts already logged, until someone drains them.
+    guard_alerts: Vec<crate::guard::GuardAlert>,
     /// Next transaction id (negative, like Grim's, to stay clear of other ping users).
     next_transaction: i32,
     /// Blocks changed since the last broadcast.
@@ -614,6 +619,7 @@ impl Instance {
             resources: HashMap::new(),
             services,
             guard: (setup.guard)(),
+            guard_alerts: Vec::new(),
             next_transaction: -1,
             block_changes: Vec::new(),
             rng: Rng(0x9E37_79B9_7F4A_7C15 ^ std::process::id() as u64),
@@ -985,7 +991,37 @@ impl Instance {
 
     /// Drains queued anticheat alerts from the active guard.
     pub fn drain_guard_alerts(&mut self) -> Vec<crate::guard::GuardAlert> {
-        self.guard.drain_alerts()
+        let mut alerts = std::mem::take(&mut self.guard_alerts);
+        alerts.extend(self.guard.drain_alerts());
+        alerts
+    }
+
+    /// Writes new anticheat alerts to the log and keeps them for [`Self::drain_guard_alerts`].
+    fn log_guard_alerts(&mut self) {
+        const KEPT: usize = 256;
+        const LOGGED_PER_TICK: usize = 10;
+        for (n, alert) in self.guard.drain_alerts().into_iter().enumerate() {
+            if n < LOGGED_PER_TICK {
+                let name = self
+                    .index(alert.player)
+                    .map_or("?", |i| self.players[i].carry.profile.name.as_str());
+                tracing::warn!(
+                    "guard {}: {name} failed {} (VL {:.1}) {}{}",
+                    self.name,
+                    alert.check,
+                    alert.vl,
+                    alert.verbose,
+                    if alert.setback || alert.cancelled {
+                        " [blocked]"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            if self.guard_alerts.len() < KEPT {
+                self.guard_alerts.push(alert);
+            }
+        }
     }
 
     /// Records the client brand (`minecraft:brand`) and notifies the active guard.
@@ -1213,23 +1249,41 @@ impl Instance {
         Some(r)
     }
 
-    pub(super) fn notify_guard_velocity(&mut self, i: usize, velocity: [f64; 3]) {
-        if let Some(id) = self.guard_velocity(i, velocity) {
-            self.players[i].send(&PlayPing(id));
-        }
+    /// The transaction for a ping right after a velocity packet: its pong proves the client
+    /// applied it. The caller sends the ping.
+    fn velocity_ping(&mut self) -> Option<i32> {
+        self.guard.wants_transactions().then(|| {
+            let id = self.next_transaction;
+            self.next_transaction = if id == i32::MIN { -1 } else { id - 1 };
+            id
+        })
     }
 
     /// Tells the guard about a velocity; the returned transaction must be sent to the player
     /// right after the velocity packet.
     fn guard_velocity(&mut self, i: usize, velocity: [f64; 3]) -> Option<i32> {
         let u = self.players[i].uuid();
-        let tx = self.guard.wants_transactions().then(|| {
-            let id = self.next_transaction;
-            self.next_transaction = if id == i32::MIN { -1 } else { id - 1 };
-            id
-        });
+        let tx = self.velocity_ping();
         self.guard.velocity(u, velocity, tx);
         tx
+    }
+
+    /// Reports a `SetEntityMotion` that was just sent to the player.
+    pub(super) fn notify_guard_velocity(&mut self, i: usize, velocity: [f64; 3]) {
+        if let Some(id) = self.guard_velocity(i, velocity) {
+            self.players[i].send(&PlayPing(id));
+        }
+    }
+
+    /// Reports explosion knockback, which the client adds to its own velocity.
+    pub(super) fn notify_guard_impulse(&mut self, i: usize, delta: [f64; 3]) {
+        let u = self.players[i].uuid();
+        let velocity = self.players[i].living.velocity;
+        let tx = self.velocity_ping();
+        self.guard.impulse(u, delta, velocity, tx);
+        if let Some(id) = tx {
+            self.players[i].send(&PlayPing(id));
+        }
     }
 
     /// Gives the player a velocity (knockback, launch pads); the guard learns it with the
@@ -1256,6 +1310,8 @@ impl Instance {
         }
         let id = self.next_transaction;
         self.next_transaction = if id == i32::MIN { -1 } else { id - 1 };
+        self.guard
+            .transactions_sent(id, self.start_instant.elapsed().as_nanos() as u64);
         let mut bodies = VersionBodies::default();
         for p in &self.players {
             if let Some(body) = bodies.get_with(p.carry.version, || PlayPing(id)) {
@@ -1659,6 +1715,7 @@ impl Instance {
             flags: 0,
             sneaking: false,
             sprinting: false,
+            client_sprinting: false,
             invisible: false,
             invisible_override: false,
             glowing: false,
@@ -1929,6 +1986,25 @@ impl Instance {
                     .living
                     .attrs
                     .value(self.globals.attrs.movement_speed);
+                let sneaking_speed = self.players[i]
+                    .living
+                    .attrs
+                    .value(self.globals.attrs.sneaking_speed);
+                let nearby_mobs = if self.mobs.is_empty() {
+                    0
+                } else {
+                    // Mobs push the player on its client (`LivingEntity.pushEntities`).
+                    let area = physics::inflate(
+                        physics::entity_box(from, 0.6, self.players[i].height()),
+                        0.6,
+                        0.5,
+                        0.6,
+                    );
+                    self.mobs
+                        .iter()
+                        .filter(|m| !m.removed && physics::intersects(&area, &m.bounding_box()))
+                        .count()
+                };
                 let now_nanos = self.start_instant.elapsed().as_nanos() as u64;
                 let verdict = {
                     let p = &self.players[i];
@@ -1941,13 +2017,18 @@ impl Instance {
                         pitch: req_pitch,
                         on_ground: m.on_ground,
                         was_on_ground: p.on_ground,
-                        sprinting: p.sprinting,
+                        sprinting: p.client_sprinting,
                         sneaking: p.sneaking,
                         flying: p.flying,
                         may_fly: p.may_fly,
                         gliding: p.gliding(),
                         game_mode: p.game_mode,
-                        using_item: p.using.is_some(),
+                        using_item: p.using.as_ref().is_some_and(|u| {
+                            // `UseEffects` of spears: no slowdown while charging.
+                            !self.globals.uses.kinetic_weapons.contains_key(&u.item.item)
+                        }),
+                        sneaking_speed,
+                        nearby_mobs,
                         move_speed,
                         jump_boost_amp,
                         speed_amp,
@@ -2076,6 +2157,11 @@ impl Instance {
                     } else {
                         Self::send_abilities(&self.players[i]);
                     }
+                    if let Some(i) = self.index(uuid) {
+                        // A client whose flight was refused flies until it hears about it.
+                        let accepted = !abilities.flying || self.players[i].flying;
+                        self.guard.client_flight(uuid, abilities.flying, accepted);
+                    }
                 }
             }
             K::PlayServerboundPlayerInput => {
@@ -2105,8 +2191,14 @@ impl Instance {
                     };
                     let p = &mut self.players[i];
                     match c.action {
-                        PlayerAction::StartSprinting => p.sprinting = true,
-                        PlayerAction::StopSprinting => p.sprinting = false,
+                        PlayerAction::StartSprinting => {
+                            p.sprinting = true;
+                            p.client_sprinting = true;
+                        }
+                        PlayerAction::StopSprinting => {
+                            p.sprinting = false;
+                            p.client_sprinting = false;
+                        }
                         _ => {}
                     }
                 }
@@ -2197,6 +2289,9 @@ impl Instance {
             K::PlayServerboundPlayerLoaded => self.players[i].load_timer = 0,
             K::PlayServerboundInteract => {
                 if let Ok(pk) = decode::<mc_proto::packets::combat::InteractEntity>(r, v) {
+                    if pk.action == mc_proto::packets::combat::InteractAction::Attack {
+                        self.guard.attack_sent(uuid);
+                    }
                     self.interact_entity(i, pk);
                 }
             }
@@ -2359,11 +2454,13 @@ impl Instance {
 
     /// `setBlock` with `UPDATE_NONE`... but still sent to clients: no neighbour reactions.
     fn set_block_quiet(&mut self, pos: BlockPos, state: BlockState) -> bool {
+        let old = self.block_at(pos);
         let changed = self
             .world
             .set_block(pos.x, pos.y, pos.z, state, &self.maps.blocks);
         if changed {
             self.block_changes.push(pos);
+            self.guard.block_changed(pos, old, state);
         }
         changed
     }
@@ -4062,6 +4159,7 @@ impl Runnable for Instance {
         self.send_chunks();
         self.keepalive();
         self.send_transactions();
+        self.log_guard_alerts();
         drop(cork);
         self.last_tick_ms = tick_start.elapsed().as_secs_f64() * 1000.0;
     }
