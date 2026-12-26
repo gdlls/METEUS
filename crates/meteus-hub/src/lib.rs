@@ -5,6 +5,7 @@ pub mod progress;
 pub mod quests_ui;
 pub mod queue;
 pub mod ranking;
+pub mod rating;
 pub mod routing;
 pub mod runtime;
 pub mod snapshot;

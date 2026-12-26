@@ -154,6 +154,11 @@ impl ProgressStore {
         }
     }
 
+    /// The stored rating of a player in a mode; `None` before the first rated match.
+    pub fn rating(&self, player: Uuid, mode: &str) -> Option<i32> {
+        self.ratings.get(&(player, mode.to_owned())).copied()
+    }
+
     /// `rating.games`: whether the player finished the mode's placement games.
     fn placed(&self, player: Uuid, mode: &str) -> bool {
         self.rating_games
