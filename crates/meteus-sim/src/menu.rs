@@ -1343,6 +1343,19 @@ impl Menu {
         }
     }
 
+    /// `transferState`: what the client saw of the player's own slots through a menu that closes.
+    /// An item gained there and lost before the next comparison would stay in the client otherwise.
+    pub fn transfer_state(&mut self, closed: &Menu) {
+        for i in 0..self.slot_count() {
+            let at = self.at(i);
+            if matches!(at, At::Inv(_))
+                && let Some(j) = (0..closed.slot_count()).find(|&j| closed.at(j) == at)
+            {
+                self.remote[i] = closed.remote[j].clone();
+            }
+        }
+    }
+
     /// `sendAllDataToRemote` / `broadcastFullState`.
     pub fn full_state(&mut self, inv: &Inventory, out: &mut Vec<Sync>) {
         let items: Vec<ItemStack> = (0..self.slot_count()).map(|i| self.get(inv, i).clone()).collect();

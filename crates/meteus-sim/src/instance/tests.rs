@@ -3162,3 +3162,29 @@ fn players_who_stay_get_the_next_map() {
         "all chunks again"
     );
 }
+
+/// `InventoryMenu.transferState`: a shop closes and the inventory is emptied in one tick (a match
+/// ends). The client was shown the item in the shop's window only.
+#[test]
+fn an_item_gained_in_a_menu_and_lost_as_it_closes_leaves_the_client() {
+    for version in [ProtocolVersion::V765, ProtocolVersion::LATEST] {
+        let mut d = Driver::new(version);
+        let u = d.player;
+        d.instance.tick();
+        let stone = d.instance.globals.items.get("stone").unwrap();
+        let title = mc_text::Component::text("상점");
+        let id = d.instance.open_display_menu(u, 1, title, Vec::new()).unwrap();
+        d.instance.inventory_mut(u).unwrap().items[0] = ItemStack::new(stone, 1);
+        d.instance.tick();
+        let slots = |d: &mut Driver| -> usize {
+            let packets = d.take();
+            let set = |k: &K| *k == K::PlayClientboundContainerSetSlot;
+            packets.iter().filter(|(k, _)| set(k)).count()
+        };
+        assert_eq!(slots(&mut d), 1, "the item appears");
+        d.instance.close_display(u, id);
+        d.instance.inventory_mut(u).unwrap().items[0] = ItemStack::EMPTY;
+        d.instance.tick();
+        assert_eq!(slots(&mut d), 1, "and goes away again ({version:?})");
+    }
+}

@@ -3740,6 +3740,7 @@ impl Instance {
         let mut drops = match p.open_menu.take() {
             Some(mut m) if m.id == id => {
                 source = Some(m.source.clone());
+                p.inv_menu.transfer_state(&m);
                 m.removed(&mut p.inventory, &g.items)
             }
             other => {
