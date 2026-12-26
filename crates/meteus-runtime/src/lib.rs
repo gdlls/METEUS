@@ -26,6 +26,11 @@ use std::time::{Duration, Instant};
 
 /// Vanilla tick length.
 pub const TICK: Duration = Duration::from_millis(50);
+/// Queued input is handled for this long at a time, so a join storm in one instance neither
+/// stops its ticks nor keeps a worker from the other instances.
+const DRAIN_BUDGET: Duration = Duration::from_millis(20);
+/// A drain this long delays the players of the instance noticeably.
+const SLOW_DRAIN: Duration = Duration::from_millis(500);
 /// How far behind an instance may fall before it skips ticks instead of catching up.
 pub const MAX_BEHIND: Duration = Duration::from_secs(2);
 
@@ -35,6 +40,12 @@ pub trait Runnable: Send + 'static {
     fn tick(&mut self);
     /// Handle queued input (packets, messages). Called when notified and before each tick.
     fn drain(&mut self);
+    /// Handles queued input for about `budget`. Returns whether some is left for another drain.
+    fn drain_for(&mut self, budget: Duration) -> bool {
+        let _ = budget;
+        self.drain();
+        false
+    }
     /// The instance may be dropped (after it asked to stop).
     fn finished(&self) -> bool {
         false
@@ -327,7 +338,12 @@ fn worker(s: Arc<Shared>) {
             return;
         }
         let result = catch_unwind(AssertUnwindSafe(|| {
-            runnable.drain();
+            let start = Instant::now();
+            let more = runnable.drain_for(DRAIN_BUDGET);
+            let took = start.elapsed();
+            if took > SLOW_DRAIN {
+                tracing::warn!("instance {id} spent {took:?} on received packets and joins");
+            }
             entry.stats.drains.fetch_add(1, Ordering::Relaxed);
             let mut next = next_tick;
             if now >= next_tick {
@@ -350,7 +366,7 @@ fn worker(s: Arc<Shared>) {
             } else {
                 Some(runnable)
             };
-            (next, leftover)
+            (next, leftover, more)
         }));
 
         if entry
@@ -361,16 +377,16 @@ fn worker(s: Arc<Shared>) {
             // The watchdog already removed this entry and moved its players away; this worker is surplus now.
             entry.slot.lock().state = SlotState::Dead;
             s.entries.lock().remove(&id);
-            if let Ok((_, Some(r))) = result {
+            if let Ok((_, Some(r), _)) = result {
                 let _ = catch_unwind(AssertUnwindSafe(move || drop(r)));
             }
             return;
         }
         match result {
-            Ok((next, Some(runnable))) => {
+            Ok((next, Some(runnable), more)) => {
                 let mut slot = entry.slot.lock();
                 slot.next_tick = next;
-                let notified = matches!(slot.state, SlotState::Running { notified: true });
+                let notified = more || matches!(slot.state, SlotState::Running { notified: true });
                 let when = if notified { Instant::now() } else { next };
                 slot.state = SlotState::Scheduled(when);
                 slot.runnable = Some(runnable);
@@ -378,7 +394,7 @@ fn worker(s: Arc<Shared>) {
                 s.heap.lock().push(Reverse((when, id)));
                 s.wake.notify_one();
             }
-            Ok((_, None)) => {
+            Ok((_, None, _)) => {
                 entry.slot.lock().state = SlotState::Dead;
                 s.entries.lock().remove(&id);
             }
@@ -396,6 +412,57 @@ fn worker(s: Arc<Shared>) {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    /// Has far more input than one drain may handle.
+    struct Flooded {
+        left: Arc<AtomicUsize>,
+        ticks: Arc<AtomicUsize>,
+    }
+
+    impl Runnable for Flooded {
+        fn tick(&mut self) {
+            self.ticks.fetch_add(1, Ordering::SeqCst);
+        }
+        fn drain(&mut self) {
+            self.drain_for(Duration::MAX);
+        }
+        fn drain_for(&mut self, budget: Duration) -> bool {
+            let start = Instant::now();
+            while self.left.load(Ordering::SeqCst) > 0 {
+                if start.elapsed() >= budget {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                self.left.fetch_sub(1, Ordering::SeqCst);
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn a_flooded_instance_keeps_ticking_and_leaves_the_worker_to_others() {
+        let s = Scheduler::start(1, |_| {});
+        let left = Arc::new(AtomicUsize::new(400));
+        let ticks = Arc::new(AtomicUsize::new(0));
+        let other = Arc::new(AtomicUsize::new(0));
+        s.spawn(Box::new(Flooded {
+            left: left.clone(),
+            ticks: ticks.clone(),
+        }));
+        s.spawn(Box::new(Counter {
+            ticks: other.clone(),
+            drains: Arc::new(AtomicUsize::new(0)),
+            panic_at: None,
+            stop_at: usize::MAX,
+        }));
+        while left.load(Ordering::SeqCst) > 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // 800 ms of input: both ticked meanwhile, and nothing had to notify the rest of it.
+        assert!(ticks.load(Ordering::SeqCst) >= 5);
+        assert!(other.load(Ordering::SeqCst) >= 5);
+        s.shutdown();
+    }
 
     struct Counter {
         ticks: Arc<AtomicUsize>,

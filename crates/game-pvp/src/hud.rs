@@ -12,6 +12,7 @@ use meteus_sim::instance::Instance;
 use platform_db::ranks::Rank;
 use platform_ui::display::BoardView;
 use std::collections::HashMap;
+use std::sync::Arc;
 use uuid::Uuid;
 
 pub const MAX_SIDEBAR_LINES: usize = 15;
@@ -328,6 +329,8 @@ pub struct HudState {
     suppressed_actionbar_until: HashMap<Uuid, u64>,
     last_tab_online: HashMap<Uuid, usize>,
     known_teams: HashMap<Uuid, HashMap<Uuid, KnownTeam>>,
+    /// The current tag of each player.
+    tags: HashMap<Uuid, Arc<NameTag>>,
 }
 
 /// Suppresses the Ranked match score ActionBar briefly so combat/GoldenHead/Boxing feedback remains visible.
@@ -376,6 +379,15 @@ fn selected_kit_suffix(inst: &Instance, player: Uuid) -> Option<String> {
     Some(kit.display_name.clone())
 }
 
+/// The rank tag of a player as the viewers get it.
+struct NameTag {
+    name: String,
+    known: KnownTeam,
+    prefix: Component,
+    suffix: Component,
+}
+
+/// Recomputes the player's tab name and tag, and sends the tag to everyone who has another one.
 fn sync_nametag_and_list(inst: &mut Instance, target: Uuid) {
     let Some(target_name) = inst.player_name(target).map(str::to_owned) else {
         return;
@@ -402,48 +414,54 @@ fn sync_nametag_and_list(inst: &mut Instance, target: Uuid) {
     );
     inst.set_player_list_name(target, Some(mini(&list_mm)));
 
-    let team_id = rank_team_id(rank, target);
-    let prefix_comp = mini(&prefix_mm);
-    let suffix_comp = mini(&suffix_mm);
-    let name_color_code: i32 = if rank == Rank::Default { 7 } else { 15 };
+    let tag = Arc::new(NameTag {
+        name: target_name,
+        prefix: mini(&prefix_mm),
+        suffix: mini(&suffix_mm),
+        known: KnownTeam {
+            team_id: rank_team_id(rank, target),
+            prefix: prefix_mm,
+            suffix: suffix_mm,
+            color: if rank == Rank::Default { 7 } else { 15 },
+        },
+    });
+    if let Some(s) = inst.resource_mut::<HudState>() {
+        s.tags.insert(target, tag.clone());
+    }
+    for viewer in inst.players() {
+        show_nametag(inst, viewer, target, &tag);
+    }
+}
 
-    let viewers = inst.players();
-    for viewer in viewers {
-        let desired = KnownTeam {
-            team_id: team_id.clone(),
-            prefix: prefix_mm.clone(),
-            suffix: suffix_mm.clone(),
-            color: name_color_code,
-        };
-        let previous = inst.resource_mut::<HudState>().and_then(|s| {
-            s.known_teams
-                .entry(viewer)
-                .or_default()
-                .insert(target, desired.clone())
-        });
-        if previous.as_ref() == Some(&desired) {
-            continue;
+fn show_nametag(inst: &mut Instance, viewer: Uuid, target: Uuid, tag: &NameTag) {
+    let Some(state) = inst.resource_mut::<HudState>() else {
+        return;
+    };
+    let known = state.known_teams.entry(viewer).or_default();
+    if known.get(&target) == Some(&tag.known) {
+        return;
+    }
+    let previous = known.insert(target, tag.known.clone());
+    let team_id = &tag.known.team_id;
+    let stale_team = previous.map(|old| old.team_id).filter(|old| old != team_id);
+    if let Some(mut hud) = inst.hud(viewer) {
+        if let Some(old) = stale_team {
+            hud.team_leave(&old, vec![tag.name.clone()]);
         }
-        let stale_team = previous.map(|old| old.team_id).filter(|old| old != &team_id);
-        if let Some(mut hud) = inst.hud(viewer) {
-            if let Some(old) = stale_team {
-                hud.team_leave(&old, vec![target_name.clone()]);
-            }
-            let proto = hud.protocol();
-            hud.team(
-                &team_id,
-                TeamParams {
-                    display: Component::text(&team_id).to_nbt(proto),
-                    options: 0,
-                    nametag: TeamRule::Always,
-                    collision: TeamRule::Never,
-                    color: name_color_code,
-                    prefix: prefix_comp.to_nbt(proto),
-                    suffix: suffix_comp.to_nbt(proto),
-                },
-            );
-            hud.team_join(&team_id, vec![target_name.clone()]);
-        }
+        let proto = hud.protocol();
+        hud.team(
+            team_id,
+            TeamParams {
+                display: Component::text(team_id).to_nbt(proto),
+                options: 0,
+                nametag: TeamRule::Always,
+                collision: TeamRule::Never,
+                color: tag.known.color,
+                prefix: tag.prefix.to_nbt(proto),
+                suffix: tag.suffix.to_nbt(proto),
+            },
+        );
+        hud.team_join(team_id, vec![tag.name.clone()]);
     }
 }
 
@@ -696,9 +714,18 @@ pub(crate) fn install(r: &mut Registry) {
     r.hooks.join.on(|inst, ev| {
         if inst.resource::<crate::network::Context>().is_some() {
             sync_nametag_and_list(inst, ev.player);
+            // The tags of the others are new to this viewer only. Syncing everyone with everyone
+            // on each join took over 10 seconds when hundreds arrived at once.
             for other in inst.players() {
-                if other != ev.player {
-                    sync_nametag_and_list(inst, other);
+                if other == ev.player {
+                    continue;
+                }
+                let tag = inst
+                    .resource::<HudState>()
+                    .and_then(|s| s.tags.get(&other).cloned());
+                match tag {
+                    Some(tag) => show_nametag(inst, ev.player, other, &tag),
+                    None => sync_nametag_and_list(inst, other),
                 }
             }
             render_player(inst, ev.player);
@@ -713,6 +740,7 @@ pub(crate) fn install(r: &mut Registry) {
             s.suppressed_actionbar_until.remove(&p);
             s.last_tab_online.remove(&p);
             s.known_teams.remove(&p);
+            s.tags.remove(&p);
         }
         if let Some(pname) = name {
             for viewer in inst.players() {
@@ -759,6 +787,24 @@ mod tests {
         assert_eq!(tps_text(0.0), "20.0");
         assert_eq!(tps_text(50.0), "20.0");
         assert_eq!(tps_text(100.0), "10.0");
+    }
+
+    #[test]
+    fn a_newcomer_gets_every_tag_and_the_others_only_the_new_one() {
+        let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
+        let (_, mut first) = attach_with_rx(&mut inst, "HudFirst");
+        for n in 0..4 {
+            crate::test_support::attach(&mut inst, &format!("HudOther{n}"));
+        }
+        let _ = drain_packets(&mut first);
+        let (_, mut last) = attach_with_rx(&mut inst, "HudLast");
+        let added = |rx: &mut _| -> usize {
+            let teams: Vec<SetPlayerTeam> = decode_packets(&drain_packets(rx));
+            let add = |t: &&SetPlayerTeam| matches!(t.action, TeamAction::Add(..));
+            teams.iter().filter(add).count()
+        };
+        assert_eq!(added(&mut last), 6);
+        assert_eq!(added(&mut first), 1);
     }
 
     #[test]

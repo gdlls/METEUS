@@ -4276,6 +4276,11 @@ impl Instance {
 
 impl Runnable for Instance {
     fn drain(&mut self) {
+        self.drain_for(Duration::MAX);
+    }
+
+    fn drain_for(&mut self, budget: Duration) -> bool {
+        let start = Instant::now();
         // Everything this drain sends (a hit's knockback goes out right away) is one write per
         // touched player once the cork is released.
         let _cork = meteus_net::cork();
@@ -4298,7 +4303,11 @@ impl Runnable for Instance {
                 }
                 InMsg::Barrier(done) => drop(done),
             }
+            if start.elapsed() >= budget {
+                return !self.queue.is_empty();
+            }
         }
+        false
     }
 
     fn tick(&mut self) {

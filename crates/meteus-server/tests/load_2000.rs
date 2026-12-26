@@ -108,6 +108,9 @@ fn setting(name: &str, default: usize) -> usize {
 #[ignore]
 #[tokio::test(flavor = "multi_thread")]
 async fn load_2000_realistic_mix() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .try_init();
     let addr = free_addr();
     let mut instances: Vec<(String, meteus_sim::hooks::Setup)> = (1..=4)
         .map(|n| (format!("lobby-{n}"), game_lobby::setup()))
