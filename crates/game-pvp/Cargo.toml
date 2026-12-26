@@ -28,7 +28,7 @@ crossbeam-channel = "0.5"
 mc-world.workspace = true
 meteus-net.workspace = true
 meteus-runtime.workspace = true
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "time"] }
 
 [lints]
 workspace = true

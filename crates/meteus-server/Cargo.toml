@@ -47,6 +47,7 @@ zstd.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+parking_lot = "0.12"
 mc-world.workspace = true
 meteus-testkit.workspace = true
 

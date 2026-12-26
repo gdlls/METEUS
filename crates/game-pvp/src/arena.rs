@@ -1,12 +1,32 @@
 //! Common lifecycle for the three open arenas (`pvp_uhc`, `pvp_pot`, `pvp_underwater`).
-use crate::uhc::{COMBAT_TAG_TICKS, CombatTagMap};
+use crate::uhc::CombatTagMap;
 use mc_text::Component;
 use mc_text::minimessage::parse as mini;
+use mc_types::BlockPos;
 use meteus_sim::hooks::{LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
 use meteus_sim::profile::SimProfile;
+use platform_db::economy::CounterOp;
 use std::collections::HashSet;
 use uuid::Uuid;
+
+/// Lifts a player whose body ended up inside blocks (the map was reset around them, or someone
+/// built over the spawn) to the first free space above, so they do not suffocate.
+pub(crate) fn unstick(inst: &mut Instance, p: Uuid) {
+    let Some(pos) = inst.position(p) else { return };
+    let [x, y, z] = pos.map(|v| v.floor() as i32);
+    let open = |y: i32| {
+        let state = inst.block(BlockPos::new(x, y, z));
+        !inst.block_table().info(state).blocks_motion
+    };
+    if open(y) && open(y + 1) {
+        return;
+    }
+    let top = crate::uhc::MAX_Y;
+    if let Some(free) = (y + 1..top).find(|&y| open(y) && open(y + 1)) {
+        inst.teleport(p, [f64::from(x) + 0.5, f64::from(free), f64::from(z) + 0.5], None);
+    }
+}
 
 #[derive(Default)]
 pub struct Respawns(pub HashSet<Uuid>);
@@ -62,7 +82,17 @@ pub trait Arena: Send + 'static {
             }
         }
         self.record(victim, killer);
-        crate::network::context(inst).game.lock().record(victim, killer);
+        let ctx = crate::network::context(inst);
+        let streak = {
+            let mut game = ctx.game.lock();
+            game.record(victim, killer);
+            killer.and_then(|k| game.stats.get(&k)).map(|s| s.streak as i64)
+        };
+        if let (Some(k), Some(streak)) = (killer, streak) {
+            let mut hub = ctx.hub.lock();
+            hub.stat_counter(k, "pvp", "kills", CounterOp::Add, 1);
+            hub.stat_counter(k, "pvp", "best_streak", CounterOp::Max, streak);
+        }
         let name = inst.player_name(victim).unwrap_or("플레이어").to_owned();
         let line = if let Some(k) = killer {
             self.equip(inst, k);
@@ -94,6 +124,7 @@ pub trait Arena: Send + 'static {
         inst.set_player_invisible(p, false);
         inst.set_attack_speed_base(p, 4.0);
         inst.teleport(p, pos, Some((yaw, 0.0)));
+        unstick(inst, p);
         self.equip(inst, p);
     }
 }
@@ -110,8 +141,9 @@ pub fn install<T: Arena>(r: &mut Registry) {
             && attacker != ev.victim
         {
             let tick = inst.ticks();
+            let tag_ticks = crate::content::get().combat_tag_seconds * 20;
             if let Some(st) = inst.resource_mut::<T>() {
-                st.tags().tag(ev.victim, attacker, tick, COMBAT_TAG_TICKS);
+                st.tags().tag(ev.victim, attacker, tick, tag_ticks);
             }
             if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
                 hud.active.insert(ev.victim);
@@ -148,6 +180,7 @@ pub fn install<T: Arena>(r: &mut Registry) {
                     if inst.is_alive(p) {
                         inst.set_game_mode_of(p, 0);
                         inst.set_allow_flight(p, false);
+                        unstick(inst, p);
                         st.equip(inst, p);
                     }
                 }

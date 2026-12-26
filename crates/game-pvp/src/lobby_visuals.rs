@@ -662,37 +662,24 @@ pub fn leaderboard_pos(id: &str) -> Option<[f64; 3]> {
 pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64) -> Vec<Component> {
     let ctx = context(inst);
     let hub = ctx.hub.lock();
-    let game = ctx.game.lock();
+    let mut game = ctx.game.lock();
 
-    let name_of = |uuid: Uuid| -> String {
-        hub.profile(uuid)
-            .map(|p| p.name.clone())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "Player".to_owned())
+    let kills = match lb.id.as_str() {
+        "kills" | "streak" => {
+            let days = crate::store::period_days(lb.current_filter());
+            game.kill_board(days, lb.id == "streak", 10, now_ms)
+        }
+        _ => Vec::new(),
     };
+    let game = game;
+    let name_of = |uuid: Uuid| game.name(&hub, uuid);
 
     let mut rows: Vec<(String, i64, String, bool)> = Vec::new();
     match lb.id.as_str() {
-        "kills" => {
-            let mut entries: Vec<(Uuid, u64)> = game
-                .stats
-                .iter()
-                .filter_map(|(&u, st)| (st.kills > 0).then_some((u, st.kills)))
-                .collect();
-            entries.sort_by_key(|e| std::cmp::Reverse(e.1));
-            for (u, v) in entries.into_iter().take(10) {
-                rows.push((name_of(u), v as i64, "킬".into(), false));
-            }
-        }
-        "streak" => {
-            let mut entries: Vec<(Uuid, u64)> = game
-                .stats
-                .iter()
-                .filter_map(|(&u, st)| (st.best_streak > 0).then_some((u, st.best_streak)))
-                .collect();
-            entries.sort_by_key(|e| std::cmp::Reverse(e.1));
-            for (u, v) in entries.into_iter().take(10) {
-                rows.push((name_of(u), v as i64, "연킬".into(), false));
+        "kills" | "streak" => {
+            let unit = if lb.id == "kills" { "킬" } else { "연킬" };
+            for (u, v) in kills {
+                rows.push((name_of(u), v as i64, unit.into(), false));
             }
         }
         "category_rating" => {
@@ -721,7 +708,7 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
                     Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
                 })
                 .collect();
-            entries.sort_by_key(|e| std::cmp::Reverse(e.1));
+            entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
             for (u, rating, badge) in entries.into_iter().take(10) {
                 rows.push((name_of(u), rating, badge, true));
             }
@@ -751,7 +738,7 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
                     Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
                 })
                 .collect();
-            entries.sort_by_key(|e| std::cmp::Reverse(e.1));
+            entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
             for (u, rating, badge) in entries.into_iter().take(10) {
                 rows.push((name_of(u), rating, badge, true));
             }

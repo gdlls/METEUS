@@ -185,7 +185,10 @@ pub(crate) fn icon(inst: &Instance, item: &str, name: &str, lore: &[String]) -> 
 }
 
 fn head(inst: &Instance, hub: &HubService, p: Uuid, lore: &[String]) -> ItemStack {
-    let name = hub.name(p);
+    named_head(inst, hub, p, hub.name(p), lore)
+}
+
+fn named_head(inst: &Instance, hub: &HubService, p: Uuid, name: &str, lore: &[String]) -> ItemStack {
     let mut item = icon(inst, "player_head", name, lore);
     if valid_nickname(name) {
         let properties = hub

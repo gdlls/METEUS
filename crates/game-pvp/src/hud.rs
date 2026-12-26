@@ -104,6 +104,11 @@ pub fn arena_title(instance_name: &str) -> Component {
     }
 }
 
+/// Ticks per second an instance can hold with ticks of this length.
+fn tps_text(tick_ms: f64) -> String {
+    format!("{:.1}", (1000.0 / tick_ms.max(1.0)).min(20.0))
+}
+
 fn kv_line(label: &str, value: &str, value_color: Named) -> Component {
     Component::text(label)
         .color(Named::White)
@@ -250,6 +255,7 @@ pub fn build_arena_lines(
     streak: u64,
     best_streak: u64,
     players: usize,
+    tps: &str,
     server_address: &str,
 ) -> Vec<Component> {
     let total = kills + deaths;
@@ -268,7 +274,7 @@ pub fn build_arena_lines(
         kv_line("최대 연킬 : ", &best_streak.to_string(), Named::Green),
         kv_line("플레이 인원 수 : ", &format!("{players}명"), Named::Green),
         Component::text("   "),
-        kv_line("TPS : ", "20.0", Named::Green),
+        kv_line("TPS : ", tps, Named::Green),
         address_line(server_address),
         Component::text("    "),
     ]
@@ -521,6 +527,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
     let now = now_ms();
     let inst_name = inst.name().to_owned();
     let player_count = inst.players().len();
+    let tps = tps_text(inst.last_tick_ms());
 
     // In 1v1 Ranked matches (`f.ranked`), hide sidebar and show score ActionBar instead.
     if let Some(st) = inst.resource::<PvpArenaState>()
@@ -639,7 +646,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.streak,
                     stats.best_streak,
                     &kit_views,
-                    "20.0",
+                    &tps,
                     DEFAULT_SERVER_ADDRESS,
                 ),
             )
@@ -651,7 +658,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.deaths,
                     stats.streak,
                     stats.best_streak,
-                    "20.0",
+                    &tps,
                     DEFAULT_SERVER_ADDRESS,
                 ),
             )
@@ -664,6 +671,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.streak,
                     stats.best_streak,
                     player_count,
+                    &tps,
                     DEFAULT_SERVER_ADDRESS,
                 ),
             )
@@ -745,6 +753,13 @@ mod tests {
     use mc_proto::ids::PacketKind as K;
     use mc_proto::packets::display::{SetPlayerTeam, TeamAction};
     use meteus_runtime::Runnable;
+
+    #[test]
+    fn tps_line_follows_the_tick_length() {
+        assert_eq!(tps_text(0.0), "20.0");
+        assert_eq!(tps_text(50.0), "20.0");
+        assert_eq!(tps_text(100.0), "10.0");
+    }
 
     #[test]
     fn nametag_team_cache_initializes_dedups_and_cleans_up() {

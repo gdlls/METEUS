@@ -1738,7 +1738,7 @@ mod tests {
         inst.template = std::sync::Arc::new(mc_world::chunk::Template {
             name: "used".into(),
             dim: inst.template.dim,
-            chunks: std::sync::Arc::new(inst.world.chunks.clone()),
+            chunks: std::sync::Arc::new(inst.world.chunks.iter().map(|(p, c)| (*p, c.clone())).collect()),
             void_biome: 0,
             unknown_blocks: 0,
         });

@@ -191,6 +191,10 @@ impl UhcState {
         self.reset_count += 1;
         let reset_chunks = inst.reset_sections_to_template();
         inst.clear_all_entities();
+        // Tunnels and dug-in shelters are solid ground again.
+        for p in inst.players() {
+            crate::arena::unstick(inst, p);
+        }
         inst.broadcast_message(&mc_text::minimessage::parse(
             "<gold><bold>[난투장]</bold></gold> <green>맵이 초기화되었습니다. 모든 지형과 구조물이 복원되었습니다.</green>",
         ));
@@ -262,10 +266,12 @@ pub fn install_uhc_hooks(r: &mut Registry) {
     r.hooks.player_move.add(Priority::High, false, |inst, ev| {
         if !is_within_bounds(ev.to[0], ev.to[1], ev.to[2]) {
             ev.cancelled = true;
-            inst.send_message(
-                ev.player,
-                &Component::text("월드 경계(500x500)와 높이 제한(Y=202) 밖으로 나갈 수 없습니다."),
-            );
+            // Fires for every refused movement packet: the action bar, not a chat line each.
+            if let Some(mut hud) = inst.hud(ev.player) {
+                hud.action_bar(&Component::text(
+                    "월드 경계(500x500)와 높이 제한(Y=202) 밖으로 나갈 수 없습니다.",
+                ));
+            }
         }
     });
 
@@ -490,6 +496,41 @@ pub fn install_uhc_hooks(r: &mut Registry) {
 mod tests {
     use super::*;
     use meteus_runtime::Runnable;
+
+    #[test]
+    fn reset_lifts_players_out_of_restored_ground() {
+        let mut inst = crate::test_support::spawn_instance(
+            "pvp_uhc",
+            crate::setup_uhc(),
+            ([0.5, 66.0, CENTER_Z as f64 + 0.5], 0.0),
+        );
+        let p = crate::test_support::attach(&mut inst, "UhcMiner");
+        let [x, y, z] = inst.position(p).unwrap().map(|v| v.floor() as i32);
+        // The first solid three blocks below the surface make a buried shelter.
+        let solid = |inst: &Instance, y: i32| {
+            let s = inst.block(BlockPos::new(x, y, z));
+            inst.block_table().info(s).blocks_motion
+        };
+        let floor = (-50..y - 3)
+            .rev()
+            .find(|&y| solid(&inst, y) && solid(&inst, y + 1))
+            .unwrap();
+        for dy in 0..2 {
+            inst.place(BlockPos::new(x, floor + dy, z), mc_data::blocks::BlockState::AIR);
+        }
+        inst.teleport(
+            p,
+            [f64::from(x) + 0.5, f64::from(floor), f64::from(z) + 0.5],
+            None,
+        );
+        inst.resource_scope(|inst, st: &mut UhcState| st.trigger_reset(inst));
+        let feet = inst.position(p).unwrap()[1].floor() as i32;
+        assert!(solid(&inst, floor), "the map is back");
+        assert!(
+            !solid(&inst, feet) && !solid(&inst, feet + 1),
+            "standing at {feet}"
+        );
+    }
 
     #[test]
     fn uhc_combat_tag_matches_contract_five_seconds() {

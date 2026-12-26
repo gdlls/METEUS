@@ -295,7 +295,7 @@ fn template_light_matches_the_fixed_point_of_the_rules() {
         let mut tpl = Template {
             name: "x".into(),
             dim: DIM,
-            chunks: Arc::new(w.chunks.clone()),
+            chunks: Arc::new(w.chunks.iter().map(|(p, c)| (*p, c.clone())).collect()),
             void_biome: 0,
             unknown_blocks: 0,
         };

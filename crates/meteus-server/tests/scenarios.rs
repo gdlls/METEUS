@@ -97,6 +97,10 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
         a.command(cmd).await.unwrap();
         let r = a.expect::<Respawn>(T).await.unwrap();
         assert_eq!(r.spawn.dimension, expected_dim, "after `{cmd}`");
+        if cmd == "server pvp_lobby" {
+            // Without agreeing, every other PvP instance sends the player back to this lobby.
+            a.command("동의").await.unwrap();
+        }
     }
 
     // Drain mode rejects new logins cleanly (preserving existing players).

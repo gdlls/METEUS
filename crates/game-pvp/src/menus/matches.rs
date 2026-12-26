@@ -321,7 +321,11 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: U
         }
         Page::Stats(id) => {
             panel.title = "menu.stats";
-            panel.set(13, head(panel.inst, h, *id, &["최근 경기 보기".into()]));
+            let name = g.name(h, *id);
+            panel.set(
+                13,
+                named_head(panel.inst, h, *id, &name, &["최근 경기 보기".into()]),
+            );
             panel.click(13, Action::Open(Page::History(*id, 0)));
             panel.link(11, "nether_star", "랭크 전적", Page::RankStats(*id));
             panel.link(15, "book", "종합 전적", Page::Total(*id));
@@ -395,7 +399,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: U
                 panel.display(
                     slot,
                     if won { "lime_dye" } else { "red_dye" },
-                    h.name(other),
+                    &g.name(h, other),
                     &[
                         format!("{} · {} : {}", m.kit, m.score[0], m.score[1]),
                         platform_ui::display::seoul_date_string(m.at),

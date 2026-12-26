@@ -356,6 +356,18 @@ impl HubService {
         true
     }
 
+    /// Forgets the rules agreement so the PvP gate asks again; returns whether there was one.
+    pub fn clear_rules_agreed(&mut self, player: Uuid) -> bool {
+        let Some(profile) = self.profiles.get_mut(&player) else {
+            return false;
+        };
+        let had = profile.rules_agreed_at_ms.take().is_some();
+        if had && let Some(db) = &self.db {
+            platform_db::profiles::write_rules_cleared(db.writer(), player);
+        }
+        had
+    }
+
     /// Grants (or replaces) a rank and queues `UPSERT_RANK_SQL`.
     pub fn grant_rank(&mut self, player: Uuid, mut grant: RankGrant, now_ms: i64) -> bool {
         if !matches!(grant.source.as_str(), "purchase" | "console" | "staff" | "grant") {

@@ -449,6 +449,15 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
             Err(error) => tracing::warn!("leaderboards not loaded ({error}); they start empty"),
         }
     }
+    // Ratings, statistics and layouts are only written when the stored ones could be read;
+    // otherwise fresh defaults would overwrite them.
+    let pvp_data = match &db {
+        Some(db) => async { platform_db::pvp::load(&*db.reader().await?).await }
+            .await
+            .inspect_err(|e| tracing::error!("PvP data could not be loaded ({e}); PvP runs in-memory"))
+            .ok(),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
         let mut services = meteus_sim::Services::default();
         services.insert(Arc::new(ops::MatchBoard::default()));
@@ -479,7 +488,12 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
             services.insert(shared);
             services.install(meteus_hub::runtime::install);
             if has_pvp_instances {
-                game_pvp::network::register(&mut services);
+                match (pvp_data, &db) {
+                    (Some(data), Some(db)) => {
+                        game_pvp::network::register_with(&mut services, data, db.writer().clone());
+                    }
+                    _ => game_pvp::network::register(&mut services),
+                }
             }
         }
         meteus_sim::Sim::start_with_services(&data_dir, &content, threads, instances, hang_after, services)

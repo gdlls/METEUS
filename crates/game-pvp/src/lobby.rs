@@ -22,6 +22,23 @@ use uuid::Uuid;
 pub const VOID_RECOVERY_Y: f64 = 50.0;
 pub const LAUNCH_TRAIL_MAX_TICKS: u64 = 24;
 pub const LAUNCH_TRAIL_GROUND_DELAY_TICKS: u64 = 3;
+/// Commands a player may use before agreeing: the rules themselves and the way out.
+const RULE_GATE_COMMANDS: [&str; 14] = [
+    "rules",
+    "rule",
+    "규칙",
+    "동의",
+    "agree",
+    "accept",
+    "규칙동의",
+    "lobby",
+    "hub",
+    "로비",
+    "discord",
+    "디스코드",
+    "rejoin",
+    "재접속",
+];
 const RULE_REMINDER_INTERVAL_TICKS: u64 = 160; // 8s
 
 pub const DEFAULT_RULES_LIST: [&str; 5] = [
@@ -296,15 +313,34 @@ pub fn is_stepping_on_slime_pad(inst: &Instance, pos: [f64; 3]) -> bool {
     false
 }
 
-/// PvP Rules Agreement state machine (`RuleService.java`).
-#[derive(Default)]
+/// PvP Rules Agreement state machine (`RuleService.java`). `accepted` mirrors the hub profile
+/// (`players.rules_agreed_at`) of the players in this lobby.
 pub struct RuleState {
     pub enabled: bool,
     pub accepted: HashSet<Uuid>,
     pub decision_epoch: HashMap<Uuid, u64>,
 }
 
+impl Default for RuleState {
+    fn default() -> Self {
+        Self {
+            enabled: crate::content::get().rules.enabled,
+            accepted: HashSet::new(),
+            decision_epoch: HashMap::new(),
+        }
+    }
+}
+
 impl RuleState {
+    /// Takes over what the player's profile says; an agreement is asked for only once.
+    fn sync(&mut self, player: Uuid, agreed: bool) {
+        if agreed {
+            self.accepted.insert(player);
+        } else {
+            self.accepted.remove(&player);
+        }
+    }
+
     pub fn is_accepted(&self, player: Uuid) -> bool {
         !self.enabled || self.accepted.contains(&player)
     }
@@ -645,7 +681,17 @@ pub fn send_rules_chat(inst: &mut Instance, player: Uuid) {
     }
 }
 
+/// Whether the rules gate of this lobby still holds the player.
+pub fn needs_rules(inst: &Instance, player: Uuid) -> bool {
+    inst.resource::<PvpLobbyState>()
+        .is_some_and(|st| !st.rules.is_accepted(player))
+}
+
 pub fn accept_rules(inst: &mut Instance, player: Uuid) {
+    let newly = context(inst)
+        .hub
+        .lock()
+        .record_rules_agreed(player, meteus_hub::runtime::now_ms());
     let was_accepted = inst
         .resource_scope(|_, st: &mut PvpLobbyState| {
             let already = st.rules.accepted.contains(&player);
@@ -654,13 +700,11 @@ pub fn accept_rules(inst: &mut Instance, player: Uuid) {
             st.reopening_rule_gui.remove(&player);
             already
         })
-        .unwrap_or(false);
-    inst.remove_effect(player, "minecraft:blindness");
-    inst.remove_effect(player, "minecraft:slowness");
-    context(inst)
-        .hub
-        .lock()
-        .record_rules_agreed(player, meteus_hub::runtime::now_ms());
+        .unwrap_or(!newly);
+    if !was_accepted {
+        inst.remove_effect(player, "minecraft:blindness");
+        inst.remove_effect(player, "minecraft:slowness");
+    }
     if matches!(menus::current_page(inst, player), Some(Page::Rules)) {
         menus::close(inst, player);
     }
@@ -698,6 +742,8 @@ pub fn decline_rules(inst: &mut Instance, player: Uuid) {
 }
 
 pub fn reset_rules(inst: &mut Instance, player: Uuid) {
+    // A player in another instance is asked again on the next visit to the PvP lobby.
+    context(inst).hub.lock().clear_rules_agreed(player);
     let (enabled, give_hotbar, allow_flight) = inst
         .resource_scope(|_, st: &mut PvpLobbyState| {
             st.rules.reset(player);
@@ -714,7 +760,8 @@ pub fn reset_rules(inst: &mut Instance, player: Uuid) {
 }
 
 pub fn init_pvp_lobby(inst: &mut Instance) {
-    inst.use_map("pvp_lobby").expect("validated pvp_lobby map");
+    inst.use_map(&crate::content::get().hub_world)
+        .expect("validated pvp_lobby map");
     inst.insert_resource(PvpLobbyState::default());
 }
 
@@ -725,10 +772,17 @@ pub fn lobby_profile() -> SimProfile {
 pub fn install_pvp_lobby_hooks(r: &mut Registry) {
     r.hooks.join.on(|inst, ev| {
         let p = ev.player;
-        inst.teleport(p, HUB_SPAWN, Some((HUB_YAW, 0.0)));
+        let hub = crate::content::get().hub_spawn;
+        inst.teleport(p, [hub.x, hub.y, hub.z], Some((hub.yaw, 0.0)));
+        let agreed = context(inst)
+            .hub
+            .lock()
+            .profile(p)
+            .is_some_and(|prof| prof.rules_agreed_at_ms.is_some());
         let (give_hotbar, allow_flight, needs_rules) = inst
             .resource_scope(|inst, st: &mut PvpLobbyState| {
-                let needs_rules = st.rules.enabled && !st.rules.is_accepted(p);
+                st.rules.sync(p, agreed);
+                let needs_rules = !st.rules.is_accepted(p);
                 let counts = st.collect_npc_counts(inst);
                 let lbs = st.collect_lb_lines(inst);
                 st.visuals.spawn_all_for(inst, p, &counts, &lbs);
@@ -738,6 +792,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
         apply_lobby_player_state(inst, p, give_hotbar, allow_flight);
         if needs_rules {
             apply_rule_restrictions(inst, p);
+            send_rules_chat(inst, p);
             menus::open(inst, p, Page::Rules);
         } else {
             inst.send_message(
@@ -840,7 +895,8 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
         if to[1] < VOID_RECOVERY_Y {
             // The move handler teleports to `ev.to` when it differs from the requested position;
             // calling `teleport` here would be overwritten by the handler's `p.pos = pos`.
-            ev.to = HUB_SPAWN;
+            let hub = crate::content::get().hub_spawn;
+            ev.to = [hub.x, hub.y, hub.z];
             return;
         }
         inst.resource_scope(|inst, st: &mut PvpLobbyState| {
@@ -878,6 +934,27 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
         }
     });
 
+    // Before the party/friend interception and every command of its own.
+    r.hooks.command.add(Priority::Low, true, |inst, ev| {
+        if !needs_rules(inst, ev.player) {
+            return;
+        }
+        let first = ev.line.split_whitespace().next().unwrap_or_default();
+        let cmd = first
+            .trim_start_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap_or_default()
+            .to_lowercase();
+        if !RULE_GATE_COMMANDS.contains(&cmd.as_str()) {
+            ev.cancelled = true;
+            inst.send_message(
+                ev.player,
+                &mini("<red>먼저 서버 규칙에 동의해 주세요. (/동의)</red>"),
+            );
+        }
+    });
+
     r.hooks.interact.add(Priority::High, false, |inst, ev| {
         if !matches!(
             ev.action,
@@ -899,6 +976,13 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             return;
         }
         let slot = inst.inventory(p).map(|inv| inv.selected).unwrap_or(99);
+        if matches!(slot, 4 | 5)
+            && let Some(reason) = action_restriction(inst, p, false)
+        {
+            ev.cancelled = true;
+            inst.send_message(p, &Component::text(reason));
+            return;
+        }
         match slot {
             0 => {
                 ev.cancelled = true;
@@ -1095,6 +1179,7 @@ mod tests {
     fn lobby_void_recovery_redirects_move_to_hub_spawn() {
         let mut inst = lobby_instance();
         let p = attach(&mut inst, "VoidFall");
+        accept_rules(&mut inst, p);
         let mut falling = meteus_sim::hooks::PlayerMove {
             player: p,
             from: [584.5, 51.0, -39.5],
@@ -1123,6 +1208,7 @@ mod tests {
     fn lobby_hotbar_is_given_by_default_and_opens_play_menu() {
         let mut inst = lobby_instance();
         let p = attach(&mut inst, "HotbarPlayer");
+        accept_rules(&mut inst, p);
         assert!(inst.resource::<PvpLobbyState>().unwrap().give_hotbar);
         {
             let inv = inst.inventory(p).unwrap();
@@ -1200,5 +1286,75 @@ mod tests {
             .is_some_and(|prof| prof.rules_agreed_at_ms.is_some());
         assert!(agreed, "accepting rules must update the hub profile");
         assert!(inst.resource::<PvpLobbyState>().unwrap().rules.is_accepted(p));
+    }
+
+    #[test]
+    fn rules_gate_holds_newcomers_and_remembers_the_agreement() {
+        let mut inst = lobby_instance();
+        let p = attach(&mut inst, "GateNew");
+        assert!(
+            needs_rules(&inst, p),
+            "the gate is on by default (content/pvp/pvp.json)"
+        );
+        assert!(matches!(menus::current_page(&inst, p), Some(Page::Rules)));
+        inst.execute_command(p, "menu");
+        assert!(
+            matches!(menus::current_page(&inst, p), Some(Page::Rules)),
+            "commands other than the rules do nothing before agreeing"
+        );
+        inst.execute_command(p, "동의");
+        assert!(!needs_rules(&inst, p));
+        inst.execute_command(p, "menu");
+        assert!(matches!(menus::current_page(&inst, p), Some(Page::Main)));
+
+        // A profile that already carries the agreement (loaded at login) is not asked again.
+        let back = Uuid::new_v4();
+        let mut profile = platform_db::profiles::PlayerProfile::new(back, "GateBack");
+        profile.rules_agreed_at_ms = Some(1);
+        context(&inst).hub.lock().cache_profile(profile);
+        crate::test_support::attach_as(&mut inst, "GateBack", back);
+        assert!(!needs_rules(&inst, back));
+        assert!(menus::current_page(&inst, back).is_none());
+    }
+
+    #[test]
+    fn rules_reset_and_hubnpc_are_staff_commands() {
+        let mut inst = lobby_instance();
+        let p = attach(&mut inst, "PlainUser");
+        let victim = attach(&mut inst, "ResetMe");
+        accept_rules(&mut inst, p);
+        accept_rules(&mut inst, victim);
+        let before = inst.position(p);
+        inst.execute_command(p, "rules reset ResetMe");
+        inst.execute_command(p, "hubnpc uhc");
+        assert!(!needs_rules(&inst, victim));
+        assert_eq!(inst.position(p), before);
+
+        let grant = platform_db::ranks::RankGrant {
+            rank: platform_db::ranks::Rank::Moderator,
+            source: "staff".into(),
+            granted_by: None,
+            expires_at_ms: None,
+        };
+        context(&inst).hub.lock().grant_rank(p, grant, 0);
+        inst.execute_command(p, "rules reset Nobody");
+        assert!(
+            !needs_rules(&inst, p),
+            "an unknown name must not reset the caller"
+        );
+        inst.execute_command(p, "rules reset ResetMe");
+        assert!(needs_rules(&inst, victim));
+        assert!(
+            context(&inst)
+                .hub
+                .lock()
+                .profile(victim)
+                .unwrap()
+                .rules_agreed_at_ms
+                .is_none(),
+            "the reset reaches the profile, so the next visit asks again"
+        );
+        inst.execute_command(p, "hubnpc uhc");
+        assert_eq!(inst.position(p), Some(PvpNpcKind::FieldFight.default_pos().0));
     }
 }

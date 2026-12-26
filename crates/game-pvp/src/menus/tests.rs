@@ -73,6 +73,7 @@ fn profile_of(inst: &Instance, player: Uuid) -> platform_db::profiles::PlayerPro
 fn cosmetics_command_buys_equips_and_unequips_from_the_pvp_hub() {
     let mut inst = spawn_instance("pvp_lobby", setup_lobby(), ([0.0; 3], 0.0));
     let (p, mut rx) = attach_with_rx(&mut inst, "CosPvp");
+    crate::lobby::accept_rules(&mut inst, p);
     let _ = drain_packets(&mut rx);
 
     // `/cosmetics` and its aliases open the 4-row category selector (36 slots).
@@ -203,6 +204,7 @@ fn cosmetics_command_buys_equips_and_unequips_from_the_pvp_hub() {
 fn cosmetics_click_reports_insufficient_coins_without_charging_in_pvp_hub() {
     let mut inst = spawn_instance("pvp_lobby", setup_lobby(), ([0.0; 3], 0.0));
     let (p, mut rx) = attach_with_rx(&mut inst, "CosPoor");
+    crate::lobby::accept_rules(&mut inst, p);
     let _ = drain_packets(&mut rx);
     inst.execute_command(p, "/cosmetics");
     assert!(click_slot(&mut inst, p, CATEGORY_SLOTS[0]));

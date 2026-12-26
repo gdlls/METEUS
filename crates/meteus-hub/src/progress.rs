@@ -465,6 +465,14 @@ impl HubService {
         self.progress.bw_bonus_xp.get(&player).copied().unwrap_or(0)
     }
 
+    /// Updates one stat counter outside a match record (kills in the open PvP arenas).
+    pub fn stat_counter(&mut self, player: Uuid, mode: &str, stat: &str, op: CounterOp, value: i64) {
+        self.progress.apply_counter(player, mode, stat, op, value);
+        if let Some(db) = &self.db {
+            db_progress::write_stat_counter(db.writer(), player, mode, stat, op, value);
+        }
+    }
+
     /// Records a finished parkour course run (`ParkourRepository.submit`): the best time per
     /// course wins, a slower run leaves it untouched.
     pub fn parkour_submit(&mut self, player: Uuid, course: &str, millis: i64) -> ParkourSubmit {

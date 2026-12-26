@@ -6,6 +6,7 @@
 //! blocked vanilla mechanics), POT (`pvp_pot`), and PvP Lobby (`pvp_lobby`).
 
 mod arena;
+pub mod content;
 pub mod duel;
 pub mod hud;
 pub mod kits;
@@ -15,6 +16,7 @@ pub mod menus;
 pub mod network;
 pub mod pot;
 pub mod ranked;
+pub mod store;
 pub mod uhc;
 pub mod underwater;
 
@@ -428,15 +430,25 @@ pub fn setups() -> Vec<(String, Setup)> {
 }
 
 fn init_ffa(inst: &mut Instance) {
-    inst.use_map("pvp_kit_arena")
-        .expect("validated pvp_kit_arena map");
-    // Hub spawn in pvp_kit_arena (pvp.json: 311.5, 65.0, 497.5).
+    let content = content::get();
+    inst.use_map(&content.ffa_world)
+        .expect("validated practice hub map");
+    let spot = content.ffa_spawn;
     inst.insert_resource(PvpArenaState::new(SpawnLoc {
-        x: 311.5,
-        y: 65.0,
-        z: 497.5,
-        yaw: 0.0,
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
+        yaw: spot.yaw,
     }));
+}
+
+/// Tells the player when a staff command is not for them.
+fn is_staff(inst: &Instance, player: Uuid) -> bool {
+    let staff = network::context(inst).hub.lock().rank(player).is_staff();
+    if !staff {
+        inst.send_message(player, &Component::text("관리 권한이 필요합니다."));
+    }
+    staff
 }
 
 fn install_shared_commands(r: &mut Registry) {
@@ -462,6 +474,8 @@ fn install_shared_commands(r: &mut Registry) {
                     | "hub"
                     | "warp"
                     | "leave"
+                    | "rejoin"
+                    | "재접속"
                     | "l"
                     | "로비"
                     | "pvplobby"
@@ -527,11 +541,18 @@ fn install_shared_commands(r: &mut Registry) {
             "agree" | "accept" | "동의" => {
                 lobby::accept_rules(inst, player);
             }
-            _ if sub.starts_with("reset") || sub.starts_with("초기화") => {
-                let target_name = raw.split_whitespace().nth(1);
-                let target = target_name
-                    .and_then(|n| network::context(inst).hub.lock().online_id(n))
-                    .unwrap_or(player);
+            _ if matches!(sub.split_whitespace().next(), Some("reset" | "초기화")) => {
+                if !is_staff(inst, player) {
+                    return;
+                }
+                let target = match raw.split_whitespace().nth(1) {
+                    None => Some(player),
+                    Some(name) => network::context(inst).hub.lock().online_id(name),
+                };
+                let Some(target) = target else {
+                    inst.send_message(player, &Component::text("플레이어를 찾을 수 없습니다."));
+                    return;
+                };
                 lobby::reset_rules(inst, target);
                 inst.send_message(
                     player,
@@ -574,6 +595,14 @@ fn install_shared_commands(r: &mut Registry) {
     }
 
     let hubnpc_exec = CommandFn(|inst, player, args| {
+        if !is_staff(inst, player) {
+            return;
+        }
+        // The positions belong to the lobby map; anywhere else this would leave the arena.
+        if inst.resource::<lobby::PvpLobbyState>().is_none() {
+            inst.send_message(player, &Component::text("PvP 로비에서 실행해 주세요."));
+            return;
+        }
         let sub = args.str("args").trim();
         if let Some(kind) = lobby::PvpNpcKind::from_alias(sub) {
             let (pos, yaw) = kind.default_pos();
@@ -677,7 +706,10 @@ pub(crate) mod test_support {
     }
 
     pub(crate) fn attach(inst: &mut Instance, name: &str) -> Uuid {
-        let uuid = Uuid::new_v4();
+        attach_as(inst, name, Uuid::new_v4())
+    }
+
+    pub(crate) fn attach_as(inst: &mut Instance, name: &str, uuid: Uuid) -> Uuid {
         let (tx, _rx) = SessionTx::channel(mc_proto::ProtocolVersion::LATEST);
         let core = CarryCore {
             profile: mc_proto::packets::login::GameProfile {
