@@ -1326,15 +1326,18 @@ fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
     if !ev.attack && ev.hand != 0 {
         return;
     }
-    let Some(action) = inst.resource::<LobbyState>().and_then(|s| {
+    let Some((action, at)) = inst.resource::<LobbyState>().and_then(|s| {
         s.npc_entities
             .get(&ev.entity_id)
             .and_then(|&idx| s.npcs.all().get(idx))
-            .map(|npc| npc.action.clone())
+            .map(|npc| (npc.action.clone(), [npc.x, npc.y, npc.z]))
     }) else {
         return;
     };
     ev.cancelled = true;
+    if !inst.reaches(player, at) {
+        return;
+    }
     let now = inst.ticks();
     let clicked = inst
         .resource_mut::<LobbyState>()
@@ -2070,15 +2073,19 @@ mod tests {
             hand: 0,
             cancelled: false,
         };
+        let menu_open = |inst: &Instance| {
+            let state = inst.resource::<LobbyState>().unwrap();
+            state.active_menus.contains_key(&p)
+        };
         inst.fire(&mut click);
         assert!(click.cancelled, "NPC interaction must be handled");
-        assert!(
-            inst.resource::<LobbyState>()
-                .unwrap()
-                .active_menus
-                .contains_key(&p),
-            "NPC 184 opens the main menu"
-        );
+        assert!(!menu_open(&inst), "out of reach");
+        let state = inst.resource::<LobbyState>().unwrap();
+        let npc = &state.npcs.all()[state.npc_entities[&npc_184]];
+        let beside = [npc.x + 2.0, npc.y, npc.z];
+        inst.teleport(p, beside, None);
+        inst.fire(&mut click);
+        assert!(menu_open(&inst), "NPC 184 opens the main menu");
 
         // Removing an NPC entry from D79 tracking despawns only that NPC on the next sync.
         let removed_npc = npc_entities

@@ -114,6 +114,15 @@ impl NpcSet {
         }
     }
 
+    /// Whether the player stands close enough to an NPC of the set to click it.
+    pub fn in_reach(&self, inst: &Instance, player: Uuid, id: i32) -> bool {
+        self.position(id).is_some_and(|pos| inst.reaches(player, pos))
+    }
+
+    pub fn position(&self, id: i32) -> Option<[f64; 3]> {
+        self.npcs.iter().find(|n| n.id == id).map(|n| n.pos)
+    }
+
     /// Whether this click is a new one: clients send `Interact` and `InteractAt` together.
     pub fn click(&mut self, player: Uuid, tick: u64) -> bool {
         let last = self.last_click.insert(player, tick);

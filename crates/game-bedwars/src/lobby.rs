@@ -360,15 +360,16 @@ fn refresh_tops(inst: &Instance, s: &mut LobbyState) {
 }
 
 pub(crate) fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
-    let tick = inst.ticks();
-    let Some(s) = inst.resource_mut::<LobbyState>() else {
-        return;
-    };
-    let Some(act) = s.acts.get(&ev.entity_id).copied() else {
+    let Some((act, near)) = inst.resource::<LobbyState>().and_then(|s| {
+        let act = *s.acts.get(&ev.entity_id)?;
+        Some((act, s.npcs.in_reach(inst, ev.player, ev.entity_id)))
+    }) else {
         return;
     };
     ev.cancelled = true;
-    if !s.npcs.click(ev.player, tick) {
+    let tick = inst.ticks();
+    let fresh = |s: &mut LobbyState| s.npcs.click(ev.player, tick);
+    if !near || !inst.resource_mut::<LobbyState>().is_some_and(fresh) {
         return;
     }
     match act {
@@ -726,13 +727,18 @@ mod tests {
         let group = ArenaGroup::OneVsOne;
         let act = |a: &NpcAct| matches!(a, NpcAct::Group(g) if *g == group);
         let id = *state.acts.iter().find(|(_, a)| act(a)).unwrap().0;
-        inst.fire(&mut hk::EntityInteract {
+        let mut click = hk::EntityInteract {
             player: u,
             entity_id: id,
             attack: false,
             hand: 0,
             cancelled: false,
-        });
+        };
+        inst.fire(&mut click);
+        assert_eq!(inst.menu_id(u), None, "out of reach");
+        let npc = inst.resource::<LobbyState>().unwrap().npcs.position(id).unwrap();
+        inst.teleport(u, [npc[0] + 2.0, npc[1], npc[2]], None);
+        inst.fire(&mut click);
         let menu = &inst.resource::<LobbyState>().unwrap().menus[&u];
         assert!(menu.slots.iter().any(|(_, n)| n == "bw-lighthouse_1"));
         assert_eq!(inst.menu_id(u), Some(menu.container));

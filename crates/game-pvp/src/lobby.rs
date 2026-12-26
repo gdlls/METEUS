@@ -1017,7 +1017,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
                     return true;
                 }
                 st.last_interact.insert((p, eid, ev.attack), now);
-                if !st.rules.is_accepted(p) {
+                if !st.rules.is_accepted(p) || !inst.reaches(p, st.leaderboards[idx].pos) {
                     return true;
                 }
                 let lb = &mut st.leaderboards[idx];
@@ -1068,7 +1068,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             return;
         };
         ev.cancelled = true;
-        if duplicate {
+        if duplicate || !inst.reaches(p, kind.default_pos().0) {
             return;
         }
         if !accepted {

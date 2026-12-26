@@ -2087,6 +2087,22 @@ impl Instance {
         {
             return;
         }
+        // `hasClientLoaded`: what is on its way when a player changes instance was meant for the
+        // blocks and entity numbers of the old one.
+        if self.players[i].load_timer > 0
+            && matches!(
+                kind,
+                K::PlayServerboundPlayerAction
+                    | K::PlayServerboundUseItemOn
+                    | K::PlayServerboundUseItem
+                    | K::PlayServerboundInteract
+                    | K::PlayServerboundAttack
+                    | K::PlayServerboundSpectateEntity
+                    | K::PlayServerboundSpectatorAction
+            )
+        {
+            return;
+        }
         match kind {
             K::PlayServerboundAcceptTeleportation => {
                 if let Ok(a) = decode::<AcceptTeleportation>(r, v) {

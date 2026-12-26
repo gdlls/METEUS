@@ -87,6 +87,16 @@ impl Instance {
         self.players.iter().position(|p| p.carry.entity_id == id)
     }
 
+    /// Whether a player is close enough to click a body standing at `pos` that only games know
+    /// (NPCs), with the 3 blocks of slack `canInteractWithEntity` gives.
+    pub fn reaches(&self, player: Uuid, pos: [f64; 3]) -> bool {
+        let Some(p) = self.index(player).map(|i| &self.players[i]) else {
+            return false;
+        };
+        let range = p.living.attrs.value(self.globals.attrs.entity_interaction_range) + 3.0;
+        dist2_to_box(eye(p), &crate::physics::entity_box(pos, 0.6, 1.8)) < range * range
+    }
+
     // ------------------------------------------------------------ packets
 
     /// `ServerGamePacketListenerImpl.handleInteract` for players and non-player mobs.

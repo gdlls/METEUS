@@ -1648,6 +1648,16 @@ fn lobby_npc_leaderboard_and_locator_specs() {
     };
     inst.fire(&mut uw_click);
     assert!(uw_click.cancelled);
+    let moved = |m: &meteus_sim::hub::HubMsg| matches!(m, meteus_sim::hub::HubMsg::Transfer { .. });
+    assert!(!hub_rx.try_iter().any(|m| moved(&m)), "out of reach");
+    let beside = |kind: PvpNpcKind| {
+        let ([x, y, z], _) = kind.default_pos();
+        [x - 2.0, y, z]
+    };
+    inst.teleport(p, beside(PvpNpcKind::Underwater), None);
+    inst.tick();
+    uw_click.cancelled = false;
+    inst.fire(&mut uw_click);
     let transfers: Vec<_> = hub_rx.try_iter().collect();
     assert!(transfers.iter().any(|m| matches!(m, meteus_sim::hub::HubMsg::Transfer { player, target } if *player == p && target == "pvp_underwater")));
 
@@ -1658,6 +1668,7 @@ fn lobby_npc_leaderboard_and_locator_specs() {
         hand: 0,
         cancelled: false,
     };
+    inst.teleport(p, beside(PvpNpcKind::Stats), None);
     inst.fire(&mut stats_click);
     assert!(matches!(inst.resource::<MenuState>().unwrap().page(p), Some(Page::Stats(u)) if *u == p));
 }
