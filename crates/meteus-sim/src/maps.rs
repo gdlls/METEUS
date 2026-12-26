@@ -13,10 +13,13 @@ use mc_world::palette::ceil_log2;
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// An encoded packet body shared between players.
 pub type Body = Arc<Vec<u8>>;
+
+/// The `Weak` keeps the chunk's address from being reused after an old template is dropped.
+type CachedBody = (Weak<Chunk>, Body);
 
 type VoidKey = (i32, i32, i32, i32, ProtocolVersion);
 
@@ -89,7 +92,7 @@ pub struct MapStore {
     pub tables: HashMap<ProtocolVersion, VersionTables>,
     templates: Mutex<HashMap<String, Arc<Template>>>,
     /// Encoded chunk bodies of template chunks: (chunk address, protocol) -> body.
-    chunk_cache: Mutex<HashMap<(usize, ProtocolVersion), Body>>,
+    chunk_cache: Mutex<HashMap<(usize, ProtocolVersion), CachedBody>>,
     /// Encoded empty (void) chunk bodies: (x, z, dim layout, protocol) -> body (bounded).
     void_cache: Mutex<VoidCache>,
 }
@@ -506,7 +509,7 @@ impl MapStore {
         cacheable: bool,
     ) -> Arc<Vec<u8>> {
         let key = (Arc::as_ptr(chunk) as usize, v);
-        if cacheable && let Some(b) = self.chunk_cache.lock().get(&key) {
+        if cacheable && let Some((_, b)) = self.chunk_cache.lock().get(&key) {
             return b.clone();
         }
         let t = &self.tables[&v];
@@ -557,7 +560,9 @@ impl MapStore {
         };
         let body = Arc::new(encode_to_vec(&packet, v).expect("chunk encodes"));
         if cacheable {
-            self.chunk_cache.lock().insert(key, body.clone());
+            self.chunk_cache
+                .lock()
+                .insert(key, (Arc::downgrade(chunk), body.clone()));
         }
         body
     }
@@ -579,6 +584,19 @@ fn vd_state_count(data_dir: &Path, protocol: i32) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_bodies_do_not_outlive_their_chunk() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let maps = MapStore::shared(&root.join("data"), &root.join("content")).unwrap();
+        let (dim, v) = (Dimension::OVERWORLD, ProtocolVersion::LATEST);
+        // A dropped chunk's address is usually given to the next one of the same size.
+        for x in 0..50 {
+            let chunk = Arc::new(maps.void_chunk(ChunkPos::new(x, 0), dim));
+            let cached = maps.chunk_body(&chunk, dim, v, true);
+            assert_eq!(cached, maps.chunk_body(&chunk, dim, v, false), "chunk {x}");
+        }
+    }
 
     #[test]
     fn template_load_repairs_unconnected_panes_fences_and_walls() {
