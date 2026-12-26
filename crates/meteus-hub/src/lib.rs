@@ -1,6 +1,11 @@
 //! Global network coordinator unifying routing, online snapshots, queues, party/friend/moderation
 //! state, live rank-expiry sweeps, and global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
 
+#[cfg(test)]
+mod db_tests;
+pub mod elo;
+#[cfg(test)]
+mod instance_tests;
 pub mod progress;
 pub mod quests_ui;
 pub mod queue;
@@ -15,7 +20,7 @@ use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use platform_db::DbHandle;
 use platform_db::economy::{CoinChange, CoinLedger, LedgerOutcome};
-use platform_db::profiles::{PlayerProfile, PlayerSettings};
+use platform_db::profiles::{LoginData, PlayerProfile, PlayerSettings};
 use platform_db::ranks::{Rank, RankGrant};
 use platform_social::friends::FriendService;
 use platform_social::moderation::ModerationService;
@@ -25,7 +30,7 @@ use platform_ui::lang::Messages;
 use queue::MatchQueueService;
 use routing::{InstanceRole, Router};
 use snapshot::{HubSnapshot, OnlinePlayer, OnlineSnapshot};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -86,6 +91,10 @@ pub enum GlobalCommandOutput {
     NotGlobal,
 }
 
+/// Offline players whose state stays in memory while PostgreSQL holds it too (staff commands and
+/// quick reconnects use it).
+const OFFLINE_KEPT: usize = 2048;
+
 /// Central hub service state owned on the hub actor or behind a single coordinator lock.
 pub struct HubService {
     pub router: Router,
@@ -101,6 +110,19 @@ pub struct HubService {
     pub chat_guard: platform_ui::chat::ChatGuard,
     last_known_rank: HashMap<Uuid, Rank>,
     db: Option<Arc<DbHandle>>,
+    /// Stored-state changes per player, so a login that was read before a change is noticed.
+    changes: HashMap<Uuid, u64>,
+    /// Players whose stored profile could not be read, with the settings last written for them.
+    unloaded: HashMap<Uuid, serde_json::Value>,
+    /// Offline players in the order they left, and the entry that counts for each.
+    offline: VecDeque<(Uuid, u64)>,
+    offline_mark: HashMap<Uuid, u64>,
+    next_offline_mark: u64,
+    /// Disconnects and rank changes waiting for the instance that owns the player.
+    kicks: HashMap<Uuid, Component>,
+    rank_updates: HashMap<Uuid, RankExpiryUpdate>,
+    cosmetics: Option<Arc<CosmeticCatalog>>,
+    last_rank_sweep_ms: i64,
     coin_ledger: CoinLedger,
     /// Quests, parkour bests, stat counters, ratings and leaderboards (in-memory authority).
     pub progress: progress::ProgressStore,
@@ -122,6 +144,15 @@ impl HubService {
             chat_guard: platform_ui::chat::ChatGuard::new(),
             last_known_rank: HashMap::new(),
             db: None,
+            changes: HashMap::new(),
+            unloaded: HashMap::new(),
+            offline: VecDeque::new(),
+            offline_mark: HashMap::new(),
+            next_offline_mark: 0,
+            kicks: HashMap::new(),
+            rank_updates: HashMap::new(),
+            cosmetics: progress::load_cosmetics(),
+            last_rank_sweep_ms: 0,
             coin_ledger: CoinLedger::default(),
             progress: progress::ProgressStore::load_default(),
         }
@@ -132,11 +163,134 @@ impl HubService {
         self.db = Some(db);
     }
 
+    /// Fills the leaderboards, ratings and counters from PostgreSQL (once, at startup).
+    pub fn restore_boards(&mut self, data: platform_db::progress::BoardData) {
+        for (uuid, name) in &data.names {
+            self.friends.remember_name(*uuid, name.as_str());
+        }
+        self.progress.restore(data);
+    }
+
+    /// Notes a change of the player's stored state; returns the database to queue it on.
+    fn stored_change(&mut self, player: Uuid) -> Option<Arc<DbHandle>> {
+        let db = self.db.clone()?;
+        *self.changes.entry(player).or_insert(0) += 1;
+        Some(db)
+    }
+
+    /// Taken before a login is read; see [`HubService::cache_login`].
+    pub fn login_mark(&self, player: Uuid) -> u64 {
+        self.changes.get(&player).copied().unwrap_or(0)
+    }
+
+    /// The quest periods to read at login.
+    pub fn quest_periods(&self, now_ms: i64) -> Vec<String> {
+        self.progress
+            .quests
+            .as_ref()
+            .map(|c| platform_ui::quests::QuestTracker::stored_periods(c, now_ms))
+            .unwrap_or_default()
+    }
+
+    /// Takes over the state read from PostgreSQL for a login. Returns false when the player's
+    /// state changed since `mark` (they are still finishing a match in another session): the data
+    /// is stale and has to be read again.
+    pub fn cache_login(&mut self, data: LoginData, mark: u64) -> bool {
+        let uuid = data.profile.uuid;
+        if self.login_mark(uuid) != mark {
+            return false;
+        }
+        if !data.settled && !self.unloaded.contains_key(&uuid) && self.profiles.contains_key(&uuid) {
+            // Queued writes have not reached the database yet: memory is newer. Punishments may
+            // come from elsewhere, so an active one still counts.
+            if let Some(profile) = self.profiles.get_mut(&uuid) {
+                let now = runtime::now_ms();
+                if !profile.active_ban.as_ref().is_some_and(|b| b.is_active(now)) {
+                    profile.active_ban = data.profile.active_ban;
+                }
+            }
+            return true;
+        }
+        self.unloaded.remove(&uuid);
+        self.friends.restore(uuid, &data.relations, &data.blocked_names);
+        self.progress.tracker.restore(uuid, &data.quests);
+        self.cache_profile(data.profile);
+        true
+    }
+
+    /// Queues the player's settings after they changed in memory.
+    fn store_settings(&mut self, player: Uuid) -> bool {
+        let Some(json) = self.profiles.get(&player).map(|p| p.settings.to_json()) else {
+            return false;
+        };
+        let Some(db) = self.stored_change(player) else {
+            return false;
+        };
+        let Some(written) = self.unloaded.get_mut(&player) else {
+            db.writer().write(
+                platform_db::profiles::UPDATE_SETTINGS_SQL,
+                vec![platform_db::Value::Uuid(player), platform_db::Value::Json(json)],
+            );
+            return true;
+        };
+        // The stored settings are unknown: write only what changed in this session.
+        let changed: serde_json::Map<_, _> = json
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| written.get(key.as_str()) != Some(value))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        *written = json;
+        if !changed.is_empty() {
+            platform_db::profiles::write_settings_merge(db.writer(), player, changed.into());
+        }
+        true
+    }
+
+    /// Remembers that a player is offline and drops the longest gone ones. Without PostgreSQL
+    /// memory is the only copy, so nothing is dropped.
+    fn mark_offline(&mut self, player: Uuid) {
+        self.next_offline_mark += 1;
+        let mark = self.next_offline_mark;
+        self.offline_mark.insert(player, mark);
+        self.offline.push_back((player, mark));
+        if self.db.is_none() {
+            self.offline.clear();
+            self.offline_mark.clear();
+            return;
+        }
+        while self.offline_mark.len() > OFFLINE_KEPT || self.offline.len() > 4 * OFFLINE_KEPT {
+            let Some((old, mark)) = self.offline.pop_front() else {
+                return;
+            };
+            if self.offline_mark.get(&old) != Some(&mark) {
+                continue;
+            }
+            self.offline_mark.remove(&old);
+            if self.snapshot.read().players.contains_key(&old) {
+                continue;
+            }
+            self.profiles.remove(&old);
+            self.coin_ledger.forget(old);
+            self.changes.remove(&old);
+            self.unloaded.remove(&old);
+            self.progress.tracker.remove_player(old);
+            self.friends.forget(old);
+        }
+    }
+
     /// Caches a profile loaded from PostgreSQL. `runtime::attach` consumes it on join, so the
     /// in-memory `PlayerProfile::new` fallback only applies when no profile was loaded.
     pub fn cache_profile(&mut self, profile: PlayerProfile) {
-        self.coin_ledger.set_balance(profile.uuid, profile.coins);
-        self.profiles.insert(profile.uuid, profile);
+        let uuid = profile.uuid;
+        self.coin_ledger.set_balance(uuid, profile.coins);
+        self.friends.restore_blocks(uuid, profile.blocked.iter().copied());
+        self.profiles.insert(uuid, profile);
+        // Dropped again if the player never arrives.
+        if !self.snapshot.read().players.contains_key(&uuid) {
+            self.mark_offline(uuid);
+        }
     }
 
     fn refresh_rank(&mut self, player: Uuid, now_ms: i64) {
@@ -165,20 +319,14 @@ impl HubService {
             return false;
         };
         profile.settings = settings;
-        if let Some(db) = &self.db {
-            platform_db::profiles::write_settings(db.writer(), player, &profile.settings);
-        }
+        self.store_settings(player);
         true
     }
 
     /// Queues the player's current in-memory settings (for callers that mutated a field
     /// through [`HubService::profile_mut`]).
-    pub fn persist_settings(&self, player: Uuid) -> bool {
-        let (Some(db), Some(profile)) = (&self.db, self.profiles.get(&player)) else {
-            return false;
-        };
-        platform_db::profiles::write_settings(db.writer(), player, &profile.settings);
-        true
+    pub fn persist_settings(&mut self, player: Uuid) -> bool {
+        self.store_settings(player)
     }
 
     /// Replaces the player's nickname and queues `UPDATE_NICK_SQL`.
@@ -186,9 +334,9 @@ impl HubService {
         let Some(profile) = self.profiles.get_mut(&player) else {
             return false;
         };
-        profile.nick = nick;
-        if let Some(db) = &self.db {
-            platform_db::profiles::write_nick(db.writer(), player, profile.nick.as_deref());
+        profile.nick = nick.clone();
+        if let Some(db) = self.stored_change(player) {
+            platform_db::profiles::write_nick(db.writer(), player, nick.as_deref());
         }
         true
     }
@@ -202,7 +350,7 @@ impl HubService {
             return false;
         }
         profile.rules_agreed_at_ms = Some(now_ms);
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_rules_agreed(db.writer(), player);
         }
         true
@@ -218,7 +366,7 @@ impl HubService {
         };
         profile.ranks.retain(|g| g.rank != grant.rank);
         profile.ranks.push(grant.clone());
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_rank_grant(db.writer(), player, &grant);
         }
         self.refresh_rank(player, now_ms);
@@ -233,7 +381,7 @@ impl HubService {
         let before = profile.ranks.len();
         profile.ranks.retain(|g| g.rank != rank);
         let removed = profile.ranks.len() != before;
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_rank_revoke(db.writer(), player, rank);
         }
         self.refresh_rank(player, now_ms);
@@ -242,23 +390,43 @@ impl HubService {
 
     /// Applies an idempotent coin change (in-memory ledger + queued wallet/ledger write).
     pub fn apply_coin_change(&mut self, change: CoinChange) -> LedgerOutcome {
+        if self.db.is_some() && !self.profiles.contains_key(&change.uuid) {
+            // The balance is only in the database (the player left long ago): a reward is added
+            // there, spending needs the player.
+            if change.delta < 0 {
+                return LedgerOutcome::InsufficientFunds;
+            }
+            if let Some(db) = self.stored_change(change.uuid) {
+                platform_db::economy::write_coin_change(db.writer(), &change);
+            }
+            return LedgerOutcome::Applied(change.delta);
+        }
         let outcome = self.coin_ledger.apply(change.clone());
         if let LedgerOutcome::Applied(balance) = outcome {
             if let Some(profile) = self.profiles.get_mut(&change.uuid) {
                 profile.coins = balance;
             }
-            if let Some(db) = &self.db {
+            if let Some(db) = self.stored_change(change.uuid) {
                 platform_db::economy::write_coin_change(db.writer(), &change);
             }
         }
         outcome
     }
 
-    /// Persists a completed match (`match_record` + `match_player`) on the background writer and
-    /// projects its rating/counter rows into the in-memory leaderboard store. Returns false
-    /// without a PostgreSQL handle (in-memory fallback).
+    /// Persists a completed match (`match_record`, `match_player`, `rating`, `stat_counter`) on
+    /// the background writer and projects its rating/counter rows into the in-memory leaderboard
+    /// store. The same match id counts once. Returns false without a PostgreSQL handle (in-memory
+    /// fallback) or for a match that was already recorded.
     pub fn record_match(&mut self, record: &platform_db::economy::MatchRecord) -> bool {
-        self.progress.apply_match(record);
+        let renamed = self.progress.rating_mode(record).map(|mode| {
+            let mut r = record.clone();
+            r.mode = mode;
+            r
+        });
+        let record = renamed.as_ref().unwrap_or(record);
+        if !self.progress.apply_match(record) {
+            return false;
+        }
         let Some(db) = &self.db else {
             return false;
         };
@@ -272,7 +440,7 @@ impl HubService {
             return false;
         };
         profile.owned_cosmetics.insert(cosmetic.to_owned());
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_cosmetic_owned(db.writer(), player, cosmetic, source);
         }
         true
@@ -286,7 +454,7 @@ impl HubService {
         profile
             .equipped_cosmetics
             .insert(kind.to_owned(), cosmetic.to_owned());
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_cosmetic_equipped(db.writer(), player, kind, cosmetic);
         }
         true
@@ -298,7 +466,7 @@ impl HubService {
             return false;
         };
         let removed = profile.equipped_cosmetics.remove(kind).is_some();
-        if let Some(db) = &self.db {
+        if let Some(db) = self.stored_change(player) {
             platform_db::profiles::write_cosmetic_unequipped(db.writer(), player, kind);
         }
         removed
@@ -318,28 +486,41 @@ impl HubService {
         if already_owned {
             return Some(CosmeticPurchase::AlreadyOwned);
         }
+        let mut result = CosmeticPurchase::Ok;
+        let mut balance = None;
         if price > 0 {
-            let outcome = self.apply_coin_change(CoinChange {
+            match self.coin_ledger.apply(CoinChange {
                 uuid: player,
                 delta: -i64::from(price),
                 reason: "cosmetic".into(),
                 reference: cosmetic_id.to_owned(),
-            });
-            match outcome {
-                LedgerOutcome::Applied(_) => {}
+            }) {
+                LedgerOutcome::Applied(left) => balance = Some(left),
                 LedgerOutcome::InsufficientFunds => return Some(CosmeticPurchase::NotEnoughCoins),
                 // The ledger row exists even though ownership was missing: never charge again,
                 // just make sure the owned row and the equipped slot are recorded.
-                LedgerOutcome::Duplicate => {
-                    self.grant_cosmetic(player, cosmetic_id, "purchase");
-                    self.equip_cosmetic(player, kind, cosmetic_id);
-                    return Some(CosmeticPurchase::AlreadyOwned);
-                }
+                LedgerOutcome::Duplicate => result = CosmeticPurchase::AlreadyOwned,
             }
         }
-        self.grant_cosmetic(player, cosmetic_id, "purchase");
-        self.equip_cosmetic(player, kind, cosmetic_id);
-        Some(CosmeticPurchase::Ok)
+        let profile = self.profiles.get_mut(&player)?;
+        if let Some(left) = balance {
+            profile.coins = left;
+        }
+        profile.owned_cosmetics.insert(cosmetic_id.to_owned());
+        profile
+            .equipped_cosmetics
+            .insert(kind.to_owned(), cosmetic_id.to_owned());
+        // Coins, ownership and the equipped slot go to the database in one transaction.
+        if let Some(db) = self.stored_change(player) {
+            platform_db::economy::write_cosmetic_purchase(
+                db.writer(),
+                player,
+                kind,
+                cosmetic_id,
+                i64::from(price),
+            );
+        }
+        Some(result)
     }
 
     /// A click on a cosmetic entry (`Cosmetics.choose`): unequip when equipped, equip when
@@ -455,6 +636,12 @@ impl HubService {
     }
 
     pub fn remove_online_player(&mut self, uuid: Uuid) {
+        let was_online = self.snapshot.read().players.contains_key(&uuid);
+        if was_online {
+            self.notify_friends(uuid, "friend.left");
+        }
+        self.kicks.remove(&uuid);
+        self.rank_updates.remove(&uuid);
         self.mailbox.remove(&uuid);
         self.channels.remove(&uuid);
         self.chat_guard.remove_player(uuid);
@@ -464,14 +651,81 @@ impl HubService {
         self.last_known_rank.remove(&uuid);
         self.friends.player_disconnected(uuid);
         self.queues.dequeue_all(uuid);
-        let rank_lookup = |u: Uuid| self.last_known_rank.get(&u).copied().unwrap_or(Rank::Default);
-        self.parties.remove_player(uuid, &rank_lookup);
+        self.leave_party(uuid);
+        self.parties.remove_player(uuid, &|_| Rank::Default);
 
         let mut next = (*self.snapshot.read()).clone();
         if let Some(removed) = next.players.remove(&uuid) {
             next.by_name_lower.remove(&removed.name.to_ascii_lowercase());
             recompute_instance_counts(&mut next);
             self.snapshot.publish(next);
+        }
+        if was_online {
+            self.mark_offline(uuid);
+        }
+    }
+
+    /// Tells online friends who want it that a player joined or left.
+    fn notify_friends(&mut self, player: Uuid, key: &str) {
+        let line = self
+            .messages
+            .get(key, &[("name", Placeholder::Text(self.name(player).to_owned()))]);
+        for friend in self.friends.friend_ids(player) {
+            if self
+                .profile(friend)
+                .is_some_and(|p| p.settings.friend_join_notice)
+            {
+                self.notify(friend, line.clone());
+            }
+        }
+    }
+
+    /// Removes a player from their party and tells the others, naming a new leader.
+    fn leave_party(&mut self, player: Uuid) -> bool {
+        let Some(old_leader) = self.parties.party_of(player).map(|p| p.leader) else {
+            return false;
+        };
+        let rank_lookup = |u: Uuid| self.last_known_rank.get(&u).copied().unwrap_or(Rank::Default);
+        let left = self.parties.leave(player, &rank_lookup);
+        self.leave_party_channel(player);
+        let Some(party) = left else {
+            return true;
+        };
+        let line = |h: &Self, key: &str, who: Uuid| {
+            h.messages
+                .get(key, &[("name", Placeholder::Text(h.name(who).to_owned()))])
+        };
+        let mut lines = vec![line(self, "party.member-left", player)];
+        if party.leader != old_leader {
+            lines.push(line(self, "party.transferred", party.leader));
+        }
+        for member in party.members {
+            for line in &lines {
+                self.notify(member, line.clone());
+            }
+        }
+        true
+    }
+
+    /// Runs [`HubService::sweep_expired_ranks`] at most once a second and hands the changes to the
+    /// instances that own the players.
+    fn sweep_ranks_if_due(&mut self, now_ms: i64) {
+        if (0..1_000).contains(&(now_ms - self.last_rank_sweep_ms)) {
+            return;
+        }
+        self.last_rank_sweep_ms = now_ms;
+        let Some(catalog) = self.cosmetics.clone() else {
+            return;
+        };
+        for update in self.sweep_expired_ranks(now_ms, &catalog, &HashMap::new()) {
+            if let Some(db) = self.stored_change(update.player) {
+                for kind in &update.pruned_cosmetic_slots {
+                    platform_db::profiles::write_cosmetic_unequipped(db.writer(), update.player, kind);
+                }
+            }
+            if self.snapshot.read().players.contains_key(&update.player) {
+                self.rank_updates.insert(update.player, update);
+            }
         }
     }
 

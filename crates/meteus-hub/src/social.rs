@@ -1,17 +1,20 @@
 //! Social command and menu actions use the same UUID-based authorization checks.
 use crate::HubService;
-use crate::runtime::{SharedHub, now_ms};
+use crate::runtime::{SharedHub, ban_screen, now_ms};
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
 use meteus_sim::commands::{Parser, ROOT};
 use meteus_sim::hooks::{CommandFn, Registry};
 use meteus_sim::instance::Instance;
-use platform_db::profiles::Audience;
+use platform_db::profiles::{ActivePunishment, Audience};
 use platform_db::ranks::Rank;
+use platform_db::social as db_social;
 use platform_social::friends::{DirectMessageResult, FriendRequestResult};
 use platform_social::moderation::{
     ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target,
 };
 use platform_social::party::PartyError;
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +88,9 @@ impl HubService {
                     .friend_requests;
                 match self.friends.send_request(p, rank_of(p), q, setting, now) {
                     FriendRequestResult::Sent => {
+                        if let Some(db) = self.stored_change(p) {
+                            db_social::write_friend_request(db.writer(), p, q);
+                        }
                         self.tell(
                             q,
                             format!("{name} 님의 친구 요청  /친구 수락 {name}  ·  /친구 거절 {name}"),
@@ -92,6 +98,7 @@ impl HubService {
                         Ok("친구 요청을 보냈습니다.")
                     }
                     FriendRequestResult::AcceptedMutual => {
+                        self.store_friendship(p, q);
                         self.tell(q, format!("{name} 님과 친구가 되었습니다."));
                         Ok("친구가 되었습니다.")
                     }
@@ -113,24 +120,38 @@ impl HubService {
                     self.friends
                         .accept_request(p, Some(q))
                         .ok_or("받은 친구 요청이 없습니다.")?;
+                    self.store_friendship(p, q);
                     self.tell(q, format!("{name} 님과 친구가 되었습니다."));
                     Ok("친구 요청을 수락했습니다.")
                 } else if self.friends.deny_request(p, q) {
+                    if let Some(db) = self.stored_change(p) {
+                        db_social::write_friend_request_removed(db.writer(), q, p);
+                    }
                     Ok("친구 요청을 거절했습니다.")
                 } else {
                     Err("받은 친구 요청이 없습니다.")
                 }
             }
-            "friend.cancel" => self
-                .friends
-                .deny_request(user()?, p)
-                .then_some("친구 요청을 취소했습니다.")
-                .ok_or("보낸 요청이 없습니다."),
-            "friend.remove" => self
-                .friends
-                .remove_friend(p, user()?)
-                .then_some("친구를 삭제했습니다.")
-                .ok_or("친구가 아닙니다."),
+            "friend.cancel" => {
+                let q = user()?;
+                if !self.friends.deny_request(q, p) {
+                    return Err("보낸 요청이 없습니다.");
+                }
+                if let Some(db) = self.stored_change(p) {
+                    db_social::write_friend_request_removed(db.writer(), p, q);
+                }
+                Ok("친구 요청을 취소했습니다.")
+            }
+            "friend.remove" => {
+                let q = user()?;
+                if !self.friends.remove_friend(p, q) {
+                    return Err("친구가 아닙니다.");
+                }
+                if let Some(db) = self.stored_change(p) {
+                    db_social::write_friend_removed(db.writer(), p, q);
+                }
+                Ok("친구를 삭제했습니다.")
+            }
             "block" | "unblock" => {
                 let q = user()?;
                 let block = action == "block";
@@ -149,9 +170,9 @@ impl HubService {
                         prof.blocked.remove(&q);
                     }
                 }
-                if let Some(db) = &self.db {
+                if let Some(db) = self.stored_change(p) {
                     if block {
-                        platform_db::profiles::write_block(db.writer(), p, q);
+                        db_social::write_block(db.writer(), p, q);
                     } else {
                         platform_db::profiles::write_unblock(db.writer(), p, q);
                     }
@@ -214,7 +235,10 @@ impl HubService {
                     self.parties.join_public(p, q, password)
                 }
                 .map_err(party_error)?;
-                self.tell(q, format!("{name} 님이 파티에 참가했습니다."));
+                let members = self.parties.party_of(p).map(|g| g.members.clone());
+                for member in members.into_iter().flatten().filter(|&m| m != p) {
+                    self.tell(member, format!("{name} 님이 파티에 참가했습니다."));
+                }
                 Ok("파티에 참가했습니다.")
             }
             "party.deny" => self
@@ -223,16 +247,14 @@ impl HubService {
                 .map(|_| "파티 초대를 거절했습니다.")
                 .map_err(party_error),
             "party.leave" => {
-                if self.parties.party_of(p).is_none() {
+                if !self.leave_party(p) {
                     return Err("파티에 속해 있지 않습니다.");
                 }
-                self.parties.leave(p, &rank_of);
-                self.channels.remove(&p);
                 Ok("파티에서 나왔습니다.")
             }
             "party.disband" => {
                 for u in self.parties.disband(p).map_err(party_error)? {
-                    self.channels.remove(&u);
+                    self.leave_party_channel(u);
                     if u != p {
                         self.tell(u, "파티가 해산되었습니다.");
                     }
@@ -242,13 +264,18 @@ impl HubService {
             "party.transfer" => {
                 let q = online()?;
                 self.parties.transfer(p, q, rank_of(q)).map_err(party_error)?;
+                let members = self.parties.party_of(q).map(|g| g.members.clone());
+                let leader = self.name(q).to_owned();
+                for member in members.into_iter().flatten().filter(|&m| m != p && m != q) {
+                    self.tell(member, format!("{leader} 님이 파티장이 되었습니다."));
+                }
                 self.tell(q, "파티장이 되었습니다.");
                 Ok("파티장을 위임했습니다.")
             }
             "party.kick" => {
                 let q = user()?;
                 self.parties.kick(p, q, &rank_of).map_err(party_error)?;
-                self.channels.remove(&q);
+                self.leave_party_channel(q);
                 self.tell(q, "파티에서 추방되었습니다.");
                 Ok("파티원을 추방했습니다.")
             }
@@ -287,6 +314,19 @@ impl HubService {
                 }
             }
             _ => Err("알 수 없는 명령입니다."),
+        }
+    }
+
+    fn store_friendship(&mut self, a: Uuid, b: Uuid) {
+        if let Some(db) = self.stored_change(a) {
+            db_social::write_friendship(db.writer(), a, b);
+        }
+    }
+
+    /// Back to global chat for somebody who was talking to their party.
+    pub(crate) fn leave_party_channel(&mut self, player: Uuid) {
+        if self.channels.get(&player) == Some(&Channel::Party) {
+            self.channels.remove(&player);
         }
     }
 
@@ -332,7 +372,7 @@ fn direct(h: &mut HubService, p: Uuid, reply: bool, args: &str) {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ModerationCommand {
+pub(crate) enum ModerationCommand {
     Mute,
     Unmute,
     Ban,
@@ -400,7 +440,60 @@ fn moderation_target(h: &HubService, name: &str) -> Option<ModerationTarget> {
     })
 }
 
-fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCommand, args: &str) {
+/// The punishment that lasts longer, like the login query picks it. An expired one never wins.
+fn longer(old: Option<ActivePunishment>, new: ActivePunishment, now: i64) -> ActivePunishment {
+    let end = |a: &ActivePunishment| a.expires_at_ms.unwrap_or(i64::MAX);
+    match old.filter(|o| o.is_active(now)) {
+        Some(old) if end(&old) > end(&new) => old,
+        _ => new,
+    }
+}
+
+/// Looks an offline player up in the database, then repeats the command with their profile.
+fn moderate_offline(
+    shared: &Arc<SharedHub>,
+    h: &HubService,
+    p: Uuid,
+    cmd: ModerationCommand,
+    args: &str,
+) -> bool {
+    let Some(db) = h.db.clone() else {
+        return false;
+    };
+    let (shared, handle, args) = (shared.clone(), db.clone(), args.to_owned());
+    db.spawn(async move {
+        let (name, rest) = args.split_once(' ').unwrap_or((&args, ""));
+        let found = handle
+            .read(|db| async move { platform_db::profiles::load_profile_by_name(&db, name).await })
+            .await;
+        let mut h = shared.lock();
+        match found {
+            Ok(Some(profile)) => {
+                // By the stored name: the argument may be a nickname.
+                let args = format!("{} {rest}", profile.name);
+                if h.profile(profile.uuid).is_none() {
+                    h.cache_profile(profile);
+                }
+                moderate(None, &mut h, p, cmd, &args);
+            }
+            Ok(None) => h.tell(p, "플레이어를 찾을 수 없습니다."),
+            Err(e) => {
+                tracing::warn!("offline player lookup failed: {e}");
+                h.tell(p, "지금은 오프라인 플레이어를 조회할 수 없습니다.");
+            }
+        }
+    });
+    true
+}
+
+/// `shared` allows a database lookup when the target is not known here.
+pub(crate) fn moderate(
+    shared: Option<&Arc<SharedHub>>,
+    h: &mut HubService,
+    p: Uuid,
+    cmd: ModerationCommand,
+    args: &str,
+) {
     if !h.rank(p).is_staff() {
         h.tell(p, "관리 권한이 필요합니다.");
         return;
@@ -422,7 +515,12 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
         .then(|| moderation_target(h, target_name))
         .flatten()
     else {
-        h.tell(p, "플레이어를 찾을 수 없습니다.");
+        let looking = !target_name.is_empty()
+            && cmd != ModerationCommand::Kick
+            && shared.is_some_and(|shared| moderate_offline(shared, h, p, cmd, args));
+        if !looking {
+            h.tell(p, "플레이어를 찾을 수 없습니다.");
+        }
         return;
     };
     let actor_rank = h.rank(p);
@@ -443,7 +541,7 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
                 .and_then(|prof| prof.active_mute.as_ref())
                 .is_some_and(|mute| mute.is_active(now)),
         };
-        let db = h.db.clone();
+        let db = h.stored_change(target.uuid);
         let outcome = h
             .moderation
             .revoke_punishment(kind, target.uuid, &target.name, |kind, uuid| {
@@ -496,7 +594,7 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
     };
     let reason = if reason.is_empty() { default_reason } else { reason };
     let actor_name = h.name(p).to_owned();
-    let db = h.db.clone();
+    let db = h.stored_change(target.uuid);
     let outcome = h.moderation.issue_punishment(
         kind,
         Some((p, actor_name.as_str(), actor_rank)),
@@ -523,8 +621,12 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
         ModerationOutcome::Ok(record) => {
             if let Some(prof) = h.profile_mut(target.uuid) {
                 match kind {
-                    PunishmentKind::Ban => prof.active_ban = Some(record.to_active(0)),
-                    PunishmentKind::Mute => prof.active_mute = Some(record.to_active(0)),
+                    PunishmentKind::Ban => {
+                        prof.active_ban = Some(longer(prof.active_ban.take(), record.to_active(0), now));
+                    }
+                    PunishmentKind::Mute => {
+                        prof.active_mute = Some(longer(prof.active_mute.take(), record.to_active(0), now));
+                    }
                     PunishmentKind::Kick | PunishmentKind::Warn => {}
                 }
             }
@@ -536,17 +638,16 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
                 PunishmentKind::Ban => {
                     h.tell(p, "플레이어를 밴했습니다.");
                     if target.online {
-                        let remaining =
-                            format_remaining_ms(record.expires_at_ms.map(|t| t.saturating_sub(now)));
-                        let msg = Component::text(format!("밴되었습니다: {reason} ({remaining})"));
-                        inst.kick_player(target.uuid, &msg);
+                        // The target may be on another instance; its next tick disconnects them.
+                        let screen = ban_screen(reason, record.expires_at_ms, now);
+                        h.kicks.insert(target.uuid, screen);
                     }
                 }
                 PunishmentKind::Kick => {
                     h.tell(p, "플레이어를 추방했습니다.");
                     if target.online {
-                        let msg = Component::text(format!("추방되었습니다: {reason}"));
-                        inst.kick_player(target.uuid, &msg);
+                        let screen = Component::text(format!("추방되었습니다: {reason}"));
+                        h.kicks.insert(target.uuid, screen);
                     }
                 }
                 PunishmentKind::Warn => {
@@ -556,7 +657,7 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
             }
         }
         ModerationOutcome::BadDuration => {
-            h.tell(p, "기간을 확인해 주세요. 30s, 10m, 2h, 7d, perm");
+            h.tell(p, "기간을 확인해 주세요. 30s, 10m, 2h, 7d, 1d12h, perm");
         }
         ModerationOutcome::ProtectedTarget => {
             h.tell(p, "대상에 대한 권한이 없습니다.");
@@ -574,6 +675,138 @@ fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCom
     }
 }
 
+const REPORT_FLOOD_MS: i64 = 60_000;
+const REPORT_FLOOD_MAX: usize = 3;
+
+/// `/report <player> <reason>`: stored for `/reports` and shown to the staff online now.
+fn file_report(h: &mut HubService, p: Uuid, args: &str, server: &str) {
+    let Some((name, reason)) = args.split_once(' ').filter(|a| !a.1.trim().is_empty()) else {
+        h.tell(p, "/신고 <플레이어> <사유>");
+        return;
+    };
+    let target = h
+        .online_id(name)
+        .or_else(|| moderation_target(h, name).map(|t| t.uuid))
+        .or_else(|| h.friends.id_by_name(name));
+    let Some(target) = target else {
+        h.tell(p, "플레이어를 찾을 수 없습니다.");
+        return;
+    };
+    if target == p {
+        return h.notify(p, h.messages.get("report.self", &[]));
+    }
+    let now = now_ms();
+    if h.moderation.reports_since(p, now - REPORT_FLOOD_MS) >= REPORT_FLOOD_MAX {
+        return h.notify(p, h.messages.get("report.too-many", &[]));
+    }
+    let reason: String = reason.trim().chars().take(200).collect();
+    let (reporter_name, target_name) = (h.name(p).to_owned(), h.name(target).to_owned());
+    h.moderation
+        .file_report(p, &reporter_name, target, &target_name, &reason, now);
+    if let Some(db) = &h.db {
+        db_social::write_report(db.writer(), p, target, &reason, server);
+    }
+    let filed = h
+        .messages
+        .get("report.filed", &[("name", Placeholder::text(&target_name))]);
+    h.notify(p, filed);
+    let line = Component::text(format!(
+        "[신고] {reporter_name} → {target_name} ({server})  {reason}  · /reports"
+    ));
+    let snap = h.snapshot.read();
+    for staff in snap.players.values().filter(|o| o.rank.is_staff()) {
+        h.notify(staff.uuid, line.clone());
+    }
+}
+
+/// `/reports`: the open reports; `/reports accept|reject <id>` closes one.
+fn reports(shared: &Arc<SharedHub>, h: &mut HubService, p: Uuid, args: &str) {
+    if !h.rank(p).is_staff() {
+        h.tell(p, "관리 권한이 필요합니다.");
+        return;
+    }
+    let Some(db) = h.db.clone() else {
+        // Without a database only this process's reports exist, and they cannot be closed.
+        let lines: Vec<String> = h
+            .moderation
+            .recent_reports()
+            .take(10)
+            .map(|r| format!("#{} {} → {}  {}", r.id, r.reporter_name, r.target_name, r.reason))
+            .collect();
+        if lines.is_empty() {
+            h.notify(p, h.messages.get("report.none", &[]));
+        }
+        for line in lines {
+            h.tell(p, line);
+        }
+        return;
+    };
+    let mut words = args.split_whitespace();
+    let handle = match (words.next(), words.next().map(str::parse::<i64>)) {
+        (None, _) => None,
+        (Some("accept" | "수락"), Some(Ok(id))) => Some((id, true)),
+        (Some("reject" | "반려"), Some(Ok(id))) => Some((id, false)),
+        _ => {
+            h.tell(p, "/reports · /reports accept <번호> · /reports reject <번호>");
+            return;
+        }
+    };
+    let (shared, reader, messages) = (shared.clone(), db.clone(), h.messages.clone());
+    db.spawn(async move {
+        // Reports filed a moment ago are still in the writer's queue.
+        let _ = reader.flush().await;
+        let result = match handle {
+            Some((id, accepted)) => reader
+                .read(|db| async move { db_social::handle_report(&db, id, accepted, p).await })
+                .await
+                .map(|closed| {
+                    let key = match (closed, accepted) {
+                        (false, _) => "report.not-open",
+                        (true, true) => "report.accepted",
+                        (true, false) => "report.rejected",
+                    };
+                    vec![messages.get(key, &[("id", Placeholder::text(id))])]
+                }),
+            None => reader
+                .read(|db| async move { db_social::open_reports(&db, 10).await })
+                .await
+                .map(|open| report_list(&messages, &open)),
+        };
+        let mut h = shared.lock();
+        match result {
+            Ok(lines) => lines.into_iter().for_each(|line| h.notify(p, line)),
+            Err(e) => {
+                tracing::warn!("reports: {e}");
+                h.tell(p, "지금은 신고를 조회할 수 없습니다.");
+            }
+        }
+    });
+}
+
+fn report_list(messages: &platform_ui::lang::Messages, open: &[db_social::OpenReport]) -> Vec<Component> {
+    if open.is_empty() {
+        return vec![messages.get("report.none", &[])];
+    }
+    let count = Placeholder::text(open.len());
+    let mut lines = vec![messages.get("report.list-header", &[("count", count)])];
+    let now = now_ms();
+    lines.extend(open.iter().map(|r| {
+        let ago = format_remaining_ms(Some(now.saturating_sub(r.created_at_ms)));
+        messages.get(
+            "report.list-line",
+            &[
+                ("id", Placeholder::text(r.id)),
+                ("time", Placeholder::Text(format!("{ago} 전"))),
+                ("reporter", Placeholder::text(&r.reporter_name)),
+                ("target", Placeholder::text(&r.target_name)),
+                ("reason", Placeholder::text(&r.reason)),
+                ("server", Placeholder::text(&r.server)),
+            ],
+        )
+    }));
+    lines
+}
+
 fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
     let Some(shared) = inst.service::<SharedHub>() else {
         return;
@@ -587,7 +820,12 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
         _ => {}
     }
     if let Some(cmd) = ModerationCommand::parse(label) {
-        return moderate(inst, &mut h, p, cmd, args);
+        return moderate(Some(&shared), &mut h, p, cmd, args);
+    }
+    match label {
+        "report" => return file_report(&mut h, p, args, inst.name()),
+        "reports" => return reports(&shared, &mut h, p, args),
+        _ => {}
     }
     let (sub, rest) = args.split_once(' ').unwrap_or((args, ""));
     let sub = sub.to_ascii_lowercase();
@@ -690,6 +928,7 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
                 .values()
                 .find(|prof| prof.name.eq_ignore_ascii_case(name))
                 .map(|prof| prof.uuid)
+                .or_else(|| h.friends.id_by_name(name))
         });
         if id.is_none() {
             h.tell(p, "플레이어를 찾을 수 없습니다.");
@@ -727,4 +966,6 @@ pub fn install(r: &mut Registry) {
     bind!("unban", "언밴");
     bind!("kick", "킥", "추방");
     bind!("warn", "경고");
+    bind!("report", "신고");
+    bind!("reports", "신고목록");
 }

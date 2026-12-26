@@ -1054,6 +1054,8 @@ dependencies = [
  "crossbeam-channel",
  "mc-proto",
  "mc-text",
+ "meteus-net",
+ "meteus-runtime",
  "meteus-sim",
  "parking_lot",
  "platform-db",
@@ -1061,6 +1063,7 @@ dependencies = [
  "platform-ui",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
  "uuid",
 ]

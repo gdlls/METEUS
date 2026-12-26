@@ -33,6 +33,11 @@ fn role(id: &str) -> InstanceRole {
     InstanceRole::parse(head).unwrap_or(InstanceRole::Dev)
 }
 
+pub(crate) fn ban_screen(reason: &str, expires_at_ms: Option<i64>, now: i64) -> Component {
+    let remaining = format_remaining_ms(expires_at_ms.map(|t| t.saturating_sub(now)));
+    Component::text(format!("밴되었습니다: {reason} ({remaining})"))
+}
+
 pub fn build<'a>(messages: Arc<Messages>, names: impl Iterator<Item = &'a str>) -> Arc<SharedHub> {
     let mut hub = HubService::new(messages);
     for name in names {
@@ -54,15 +59,32 @@ impl HubService {
     /// Attaches a joining player using the profile loaded and cached at login when present,
     /// falling back to a fresh in-memory profile otherwise.
     pub fn attach(&mut self, id: Uuid, name: &str, instance: &str) {
-        let mut profile = self
-            .profiles
-            .remove(&id)
-            .unwrap_or_else(|| PlayerProfile::new(id, name));
+        let mut profile = self.profiles.remove(&id).unwrap_or_else(|| {
+            let fresh = PlayerProfile::new(id, name);
+            if let Some(db) = &self.db {
+                // The stored profile could not be read. Other tables still need the player's row,
+                // and the stored settings must not be replaced by these defaults.
+                platform_db::profiles::write_player(db.writer(), id, name);
+                self.unloaded.insert(id, fresh.settings.to_json());
+            }
+            fresh
+        });
         profile.name = name.to_owned();
-        if self.snapshot.read().players.contains_key(&id) {
+        let arrived = !self.snapshot.read().players.contains_key(&id);
+        if !arrived {
             profile.is_first_join = false;
         }
-        self.upsert_online_player(profile, instance, role(instance), now_ms());
+        let now = now_ms();
+        // Banned between the login check and this join.
+        if let Some(ban) = profile.active_ban.as_ref().filter(|b| b.is_active(now)) {
+            let screen = ban_screen(&ban.reason, ban.expires_at_ms, now);
+            self.kicks.insert(id, screen);
+        }
+        self.router.seat_taken(id);
+        self.upsert_online_player(profile, instance, role(instance), now);
+        if arrived {
+            self.notify_friends(id, "friend.joined");
+        }
     }
 
     pub fn rank(&self, p: Uuid) -> Rank {
@@ -142,7 +164,7 @@ impl HubService {
             ChatCheck::Reject { notice, auto_mute_ms } => {
                 if let Some(ms) = auto_mute_ms {
                     let expires_at_ms = Some(now.saturating_add(ms));
-                    if let Some(db) = &self.db {
+                    if let Some(db) = self.stored_change(p) {
                         platform_db::profiles::write_punishment(
                             db.writer(),
                             p,
@@ -219,8 +241,6 @@ pub fn install(r: &mut Registry) {
             && let Some(h) = inst.service::<SharedHub>()
         {
             let mut hub = h.lock();
-            // `Quests.onQuit`: per-game challenge counts are dropped with the session.
-            hub.quest_forget(ev.player);
             hub.remove_online_player_from(ev.player, inst.name());
         }
     });
@@ -264,15 +284,34 @@ pub fn install(r: &mut Registry) {
                 state,
                 now_ms(),
             );
+            hub.sweep_ranks_if_due(now_ms());
         }
-        if hub.mailbox.is_empty() {
+        if hub.mailbox.is_empty() && hub.kicks.is_empty() && hub.rank_updates.is_empty() {
             return;
         }
-        let pending: Vec<_> = players
-            .into_iter()
-            .filter_map(|id| hub.mailbox.remove(&id).map(|lines| (id, lines)))
-            .collect();
+        let mut pending = Vec::new();
+        let mut kicks = Vec::new();
+        let mut updates = Vec::new();
+        for id in players {
+            if let Some(lines) = hub.mailbox.remove(&id) {
+                pending.push((id, lines));
+            }
+            kicks.extend(hub.kicks.remove(&id).map(|reason| (id, reason)));
+            updates.extend(hub.rank_updates.remove(&id));
+        }
         drop(hub);
+        for update in updates {
+            // Only the lobby grants flight by rank; everyone keeps the double jump there.
+            if !update.can_fly
+                && role(inst.name()) == InstanceRole::Lobby
+                && matches!(inst.game_mode(update.player), Some(0 | 2))
+            {
+                inst.set_flying(update.player, false);
+            }
+        }
+        for (p, reason) in kicks {
+            inst.kick_player(p, &reason);
+        }
         for (p, lines) in pending {
             for line in lines {
                 inst.send_message(p, &line);
