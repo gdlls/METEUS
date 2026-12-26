@@ -1,12 +1,16 @@
 //! Slow, stuck, abusive and malformed peers, and the authentication error paths.
 
+use mc_proto::crypto::Cfb8;
 use mc_proto::packets::config::{FinishConfigurationIn, SelectKnownPacksIn, SelectKnownPacksOut};
 use mc_proto::packets::handshake::{Intent, Intention};
 use mc_proto::packets::login::*;
 use mc_proto::packets::play::PlayDisconnect;
 use mc_proto::packets::{Packet, decode, split};
 use mc_proto::{Direction, ProtocolVersion, State, ids::PacketKind as K};
-use meteus_net::{Hooks, Inbound, InboundLimits, NetConfig, NetLimits, Outbound, Session, serve_listener};
+use meteus_net::{
+    Hooks, Inbound, InboundLimits, NetConfig, NetLimits, Outbound, Session, auth, serve_listener,
+    session_keys,
+};
 use rsa::pkcs8::DecodePublicKey;
 use std::io;
 use std::net::SocketAddr;
@@ -59,15 +63,18 @@ struct Peer {
     inbound: Inbound<OwnedReadHalf>,
     outbound: Outbound<OwnedWriteHalf>,
     state: State,
+    version: ProtocolVersion,
 }
 
 impl Peer {
+    /// Says hello with `protocol`, then speaks that version (the latest if unsupported).
     async fn hello(addr: SocketAddr, protocol: i32) -> Peer {
         let (r, w) = TcpStream::connect(addr).await.unwrap().into_split();
         let mut p = Peer {
             inbound: Inbound::new(r),
             outbound: Outbound::new(w),
             state: State::Login,
+            version: ProtocolVersion::from_number(protocol).unwrap_or(V),
         };
         let hello = Intention {
             protocol,
@@ -85,7 +92,7 @@ impl Peer {
     }
 
     async fn send<P: Packet>(&mut self, p: &P) {
-        self.outbound.queue(p, V).unwrap();
+        self.outbound.queue(p, self.version).unwrap();
         self.outbound.flush().await.unwrap();
     }
 
@@ -94,14 +101,14 @@ impl Peer {
             .await
             .expect("server went silent")
             .ok()??;
-        let (kind, _) = split(&body, V, self.state, Direction::Clientbound).unwrap();
+        let (kind, _) = split(&body, self.version, self.state, Direction::Clientbound).unwrap();
         Some((kind, body))
     }
 
     fn parse<P: Packet>(&self, body: &[u8]) -> P {
-        let (kind, r) = split(body, V, self.state, Direction::Clientbound).unwrap();
+        let (kind, r) = split(body, self.version, self.state, Direction::Clientbound).unwrap();
         assert_eq!(kind, P::KIND);
-        decode(r, V).unwrap()
+        decode(r, self.version).unwrap()
     }
 
     async fn expect<P: Packet>(&mut self) -> P {
@@ -112,13 +119,18 @@ impl Peer {
     /// An offline login up to play.
     async fn join(addr: SocketAddr) -> Peer {
         let mut p = Self::hello(addr, V.number()).await;
+        let mut threshold = 0;
         loop {
             let (kind, body) = p.next().await.expect("closed during login");
             match kind {
                 K::LoginClientboundLoginCompression => {
-                    let t = p.parse::<LoginCompression>(&body).threshold as usize;
-                    p.inbound.enable_compression(t);
-                    p.outbound.enable_compression(t, 2);
+                    threshold = p.parse::<LoginCompression>(&body).threshold as usize;
+                }
+                K::LoginClientboundApplyOptions => {
+                    assert_eq!(p.parse::<ApplyOptions>(&body).0, connection_option::COMPRESSION);
+                    p.inbound.enable_compression(threshold);
+                    p.send(&OptionsApplied).await;
+                    p.outbound.enable_compression(threshold, 2);
                 }
                 K::LoginClientboundLoginFinished => {
                     p.send(&LoginAcknowledged).await;
@@ -303,46 +315,102 @@ async fn garbage_never_stops_the_listener() {
     Peer::join(addr).await;
 }
 
-/// A session server that answers every request with `response`.
-async fn session_server(response: &'static str) -> String {
+/// A session server that answers every request with `response`, and the requests it got.
+async fn session_server(response: &'static str) -> (String, mpsc::UnboundedReceiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let (tx, rx) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         loop {
             let (mut s, _) = listener.accept().await.unwrap();
             let mut buf = [0; 4096];
-            let _ = s.read(&mut buf).await;
+            let n = s.read(&mut buf).await.unwrap_or(0);
+            let _ = tx.send(String::from_utf8_lossy(&buf[..n]).into_owned());
             let _ = s.write_all(response.as_bytes()).await;
         }
     });
-    format!("http://{addr}/hasJoined")
+    (format!("http://{addr}/hasJoined"), rx)
 }
 
-async fn online_login(endpoint: String, lie: bool) -> io::Result<(K, Vec<u8>)> {
+/// What a client does wrong in the key exchange.
+#[derive(Clone, Copy, PartialEq)]
+enum Lie {
+    None,
+    /// Before 26.4: another challenge. Since: a digest for another player name.
+    Proof,
+    /// 26.4+: a key of the wrong kind.
+    Key,
+}
+
+/// Logs in to an online-mode server; returns the packet after the key exchange and the hash a
+/// client reports to the session server.
+async fn online_login(v: ProtocolVersion, endpoint: String, lie: Lie) -> io::Result<(K, Vec<u8>, String)> {
     let (addr, _rx) = start(|c| {
         c.online_mode = true;
         c.session_server = endpoint;
         c.compression_threshold = -1;
     })
     .await;
-    let mut p = Peer::hello(addr, V.number()).await;
+    let closed = || io::Error::from(io::ErrorKind::UnexpectedEof);
+    let mut p = Peer::hello(addr, v.number()).await;
     let req: EncryptionRequest = p.expect().await;
+    assert!(req.should_authenticate);
+    if v >= ProtocolVersion::V778 {
+        let keys = session_keys::KeyPair::generate().unwrap();
+        let mut public_key = keys.public_der.clone();
+        if lie == Lie::Key {
+            public_key[8] ^= 1;
+        }
+        let exchange = session_keys::Exchange {
+            player: if lie == Lie::Proof { "Eve" } else { "Peer" },
+            protocol: v.number(),
+            salt: req.salt,
+            authenticate: true,
+        };
+        let keys = keys.agree(false, &req.public_key, &exchange).unwrap();
+        p.send(&Key::X25519 {
+            public_key,
+            digest: keys.digest,
+        })
+        .await;
+        let (kind, body) = p.next().await.ok_or_else(closed)?;
+        assert_eq!(kind, K::LoginClientboundApplyOptions);
+        assert_eq!(p.parse::<ApplyOptions>(&body).0, connection_option::ENCRYPTION);
+        p.inbound.enable_encryption(keys.clientbound());
+        p.send(&OptionsApplied).await;
+        p.outbound.enable_encryption(keys.serverbound());
+        let (kind, body) = p.next().await.ok_or_else(closed)?;
+        return Ok((kind, body, keys.server_hash));
+    }
     let key = rsa::RsaPublicKey::from_public_key_der(&req.public_key).unwrap();
     let secret = [7u8; 16];
     let enc = |d: &[u8]| {
         key.encrypt(&mut rand::thread_rng(), rsa::Pkcs1v15Encrypt, d)
             .unwrap()
     };
-    let challenge = if lie { vec![0; 4] } else { req.challenge.clone() };
-    let answer = Key {
+    let challenge = if lie == Lie::None {
+        req.challenge.clone()
+    } else {
+        vec![0; 4]
+    };
+    let answer = Key::Rsa {
         shared_secret: enc(&secret),
         challenge: enc(&challenge),
     };
     p.send(&answer).await;
-    p.inbound.enable_encryption(&secret);
-    p.outbound.enable_encryption(&secret);
-    p.next().await.ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+    p.inbound.enable_encryption(Cfb8::new(&secret));
+    p.outbound.enable_encryption(Cfb8::new(&secret));
+    let (kind, body) = p.next().await.ok_or_else(closed)?;
+    Ok((kind, body, auth::server_hash("", &secret, &req.public_key)))
 }
+
+/// Both key exchanges: RSA (before 26.4) and X25519.
+const EXCHANGES: [ProtocolVersion; 4] = [
+    ProtocolVersion::V766,
+    ProtocolVersion::V777,
+    ProtocolVersion::V778,
+    ProtocolVersion::V779,
+];
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn authentication_results_reach_the_client() {
@@ -353,27 +421,43 @@ async fn authentication_results_reach_the_client() {
         "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n",
         r#"{"id":"b50ad385829d3141a2167e7d7539ba7f","name":"Peer","properties":[]}"#
     );
-    let (kind, _) = online_login(session_server(profile).await, false).await.unwrap();
-    assert_eq!(kind, K::LoginClientboundLoginFinished);
+    for v in EXCHANGES {
+        let (endpoint, mut requests) = session_server(profile).await;
+        let (kind, _, hash) = online_login(v, endpoint, Lie::None).await.unwrap();
+        if v >= ProtocolVersion::V768 {
+            assert_eq!(kind, K::LoginClientboundLoginFinished, "{v:?}");
+        } else {
+            assert_eq!(kind, K::LoginClientboundGameProfile, "{v:?}");
+        }
+        let request = requests.recv().await.unwrap();
+        let query = format!("GET /hasJoined?username=Peer&serverId={hash} ");
+        assert!(request.starts_with(&query), "{v:?}: {request}");
 
-    let none = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    let (kind, body) = online_login(session_server(none).await, false).await.unwrap();
-    assert_eq!(kind, K::LoginClientboundLoginDisconnect);
-    assert!(text(&body).contains("unverified_username"));
+        let none = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+        let (kind, body, _) = online_login(v, session_server(none).await.0, Lie::None)
+            .await
+            .unwrap();
+        assert_eq!(kind, K::LoginClientboundLoginDisconnect);
+        assert!(text(&body).contains("unverified_username"));
+
+        for lie in [Lie::Proof, Lie::Key] {
+            let (endpoint, mut requests) = session_server(profile).await;
+            assert!(
+                online_login(v, endpoint, lie).await.is_err(),
+                "{v:?}: a wrong key exchange must not log in"
+            );
+            assert!(requests.try_recv().is_err());
+        }
+    }
 
     let down = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
     for endpoint in [
-        session_server(down).await,
-        session_server(OK).await,
+        session_server(down).await.0,
+        session_server(OK).await.0,
         "http://127.0.0.1:1/unreachable".into(),
     ] {
-        let (kind, body) = online_login(endpoint, false).await.unwrap();
+        let (kind, body, _) = online_login(V, endpoint, Lie::None).await.unwrap();
         assert_eq!(kind, K::LoginClientboundLoginDisconnect);
         assert!(text(&body).contains("authservers_down"));
     }
-
-    assert!(
-        online_login(session_server(profile).await, true).await.is_err(),
-        "a wrong challenge must not log in"
-    );
 }

@@ -5,7 +5,9 @@
 use mc_proto::ids::PacketKind;
 use mc_proto::packets::config::{FinishConfigurationIn, SelectKnownPacksIn, SelectKnownPacksOut};
 use mc_proto::packets::handshake::{Intent, Intention};
-use mc_proto::packets::login::{Hello, LoginAcknowledged, LoginCompression};
+use mc_proto::packets::login::{
+    ApplyOptions, Hello, LoginAcknowledged, LoginCompression, OptionsApplied, connection_option,
+};
 use mc_proto::packets::play::{AcceptTeleportation, KeepAliveIn, KeepAliveOut, Login, PlayerPosition};
 use mc_proto::packets::{Packet, decode, split};
 use mc_proto::{Direction, ProtocolVersion, State};
@@ -82,6 +84,7 @@ impl Client {
         )?;
         c.outbound.flush().await?;
         c.state = State::Login;
+        let mut threshold = 0;
         loop {
             let body = c
                 .inbound
@@ -93,11 +96,23 @@ impl Client {
             use PacketKind as K;
             match kind {
                 K::LoginClientboundLoginCompression => {
-                    let t = decode::<LoginCompression>(r, v)
+                    threshold = decode::<LoginCompression>(r, v)
                         .map_err(|e| bad(e.to_string()))?
-                        .threshold;
-                    c.inbound.enable_compression(t as usize);
-                    c.outbound.enable_compression(t as usize, 2);
+                        .threshold as usize;
+                    // 26.4+ clients wait for `apply_options`.
+                    if v < ProtocolVersion::V778 {
+                        c.inbound.enable_compression(threshold);
+                        c.outbound.enable_compression(threshold, 2);
+                    }
+                }
+                K::LoginClientboundApplyOptions => {
+                    let options = decode::<ApplyOptions>(r, v).map_err(|e| bad(e.to_string()))?.0;
+                    if options != connection_option::COMPRESSION {
+                        return Err(bad(format!("options {options}")));
+                    }
+                    c.inbound.enable_compression(threshold);
+                    c.send(&OptionsApplied).await?;
+                    c.outbound.enable_compression(threshold, 2);
                 }
                 K::LoginClientboundLoginFinished | K::LoginClientboundGameProfile => {
                     c.send(&LoginAcknowledged).await?;
@@ -188,7 +203,11 @@ impl Client {
                 K::PlayClientboundPlayerPosition => {
                     let p = decode::<PlayerPosition>(r, v).map_err(|e| bad(e.to_string()))?;
                     self.position = p.pos;
-                    self.send(&AcceptTeleportation { id: p.teleport_id }).await?;
+                    self.send(&AcceptTeleportation {
+                        id: p.teleport_id,
+                        at: (v >= ProtocolVersion::V777).then_some((p.pos, (p.yaw, p.pitch))),
+                    })
+                    .await?;
                     // Like the vanilla client (1.21.4+), report the world loaded after spawning.
                     if std::mem::take(&mut self.awaiting_load) && v >= ProtocolVersion::V769 {
                         self.send(&mc_proto::packets::play::PlayerLoaded).await?;
