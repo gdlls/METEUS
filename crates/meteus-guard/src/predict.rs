@@ -1660,7 +1660,9 @@ fn search_all(
     // Impulses for each direction; slowed ones too while the pose may still be sneaking.
     // Which release squared the diagonal input is not certain, so both forms count.
     let mut inputs: Vec<(f64, f64, bool)> = Vec::with_capacity(24);
-    let always_slow = state.prev_shift && shift && state.last_input_flags.is_some();
+    // `LocalPlayer.isMovingSlowly`: whoever swims does not crouch, the sneak key only sinks them.
+    let may_swim = may_sprint && fluid_height(sc, player_box(&base, base.from), false).0;
+    let always_slow = state.prev_shift && shift && state.last_input_flags.is_some() && !may_swim;
     for (raw_f, raw_s) in DIRECTIONS {
         for slow in [None, Some(base.sneaking_speed)] {
             if slow.is_none() && always_slow {
@@ -2424,6 +2426,37 @@ mod tests {
             "sprint water drag 0.9, got {:?}",
             st2.vel
         );
+    }
+
+    #[test]
+    fn a_swimmer_who_sneaks_sinks_at_full_speed() {
+        let b = table();
+        let mut w = flat_world();
+        let water = b
+            .state("minecraft:water", &[("level".into(), "0".into())])
+            .unwrap();
+        for x in 0..=3 {
+            for y in 64..=72 {
+                for z in 0..=3 {
+                    w.set_block(x, y, z, water, b);
+                }
+            }
+        }
+        let from = [1.5, 68.0, 1.5];
+        let input = INPUT_FRICTION * (0.02_f32 as f64);
+        let sink = -(0.04_f32 as f64);
+        // `Player.travel` pulls the sinking swimmer towards the level view: vy += (0 - vy) * 0.06.
+        let to = [1.5, 68.0 + sink * 0.94, 1.5 + input];
+        let keys = 1 | PlayerInput::SPRINT | PlayerInput::SHIFT;
+        let offset = |sprinting| {
+            let mut st = state([0.0; 3], keys);
+            (st.prev_shift, st.prev_sprint) = (true, sprinting);
+            let mut c = make_ctx(&w, from, to, false);
+            (c.in_water, c.sprinting, c.sneaking) = (true, sprinting, true);
+            predict_step(&mut st, &c).offset
+        };
+        assert!(offset(true) < 1.0e-9, "offset {}", offset(true));
+        assert!(offset(false) > 0.01, "a crouching diver stays slow");
     }
 
     #[test]
