@@ -1,14 +1,19 @@
-//! ViaBackwards 5.11.0 fallback mapping loader (`data/via/viabackwards/mappings-*.nbt`).
+//! ViaBackwards fallback mapping loader (`data/via/viabackwards/mappings-*.nbt`).
 //!
-//! Chains hop mappings from 1.21.11 (774) down to any target protocol (`765..=773`) so items,
+//! Chains hop mappings from 26.4.1 (779) down to any older protocol (`765..=778`) so items,
 //! block states, entities, sounds, and particles added in newer releases map to their exact
 //! ViaBackwards substitutes on older clients.
 
-use crate::DataError;
+use crate::{DataError, REFERENCE_PROTOCOL};
 use mc_nbt::{Compound, Limits, Tag, read_named};
 use std::path::Path;
 
+/// 26.4.1 (779) has the ids of 26.4 (778), so that hop needs no file.
 const HOPS: &[(i32, i32, &str)] = &[
+    (778, 777, "26.4to26.3"),
+    (777, 776, "26.3to26.2"),
+    (776, 775, "26.2to26.1"),
+    (775, 774, "26.1to1.21.11"),
     (774, 773, "1.21.11to1.21.9"),
     (773, 772, "1.21.9to1.21.7"),
     (772, 771, "1.21.7to1.21.6"),
@@ -31,14 +36,20 @@ pub struct ViaBackwards {
 }
 
 impl ViaBackwards {
-    /// Loads and composes ViaBackwards fallback tables from 774 down to `target_protocol` (`765..=774`).
+    /// Loads and composes the fallback tables from the reference version (779) down to
+    /// `target_protocol` (`765..=779`).
     pub fn load(data_dir: &Path, target_protocol: i32) -> Result<Self, DataError> {
-        if !(765..=774).contains(&target_protocol) {
+        Self::load_from(data_dir, REFERENCE_PROTOCOL, target_protocol)
+    }
+
+    /// The same chain starting at another version's ids.
+    fn load_from(data_dir: &Path, from: i32, target_protocol: i32) -> Result<Self, DataError> {
+        if !(765..=from).contains(&target_protocol) {
             return Err(DataError(format!(
                 "unsupported protocol {target_protocol} for ViaBackwards"
             )));
         }
-        let mut cur = 774_i32;
+        let mut cur = from.min(HOPS[0].0);
         let mut blockstates: Option<Vec<i32>> = None;
         let mut items: Option<Vec<i32>> = None;
         let mut entities: Option<Vec<i32>> = None;
@@ -75,7 +86,7 @@ impl ViaBackwards {
             |v: Vec<i32>| -> Vec<u16> { v.into_iter().map(|x| u16::try_from(x).unwrap_or(0)).collect() };
 
         if items.is_none() || entities.is_none() || sounds.is_none() || particles.is_none() {
-            let latest = crate::VersionData::load(data_dir, 774)?;
+            let latest = crate::VersionData::load(data_dir, from)?;
             let identity = |reg: &str| -> Vec<i32> {
                 let count = latest
                     .static_ids
@@ -100,10 +111,7 @@ impl ViaBackwards {
         }
         let blockstates = match blockstates {
             Some(v) => to_u16(v),
-            None => {
-                let blocks = crate::blocks::BlockTable::load(data_dir)?;
-                (0..blocks.state_count() as u16).collect()
-            }
+            None => (0..crate::blocks::report_state_count(data_dir, from)? as u16).collect(),
         };
 
         Ok(Self {
@@ -248,7 +256,7 @@ fn decode_mapping(c: &Compound) -> Result<Vec<i32>, DataError> {
 mod tests {
     use super::*;
     use crate::VersionData;
-    use crate::blocks::BlockTable;
+    use crate::blocks::{BlockState, BlockTable};
     use crate::items::ItemTable;
 
     fn data_dir() -> std::path::PathBuf {
@@ -260,7 +268,7 @@ mod tests {
         let data = data_dir();
         let blocks = BlockTable::load(&data).unwrap();
         let items = ItemTable::load(&data).unwrap();
-        let v774 = VersionData::load(&data, 774).unwrap();
+        let reference = VersionData::load(&data, REFERENCE_PROTOCOL).unwrap();
 
         let item_id = |v: &VersionData, name: &str| v.static_id("minecraft:item", name).unwrap();
         let ent_id = |v: &VersionData, name: &str| v.static_id("minecraft:entity_type", name).unwrap();
@@ -302,47 +310,132 @@ mod tests {
             item_id(&v765, "minecraft:wither_skeleton_skull")
         );
 
-        let ent774 = |n: &str| ent_id(&v774, n) as usize;
+        let ent = |n: &str| ent_id(&reference, n) as usize;
         assert_eq!(
-            via765.entities[ent774("minecraft:mannequin")],
+            via765.entities[ent("minecraft:mannequin")],
             ent_id(&v765, "minecraft:player")
         );
         assert_eq!(
-            via765.entities[ent774("minecraft:creaking")],
+            via765.entities[ent("minecraft:creaking")],
             ent_id(&v765, "minecraft:warden")
         );
         assert_eq!(
-            via765.entities[ent774("minecraft:nautilus")],
+            via765.entities[ent("minecraft:nautilus")],
             ent_id(&v765, "minecraft:squid")
         );
         assert_eq!(
-            via765.entities[ent774("minecraft:happy_ghast")],
+            via765.entities[ent("minecraft:happy_ghast")],
             ent_id(&v765, "minecraft:ghast")
         );
 
         let v773 = VersionData::load(&data, 773).unwrap();
         let via773 = ViaBackwards::load(&data, 773).unwrap();
         assert_eq!(
-            via773.entities[ent774("minecraft:camel_husk")],
+            via773.entities[ent("minecraft:camel_husk")],
             ent_id(&v773, "minecraft:camel")
         );
         assert_eq!(
-            via773.entities[ent774("minecraft:nautilus")],
+            via773.entities[ent("minecraft:nautilus")],
             ent_id(&v773, "minecraft:squid")
         );
         assert!(
             !via773.particles.is_empty(),
             "773 particles should be populated as identity when unchanged"
         );
-        let breeze_whirl = v774
+        let breeze_whirl = reference
             .static_id("minecraft:sound_event", "minecraft:entity.breeze.whirl")
             .unwrap() as usize;
         assert!(
             via765.sounds[breeze_whirl] < 0,
             "unmapped sounds must remain negative instead of clamping to 0"
         );
-        let via774 = ViaBackwards::load(&data, 774).unwrap();
-        assert_eq!(via774.blockstates.len(), blocks.state_count());
-        assert!(!via774.particles.is_empty());
+        for p in [778, 779] {
+            let same = ViaBackwards::load(&data, p).unwrap();
+            assert_eq!(same.blockstates.len(), blocks.state_count());
+            assert!(!same.particles.is_empty());
+        }
+    }
+
+    /// Moving the reference version from 1.21.11 to 26.4.1 must not change what 1.20.4-1.21.11
+    /// clients receive for anything 1.21.11 had.
+    #[test]
+    fn old_clients_keep_their_ids_for_1_21_11_content() {
+        let data = data_dir();
+        let old = VersionData::load(&data, 774).unwrap();
+        let new = VersionData::load(&data, REFERENCE_PROTOCOL).unwrap();
+        let old_states = crate::blocks::report_states(&data, 774).unwrap();
+        let blocks = BlockTable::load(&data).unwrap();
+        for p in 765..=774 {
+            let before = ViaBackwards::load_from(&data, 774, p).unwrap();
+            let after = ViaBackwards::load(&data, p).unwrap();
+            let theirs = VersionData::load(&data, p).unwrap();
+            let exact: std::collections::HashMap<String, u16> = crate::blocks::report_states(&data, p)
+                .unwrap()
+                .into_iter()
+                .map(|(id, key)| (key, id))
+                .collect();
+            let sent = blocks.remap_to_with_fallbacks(&data, p).unwrap();
+            for (id, key) in &old_states {
+                let want = exact
+                    .get(key)
+                    .copied()
+                    .unwrap_or_else(|| before.blockstates[*id as usize]);
+                // The jukebox gained a property; its default value stands for the old state.
+                let (name, props) = crate::blocks::split_key(key);
+                let state = blocks.state(name, &props).unwrap();
+                assert_eq!(sent[state.0 as usize], want, "{key} on {p}");
+            }
+            for (reg, a, b) in [
+                ("minecraft:item", &before.items, &after.items),
+                ("minecraft:entity_type", &before.entities, &after.entities),
+                ("minecraft:sound_event", &before.sounds, &after.sounds),
+                ("minecraft:particle_type", &before.particles, &after.particles),
+            ] {
+                for (name, &id) in &old.static_ids[reg] {
+                    let Some(&now) = new.static_ids[reg].get(name) else {
+                        assert!(
+                            matches!(
+                                name.as_str(),
+                                "minecraft:item_snowball" | "minecraft:intentionally_empty"
+                            ),
+                            "{name} is gone"
+                        );
+                        continue;
+                    };
+                    let named = theirs.static_id(reg, name);
+                    let want = named.unwrap_or(a[id as usize]);
+                    assert_eq!(named.unwrap_or(b[now as usize]), want, "{name} on {p}");
+                }
+            }
+        }
+    }
+
+    /// Every new block, item and entity has a substitute on every older client.
+    #[test]
+    fn new_content_has_substitutes() {
+        let data = data_dir();
+        let new = VersionData::load(&data, REFERENCE_PROTOCOL).unwrap();
+        let old = VersionData::load(&data, 774).unwrap();
+        let blocks = BlockTable::load(&data).unwrap();
+        for p in 765..REFERENCE_PROTOCOL {
+            let via = ViaBackwards::load(&data, p).unwrap();
+            let max = crate::blocks::report_state_count(&data, p).unwrap();
+            let v = VersionData::load(&data, p).unwrap();
+            assert!(via.blockstates.iter().all(|&s| (s as usize) < max));
+            for (s, _) in via.blockstates.iter().enumerate().filter(|(_, to)| **to == 0) {
+                let name = &blocks.block_of(BlockState(s as u16)).name;
+                assert!(old.static_id("minecraft:block", name).is_some(), "{name} is air on {p}");
+            }
+            for (reg, ids) in [
+                ("minecraft:item", &via.items),
+                ("minecraft:entity_type", &via.entities),
+            ] {
+                let theirs = v.static_ids[reg].len() as i32;
+                for (name, &id) in &new.static_ids[reg] {
+                    let to = ids[id as usize];
+                    assert!((0..theirs).contains(&to), "{name} -> {to} on {p}");
+                }
+            }
+        }
     }
 }

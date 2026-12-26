@@ -161,7 +161,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     };
     let data = root.join("data");
     let table = BlockTable::load(&data)?;
-    let vd = VersionData::load(&data, 774)?;
+    let vd = VersionData::load(&data, mc_data::REFERENCE_PROTOCOL)?;
     let biome_reg = vd.synced("minecraft:worldgen/biome").context("biomes")?.clone();
     let biome_of = |n: &str| biome_reg.index_of(n).map(|i| i as u16);
     let plains = biome_of("minecraft:plains").unwrap_or(0);
@@ -174,6 +174,21 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let mut seen: HashSet<(String, i32, i32)> = HashSet::new();
     let mut unmatched: BTreeMap<String, u64> = BTreeMap::new();
     let v = ProtocolVersion::V774;
+    // The recordings hold 1.21.11 ids; the templates hold ids of the reference version.
+    let state_from_774: HashMap<u16, u16> = table
+        .remap_to(&data, 774)?
+        .into_iter()
+        .enumerate()
+        .filter_map(|(ours, java)| Some((java?, ours as u16)))
+        .collect();
+    let vd_774 = VersionData::load(&data, 774)?;
+    let biome_from_774: Vec<u16> = vd_774
+        .synced("minecraft:worldgen/biome")
+        .context("biomes")?
+        .entries
+        .iter()
+        .map(|(n, _)| biome_of(n).unwrap_or(plains))
+        .collect();
 
     let mut list = Vec::new();
     files(&dir, &mut list)?;
@@ -290,8 +305,14 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
                     for (si, sec) in ours.sections.iter().enumerate() {
                         tally.sections += 1;
                         let _count = r.i16()?;
-                        let jb = read_container(&mut r, 4096)?;
-                        let jbio = read_container(&mut r, 64)?;
+                        let jb: Vec<u16> = read_container(&mut r, 4096)?
+                            .into_iter()
+                            .map(|s| state_from_774.get(&s).copied().unwrap_or(0))
+                            .collect();
+                        let jbio: Vec<u16> = read_container(&mut r, 64)?
+                            .into_iter()
+                            .map(|b| biome_from_774.get(b as usize).copied().unwrap_or(plains))
+                            .collect();
                         let ours_vals = sec.blocks.values(4096);
                         let cage = |i: usize| {
                             let j = table.state_name(mc_data::blocks::BlockState(jb[i]));

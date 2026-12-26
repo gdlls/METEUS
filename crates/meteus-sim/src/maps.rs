@@ -212,7 +212,7 @@ impl MapStore {
     pub fn load(data_dir: &Path, content_dir: &Path) -> Result<Self, String> {
         let blocks = Arc::new(BlockTable::load(data_dir).map_err(|e| e.to_string())?);
         let light = LightTable::new(&blocks);
-        let latest = VersionData::load(data_dir, 774).map_err(|e| e.to_string())?;
+        let latest = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| e.to_string())?;
         let biomes = latest.synced("minecraft:worldgen/biome").ok_or("no biomes")?;
         let biome_ids: HashMap<String, u16> = biomes
             .entries
@@ -313,7 +313,7 @@ impl MapStore {
             })
             .collect();
         let extracted: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(data_dir.join("vanilla-1.21.11/extracted/block_loot.json"))
+            &std::fs::read_to_string(mc_data::reference_dir(data_dir).join("extracted/block_loot.json"))
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;

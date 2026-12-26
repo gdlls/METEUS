@@ -627,7 +627,7 @@ async fn tipped_bow_consumes_ammo_with_infinity_and_crossbow_loads_spectral_arro
     assert_eq!(glowing.amplifier, 0);
     let packets = a.collect(Duration::from_millis(100)).await.unwrap();
     let data =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/vanilla-1.21.11/extracted/entities.json");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/vanilla-26.4.1/extracted/entities.json");
     let entities: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(data).unwrap()).unwrap();
     let spectral_id = entities["entity_types"]["minecraft:spectral_arrow"]["id"]
         .as_i64()

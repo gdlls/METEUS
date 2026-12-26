@@ -145,7 +145,7 @@ pub fn ensure_runtime_assets(
     let cwd_data = cwd.join("data");
     let cwd_content = cwd.join("content");
     let managed = cwd_data.join(DATA_HASH_FILE).is_file() || cwd_content.join(CONTENT_PARTIAL_FILE).is_file();
-    let complete = cwd_data.join("vanilla-1.21.11").is_dir() && cwd_content.join("lang").is_dir();
+    let complete = cwd_data.join("vanilla-26.4.1").is_dir() && cwd_content.join("lang").is_dir();
     if complete && !managed {
         return Ok((cwd_data, cwd_content));
     }
@@ -155,7 +155,7 @@ pub fn ensure_runtime_assets(
     let hash = fnv1a_64_hex(compressed);
 
     let data_dir = base.join("data");
-    let has_data = data_dir.join("vanilla-1.21.11").is_dir();
+    let has_data = data_dir.join("vanilla-26.4.1").is_dir();
     let stamp_path = data_dir.join(DATA_HASH_FILE);
     let stale_managed_data = stamp_path.is_file()
         && fs::read_to_string(&stamp_path)
@@ -223,12 +223,12 @@ mod tests {
     #[test]
     fn selective_prefix_extraction_and_hash_refresh() {
         let bundle_v1 = encode_test_bundle(&[
-            ("data/vanilla-1.21.11/items.json", b"{ \"v\": 1 }"),
+            ("data/vanilla-26.4.1/items.json", b"{ \"v\": 1 }"),
             ("content/lang/en.toml", b"hello = \"world\"\n"),
             ("content/maps/lobby2.slime", b"SLIME1"),
         ]);
         let bundle_v2 = encode_test_bundle(&[
-            ("data/vanilla-1.21.11/items.json", b"{ \"v\": 2 }"),
+            ("data/vanilla-26.4.1/items.json", b"{ \"v\": 2 }"),
             ("content/lang/en.toml", b"hello = \"updated\"\n"),
         ]);
 
@@ -242,7 +242,7 @@ mod tests {
         assert_eq!(data_dir, exe_dir.join("data"));
         assert_eq!(content_dir, exe_dir.join("content"));
         assert_eq!(
-            fs::read_to_string(data_dir.join("vanilla-1.21.11/items.json")).unwrap(),
+            fs::read_to_string(data_dir.join("vanilla-26.4.1/items.json")).unwrap(),
             "{ \"v\": 1 }"
         );
         assert_eq!(
@@ -258,7 +258,7 @@ mod tests {
         fs::write(content_dir.join("lang/en.toml"), b"hello = \"custom\"\n").unwrap();
         ensure_runtime_assets(&bundle_v2, &cwd, Some(&exe_dir)).unwrap();
         assert_eq!(
-            fs::read_to_string(data_dir.join("vanilla-1.21.11/items.json")).unwrap(),
+            fs::read_to_string(data_dir.join("vanilla-26.4.1/items.json")).unwrap(),
             "{ \"v\": 2 }"
         );
         assert_eq!(
@@ -267,7 +267,7 @@ mod tests {
         );
 
         // If cwd already has both data and content, ensure_runtime_assets leaves them alone.
-        fs::create_dir_all(cwd.join("data/vanilla-1.21.11")).unwrap();
+        fs::create_dir_all(cwd.join("data/vanilla-26.4.1")).unwrap();
         fs::create_dir_all(cwd.join("content/lang")).unwrap();
         let (cwd_data, cwd_content) = ensure_runtime_assets(&bundle_v1, &cwd, Some(&exe_dir)).unwrap();
         assert_eq!(cwd_data, cwd.join("data"));
@@ -282,11 +282,11 @@ mod tests {
         let full = encode_test_bundle(&[
             ("content/lang/en.toml", b"a = 1\n"),
             ("content/maps/lobby2.slime", b"SLIME"),
-            ("data/vanilla-1.21.11/a.json", b"1"),
-            ("data/vanilla-1.21.11/b.json", b"2"),
+            ("data/vanilla-26.4.1/a.json", b"1"),
+            ("data/vanilla-26.4.1/b.json", b"2"),
         ]);
         let root = temp_dir("partial");
-        // Cut the archive off inside each part in turn; `lang/` and `vanilla-1.21.11/` exist
+        // Cut the archive off inside each part in turn; `lang/` and `vanilla-26.4.1/` exist
         // afterwards, which used to pass for a finished extraction.
         let raw = zstd::stream::decode_all(Cursor::new(&full)).unwrap();
         let cut_at = |needle: &[u8]| {
@@ -294,7 +294,7 @@ mod tests {
             zstd::stream::encode_all(Cursor::new(&raw[..at + needle.len()]), 1).unwrap()
         };
         assert!(ensure_runtime_assets(&cut_at(b"b.json"), &root, Some(&root)).is_err());
-        assert!(root.join("data/vanilla-1.21.11/a.json").is_file());
+        assert!(root.join("data/vanilla-26.4.1/a.json").is_file());
         fs::remove_file(root.join("data").join(DATA_HASH_FILE)).unwrap();
         fs::write(
             root.join("data").join(DATA_HASH_FILE),
@@ -307,7 +307,7 @@ mod tests {
         fs::write(root.join("content/lang/en.toml"), b"edited").unwrap();
 
         ensure_runtime_assets(&full, &root, Some(&root)).unwrap();
-        assert_eq!(fs::read(root.join("data/vanilla-1.21.11/b.json")).unwrap(), b"2");
+        assert_eq!(fs::read(root.join("data/vanilla-26.4.1/b.json")).unwrap(), b"2");
         assert_eq!(
             fs::read(root.join("content/maps/lobby2.slime")).unwrap(),
             b"SLIME"
@@ -316,10 +316,10 @@ mod tests {
         assert!(!root.join("content").join(CONTENT_PARTIAL_FILE).exists());
 
         // Started from the executable's directory, a new version still refreshes `data/`.
-        let next = encode_test_bundle(&[("data/vanilla-1.21.11/a.json", b"new")]);
+        let next = encode_test_bundle(&[("data/vanilla-26.4.1/a.json", b"new")]);
         ensure_runtime_assets(&next, &root, Some(&root)).unwrap();
         assert_eq!(
-            fs::read(root.join("data/vanilla-1.21.11/a.json")).unwrap(),
+            fs::read(root.join("data/vanilla-26.4.1/a.json")).unwrap(),
             b"new"
         );
         let _ = fs::remove_dir_all(&root);

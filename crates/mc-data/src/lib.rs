@@ -11,7 +11,24 @@ pub mod via;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Protocol of the server's own ids (26.4.1). Every block state, item, entity and registry id
+/// inside the server is an id of this version.
+pub const REFERENCE_PROTOCOL: i32 = 779;
+
+/// Folder of the data that exists for the reference version only (`vanilla-26.4.1`).
+pub fn reference_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("vanilla-26.4.1")
+}
+
+/// A report file (`blocks.json`, `items.json`, `registries.json`) of the reference version.
+pub fn reference_report(data_dir: &Path, file: &str) -> PathBuf {
+    data_dir
+        .join("versions")
+        .join(REFERENCE_PROTOCOL.to_string())
+        .join(file)
+}
 
 #[derive(Debug)]
 pub struct DataError(pub String);
@@ -214,13 +231,13 @@ mod tests {
                 ("waterlogged".into(), "true".into()),
             ],
         );
-        assert_eq!(slab, Some(BlockState(13128)));
+        assert_eq!(slab, Some(BlockState(16002)));
         // Missing properties take default values (waterlogged=false).
         assert_eq!(
             t.state("minecraft:oak_slab", &[("type".into(), "top".into())]),
-            Some(BlockState(13129))
+            Some(BlockState(16003))
         );
-        let info = t.info(BlockState(13128));
+        let info = t.info(BlockState(16002));
         assert!(info.use_shape_for_light_occlusion && info.fluid.is_some());
         assert_eq!(t.info(BlockState(1)).light_block, 15);
         // Remap to 1.20.4: stone keeps id 1; blocks added later have no id there.
@@ -232,8 +249,8 @@ mod tests {
 
     #[test]
     fn loads_latest() {
-        let d = VersionData::load(&data_dir(), 774).unwrap();
-        assert_eq!(d.minecraft_version, "1.21.11");
+        let d = VersionData::load(&data_dir(), REFERENCE_PROTOCOL).unwrap();
+        assert_eq!(d.minecraft_version, "26.4.1");
         assert_eq!(d.static_id("minecraft:block", "minecraft:air"), Some(0));
         assert_eq!(d.default_state("minecraft:stone"), Some(1));
         let dims = d.synced("minecraft:dimension_type").unwrap();

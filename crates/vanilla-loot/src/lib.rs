@@ -1758,10 +1758,10 @@ fn load_smelting(
 }
 
 impl LootTables {
-    /// Reads `vanilla-1.21.11` loot tables, the block table ids and the data the conditions
+    /// Reads the reference version's loot tables, the block table ids and the data the conditions
     /// and functions need (tags, enchantments, item components, smelting recipes).
     pub fn load(data_dir: &Path) -> Result<Self, LootError> {
-        let base = data_dir.join("vanilla-1.21.11");
+        let base = mc_data::reference_dir(data_dir);
         let root = base.join("data/minecraft/loot_table");
         let item_tags = load_tags(&base.join("data/minecraft/tags/item"))?;
         let enchant_order = load_tags_ordered(&base.join("data/minecraft/tags/enchantment"))?;
@@ -1778,7 +1778,7 @@ impl LootTables {
             biome_tags: load_tags(&base.join("data/minecraft/tags/worldgen/biome"))?,
             enchantments,
             enchantment_index,
-            enchantable: load_enchantable(&base.join("reports/items.json"))?,
+            enchantable: load_enchantable(&mc_data::reference_report(data_dir, "items.json"))?,
             smelting: load_smelting(&base.join("data/minecraft/recipe"), &item_tags)?,
             item_tags,
             ..Default::default()

@@ -2329,6 +2329,7 @@ dependencies = [
 name = "vanilla-loot"
 version = "0.1.0"
 dependencies = [
+ "mc-data",
  "serde_json",
 ]
 

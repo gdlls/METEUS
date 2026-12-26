@@ -51,7 +51,7 @@ impl DamageTable {
         Ok(Self { types, by_name, tags })
     }
 
-    /// Registry index (network id in 1.21.11) of a damage type.
+    /// Registry index (network id in the reference version) of a damage type.
     pub fn index(&self, name: &str) -> Option<usize> {
         self.by_name.get(name).copied()
     }

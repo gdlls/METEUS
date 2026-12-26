@@ -27,7 +27,7 @@ pub struct EffectTable {
 impl EffectTable {
     pub fn load(data_dir: &Path, c: &CombatData) -> Result<Self, String> {
         let read = |f: &str| -> Result<serde_json::Value, String> {
-            let p = data_dir.join("vanilla-1.21.11/extracted").join(f);
+            let p = mc_data::reference_dir(data_dir).join("extracted").join(f);
             serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?)
                 .map_err(|e| e.to_string())
         };

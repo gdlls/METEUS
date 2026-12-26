@@ -1,0 +1,1 @@
+{"category":"redstone","key":{"#":"minecraft:cobblestone","R":"minecraft:redstone"},"pattern":["###","# #","#R#"],"result":{"id":"minecraft:dropper"},"type":"minecraft:crafting_shaped"}

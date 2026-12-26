@@ -91,7 +91,7 @@ impl Globals {
         let recipes = std::sync::Arc::new(crate::recipes::Recipes::load(data_dir, &items)?);
         let enchanting = crate::enchanting::Enchanting::load(data_dir, &items)?;
         let flammable = crate::instance::load_flammable(data_dir)?;
-        let latest = VersionData::load(data_dir, 774).map_err(|e| e.to_string())?;
+        let latest = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| e.to_string())?;
         let mut ids = HashMap::new();
         for v in ProtocolVersion::ALL {
             let d = if v == ProtocolVersion::LATEST {

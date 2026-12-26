@@ -1,4 +1,4 @@
-//! Block states of the server's own version (1.21.11): ids by name, per-state properties
+//! Block states of the server's own version (26.4.1): ids by name, per-state properties
 //! (light, shapes, flags), and id remapping to older protocols.
 
 use crate::{DataError, read_json};
@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// A block state id in the 1.21.11 global palette.
+/// A block state id in the 26.4.1 global palette.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct BlockState(pub u16);
 
@@ -142,11 +142,22 @@ fn report_state_keys(report: &Value) -> Result<Vec<(u16, String)>, DataError> {
     Ok(out)
 }
 
+/// Every state of a version's report: (state id, canonical key).
+pub(crate) fn report_states(data_dir: &Path, protocol: i32) -> Result<Vec<(u16, String)>, DataError> {
+    report_state_keys(&read_json(
+        &data_dir.join(format!("versions/{protocol}/blocks.json")),
+    )?)
+}
+
+/// Number of block states in a version's report.
+pub(crate) fn report_state_count(data_dir: &Path, protocol: i32) -> Result<usize, DataError> {
+    Ok(report_states(data_dir, protocol)?.len())
+}
+
 impl BlockTable {
     pub fn load(data_dir: &Path) -> Result<Self, DataError> {
-        let base = data_dir.join("vanilla-1.21.11");
-        let report = read_json(&base.join("reports/blocks.json"))?;
-        let ex = read_json(&base.join("extracted/blocks.json"))?;
+        let report = read_json(&crate::reference_report(data_dir, "blocks.json"))?;
+        let ex = read_json(&crate::reference_dir(data_dir).join("extracted/blocks.json"))?;
 
         let keys = report_state_keys(&report)?;
         let n_states = keys.iter().map(|(id, _)| *id as usize + 1).max().unwrap_or(0);
@@ -356,19 +367,18 @@ impl BlockTable {
         self.states.len()
     }
 
-    /// Maps every 1.21.11 state id to the id of the same state in another protocol's
+    /// Maps every 26.4.1 state id to the id of the same state in another protocol's
     /// report (`data/versions/<protocol>/blocks.json`). States that do not exist there are
     /// `None` (fallbacks come from ViaVersion mappings in P8).
     pub fn remap_to(&self, data_dir: &Path, protocol: i32) -> Result<Vec<Option<u16>>, DataError> {
-        let report = read_json(&data_dir.join(format!("versions/{protocol}/blocks.json")))?;
-        let theirs: HashMap<String, u16> = report_state_keys(&report)?
+        let theirs: HashMap<String, u16> = report_states(data_dir, protocol)?
             .into_iter()
             .map(|(id, k)| (k, id))
             .collect();
         Ok(self.state_names.iter().map(|k| theirs.get(k).copied()).collect())
     }
 
-    /// Maps every 1.21.11 state id to `protocol`, filling states absent in `protocol` using
+    /// Maps every 26.4.1 state id to `protocol`, filling states absent in `protocol` using
     /// ViaBackwards fallback blockstate mappings (`data/via/viabackwards`).
     pub fn remap_to_with_fallbacks(&self, data_dir: &Path, protocol: i32) -> Result<Vec<u16>, DataError> {
         let exact = self.remap_to(data_dir, protocol)?;
@@ -379,6 +389,12 @@ impl BlockTable {
             .map(|(i, id)| id.unwrap_or_else(|| via.blockstates.get(i).copied().unwrap_or(0)))
             .collect())
     }
+}
+
+/// Splits a canonical key into block name and properties.
+#[cfg(test)]
+pub(crate) fn split_key(key: &str) -> (&str, Vec<(String, String)>) {
+    (key.split('[').next().unwrap_or(key), parse_props(key))
 }
 
 fn parse_props(key: &str) -> Vec<(String, String)> {
