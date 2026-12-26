@@ -1,12 +1,15 @@
-//! `meteus [--bind ADDR] [--offline] [--data DIR] [--profile dev|lobby|full] [--guard enforce|log|off]`
+//! `meteus [--bind ADDR] [--offline] [--data DIR] [--profile dev|lobby|full] [--guard enforce|log|off]
+//!  [--drain-grace SECS] [--metrics-interval SECS] [--no-console]`
 //! `meteus content check [--content DIR]`
 
 use meteus_guard::GuardMode;
 use meteus_server::bundle;
 use meteus_server::content_check::validate_content;
-use meteus_server::{ServerConfig, run};
+use meteus_server::ops::{OpsConfig, operate};
+use meteus_server::{ServerConfig, start_embedded};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 static EMBEDDED_ASSETS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/meteus_assets.mpak.zst"));
 
@@ -74,6 +77,7 @@ fn main() -> std::io::Result<()> {
     let mut explicit_data: Option<PathBuf> = None;
     let mut profile = "dev".to_owned();
     let mut guard_mode = Some(GuardMode::Enforce);
+    let mut ops = OpsConfig::default();
     let mut args = raw.drain(..);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -113,6 +117,22 @@ fn main() -> std::io::Result<()> {
                     other => cli_error(format!("unknown --guard mode {other}")),
                 }
             }
+            "--drain-grace" | "--metrics-interval" => {
+                let Some(value) = args.next() else {
+                    cli_error(format!("{a} SECS"));
+                };
+                // A year is as good as forever and cannot overflow a deadline.
+                let Some(secs) = value.parse().ok().filter(|s: &u64| *s <= 31_536_000) else {
+                    cli_error(format!("invalid {a} seconds: {value}"));
+                };
+                let time = Duration::from_secs(secs);
+                if a == "--drain-grace" {
+                    ops.drain_grace = time;
+                } else {
+                    ops.metrics_every = time;
+                }
+            }
+            "--no-console" => ops.console = false,
             other => cli_error(format!("unknown argument {other}")),
         }
     }
@@ -142,5 +162,8 @@ fn main() -> std::io::Result<()> {
     cfg.db = meteus_server::db_config_from_env();
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-    rt.block_on(run(cfg))
+    let result = rt.block_on(async { operate(start_embedded(cfg).await?, ops).await });
+    // Peers that are still connecting must not hold up the exit.
+    rt.shutdown_timeout(Duration::from_secs(1));
+    result
 }

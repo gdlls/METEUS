@@ -146,6 +146,8 @@ impl ServerConfig {
                 data_dir,
                 unsupported_message: "지원하지 않는 버전입니다. 1.20.4 이상으로 접속해 주세요.".into(),
                 brand: "METEUS".into(),
+                session_server: meteus_net::auth::SESSION_SERVER.into(),
+                limits: meteus_net::NetLimits::default(),
             },
             max_players: 2760,
             motd: "METEUS".into(),
@@ -230,6 +232,8 @@ impl ServerConfig {
     }
 }
 
+const DRAINING: &str = "서버 점검 중입니다. 잠시 후 다시 접속해 주세요.";
+
 struct App {
     cfg: ServerConfig,
     sim: meteus_sim::Sim,
@@ -313,7 +317,7 @@ impl Hooks for App {
         _host: &str,
     ) -> Result<(), String> {
         if self.control.is_draining() {
-            return Err(r#"{"text":"서버 점검 중입니다. 잠시 후 다시 접속해 주세요."}"#.into());
+            return Err(serde_json::json!({ "text": DRAINING }).to_string());
         }
         if self.cfg.max_players > 0 && self.sim.online() >= self.cfg.max_players as usize {
             return Err(r#"{"text":"서버 인원이 가득 찼습니다."}"#.into());
@@ -332,6 +336,15 @@ impl Hooks for App {
     }
 
     fn on_play(&self, session: Session) {
+        // Logged in before the drain began and configured during it.
+        if self.control.is_draining() {
+            session
+                .tx
+                .close_with(&mc_proto::packets::play::PlayDisconnect(mc_nbt::Tag::String(
+                    DRAINING.into(),
+                )));
+            return;
+        }
         // Offline mode is development only: everyone gets the development commands.
         let perms = if self.cfg.net.online_mode {
             0
@@ -347,6 +360,15 @@ pub struct RunningServer {
     pub addr: SocketAddr,
     pub sim: meteus_sim::Sim,
     pub control: Arc<ServerControl>,
+    /// The accept loop; it ends only when the network front cannot start.
+    listener: Option<tokio::task::JoinHandle<std::io::Result<()>>>,
+    /// Where the database writer keeps what it could not write.
+    spool: PathBuf,
+}
+
+/// The database writer's spool file.
+fn spool_path(cfg: &ServerConfig) -> PathBuf {
+    cfg.net.data_dir.join("spool").join("platform-writes.jsonl")
 }
 
 async fn connect_database(cfg: &ServerConfig) -> Option<Arc<platform_db::DbHandle>> {
@@ -366,8 +388,7 @@ async fn connect_database(cfg: &ServerConfig) -> Option<Arc<platform_db::DbHandl
         tracing::warn!("PostgreSQL statement validation failed ({error}); running in-memory");
         return None;
     }
-    let spool = cfg.net.data_dir.join("spool").join("platform-writes.jsonl");
-    let writer = platform_db::start_writer(db_cfg.clone(), spool);
+    let writer = platform_db::start_writer(db_cfg.clone(), spool_path(cfg));
     tracing::info!("PostgreSQL persistence connected ({db_cfg:?})");
     Some(Arc::new(platform_db::DbHandle::new(db, writer)))
 }
@@ -409,6 +430,8 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
     let db = connect_database(cfg).await;
     tokio::task::spawn_blocking(move || {
         let mut services = meteus_sim::Services::default();
+        services.insert(Arc::new(ops::MatchBoard::default()));
+        services.install(ops::install);
         if let Some(db) = &db {
             services.insert(db.clone());
         }
@@ -461,17 +484,26 @@ pub async fn start_embedded(mut cfg: ServerConfig) -> std::io::Result<RunningSer
     let sim = boot_sim(&cfg).await?;
     let control = Arc::new(ServerControl::new());
     let net = cfg.net.clone();
+    let spool = spool_path(&cfg);
     let app = Arc::new(App {
         cfg,
         sim: sim.clone(),
         control: control.clone(),
     });
-    tokio::spawn(async move {
-        if let Err(e) = meteus_net::serve_listener(listener, net, app).await {
-            tracing::error!("embedded server listener {addr} stopped: {e}");
+    let listener = tokio::spawn(async move {
+        let result = meteus_net::serve_listener(listener, net, app).await;
+        if let Err(e) = &result {
+            tracing::error!("server listener {addr} stopped: {e}");
         }
+        result
     });
-    Ok(RunningServer { addr, sim, control })
+    Ok(RunningServer {
+        addr,
+        sim,
+        control,
+        listener: Some(listener),
+        spool,
+    })
 }
 
 #[cfg(test)]

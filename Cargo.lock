@@ -1115,6 +1115,7 @@ dependencies = [
  "meteus-runtime",
  "meteus-sim",
  "meteus-testkit",
+ "parking_lot",
  "platform-db",
  "platform-social",
  "platform-ui",

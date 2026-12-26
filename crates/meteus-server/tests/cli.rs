@@ -20,6 +20,9 @@ fn invalid_arguments_exit_without_panicking() {
         &["--data"][..],
         &["--profile"][..],
         &["--guard"][..],
+        &["--drain-grace"][..],
+        &["--drain-grace", "-1"][..],
+        &["--metrics-interval", "soon"][..],
         &["content", "check", "--content"][..],
         &["content", "check", "--bogus"][..],
     ] {
