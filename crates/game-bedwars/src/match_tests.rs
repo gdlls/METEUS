@@ -826,3 +826,48 @@ fn shop_and_menu_texts_are_translated() {
         assert!(l.raw(&format!("{compass}.menus.{key}")).is_some(), "{key}");
     }
 }
+
+#[test]
+fn eight_teams_fit_the_sidebar_and_the_result_lines_up() {
+    let [a, b] = ids(0x9100);
+    let hub = hub_with(&[(a, "WWWWWWWWWWWWWWWW"), (b, "iIl")]);
+    let mut inst = void_arena("lighthouse", &hub);
+    for (u, n) in [(a, "WWWWWWWWWWWWWWWW"), (b, "iIl")] {
+        attach(&mut inst, u, n);
+    }
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let m = crate::lang::messages(&inst).unwrap();
+    assert_eq!(game(&inst).teams.len(), 8);
+    let full = crate::board::framed(
+        &m,
+        &mg::board_header(&inst, &m),
+        crate::board::playing(&m, game(&inst), a),
+    );
+    assert!(
+        full.len() > platform_ui::display::SIDEBAR_LINES,
+        "blank lines have to go"
+    );
+    let shown = platform_ui::display::fit_sidebar(&full);
+    println!(
+        "{}",
+        shown.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+    );
+    assert_eq!(shown.len(), platform_ui::display::SIDEBAR_LINES);
+    assert_eq!(shown[14].plain(), "meteus.xgs.kr");
+
+    game_mut(&mut inst).players.get_mut(&a).unwrap().final_kills = 11;
+    let color = game(&inst).teams[0].def.color;
+    let result = match_result(&inst, &m, Some(color), &[a]).render(&m, b);
+    let lines = mc_text::layout::split_lines(&result);
+    println!(
+        "{}",
+        lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+    );
+    let table: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+    assert_eq!(table.len(), 2);
+    assert_eq!(
+        mc_text::layout::stops(table[0], '|'),
+        mc_text::layout::stops(table[1], '|')
+    );
+    assert!(lines.iter().all(|l| mc_text::layout::width(l) <= 320));
+}

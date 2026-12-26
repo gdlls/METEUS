@@ -11,7 +11,7 @@ use mc_proto::ProtocolVersion;
 use mc_proto::buf::{Writer, put_nbt};
 use mc_proto::packets::inventory::{ClientPatch, ClientStack, WireStack};
 use mc_proto::packets::login::GameProfile;
-use mc_text::Component;
+use mc_text::{Component, layout};
 use std::collections::HashMap;
 
 mod fireworks;
@@ -262,7 +262,13 @@ impl ItemStack {
         self
     }
 
-    pub fn set(&mut self, c: Comp) {
+    pub fn set(&mut self, mut c: Comp) {
+        // A tooltip shows a line break as a symbol: each line has to be its own lore entry.
+        if let Comp::Lore(lines) = &mut c
+            && lines.iter().any(layout::has_break)
+        {
+            *lines = lines.iter().flat_map(layout::split_lines).collect();
+        }
         let k = c.kind();
         match self.comps.binary_search_by_key(&k, Comp::kind) {
             Ok(i) => self.comps[i] = c,
@@ -1855,6 +1861,17 @@ mod golden {
                 vec![Tag::Compound(burst().legacy())].into_iter().collect()
             ))
         );
+    }
+
+    #[test]
+    fn lore_with_line_breaks_becomes_one_entry_per_line() {
+        let lore = Component::text("가\n나").append(Component::text("다\n\n라"));
+        let stack = ItemStack::new(ItemId::default(), 1).with(Comp::Lore(vec![lore, Component::text("마")]));
+        let Some(Comp::Lore(lines)) = stack.get(CompKind::Lore) else {
+            panic!("no lore")
+        };
+        let plain: Vec<String> = lines.iter().map(Component::plain).collect();
+        assert_eq!(plain, ["가", "나다", "", "라", "마"]);
     }
 
     #[test]

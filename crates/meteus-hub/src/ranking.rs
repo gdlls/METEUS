@@ -20,15 +20,15 @@ use uuid::Uuid;
 
 pub const RANKING_ROWS: u8 = 6;
 pub const SLOT_HEADER: usize = 4;
-/// Top 10 entries occupy slots `9..=18`.
-pub const SLOT_ENTRY_BASE: usize = 9;
 pub const SLOT_TOP_COUNT: usize = 10;
-pub const SLOT_MINE: usize = 27;
-pub const SLOT_FOUND: usize = 28;
-pub const SLOT_PREV: usize = 36;
-pub const SLOT_FIND: usize = 38;
-pub const SLOT_NEXT: usize = 40;
-pub const SLOT_CLOSE: usize = 44;
+/// The first three places in the middle of a row, the other seven below them.
+pub const ENTRY_SLOTS: [usize; SLOT_TOP_COUNT] = [12, 13, 14, 19, 20, 21, 22, 23, 24, 25];
+pub const SLOT_MINE: usize = 31;
+pub const SLOT_FOUND: usize = 32;
+pub const SLOT_PREV: usize = 45;
+pub const SLOT_FIND: usize = 48;
+pub const SLOT_NEXT: usize = 53;
+pub const SLOT_CLOSE: usize = 49;
 
 /// The game whose boards come first on this instance (`Leaderboards.home`).
 pub fn home_game(instance: &str) -> &'static str {
@@ -108,18 +108,23 @@ pub fn open(inst: &mut Instance, player: Uuid, game: Option<&str>, index: i64, s
                 ("count", Placeholder::Text(count.to_string())),
             ],
         );
-        let mut header_stack = icon(inst, "minecraft:paper").with(Comp::ItemName(header.italic(false)));
-        if rows.is_empty() {
-            header_stack = header_stack.with(Comp::Lore(vec![
-                messages.get("leaderboard.empty", &[]).italic(false),
-            ]));
-        }
-        items[SLOT_HEADER] = header_stack;
+        // The whole ranking as a table in the lore, and a head for each place.
+        let table = if rows.is_empty() {
+            vec![messages.get("leaderboard.empty", &[])]
+        } else {
+            let mut table = hub.leaderboard_table(board, &rows);
+            for (row, entry) in table.iter_mut().zip(&rows) {
+                row.mine = mine.as_ref().is_some_and(|m| m.player_name == entry.player_name);
+            }
+            platform_ui::table::ranking(&messages, &table, 300)
+        };
+        items[SLOT_HEADER] = icon(inst, "minecraft:paper")
+            .with(Comp::ItemName(header.italic(false)))
+            .with(Comp::Lore(table.into_iter().map(|l| l.italic(false)).collect()));
 
-        for (i, row) in rows.iter().enumerate() {
+        for (slot, row) in ENTRY_SLOTS.into_iter().zip(&rows) {
             let line = hub.leaderboard_line(board, row);
-            items[SLOT_ENTRY_BASE + i] =
-                icon(inst, "minecraft:player_head").with(Comp::ItemName(line.italic(false)));
+            items[slot] = icon(inst, "minecraft:player_head").with(Comp::ItemName(line.italic(false)));
         }
 
         let mine_text = match &mine {
@@ -315,10 +320,19 @@ mod tests {
     #[test]
     fn ranking_menu_slots_match_the_six_row_layout() {
         assert_eq!(RANKING_ROWS, 6);
-        assert_eq!(SLOT_ENTRY_BASE, 9);
-        assert_eq!(SLOT_ENTRY_BASE + SLOT_TOP_COUNT - 1, 18);
-        assert_eq!((SLOT_HEADER, SLOT_MINE, SLOT_FOUND), (4, 27, 28));
-        assert_eq!((SLOT_PREV, SLOT_FIND, SLOT_NEXT, SLOT_CLOSE), (36, 38, 40, 44));
-        assert!(SLOT_CLOSE < usize::from(RANKING_ROWS) * 9);
+        let mut slots = ENTRY_SLOTS.to_vec();
+        slots.extend([
+            SLOT_HEADER,
+            SLOT_MINE,
+            SLOT_FOUND,
+            SLOT_PREV,
+            SLOT_FIND,
+            SLOT_NEXT,
+            SLOT_CLOSE,
+        ]);
+        slots.sort_unstable();
+        slots.dedup();
+        assert_eq!(slots.len(), SLOT_TOP_COUNT + 7, "no slot is used twice");
+        assert!(slots.iter().all(|s| *s < usize::from(RANKING_ROWS) * 9));
     }
 }

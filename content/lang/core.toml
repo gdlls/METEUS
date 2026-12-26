@@ -6,31 +6,6 @@
 "chat.cooldown" = "<error>잠시 후 다시 채팅해 주세요. <muted>(남은 시간: <seconds>초)"
 "chat.filtered" = "<error>부적절한 표현이 포함되어 메시지를 보내지 않았습니다. <muted>(반복하면 채팅이 금지됩니다)"
 "chat.auto-muted" = "<error>부적절한 표현을 반복해 <remaining> 동안 채팅이 금지되었습니다."
-
-# ---- 화면 모양: 사이드바, 탭 목록, NPC 위 글 (서버 목록의 MOTD는 proxy.toml의 motd.*) ----
-"sidebar.title" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"
-"sidebar.header" = "<muted><date> <dark><server>"
-"sidebar.rank" = "<white>랭크: <rank>"
-"sidebar.coins" = "<white>코인: <value><coins>"
-"sidebar.online" = "<white>접속자: <value><online>명"
-"sidebar.footer" = "<info><bold>meteus.xgs.kr"
-"tab.header" = """
-
-<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>
-<white>PvP 중심 통합 게임 네트워크
-"""
-"tab.footer" = """
-
-<value><bold><online></bold></value><muted>명 접속 중 <dark>·</dark> <white><server>
-<info><bold>meteus.xgs.kr</bold> <dark>|</dark> <white>/menu <dark>|</dark> <white>/party
-"""
-# 모든 로비의 NPC 위 글. <name>은 각 lobby.json의 title이다.
-"npc.title" = "<name>"
-"npc.count" = "<gray>플레이 중 <value><count></value>명"
-"npc.join" = "<yellow>클릭하여 입장"
-"npc.open" = "<yellow>클릭하여 열기"
-"npc.back" = "<yellow>클릭하여 이동"
-
 "settings.title" = "<accent><bold>설정</bold>"
 "settings.on" = "<green>켜짐"
 "settings.off" = "<red>꺼짐"

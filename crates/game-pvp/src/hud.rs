@@ -4,7 +4,7 @@ use crate::duel::{FightSession, PvpArenaState};
 use crate::network::context;
 use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy, TierStatus, TierView};
 use mc_proto::packets::display::{TeamParams, TeamRule};
-use mc_text::minimessage::parse as mini;
+use mc_text::minimessage::{Placeholder, parse as mini};
 use mc_text::{Component, Named};
 use meteus_hub::runtime::now_ms;
 use meteus_sim::hooks::Registry;
@@ -16,7 +16,6 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 pub const MAX_SIDEBAR_LINES: usize = 15;
-pub const DEFAULT_SERVER_ADDRESS: &str = "meteus.kr";
 
 const LOBBY_KITS: [(&str, &str); 4] = [
     ("SWORD", "🗡 소드"),
@@ -83,25 +82,14 @@ pub fn with_tier_line(mut lines: Vec<Component>, tier: Option<Component>) -> Vec
     lines
 }
 
-pub fn duel_title(ranked: bool) -> Component {
-    if ranked {
-        mini("<gradient:#FFAA00:#FF5500><bold>랭크전</bold></gradient>")
-    } else {
-        mini("<aqua><bold>듀얼</bold></aqua>")
-    }
-}
-
-pub fn battle_title() -> Component {
-    mini("<aqua><bold>팀전</bold></aqua>")
-}
-
-pub fn arena_title(instance_name: &str) -> Component {
+/// The key of the title an arena's sidebar has (`content/lang/theme.toml`).
+fn arena_title(instance_name: &str) -> &'static str {
     match instance_name {
-        "pvp_uhc" => mini("<gradient:#55FF55:#C2FFC2><bold>난투장</bold></gradient>"),
-        "pvp_pot" => mini("<gradient:#FF55FF:#FFC2FF><bold>POT</bold></gradient>"),
-        "pvp_underwater" => mini("<gradient:#3399FF:#55FFFF><bold>수중전</bold></gradient>"),
-        "pvp_ffa" => mini("<gradient:#55FFFF:#C2FFFF><bold>연습장</bold></gradient>"),
-        _ => mini("<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"),
+        "pvp_uhc" => "pvp.title.uhc",
+        "pvp_pot" => "pvp.title.pot",
+        "pvp_underwater" => "pvp.title.underwater",
+        "pvp_ffa" => "pvp.title.ffa",
+        _ => "sidebar.title",
     }
 }
 
@@ -484,12 +472,9 @@ fn sync_tab_header_footer(inst: &mut Instance, player: Uuid) {
     if let Some(s) = inst.resource_mut::<HudState>() {
         s.last_tab_online.insert(player, online);
     }
-    let header = mini(
-        "<newline><gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <dark_gray>|</dark_gray> <gray>PVP NETWORK</gray><newline>",
-    );
-    let footer = mini(&format!(
-        "<newline><gray>접속자 <dark_gray>»</dark_gray> <white>{online}</white></gray><newline><gradient:#FFEB84:#FFB908>{DEFAULT_SERVER_ADDRESS}</gradient><newline>"
-    ));
+    let messages = context(inst).messages.clone();
+    let header = messages.get("pvp.tab.header", &[]);
+    let footer = messages.get("pvp.tab.footer", &[("online", Placeholder::text(online))]);
     if let Some(mut hud) = inst.hud(player) {
         hud.tab_list(&header, &footer);
     }
@@ -581,6 +566,8 @@ fn render_player(inst: &mut Instance, player: Uuid) {
     }
 
     let tier = compute_tier_line(inst, player, now);
+    let messages = context(inst).messages.clone();
+    let site = messages.get("pvp.site", &[]).plain();
     let (title, raw_lines) = if let Some(st) = inst.resource::<PvpArenaState>()
         && let Some(b) = st.battle(player)
     {
@@ -618,9 +605,9 @@ fn render_player(inst: &mut Instance, player: Uuid) {
             &make_team(pair[1]),
             b.match_index + 1,
             b.schedule.len(),
-            DEFAULT_SERVER_ADDRESS,
+            &site,
         );
-        (battle_title(), lines)
+        ("pvp.title.battle", lines)
     } else if let Some(st) = inst.resource::<PvpArenaState>()
         && let Some(fid) = st.by_player.get(&player)
         && let Some(f) = st.fights.get(fid)
@@ -635,16 +622,8 @@ fn render_player(inst: &mut Instance, player: Uuid) {
             .map_or(f.settings.kit_id.as_str(), |k| k.display_name.as_str())
             .to_owned();
         (
-            duel_title(f.ranked),
-            build_duel_lines(
-                f,
-                &kit_name,
-                &p1_name,
-                p1_ping,
-                &p2_name,
-                p2_ping,
-                DEFAULT_SERVER_ADDRESS,
-            ),
+            "pvp.title.duel",
+            build_duel_lines(f, &kit_name, &p1_name, p1_ping, &p2_name, p2_ping, &site),
         )
     } else {
         let stats = context(inst)
@@ -665,7 +644,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.best_streak,
                     &kit_views,
                     &tps,
-                    DEFAULT_SERVER_ADDRESS,
+                    &site,
                 ),
             )
         } else if inst_name == "pvp_ffa" {
@@ -677,7 +656,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.streak,
                     stats.best_streak,
                     &tps,
-                    DEFAULT_SERVER_ADDRESS,
+                    &site,
                 ),
             )
         } else {
@@ -690,12 +669,13 @@ fn render_player(inst: &mut Instance, player: Uuid) {
                     stats.best_streak,
                     player_count,
                     &tps,
-                    DEFAULT_SERVER_ADDRESS,
+                    &site,
                 ),
             )
         }
     };
 
+    let title = messages.get(title, &[]);
     let lines = with_tier_line(raw_lines, tier);
     let mut board = inst
         .resource_mut::<HudState>()

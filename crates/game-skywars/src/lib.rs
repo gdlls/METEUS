@@ -13,7 +13,8 @@ use mc_text::{Component, Named};
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, TeamTag,
+    self as mg, Boards, Button, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
+    TeamTag,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -852,6 +853,8 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
     let mut clear_cage = Vec::new();
     let mut seated = false;
+    let mut left_match = None;
+    let name = mg::name_of(inst, player);
     let check_win = inst.resource_mut::<SkyWarsGame>().and_then(|g| {
         g.boards.forget(player);
         g.hearts.remove(&player);
@@ -863,6 +866,7 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             && let Some(team) = g.team_of(player)
         {
             g.team_lost_player(team);
+            left_match = Some((name, g.alive.len()));
         }
         g.spectators.remove(&player);
         g.last_hit.remove(&player);
@@ -890,6 +894,15 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             .is_some_and(|g| matches!(g.state, SwMatchState::Waiting | SwMatchState::Starting))
     {
         announce_count(inst, player, "game.left");
+    }
+    if let Some((name, left)) = left_match
+        && let Some(g) = inst.resource::<SkyWarsGame>()
+    {
+        let args = [
+            ("name", Placeholder::Text(name)),
+            ("left", Placeholder::text(left)),
+        ];
+        g.broadcast(inst, &g.msg("game.quit", &args));
     }
     if let Some(winner) = check_win {
         end_match(inst, winner);
@@ -1175,11 +1188,9 @@ fn starting_second(inst: &mut Instance, g: &mut SkyWarsGame) {
     }
     let seconds = || Placeholder::Text(g.timer.to_string());
     if g.timer <= 5 {
-        let title = g.msg("title.countdown", &[("seconds", seconds())]);
         let sub = g.msg("title.countdown-sub", &[]);
         for &u in &g.everyone {
-            mg::title(inst, u, &title, &sub, (2, 20, 2));
-            mg::countdown_sound(inst, u, g.timer);
+            mg::countdown(inst, &g.messages, u, g.timer, &sub);
         }
     }
     if g.timer % 5 == 0 || g.timer <= 5 {
@@ -1217,10 +1228,7 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
     let blank = || Component::text("");
     let text = |s: String| Placeholder::Text(s);
     let map = g.msg("board.map", &[("map", text(g.map.display_name.clone()))]);
-    let mut lines = vec![
-        g.msg("board.header", &[("server", text(inst.name().to_owned()))]),
-        blank(),
-    ];
+    let mut lines = vec![mg::board_header(inst, &g.messages), blank()];
     match g.state {
         SwMatchState::Waiting | SwMatchState::Starting => {
             lines.push(map);
@@ -1267,7 +1275,7 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
     }
     lines.push(blank());
     lines.push(g.msg("board.footer", &[]));
-    let title = g.messages.get("sidebar.title", &[]);
+    let title = g.msg("board.title", &[]);
     g.boards.show(inst, player, &title, &lines);
 }
 
@@ -1376,8 +1384,14 @@ fn start_match(inst: &mut Instance, g: &mut SkyWarsGame) {
                 .map_or_else(|| Component::text("-"), |option| option_name(g, kind, option)),
         )
     };
-    let results = VoteKind::ALL.map(|k| (k.key(), named(k)));
-    g.broadcast(inst, &g.msg("game.votes", &results));
+    let results = VoteKind::ALL.map(|k| {
+        let kind = g.msg(&format!("vote.{}", k.key()), &[]);
+        let row = [("vote", Placeholder::Component(kind)), ("option", named(k))];
+        (g.msg("game.votes.kind", &row), g.msg("game.votes.option", &row))
+    });
+    let mut lines = vec![g.msg("game.votes", &[])];
+    lines.extend(platform_ui::table::pairs(results.into()));
+    g.broadcast(inst, &mc_text::layout::join_lines(lines));
     if g.damage_off {
         let seconds = Placeholder::Text(g.pvp_remaining_s.to_string());
         g.broadcast(inst, &g.msg("game.pvp-timer", &[("seconds", seconds)]));
@@ -1681,22 +1695,7 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         cosmetics::on_win(inst, &winners);
         g.fireworks_left = 10;
         let winners: &[Uuid] = winner.map_or(&[], |t| &g.teams[t]);
-        let names: Vec<&str> = winners.iter().filter_map(|&u| inst.player_name(u)).collect();
-        let names = if names.is_empty() {
-            "-".to_owned()
-        } else {
-            names.join(", ")
-        };
-        g.broadcast(
-            inst,
-            &g.msg(
-                "game.won",
-                &[
-                    ("names", Placeholder::Text(names)),
-                    ("map", Placeholder::Text(g.map.display_name.clone())),
-                ],
-            ),
-        );
+        result(inst, g, winners).send(inst, &g.messages);
         for &u in &g.everyone {
             let finish = if winners.contains(&u) {
                 Finish::Victory
@@ -1707,6 +1706,37 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         }
         record_match(inst, g);
     });
+}
+
+/// The winners and the players with the most kills, in chat.
+fn result(inst: &Instance, g: &SkyWarsGame, winners: &[Uuid]) -> MatchResult {
+    let names: Vec<String> = winners.iter().map(|&u| mg::name_of(inst, u)).collect();
+    let mut head = vec![
+        g.msg("board.title", &[]),
+        if names.is_empty() {
+            g.msg("game.nobody-won", &[])
+        } else {
+            g.msg("game.won", &[("names", Placeholder::Text(names.join(", ")))])
+        },
+    ];
+    let kills: Vec<Standing> = g
+        .kills
+        .iter()
+        .filter(|(_, kills)| **kills > 0)
+        .map(|(&u, &kills)| Standing {
+            ids: vec![u],
+            name: mg::name_of(inst, u),
+            key: vec![i64::from(kills)],
+            values: vec![format!("{kills}킬")],
+        })
+        .collect();
+    if !kills.is_empty() {
+        head.push(g.msg("game.top-kills", &[]));
+    }
+    MatchResult {
+        head,
+        standings: kills,
+    }
 }
 
 /// One record per match: the winner first, then the teams in reverse order of elimination, with
@@ -1788,9 +1818,14 @@ fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
         || Component::text("SkyWars"),
         |g| {
             Component::text(format!(
-                "[스카이워즈] {} ({:?}, 생존 {}/{})",
+                "[스카이워즈] {} ({}, 생존 {}/{})",
                 g.map.display_name,
-                g.state,
+                match g.state {
+                    SwMatchState::Waiting => "대기 중",
+                    SwMatchState::Starting => "곧 시작",
+                    SwMatchState::Playing => "진행 중",
+                    SwMatchState::Ending => "종료",
+                },
                 g.alive.len(),
                 g.everyone.len()
             ))
@@ -2467,5 +2502,50 @@ mod tests {
             assert_eq!(r[&VoteKind::Kit], "a");
             assert_eq!(r[&VoteKind::Time], "noon");
         }
+    }
+
+    #[test]
+    fn the_result_lists_the_most_kills_in_columns() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut inst = test_instance(load_map(&root.join("content"), "mushroom").unwrap());
+        let ids: Vec<Uuid> = (1..=5).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["terry_taner", "W4PL", "iIl", "uteus", "venhit"]) {
+            attach(&mut inst, *u, n);
+        }
+        let g = inst.resource_mut::<SkyWarsGame>().unwrap();
+        g.kills = ids.iter().copied().zip([2, 10, 2, 1, 0]).collect();
+        let g = inst.resource::<SkyWarsGame>().unwrap();
+        let shown = result(&inst, g, &ids[1..2]).render(&g.messages, ids[3]);
+        let lines = mc_text::layout::split_lines(&shown);
+        let table: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+        for l in &lines {
+            assert!(mc_text::layout::width(l) <= 320, "{}", l.plain());
+        }
+        for l in &table {
+            assert_eq!(
+                mc_text::layout::stops(l, '|'),
+                mc_text::layout::stops(table[0], '|')
+            );
+        }
+        let text: Vec<String> = lines.iter().map(|l| l.plain().trim().to_owned()).collect();
+        println!(
+            "{}",
+            lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+        );
+        assert_eq!(text[1..4], ["스카이워즈", "승리 » W4PL", "최다 처치"]);
+        let names = ["W4PL", "iIl", "terry_taner", "uteus"];
+        let places = ["1.", "2.", "2.", "4."];
+        assert_eq!(table.len(), 4, "the best three and the viewer");
+        for ((row, name), place) in text[5..9].iter().zip(names).zip(places) {
+            assert!(row.starts_with(place) && row.contains(name), "{row}");
+        }
+        // Nobody won and nobody killed.
+        inst.resource_mut::<SkyWarsGame>().unwrap().kills.clear();
+        let g = inst.resource::<SkyWarsGame>().unwrap();
+        let empty = result(&inst, g, &[]).render(&g.messages, ids[0]).plain();
+        assert!(
+            empty.contains("승자 없이") && !empty.contains("최다 처치"),
+            "{empty}"
+        );
     }
 }

@@ -1,9 +1,9 @@
 //! TOML localization loader and MiniMessage renderer (`content/lang/*.toml`).
 //!
-//! Shared bundles (`ko`, `core`, `proxy`) form the global message namespace (keys must never
-//! collide within or across those three). Game/module bundles (`lobby`, `bedwars`, `skywars`,
-//! `bridge`, `buildbattle`, `tntrun`) hold module-scoped templates alongside access to the shared
-//! `<prefix>`, `<brand>`, and `tag.*` colour definitions.
+//! Shared bundles (`ko`, `core`, `proxy`, `theme`) form the global message namespace (keys must
+//! never collide within or across them); `theme.*` keys are also tags everywhere. Game/module
+//! bundles (`lobby`, `bedwars`, `skywars`, `bridge`, `buildbattle`, `tntrun`) hold module-scoped
+//! templates alongside access to the shared `<prefix>`, `<brand>`, and `tag.*` colours.
 
 use mc_text::minimessage::{MiniContext, Placeholder};
 use mc_text::{Color, Component, Named};
@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-const SHARED_BUNDLES: &[&str] = &["ko", "core", "proxy"];
+const SHARED_BUNDLES: &[&str] = &["ko", "core", "proxy", "theme"];
 
 /// The language files as they were when the program was built (name, text).
 const BUILTIN: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/lang_builtin.rs"));
@@ -25,7 +25,7 @@ pub struct Messages {
 }
 
 impl Messages {
-    /// Loads every `*.toml` bundle in `dir` (`ko`, `core`, `proxy` globally, plus every game
+    /// Loads every `*.toml` bundle in `dir` (the shared ones globally, plus every game
     /// bundle under its stem name). Texts the files lack come from [`BUILTIN`]: the directory
     /// next to an executable can be older than it.
     pub fn load_dir(dir: &Path) -> Result<Self, String> {
@@ -106,6 +106,12 @@ impl Messages {
         let brand_comp = ctx.parse(brand_raw, &[]);
         ctx.shared
             .insert("brand".into(), Placeholder::Component(brand_comp));
+        for (k, v) in &shared {
+            if let Some(name) = k.strip_prefix("theme.") {
+                let comp = ctx.parse(v, &[]);
+                ctx.shared.insert(name.to_owned(), Placeholder::Component(comp));
+            }
+        }
 
         Ok(Self { shared, bundles, ctx })
     }

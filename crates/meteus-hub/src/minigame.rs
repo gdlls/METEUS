@@ -22,6 +22,7 @@ use platform_db::ranks::Rank;
 use platform_ui::chat::format_chat_line;
 use platform_ui::display::BoardView;
 use platform_ui::lang::Messages;
+use platform_ui::table::{self, Row};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -279,6 +280,93 @@ impl Boards {
     }
 }
 
+/// The first sidebar line of a game: the date and what is played here.
+pub fn board_header(inst: &Instance, messages: &Messages) -> Component {
+    messages.get(
+        "board.header",
+        &[
+            (
+                "date",
+                Placeholder::Text(platform_ui::display::seoul_date_string(now_ms())),
+            ),
+            (
+                "server",
+                Placeholder::Text(platform_ui::display::instance_label(inst.name())),
+            ),
+        ],
+    )
+}
+
+/// A player's name, also shortly after they left.
+pub fn name_of(inst: &Instance, player: Uuid) -> String {
+    if let Some(name) = inst.player_name(player) {
+        return name.to_owned();
+    }
+    inst.service::<SharedHub>()
+        .map(|h| h.lock().name(player).to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "알 수 없음".to_owned())
+}
+
+// ---- the result of a match ----------------------------------------------------------------------------
+
+/// Rows of the result box everyone sees.
+const RESULT_TOP: usize = 3;
+
+/// A player or team in the result of a match.
+#[derive(Clone, Debug)]
+pub struct Standing {
+    pub ids: Vec<Uuid>,
+    pub name: String,
+    /// What decides the place: more is better, earlier numbers count first.
+    pub key: Vec<i64>,
+    /// The columns, with their units (`3킬`).
+    pub values: Vec<String>,
+}
+
+/// The standings from best to worst as table rows; equal ones share a place.
+pub fn standing_rows(messages: &Messages, standings: &mut [Standing]) -> Vec<Row> {
+    standings.sort_by(|a, b| b.key.cmp(&a.key).then_with(|| a.name.cmp(&b.name)));
+    let keys: Vec<&Vec<i64>> = standings.iter().map(|s| &s.key).collect();
+    standings
+        .iter()
+        .zip(table::places(&keys))
+        .map(|(s, place)| {
+            s.values
+                .iter()
+                .fold(Row::new(place, &s.name), |row, v| row.value(messages, v))
+        })
+        .collect()
+}
+
+/// The end of a match in chat: head lines and standings.
+#[derive(Clone, Debug, Default)]
+pub struct MatchResult {
+    pub head: Vec<Component>,
+    pub standings: Vec<Standing>,
+}
+
+impl MatchResult {
+    /// The result box of one viewer: the head lines, the best three and the viewer's own row.
+    pub fn render(&self, messages: &Messages, viewer: Uuid) -> Component {
+        let mut standings = self.standings.clone();
+        let rows = standing_rows(messages, &mut standings);
+        let rows: Vec<Row> = rows
+            .into_iter()
+            .zip(&standings)
+            .map(|(r, s)| r.mine(s.ids.contains(&viewer)))
+            .collect();
+        table::result(messages, self.head.clone(), &rows, RESULT_TOP)
+    }
+
+    /// Shows everyone in the instance their box.
+    pub fn send(&self, inst: &Instance, messages: &Messages) {
+        for viewer in inst.players() {
+            inst.send_message(viewer, &self.render(messages, viewer));
+        }
+    }
+}
+
 /// A team as every viewer sees it above heads and in the tab list.
 pub struct TeamTag {
     pub id: String,
@@ -379,6 +467,21 @@ pub fn countdown_sound(inst: &Instance, player: Uuid, remaining: i32) {
         _ => 1.5,
     };
     inst.sound_to(player, "minecraft:block.note_block.pling", 0.9, pitch);
+}
+
+/// One second of a countdown: the number as a title, with its sound.
+pub fn countdown(
+    inst: &mut Instance,
+    messages: &Messages,
+    player: Uuid,
+    remaining: i32,
+    subtitle: &Component,
+) {
+    let own = format!("countdown.{remaining}");
+    let key = if messages.has(&own) { &own } else { "countdown" };
+    let number = messages.get(key, &[("seconds", Placeholder::text(remaining))]);
+    title(inst, player, &number, subtitle, (0, 22, 4));
+    countdown_sound(inst, player, remaining);
 }
 
 /// `Sounds.queueJoin`.

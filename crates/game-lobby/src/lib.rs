@@ -267,7 +267,7 @@ fn update_labels(inst: &Instance, state: &mut LobbyState, boards: bool) {
             let id = format!("board:{}", spec.id);
             state
                 .holograms
-                .upsert(id, world.clone(), [spec.x, spec.y, spec.z], lines, false);
+                .upsert_lines(id, world.clone(), [spec.x, spec.y, spec.z], lines);
         }
     }
 }
@@ -2617,7 +2617,7 @@ mod tests {
     // ------------------------------------------------------------ Parkour / ranking
 
     use meteus_hub::ranking::{
-        RankingUi, SLOT_CLOSE as RANK_CLOSE, SLOT_ENTRY_BASE as RANK_ENTRY_BASE, SLOT_FIND as RANK_FIND,
+        ENTRY_SLOTS as RANK_ENTRIES, RankingUi, SLOT_CLOSE as RANK_CLOSE, SLOT_FIND as RANK_FIND,
         SLOT_FOUND as RANK_FOUND, SLOT_HEADER as RANK_HEADER, SLOT_MINE as RANK_MINE, SLOT_NEXT as RANK_NEXT,
         SLOT_PREV as RANK_PREV,
     };
@@ -3267,7 +3267,7 @@ mod tests {
         let items = inst.menu_items(viewer).expect("parkour leaderboard").to_vec();
         assert_eq!(items.len(), 54);
         assert_eq!(item_name_plain(&items[RANK_HEADER]), "로비 파쿠르 기록 (1/5)");
-        assert_eq!(item_name_plain(&items[RANK_ENTRY_BASE]), " 1. Ranker 12.345초");
+        assert_eq!(item_name_plain(&items[RANK_ENTRIES[0]]), " 1. Ranker 12.345초");
         assert_eq!(item_name_plain(&items[RANK_MINE]), "내 순위: 기록 없음");
         assert!(item_name_plain(&items[RANK_PREV]).contains("무한 파쿠르 최고 점수"));
         assert!(item_name_plain(&items[RANK_NEXT]).contains("빌드 배틀 파쿠르 기록"));
@@ -3518,7 +3518,7 @@ mod tests {
         }
         assert!(lines(&inst, "npc:225").starts_with("솔로\n플레이 중 1명\n"));
         assert!(
-            lines(&inst, "board:Sww").contains("Lobbyist - 1"),
+            lines(&inst, "board:Sww").contains("1. | Lobbyist | 1승"),
             "{}",
             lines(&inst, "board:Sww")
         );

@@ -13,6 +13,7 @@ pub mod npc;
 pub mod parkour;
 pub mod quests;
 pub mod skins;
+pub mod table;
 
 #[cfg(test)]
 mod tests {

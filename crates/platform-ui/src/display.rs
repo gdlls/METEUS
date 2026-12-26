@@ -5,7 +5,7 @@ use crate::lang::Messages;
 use mc_proto::ProtocolVersion;
 use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_text::minimessage::Placeholder;
-use mc_text::{Component, Named};
+use mc_text::{Component, Named, layout};
 use meteus_sim::display::{Hud, Sidebar};
 use platform_db::ranks::Rank;
 use std::collections::HashMap;
@@ -43,6 +43,25 @@ pub fn instance_label(id: &str) -> String {
     } else {
         format!("{name} {place}")
     }
+}
+
+/// Lines a sidebar can show.
+pub const SIDEBAR_LINES: usize = 15;
+/// Widest sidebar line: more would cover the middle of a small screen.
+pub const SIDEBAR_WIDTH: u32 = 220;
+
+/// Makes the lines fit into a sidebar: the last blank lines go first when there are too many, then
+/// lines from before the footer; lines that are too wide are cut.
+pub fn fit_sidebar(lines: &[Component]) -> Vec<Component> {
+    let mut lines: Vec<Component> = lines.iter().map(|l| layout::fit(l, SIDEBAR_WIDTH)).collect();
+    while lines.len() > SIDEBAR_LINES {
+        let at = lines
+            .iter()
+            .rposition(|l| l.plain().trim().is_empty())
+            .unwrap_or(lines.len() - 2);
+        lines.remove(at);
+    }
+    lines
 }
 
 /// Formats a UTC Unix timestamp (ms) into `YYYY.MM.DD` in `Asia/Seoul` (UTC+9).
@@ -83,7 +102,7 @@ impl BoardView {
     }
 
     pub fn update_custom(&mut self, hud: &mut Hud<'_>, title: &Component, lines: &[Component]) {
-        self.sidebar.update(hud, title, lines);
+        self.sidebar.update(hud, title, &fit_sidebar(lines));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -411,5 +430,16 @@ mod tests {
         ] {
             assert_eq!(instance_label(id), label, "{id}");
         }
+    }
+
+    #[test]
+    fn a_sidebar_keeps_its_footer_and_loses_blank_lines_first() {
+        let mut lines: Vec<Component> = (0..15).map(|i| Component::text(format!("{i}"))).collect();
+        lines.insert(3, Component::empty());
+        lines.push(Component::text("x".repeat(80)));
+        let fitted = fit_sidebar(&lines);
+        assert_eq!(fitted.len(), SIDEBAR_LINES);
+        assert!(fitted.iter().all(|l| !l.plain().is_empty()));
+        assert!(fitted[14].plain().starts_with("xxx") && layout::width(&fitted[14]) <= SIDEBAR_WIDTH);
     }
 }

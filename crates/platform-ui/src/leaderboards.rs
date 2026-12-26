@@ -1,7 +1,8 @@
 //! Leaderboard definitions (`content/leaderboards.json`) and entry formatting.
 
-use crate::cosmetics::format_coins;
+use crate::cosmetics::{format_coins, sky_wars_level};
 use crate::lang::Messages;
+use crate::table::Row;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use serde::{Deserialize, Serialize};
@@ -177,6 +178,24 @@ impl LeaderboardRegistry {
                 ("unit", Placeholder::Text(unit)),
             ],
         )
+    }
+
+    /// One board row for [`crate::table`], with the same value as [`Self::format_line`].
+    pub fn table_row(&self, board: &LeaderboardDef, row: &LeaderboardRow, messages: &Messages) -> Row {
+        let points = row.value.round() as i64;
+        let out = Row::new(row.rank, &row.player_name);
+        if board.is_parkour() {
+            return out.value(messages, format!("{}초", format_seconds_value(row.value)));
+        }
+        if board.id == "skywars:xp" {
+            return out.value(messages, format!("Lv.{}", sky_wars_level(points)));
+        }
+        let mut out = out.value(messages, format!("{}{}", format_coins(points), board.unit));
+        if board.is_rating() {
+            out.values
+                .insert(0, messages.parse(&tier_label(points as i32), &[]));
+        }
+        out
     }
 
     pub fn format_row(&self, board: &LeaderboardDef, row: &LeaderboardRow, messages: &Messages) -> Component {

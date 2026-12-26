@@ -10,10 +10,13 @@ use mc_proto::ProtocolVersion;
 use mc_proto::entity_data;
 use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
 use mc_text::Component;
+use mc_text::layout::CHAT_WIDTH;
 use mc_text::minimessage::parse as mini;
 use meteus_sim::instance::Instance;
+use platform_ui::display::format_commas;
 use platform_ui::npc::{NpcBody, SkinTexture, Unlisting, npc_uuid, respawn_body, spawn_body};
 use platform_ui::skins::Skins;
+use platform_ui::table::{Row, places, ranking};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -23,10 +26,6 @@ const LB_BASE_Y_OFFSET: f64 = 1.8;
 const LB_LINE_SPACING: f64 = 0.25;
 const LB_TEXT_SCALE: f32 = 0.9;
 const SEPARATOR: &str = "<dark_gray>────────────</dark_gray>";
-
-fn escape_mm(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('<', "\\<")
-}
 
 #[derive(Clone, Debug)]
 pub struct NpcEntitySlot {
@@ -582,31 +581,26 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
     out.push(mini(title));
     out.push(mini(&tabs));
     out.push(mini(SEPARATOR));
-    for i in 0..10 {
-        if let Some((name, val, detail, is_rating)) = rows.get(i) {
-            let rank = i + 1;
-            let color = match rank {
-                1 => "gold",
-                2 => "gray",
-                3 => "yellow",
-                _ => "dark_gray",
-            };
-            let esc = escape_mm(name);
+    let values: Vec<i64> = rows.iter().map(|r| r.1).collect();
+    let table: Vec<Row> = rows
+        .iter()
+        .zip(places(&values))
+        .map(|((name, val, detail, is_rating), place)| {
+            let mut row = Row::new(place, name);
             if *is_rating {
-                out.push(mini(&format!(
-                    "<{color}>{rank}</{color}> {detail} <white>{esc}</white> <aqua>{val}</aqua>"
-                )));
+                row.values.push(mini(detail));
+                row.value(&ctx.messages, format_commas(*val))
             } else {
-                out.push(mini(&format!(
-                    "<{color}>{rank}</{color}> <white>{esc}</white> <yellow>{val}{detail}</yellow>"
-                )));
+                row.value(&ctx.messages, format!("{}{detail}", format_commas(*val)))
             }
-        } else if rows.is_empty() && i == 0 {
-            out.push(mini("<gray>아직 기록이 없습니다.</gray>"));
-        } else {
-            out.push(Component::text(""));
-        }
+        })
+        .collect();
+    if table.is_empty() {
+        out.push(mini("<gray>아직 기록이 없습니다.</gray>"));
+    } else {
+        out.extend(ranking(&ctx.messages, &table, CHAT_WIDTH));
     }
+    out.resize(3 + 10, Component::empty());
     out.push(mini(SEPARATOR));
     out.push(mini(if lb.filters.len() > 1 {
         "<gray>클릭하여 분류 변경</gray>"

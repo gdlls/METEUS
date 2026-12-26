@@ -166,7 +166,7 @@ pub(crate) struct LobbyState {
     /// Title text entity, group and base title of each mode NPC (live player count).
     counts: Vec<(i32, ArenaGroup, String)>,
     /// Board id to its line entities.
-    tops: Vec<(String, Vec<i32>)>,
+    tops: Vec<(String, String, Vec<i32>)>,
     menus: HashMap<Uuid, MapMenu>,
 }
 
@@ -212,7 +212,7 @@ pub(crate) fn init(inst: &mut Instance) {
                 state.npcs.add_text([b.x, y, b.z], Component::empty())
             })
             .collect();
-        state.tops.push((b.board.clone(), lines));
+        state.tops.push((b.board.clone(), b.title.clone(), lines));
     }
     inst.insert_resource(state);
 }
@@ -272,33 +272,12 @@ fn refresh_tops(inst: &Instance, s: &mut LobbyState) {
     let (Some(m), Some(hub)) = (messages(inst), inst.service::<SharedHub>()) else {
         return;
     };
-    for (board, lines) in &s.tops {
-        let rows = {
-            let hub = hub.lock();
-            let boards = hub.leaderboard_by_game("bedwars");
-            let Some(def) = boards.iter().find(|b| &b.id == board) else {
-                continue;
-            };
-            hub.leaderboard_rows(def, BOARD_ROWS)
-        };
-        for (i, id) in lines.iter().enumerate() {
-            let place = ("place", Placeholder::text(i + 1));
-            let text = match rows.get(i) {
-                Some(r) => m.get_in(
-                    "bedwars",
-                    "lobby.board-line",
-                    &[
-                        place,
-                        ("name", Placeholder::text(&r.player_name)),
-                        (
-                            "value",
-                            Placeholder::text(platform_ui::display::format_commas(r.value as i64)),
-                        ),
-                    ],
-                ),
-                None => m.get_in("bedwars", "lobby.board-empty", &[place]),
-            };
-            s.npcs.set_text(inst, *id, text);
+    for (board, title, ids) in &s.tops {
+        let title = m.parse(title, &[]);
+        let lines = hub.lock().leaderboard_hologram(board, title, BOARD_ROWS);
+        // The title and the blank line under it stay as they are.
+        for (id, line) in ids.iter().zip(lines.into_iter().skip(2)) {
+            s.npcs.set_text(inst, *id, line);
         }
     }
 }

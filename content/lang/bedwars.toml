@@ -1,6 +1,5 @@
 # METEUS v7 TOML localization bundle (migrated from bedwars.properties)
-"board.header" = "<muted><server>"
-"board.footer" = "<yellow><bold>meteus.xgs.kr"
+"board.title" = "<bedwars>"
 "board.level" = "<white>레벨: <level>"
 "board.wins" = "<white>승리: <value><n>"
 "board.final-kills" = "<white>최종 처치: <value><n>"
@@ -16,6 +15,10 @@
 "board.team.alive" = "<yellow><count>"
 "board.team.out" = "<red>✘"
 "board.team.you" = "<gray> (나)"
+"result.won" = """
+<gold><bold>승리</bold></gold> <arrow> <team> <white>팀</white>
+<gray><names>"""
+"result.draw" = "<yellow><bold>무승부"
 "board.match" = "<white>처치 <value><kills></value> <dark_gray>|</dark_gray> 최종 <value><final></value> <dark_gray>|</dark_gray> 침대 <value><beds>"
 "event.diamond_generator_tier_ii" = "다이아몬드 II"
 "event.diamond_generator_tier_iii" = "다이아몬드 III"
@@ -24,8 +27,6 @@
 "event.beds_destroy" = "침대 파괴"
 "event.ender_dragon" = "드래곤 등장"
 "event.game_end" = "게임 종료"
-"lobby.board-line" = "<aqua><place>.</aqua> <white><name></white> <gray>-</gray> <green><value>"
-"lobby.board-empty" = "<aqua><place>.</aqua> <dark_gray>-"
 "lobby.maps.title" = "<gold><bold>배드워즈 <mode>"
 "lobby.maps.body" = "<white>맵을 고르거나 빠른 입장을 누르세요."
 "lobby.maps.quick" = "<green><bold>빠른 입장"

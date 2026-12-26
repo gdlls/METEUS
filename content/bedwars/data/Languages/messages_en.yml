@@ -246,7 +246,7 @@ format-tab:
       - ' {vPrefix}'
       - ' {level}'
 format-spectator-target: '{targetTeamColor}{targetDisplayName}'
-prefix: '&8[&b&l베드워즈&8] '
+prefix: '&8[&b&l배드워즈&8] '
 name: 한국어
 cmd-main-list:
 - ''
@@ -275,7 +275,7 @@ cmd-join-spectate: |-
   {prefix}§e§c/leave§e를 입력하면 언제든 아레나에서 나갈 수 있습니다.
 cmd-join-spectate-denied: '&c이 아레나에서는 관전할 수 없습니다!'
 cmd-tp-player-not-found: '{prefix}&c플레이어를 찾을 수 없습니다!'
-cmd-tp-not-in-arena: '{prefix}&c이 플레이어는 베드워즈 아레나에 없습니다!'
+cmd-tp-not-in-arena: '{prefix}&c이 플레이어는 배드워즈 아레나에 없습니다!'
 cmd-tp-not-started: '{prefix}&c이 플레이어가 있는 아레나는 아직 시작되지 않았습니다!'
 cmd-tp-usage: '{prefix}&c사용법: /bw tp <username>'
 cmd-rejoin-no-arena: '{prefix}&c다시 입장할 아레나가 없습니다!'
@@ -357,7 +357,7 @@ arena-countdown-stopped-subtitle: '&c플레이어를 더 기다리는 중..'
 arena-start-title: '&a시작'
 arena-start-tutorial:
 - '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
-- '&f                                   &l베드워즈'
+- '&f                                   &l배드워즈'
 - ''
 - '&e&l    침대를 지키고 적 팀의 침대를 파괴하세요.'
 - '&e&l      생성기에서 철, 금, 에메랄드, 다이아몬드를 모아'
@@ -549,7 +549,7 @@ game-end-victory-title: '&6&l승리!'
 game-end-winner-team: '{prefix}{TeamColor}{TeamName} &a팀이 게임에서 승리했습니다!'
 game-end-top-chat:
 - '&a▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬'
-- '&f                                   &l베드워즈'
+- '&f                                   &l배드워즈'
 - ''
 - '{winnerFormat}'
 - ''
@@ -581,15 +581,15 @@ next-event-beds-destroy-chat: '&c&l모든 침대가 파괴되었습니다!'
 next-event-sudden-death-title: '&c최후의 결전'
 next-event-sudden-death-sub-title: ''
 next-event-sudden-death-chat: '&c최후의 결전: &6&b{TeamDragons} {TeamColor}{TeamName} &6드래곤!'
-xp-reward-per-minute: '{prefix}&6+{xp} 베드워즈 경험치 (플레이 시간)'
-xp-reward-game-win: '{prefix}&6+{xp} 베드워즈 경험치 (게임 승리)'
-xp-reward-per-teammate: '{prefix}&6+{xp} 베드워즈 경험치 (팀 지원)'
-xp-reward-bed-destroyed: '{prefix}&6+{xp} 베드워즈 경험치 (침대 파괴)'
-xp-reward-regular-kill: '{prefix}&6+{xp} 베드워즈 경험치 (일반 처치)'
-xp-reward-final-kill: '{prefix}&6+{xp} 베드워즈 경험치 (최종 처치)'
-money-reward-per-teammate: '{prefix}&6+{money} 코인 (플레이 시간)'
+xp-reward-per-minute: '{prefix}&6+{xp} 배드워즈 경험치 (플레이 시간)'
+xp-reward-game-win: '{prefix}&6+{xp} 배드워즈 경험치 (게임 승리)'
+xp-reward-per-teammate: '{prefix}&6+{xp} 배드워즈 경험치 (팀 지원)'
+xp-reward-bed-destroyed: '{prefix}&6+{xp} 배드워즈 경험치 (침대 파괴)'
+xp-reward-regular-kill: '{prefix}&6+{xp} 배드워즈 경험치 (일반 처치)'
+xp-reward-final-kill: '{prefix}&6+{xp} 배드워즈 경험치 (최종 처치)'
+money-reward-per-teammate: '{prefix}&6+{money} 코인 (팀 지원)'
 money-reward-game-win: '{prefix}&6+{money} 코인 (게임 승리)'
-money-reward-per-minute: '{prefix}&6+{money} 코인 (팀 지원)'
+money-reward-per-minute: '{prefix}&6+{money} 코인 (플레이 시간)'
 money-reward-bed-destroyed: '{prefix}&6+{money} 코인 (침대 파괴)'
 money-reward-final-kill: '{prefix}&6+{money} 코인 (최종 처치)'
 money-reward-regular-kill: '{prefix}&6+{money} 코인 (일반 처치)'
@@ -601,7 +601,7 @@ lobby-items-arena-selector-lore:
 - '&f우클릭하여 아레나를 선택하세요!'
 lobby-items-leave-name: '&e허브로 돌아가기'
 lobby-items-leave-lore:
-- '&f우클릭하여 베드워즈에서 나가세요!'
+- '&f우클릭하여 배드워즈에서 나가세요!'
 pre-game-items-stats-name: '&e통계'
 pre-game-items-stats-lore:
 - '&f우클릭하여 통계를 확인하세요!'
@@ -1265,8 +1265,8 @@ addons:
       - '&e진행 상황:'
       - '&b1. &7{QUEST_DESCRIPTION} &b(&6{PROGRESS}&b/&6{MAX_PROGRESS}&b)'
       quest-completed: '&c지금은 이 퀘스트를 시작할 수 없습니다!'
-      experience-bonus: '&b+{EXP_BONUS} 베드워즈 경험치 (퀘스트 보너스)'
-      coins-bonus: '&6+{COINS_BONUS} 베드워즈 코인 (퀘스트 보너스)'
+      experience-bonus: '&b+{EXP_BONUS} 배드워즈 경험치 (퀘스트 보너스)'
+      coins-bonus: '&6+{COINS_BONUS} 배드워즈 코인 (퀘스트 보너스)'
       on-click-challenge: '&c도전 과제는 직접 시작할 필요가 없습니다! 게임에 참여해 완료하세요!'
       need-rank: '&c이 기능을 사용할 권한이 없습니다.'
       quest-auto-accepted: '&a자동 활성화됨: &6{QUEST_NAME}'
@@ -1573,7 +1573,7 @@ addons:
           go-back:
             display-name: '&a뒤로'
             lore:
-            - '&7베드워즈 플레이로'
+            - '&7배드워즈 플레이로'
       health-buff:
         settings:
           title: '&8체력 강화'
@@ -2732,8 +2732,8 @@ sidebar:
   Default:
     restarting:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - ''
       - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
@@ -2750,8 +2750,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       winner-alive:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - ''
       - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
@@ -2768,8 +2768,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       winner-eliminated:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - ''
       - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
@@ -2786,8 +2786,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       loser:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - ''
       - '&6승리 팀: {winnerTeamColor}{winnerTeamName} &6⭐'
@@ -2805,8 +2805,8 @@ sidebar:
       - '&e{serverIp}'
     waiting:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date} &8{server}'
       - '&o&7관전 중'
       - '&f맵: &a{map}'
@@ -2820,7 +2820,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       player:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date} &8{server}'
       - ''
       - '&f맵: &a{map}'
@@ -2835,8 +2835,8 @@ sidebar:
       - '&e%rp_ip%'
     starting:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date} &8{server}'
       - '&o&7관전 중'
       - '&f맵: &a{map}'
@@ -2850,7 +2850,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       player:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date} &8{server}'
       - ''
       - '&f맵: &a{map}'
@@ -2865,8 +2865,8 @@ sidebar:
       - '&e%rp_ip%'
     playing:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - ''
@@ -2885,8 +2885,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       eliminated:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - ''
@@ -2905,7 +2905,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -2923,8 +2923,8 @@ sidebar:
   Doubles:
     playing:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -2940,8 +2940,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       eliminated:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -2957,7 +2957,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -2975,8 +2975,8 @@ sidebar:
   3v3v3v3:
     playing:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -2993,8 +2993,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       eliminated:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -3014,7 +3014,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -3032,8 +3032,8 @@ sidebar:
   4v4v4v4:
     playing:
       spectator:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -3046,8 +3046,8 @@ sidebar:
       - ''
       - '&e{serverIp}'
       eliminated:
-      - '&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈,&f&l베드워즈 ,&f&l베드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l베드워즈
-        ,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈,&e&l베드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
+      - '&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈,&f&l배드워즈 ,&f&l배드워즈,&f&l{poweredBy},&f&l{poweredBy},&f&l{poweredBy},&e&l배드워즈
+        ,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈,&e&l배드워즈 ,&e&l{poweredBy},&e&l{poweredBy},&e&l{poweredBy}'
       - '&7{date}'
       - '&o&7관전 중 {spectatorTarget}'
       - '&f{nextEvent}까지 &a{time}'
@@ -3063,7 +3063,7 @@ sidebar:
       - ''
       - '&e{serverIp}'
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -3079,7 +3079,7 @@ sidebar:
       - ''
       - '&e%rp_ip%'
   lobby:
-  - '&a&l베드워즈'
+  - '&a&l배드워즈'
   - ''
   - 레벨:&a %bw1058_player_level%
   - ''
@@ -3094,7 +3094,7 @@ sidebar:
   Triples:
     playing:
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -3108,7 +3108,7 @@ sidebar:
   Squads:
     playing:
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'
@@ -3122,7 +3122,7 @@ sidebar:
   1v1:
     playing:
       alive:
-      - '&a&l베드워즈'
+      - '&a&l배드워즈'
       - '&7{date}'
       - ''
       - '&f{nextEvent}까지 &a{time}'

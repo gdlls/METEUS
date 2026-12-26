@@ -444,10 +444,7 @@ pub fn show_board(
 ) {
     let line = |key: &str, args: &[(&str, Placeholder)]| state.messages.get_in(game, key, args);
     let stat = |name: &str| mg::stat(inst, player, game, name);
-    let mut lines = vec![
-        line("board.header", &[("server", text(instance_label(inst.name())))]),
-        Component::text(""),
-    ];
+    let mut lines = vec![mg::board_header(inst, &state.messages), Component::text("")];
     if game == "skywars" || game == "bridge" {
         let xp = stat("xp");
         let level = if game == "skywars" {
@@ -502,46 +499,18 @@ pub fn npc_lines(inst: &Instance, state: &LobbyState) -> Vec<(String, [f64; 3], 
 }
 
 /// The top ten of each of the lobby's boards, as hologram lines.
-pub fn board_lines(inst: &Instance, config: &LobbyConfig, state: &LobbyState) -> Vec<Vec<String>> {
+pub fn board_lines(inst: &Instance, config: &LobbyConfig, state: &LobbyState) -> Vec<Vec<Component>> {
     const TOP: usize = 10;
-    let Some(game) = config.game.as_deref() else {
-        return Vec::new();
-    };
-    let raw = |key: &str| state.messages.raw_in(game, key).unwrap_or("").to_owned();
-    let (filled, empty) = (raw("lobby.board-line"), raw("lobby.board-empty"));
+    let hub = inst.service::<SharedHub>();
     config
         .boards
         .iter()
         .map(|board| {
-            let rows = inst
-                .service::<SharedHub>()
-                .map(|h| {
-                    let hub = h.lock();
-                    hub.leaderboard_by_game(game)
-                        .iter()
-                        .find(|def| def.id == board.board)
-                        .map(|def| hub.leaderboard_rows(def, TOP))
-                        .unwrap_or_default()
-                })
-                .unwrap_or_default();
-            let mut lines = vec![board.title.clone(), String::new()];
-            for place in 1..=TOP {
-                lines.push(match rows.get(place - 1) {
-                    Some(row) => {
-                        let value = if board.board.ends_with(":xp") {
-                            format!("Lv.{}", mg::skywars_level(row.value as i64))
-                        } else {
-                            platform_ui::cosmetics::format_coins(row.value as i64)
-                        };
-                        filled
-                            .replace("<place>", &place.to_string())
-                            .replace("<name>", &row.player_name)
-                            .replace("<n>", &value)
-                    }
-                    None => empty.replace("<place>", &place.to_string()),
-                });
+            let title = state.messages.parse(&board.title, &[]);
+            match &hub {
+                Some(h) => h.lock().leaderboard_hologram(&board.board, title, TOP),
+                None => platform_ui::table::hologram(&state.messages, title, Vec::new(), TOP),
             }
-            lines
         })
         .collect()
 }

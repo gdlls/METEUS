@@ -11,7 +11,9 @@ use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
-use meteus_hub::minigame::{self as mg, Boards, Finish, MemberResult, Outcome, Rotation, SideResult};
+use meteus_hub::minigame::{
+    self as mg, Boards, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
+};
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
@@ -72,6 +74,8 @@ pub struct TntRunGame {
     started_at_ms: i64,
     /// Everyone who was running when the plates went live (also those who left), for the record.
     runners: Vec<Uuid>,
+    /// When a runner went out: the tick and the second of the run.
+    out_at: HashMap<Uuid, (u64, i32)>,
 }
 
 impl TntRunGame {
@@ -98,6 +102,7 @@ impl TntRunGame {
             match_id: Uuid::nil(),
             started_at_ms: 0,
             runners: Vec::new(),
+            out_at: HashMap::new(),
         }
     }
 
@@ -298,6 +303,7 @@ fn admit(inst: &mut Instance, player: Uuid) {
 
 fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
+    let now = inst.ticks();
     let name = inst.player_name(player).unwrap_or("Player").to_owned();
     let Some((was_alive, state_now, survivor, left_msg, elim_msg)) =
         inst.resource_mut::<TntRunGame>().and_then(|g| {
@@ -312,6 +318,7 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             let state_now = g.state;
             if matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) && was_alive {
                 g.eliminated_order.push(player);
+                g.out_at.insert(player, (now, g.seconds));
             }
             let survivor = if g.alive.len() <= 1 {
                 g.alive.iter().next().copied()
@@ -339,12 +346,11 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
         return;
     };
     if let Some(g) = inst.resource::<TntRunGame>() {
-        // Spectators come and go without a word.
-        if was_alive {
-            g.broadcast(inst, &left_msg);
-        }
+        // Spectators come and go without a word; a runner who leaves is out.
         if was_alive && matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) {
             g.broadcast(inst, &elim_msg);
+        } else if was_alive {
+            g.broadcast(inst, &left_msg);
         }
     }
     if was_alive && matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) {
@@ -445,10 +451,17 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
 fn send_stats(inst: &mut Instance, player: Uuid) {
     let [games, wins, losses] = ["games", "wins", "losses"]
         .map(|s| Placeholder::Text(mg::stat(inst, player, "tntrun", s).to_string()));
-    if let Some(msg) = inst
-        .resource::<TntRunGame>()
-        .map(|g| g.msg("stats", &[("games", games), ("wins", wins), ("losses", losses)]))
-    {
+    if let Some(msg) = inst.resource::<TntRunGame>().map(|g| {
+        let rows = [("games", games), ("wins", wins), ("losses", losses)].map(|(key, n)| {
+            (
+                g.msg(&format!("stats.{key}"), &[]),
+                g.msg("stats.value", &[("n", n)]),
+            )
+        });
+        let mut lines = vec![g.msg("stats", &[])];
+        lines.extend(platform_ui::table::pairs(rows.into()));
+        mc_text::layout::join_lines(lines)
+    }) {
         inst.send_message(player, &msg);
         sound::click(inst, player);
     }
@@ -682,6 +695,9 @@ fn starting_second(inst: &mut Instance, g: &mut TntRunGame) {
     }
     if g.timer <= 5 {
         g.broadcast(inst, &g.msg("game.starting", &[("seconds", seconds())]));
+        for &u in &g.everyone {
+            mg::countdown(inst, &g.messages, u, g.timer, &Component::text(""));
+        }
     }
 }
 
@@ -713,10 +729,7 @@ fn refresh_board(inst: &mut Instance, g: &mut TntRunGame, player: Uuid) {
     let num = |n: usize| Placeholder::Text(n.to_string());
     let seconds = || Placeholder::Text(g.timer.to_string());
     let mut lines = vec![
-        g.msg(
-            "board.header",
-            &[("server", Placeholder::Text(inst.name().to_owned()))],
-        ),
+        mg::board_header(inst, &g.messages),
         blank(),
         g.msg("board.map", &[("map", Placeholder::Text(g.arena.name.clone()))]),
     ];
@@ -784,6 +797,7 @@ fn start_play(inst: &mut Instance, g: &mut TntRunGame) {
     g.started_at_ms = now_ms();
     g.eliminated_order.clear();
     g.runners = g.alive.iter().copied().collect();
+    g.out_at.clear();
     let feather = mg::action_item(
         inst,
         "minecraft:feather",
@@ -870,6 +884,7 @@ fn eliminate(inst: &mut Instance, player: Uuid, spectate: bool) {
 }
 
 fn eliminate_players(inst: &mut Instance, players: &[Uuid], spectate: bool) {
+    let now = inst.ticks();
     let mut eliminated: Vec<(Uuid, Component)> = Vec::new();
     let mut start: Option<([f64; 3], (f32, f32))> = None;
     for &player in players {
@@ -879,6 +894,7 @@ fn eliminate_players(inst: &mut Instance, players: &[Uuid], spectate: bool) {
                 return None;
             }
             g.eliminated_order.push(player);
+            g.out_at.insert(player, (now, g.seconds));
             start = Some((
                 [g.arena.start.x, g.arena.start.y, g.arena.start.z],
                 (g.arena.start.yaw, g.arena.start.pitch),
@@ -905,6 +921,7 @@ fn eliminate_players(inst: &mut Instance, players: &[Uuid], spectate: bool) {
     }
     for &(player, _) in &eliminated {
         cosmetics::on_death(inst, player);
+        clear_tools(inst, player);
     }
     if spectate && let Some((pos, rot)) = start {
         for &(player, _) in &eliminated {
@@ -934,14 +951,9 @@ fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
         g.state = TntMatchState::Ending;
         g.winner = winner;
         g.timer = g.settings.end_duration.max(1);
-        let name = winner
-            .and_then(|w| inst.player_name(w).map(Component::text))
-            .unwrap_or_else(|| g.msg("game.nobody", &[]));
-        g.broadcast(
-            inst,
-            &g.msg("game.winner", &[("name", Placeholder::Component(name))]),
-        );
+        result(inst, g).send(inst, &g.messages);
         for &u in &g.everyone {
+            clear_tools(inst, u);
             inst.set_game_mode_of(u, 2);
             inst.set_allow_flight(u, true);
             inst.set_flying(u, true);
@@ -957,6 +969,39 @@ fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
         cosmetics::on_win(inst, winner.as_slice());
         record_match(inst, g);
     });
+}
+
+/// Feathers are of no use to a player who is out or once the run is over.
+fn clear_tools(inst: &mut Instance, player: Uuid) {
+    if let Some(inv) = inst.inventory_mut(player) {
+        inv.items.fill(ItemStack::EMPTY);
+    }
+}
+
+/// The winner and how long everyone lasted, in chat.
+fn result(inst: &Instance, g: &TntRunGame) -> MatchResult {
+    let result = match g.winner {
+        Some(w) => {
+            let name = Placeholder::Text(mg::name_of(inst, w));
+            g.msg("game.winner", &[("name", name)])
+        }
+        None => g.msg("game.nobody", &[]),
+    };
+    let standings = g
+        .runners
+        .iter()
+        .map(|&u| {
+            let (tick, seconds) = g.out_at.get(&u).copied().unwrap_or((u64::MAX, g.seconds));
+            Standing {
+                ids: vec![u],
+                name: mg::name_of(inst, u),
+                key: vec![i64::from(g.winner == Some(u)), tick.min(i64::MAX as u64) as i64],
+                values: vec![mg::clock(seconds)],
+            }
+        })
+        .collect();
+    let head = vec![g.msg("board.title", &[]), result];
+    MatchResult { head, standings }
 }
 
 /// One record: the winner first, then in reverse order of elimination. Runs that never started
@@ -1026,6 +1071,7 @@ fn reset_match(inst: &mut Instance) {
         g.decay_queue.clear();
         g.tick_accum = 0;
         g.runners.clear();
+        g.out_at.clear();
         g.rotation.match_over();
         std::mem::take(&mut g.decayed_blocks)
     });
@@ -1041,9 +1087,14 @@ fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
         || Component::text("TNTRun"),
         |g| {
             Component::text(format!(
-                "[TNT 런] {} ({:?}, 생존 {}/{})",
+                "[TNT 런] {} ({}, 생존 {}/{})",
                 g.arena.name,
-                g.state,
+                match g.state {
+                    TntMatchState::Waiting => "대기 중",
+                    TntMatchState::Starting | TntMatchState::Pregame => "곧 시작",
+                    TntMatchState::Playing => "진행 중",
+                    TntMatchState::Ending => "종료",
+                },
                 g.alive.len(),
                 g.everyone.len()
             ))
@@ -1606,5 +1657,49 @@ mod tests {
         let g = inst.resource::<TntRunGame>().unwrap();
         assert!(g.alive.contains(&a));
         assert_eq!(inst.game_mode(a), Some(2));
+    }
+
+    #[test]
+    fn the_result_lists_how_long_everyone_ran() {
+        let (mut inst, _hub) = hub_instance();
+        let ids: Vec<Uuid> = (71..75).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["terry_taner", "W4PL", "iIl", "uteus"]) {
+            attach(&mut inst, *u, n);
+        }
+        inst.resource_scope(|inst, g: &mut TntRunGame| {
+            g.force_start_for_test(inst);
+            g.seconds = 83;
+            g.winner = Some(ids[2]);
+            g.out_at = HashMap::from([(ids[0], (100, 5)), (ids[1], (1_600, 80)), (ids[3], (1_600, 80))]);
+        });
+        let g = inst.resource::<TntRunGame>().unwrap();
+        let shown = result(&inst, g).render(&g.messages, ids[0]);
+        let lines = mc_text::layout::split_lines(&shown);
+        let table: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+        for l in &lines {
+            assert!(mc_text::layout::width(l) <= 320, "{}", l.plain());
+        }
+        for l in &table {
+            assert_eq!(
+                mc_text::layout::stops(l, '|'),
+                mc_text::layout::stops(table[0], '|')
+            );
+        }
+        let text: Vec<String> = lines.iter().map(|l| l.plain().trim().to_owned()).collect();
+        println!(
+            "{}",
+            lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+        );
+        assert_eq!(text[1..3], ["TNT 런", "승리 » iIl"]);
+        let rows = [("1.", "1:23"), ("2.", "1:20"), ("2.", "1:20"), ("4.", "0:05")];
+        assert_eq!(table.len(), 4);
+        for (row, (place, time)) in text[4..8].iter().zip(rows) {
+            assert!(row.starts_with(place) && row.ends_with(time), "{row}");
+        }
+        // Who is out keeps no feathers.
+        inst.resource_mut::<TntRunGame>().unwrap().winner = None;
+        eliminate(&mut inst, ids[0], true);
+        assert!(inst.inventory(ids[0]).unwrap().items[0].is_empty());
+        assert!(!inst.inventory(ids[1]).unwrap().items[0].is_empty());
     }
 }
