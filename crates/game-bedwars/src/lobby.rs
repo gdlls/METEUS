@@ -12,11 +12,13 @@ use crate::sounds;
 use crate::state::{BedWarsGame, BwMatchState};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
+use meteus_hub::minigame as mg;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::commands::Parsed;
 use meteus_sim::hooks::{self as hk, CommandFn};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
+use meteus_sim::menu::OFFHAND;
 use platform_ui::npc::{NpcAction, label_lines, yaw_towards};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
@@ -77,6 +79,14 @@ fn expect_players(name: &str, who: &[Uuid]) {
         .entry(name.to_owned())
         .or_default()
         .extend(who.iter().map(|&u| (u, now)));
+}
+
+/// The arena a player is on their way to.
+#[cfg(test)]
+pub(crate) fn expected(player: Uuid) -> Option<String> {
+    let incoming = INCOMING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut found = incoming.iter().filter(|(_, l)| l.iter().any(|e| e.0 == player));
+    found.next().map(|(name, _)| name.clone())
 }
 
 /// Publishes an arena instance's current state for the lobby.
@@ -224,6 +234,65 @@ pub(crate) fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
     inst.set_game_mode_of(ev.player, 2);
     inst.replace_ender_chest(ev.player, Vec::new());
     inst.teleport(ev.player, at.pos(), Some((at.yaw, at.pitch)));
+    give_tools(inst, ev.player);
+}
+
+/// The hotbar: the modes, the quests and the way back to the main lobby.
+fn give_tools(inst: &mut Instance, player: Uuid) {
+    let Some(m) = messages(inst) else { return };
+    let tools = [
+        (0, "compass", "modes"),
+        (4, "book", "quests"),
+        (8, "red_bed", "leave"),
+    ]
+    .map(|(slot, icon, action)| {
+        let name = m.get_in("bedwars", &format!("lobby.item.{action}"), &[]);
+        (slot, mg::action_item(inst, icon, 1, action, name))
+    });
+    if let Some(inv) = inst.inventory_mut(player) {
+        inv.items.fill(ItemStack::EMPTY);
+        for (slot, item) in tools {
+            inv.items[slot] = item;
+        }
+    }
+}
+
+pub(crate) fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
+    let Some(action) = mg::tool_action(inst, ev) else {
+        return;
+    };
+    ev.cancelled = true;
+    match action.as_str() {
+        "modes" => open_modes(inst, ev.player),
+        "quests" => meteus_hub::quests_ui::open(inst, ev.player, "bedwars"),
+        "leave" => crate::leave(inst, ev.player),
+        _ => {}
+    }
+}
+
+/// Every mode with its players; a press opens its maps.
+fn open_modes(inst: &mut Instance, player: Uuid) {
+    let Some(m) = messages(inst) else { return };
+    let buttons = ArenaGroup::ALL
+        .into_iter()
+        .map(|group| {
+            let count: usize = arenas(group).iter().map(|(_, a)| a.players).sum();
+            let name = [("mode", Placeholder::text(group.korean()))];
+            let label = m.get_in("bedwars", "lobby.modes.entry", &name);
+            let players = [("count", Placeholder::text(count))];
+            mg::Button::new("red_bed", label, format!("mode:{}", group.as_str())).lore(m.get_in(
+                "bedwars",
+                "lobby.modes.count",
+                &players,
+            ))
+        })
+        .collect();
+    mg::open_buttons(
+        inst,
+        player,
+        m.get_in("bedwars", "lobby.modes.title", &[]),
+        buttons,
+    );
 }
 
 pub(crate) fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
@@ -257,6 +326,13 @@ pub(crate) fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
     });
     if tick.is_multiple_of(20) {
         board::update_lobby(inst);
+        for u in inst.players() {
+            // The swap key puts a tool into the off hand, where it does nothing.
+            let swapped = |inv: &meteus_sim::menu::Inventory| !inv.items[OFFHAND].is_empty();
+            if inst.game_mode(u) != Some(1) && inst.inventory(u).is_some_and(swapped) {
+                give_tools(inst, u);
+            }
+        }
     }
 }
 
@@ -297,7 +373,7 @@ pub(crate) fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInterac
     match act {
         NpcAct::Group(g) => open_maps(inst, ev.player, g),
         NpcAct::Quests => meteus_hub::quests_ui::open(inst, ev.player, "bedwars"),
-        NpcAct::MainLobby => inst.transfer(ev.player, "lobby-1"),
+        NpcAct::MainLobby => crate::leave(inst, ev.player),
     }
 }
 
@@ -368,6 +444,17 @@ pub(crate) fn open_maps(inst: &mut Instance, player: Uuid, group: ArenaGroup) {
 }
 
 pub(crate) fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
+    // Quest pages and the like belong to the hub; nothing else here can be moved.
+    if inst.game_mode(ev.player) != Some(1) {
+        ev.cancelled = true;
+    }
+    if let Some(group) = mg::clicked_button(inst, ev)
+        .as_deref()
+        .and_then(|a| ArenaGroup::by_name(a.strip_prefix("mode:")?))
+    {
+        open_maps(inst, ev.player, group);
+        return;
+    }
     let Some((group, target)) = inst.resource::<LobbyState>().and_then(|s| {
         let menu = s.menus.get(&ev.player).filter(|m| m.container == ev.container)?;
         let target = menu.slots.iter().find(|(slot, _)| *slot as i16 == ev.slot);
@@ -396,7 +483,8 @@ pub(crate) fn on_inventory_close(inst: &mut Instance, ev: &mut hk::InventoryClos
     }
 }
 
-/// Who moves together: the leader brings the members in this lobby; other members may not choose.
+/// Who moves together: the leader brings the members who are in a lobby; other members may not
+/// choose.
 /// `None` after telling the player why.
 fn travelers(inst: &Instance, player: Uuid) -> Option<Vec<Uuid>> {
     let Some(hub) = inst.service::<SharedHub>() else {
@@ -411,13 +499,15 @@ fn travelers(inst: &Instance, player: Uuid) -> Option<Vec<Uuid>> {
         return None;
     }
     let mut out = vec![player];
-    out.extend(
-        party
-            .members
-            .iter()
-            .copied()
-            .filter(|&m| m != player && inst.position(m).is_some()),
-    );
+    out.extend(hub.lock().party_followers(player));
+    // After a match also those who are still here with nothing left to play.
+    let here = |m: &Uuid| inst.position(*m).is_some() && !crate::is_living_participant(inst, *m);
+    let members = party.members.into_iter().filter(here);
+    for m in members {
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
     Some(out)
 }
 
@@ -482,8 +572,14 @@ pub(crate) fn join_arena(inst: &mut Instance, player: Uuid, name: &str) {
 fn send(inst: &mut Instance, who: &[Uuid], target: &str) {
     sounds::play_all(inst, who, "join-allowed");
     expect_players(target, who);
-    for &u in who {
-        inst.transfer(u, target);
+    let Some((&leader, followers)) = who.split_first() else {
+        return;
+    };
+    inst.transfer(leader, target);
+    if let Some(hub) = inst.service::<SharedHub>()
+        && !followers.is_empty()
+    {
+        hub.lock().bring_followers(leader, followers, target);
     }
 }
 
@@ -625,5 +721,44 @@ mod tests {
         let menu = &inst.resource::<LobbyState>().unwrap().menus[&u];
         assert!(menu.slots.iter().any(|(_, n)| n == "bw-lighthouse_1"));
         assert_eq!(inst.menu_id(u), Some(menu.container));
+
+        // The compass leads to the same choice, and the tools stay where they are.
+        let tool = |inst: &Instance, slot: usize| {
+            let inv = inst.inventory(u).unwrap();
+            mg::item_action(&inv.items[slot]).map(str::to_owned)
+        };
+        inst.close_inventory(u);
+        inst.inventory_mut(u).unwrap().selected = 0;
+        inst.fire(&mut hk::Interact {
+            player: u,
+            action: hk::InteractAction::RightClickAir,
+            pos: None,
+            face: 0,
+            hand: 0,
+            cancelled: false,
+        });
+        let modes = inst.menu_id(u).expect("the modes");
+        let mut press = |container, slot| {
+            let mut ev = hk::InventoryClick {
+                player: u,
+                container,
+                slot,
+                button: 0,
+                click: mc_proto::packets::inventory::ClickType::Pickup,
+                cancelled: false,
+            };
+            inst.fire(&mut ev);
+            assert!(ev.cancelled);
+        };
+        press(0, 36);
+        press(modes, 0);
+        assert_ne!(inst.menu_id(u), Some(modes));
+        assert_eq!(inst.resource::<LobbyState>().unwrap().menus[&u].group, group);
+        inst.inventory_mut(u).unwrap().items.swap(0, OFFHAND);
+        for _ in 0..21 {
+            meteus_runtime::Runnable::tick(&mut inst);
+        }
+        assert_eq!(tool(&inst, 0).as_deref(), Some("modes"));
+        assert!(inst.inventory(u).unwrap().items[OFFHAND].is_empty());
     }
 }

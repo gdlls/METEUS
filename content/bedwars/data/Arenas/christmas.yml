@@ -7,7 +7,7 @@ spawn-protection: 3
 shop-protection: 1
 upgrades-protection: 1
 generator-protection: 1
-island-radius: 17
+island-radius: 19
 worldBorder: 300
 y-kill-height: -1
 max-build-y: 180
@@ -84,3 +84,5 @@ generator:
   - 5.837816793900245,99.0,-8.592971158617374,83.69961547851562,70.34999084472656
 waiting:
   Loc: -4.186290022823007,169.0,-1.1474810007145575,9.226806640625,29.250032424926758
+  Pos1: 0.0,174.0,16.0,0.0,0.0
+  Pos2: -22.0,167.0,-18.0,0.0,0.0

@@ -18,6 +18,14 @@ pub enum ArenaGroup {
 }
 
 impl ArenaGroup {
+    pub const ALL: [Self; 5] = [
+        Self::OneVsOne,
+        Self::Solo,
+        Self::Doubles,
+        Self::ThreeVThree,
+        Self::FourVFour,
+    ];
+
     pub fn from_name(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "1v1" => Self::OneVsOne,

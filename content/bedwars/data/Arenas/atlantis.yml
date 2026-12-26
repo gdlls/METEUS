@@ -7,7 +7,7 @@ spawn-protection: 3
 shop-protection: 1
 upgrades-protection: 1
 generator-protection: 1
-island-radius: 17
+island-radius: 23
 worldBorder: 300
 y-kill-height: -1
 max-build-y: 180
@@ -24,6 +24,8 @@ game-rules:
 - doWeatherCycle:false
 waiting:
   Loc: 0.12363387150303742,99.0,4.217116191419112,36.52390670776367,38.10037612915039
+  Pos1: 10.0,104.0,13.0,0.0,0.0
+  Pos2: -7.0,97.0,-5.0,0.0,0.0
 Team:
   Blue:
     Color: BLUE

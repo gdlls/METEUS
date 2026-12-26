@@ -6,7 +6,7 @@ use crate::{GlobalCommandOutput, HubService};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use meteus_sim::commands::ROOT;
-use meteus_sim::hooks::{CommandFn, LeaveReason, Priority, Registry};
+use meteus_sim::hooks::{CommandFn, CommandPreprocess, LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
 use parking_lot::Mutex;
 use platform_db::profiles::{ActivePunishment, PlayerProfile};
@@ -14,6 +14,7 @@ use platform_db::ranks::Rank;
 use platform_social::moderation::format_remaining_ms;
 use platform_ui::chat::{ChatCheck, should_play_chat_sound};
 use platform_ui::lang::Messages;
+use std::collections::HashMap;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -150,6 +151,8 @@ impl HubService {
             Channel::Party => Some(Component::text("[파티] ").color(mc_text::Named::Aqua)),
             Channel::Friend => Some(Component::text("[친구] ").color(mc_text::Named::Green)),
             Channel::Global => None,
+            // The line of a team chat is made by its game.
+            Channel::Team => Some(Component::empty()),
         };
         match self.chat_guard.check_and_format(
             p,
@@ -195,7 +198,7 @@ impl HubService {
                 self.notify(p, notice);
             }
             ChatCheck::Allow { formatted, mentions } => {
-                let line = if channel == Channel::Global {
+                let line = if matches!(channel, Channel::Global | Channel::Team) {
                     rendered.unwrap_or(formatted)
                 } else {
                     formatted
@@ -229,7 +232,45 @@ fn global(inst: &mut Instance, p: Uuid, command: &str) {
     }
 }
 
+/// Commands a player may send at once, and per second after that. Menus and people stay far below.
+const COMMAND_BURST: f64 = 30.0;
+const COMMANDS_PER_SECOND: f64 = 5.0;
+
+/// Commands left per player, refilled over time.
+#[derive(Default)]
+struct CommandBudget(HashMap<Uuid, (f64, u64)>);
+
+impl CommandBudget {
+    fn spend(&mut self, player: Uuid, tick: u64) -> bool {
+        let (left, since) = self.0.entry(player).or_insert((COMMAND_BURST, tick));
+        let refill = tick.saturating_sub(*since) as f64 / 20.0 * COMMANDS_PER_SECOND;
+        *left = (*left + refill).min(COMMAND_BURST);
+        *since = tick;
+        if *left < 1.0 {
+            return false;
+        }
+        *left -= 1.0;
+        true
+    }
+}
+
+/// Drops the commands of a client that sends them faster than anybody types: each one takes the
+/// hub's lock, and some write to other players or read the database.
+fn limit_commands(inst: &mut Instance, ev: &mut CommandPreprocess) {
+    if inst.resource::<CommandBudget>().is_none() {
+        inst.insert_resource(CommandBudget::default());
+    }
+    let tick = inst.ticks();
+    let within = inst
+        .resource_mut::<CommandBudget>()
+        .is_none_or(|budget| budget.spend(ev.player, tick));
+    if !within {
+        ev.cancelled = true;
+    }
+}
+
 pub fn install(r: &mut Registry) {
+    r.hooks.command.add(Priority::Lowest, false, limit_commands);
     r.hooks.join.add(Priority::Lowest, false, |inst, ev| {
         if let Some(h) = inst.service::<SharedHub>()
             && let Some(name) = inst.player_name(ev.player)
@@ -247,6 +288,9 @@ pub fn install(r: &mut Registry) {
         }
     });
     r.hooks.leave.add(Priority::Monitor, false, |inst, ev| {
+        if let Some(budget) = inst.resource_mut::<CommandBudget>() {
+            budget.0.remove(&ev.player);
+        }
         if ev.reason == LeaveReason::Disconnect
             && let Some(h) = inst.service::<SharedHub>()
         {
@@ -301,6 +345,7 @@ pub fn install(r: &mut Registry) {
             && hub.rank_updates.is_empty()
             && hub.rank_changes.is_empty()
             && hub.mentioned.is_empty()
+            && hub.follows.is_empty()
         {
             return;
         }
@@ -309,11 +354,13 @@ pub fn install(r: &mut Registry) {
         let mut updates = Vec::new();
         let mut ranks = Vec::new();
         let mut mentioned = Vec::new();
+        let mut follows = Vec::new();
         for id in players {
             if let Some(lines) = hub.mailbox.remove(&id) {
                 pending.push((id, lines));
             }
             kicks.extend(hub.kicks.remove(&id).map(|reason| (id, reason)));
+            follows.extend(hub.follows.remove(&id).map(|target| (id, target)));
             updates.extend(hub.rank_updates.remove(&id));
             ranks.extend(hub.rank_changes.remove(&id).map(|change| (id, change)));
             if hub.mentioned.remove(&id) {
@@ -343,6 +390,9 @@ pub fn install(r: &mut Registry) {
         }
         for p in mentioned {
             inst.sound_to(p, "minecraft:entity.experience_orb.pickup", 1.0, 1.4);
+        }
+        for (p, target) in follows {
+            inst.transfer(p, &target);
         }
         for (p, (old, new)) in ranks {
             crate::rank_command::apply_change(inst, p, old, new);

@@ -140,6 +140,7 @@ const ACTIONS: &[&str] = &[
     "party.public",
     "party.toggle",
     "party.transfer",
+    "party.warp",
 ];
 const GAME_LOBBIES: [&str; 4] = ["skywars", "bridge", "tntrun", "buildbattle"];
 

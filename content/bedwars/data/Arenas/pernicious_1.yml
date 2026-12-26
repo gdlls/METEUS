@@ -7,7 +7,7 @@ spawn-protection: 3
 shop-protection: 1
 upgrades-protection: 1
 generator-protection: 1
-island-radius: 17
+island-radius: 20
 worldBorder: 300
 y-kill-height: -1
 max-build-y: 100

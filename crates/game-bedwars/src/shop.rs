@@ -8,6 +8,7 @@ use crate::{sounds, tell};
 use mc_data::items::ItemId;
 use mc_proto::packets::inventory::ClickType;
 use mc_text::Component;
+use meteus_hub::runtime::SharedHub;
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, ItemStack};
 use meteus_sim::menu::OFFHAND;
@@ -49,6 +50,83 @@ fn refresh_shop(inst: &mut Instance, player: Uuid, category_idx: Option<usize>) 
     }
 }
 
+/// The key of a player's quick buy layout among their stored settings.
+const QUICK_BUY_SETTING: &str = "bedwars_quick_buy";
+
+/// The stored quick buy layout, if the player ever changed it.
+pub(crate) fn saved_quick_buy(inst: &Instance, player: Uuid) -> Option<serde_json::Value> {
+    let hub = inst.service::<SharedHub>()?;
+    let hub = hub.lock();
+    let settings = &hub.profile(player)?.settings;
+    settings.extra.get(QUICK_BUY_SETTING).cloned()
+}
+
+/// A stored layout: one shop path or null per slot. Items the shop no longer sells leave a gap.
+pub(crate) fn read_quick_buy(
+    saved: &serde_json::Value,
+    shop: &crate::content::ShopConfig,
+) -> [Option<String>; 21] {
+    std::array::from_fn(|i| {
+        let path = saved.get(i)?.as_str()?;
+        find_content_by_path(&shop.categories, path).map(|c| c.path.clone())
+    })
+}
+
+/// Changes the quick buy page of a player and stores it with their settings.
+fn edit_quick_buy(inst: &mut Instance, player: Uuid, edit: impl FnOnce(&mut [Option<String>; 21])) {
+    let Some(ps) = inst
+        .resource_mut::<BedWarsGame>()
+        .and_then(|g| g.players.get_mut(&player))
+    else {
+        return;
+    };
+    edit(&mut ps.quick_buy);
+    let stored = serde_json::json!(ps.quick_buy);
+    if let Some(hub) = inst.service::<SharedHub>() {
+        let mut hub = hub.lock();
+        if let Some(profile) = hub.profile_mut(player) {
+            profile.settings.extra.insert(QUICK_BUY_SETTING.into(), stored);
+            hub.persist_settings(player);
+        }
+    }
+}
+
+/// Asks for the quick buy slot of a shop entry.
+fn open_add_menu(inst: &mut Instance, player: Uuid, path: String) {
+    let Some(mut slots) = shop_slots(inst, player, None) else {
+        return;
+    };
+    slots[..9].fill(ItemStack::EMPTY);
+    if let Some(ps) = inst
+        .resource_mut::<BedWarsGame>()
+        .and_then(|g| g.players.get_mut(&player))
+    {
+        ps.adding = Some(path);
+    }
+    let title = lang().get("shop-items-messages.quick-buy-add-inventory-name", &[]);
+    crate::open_game_menu(inst, player, MenuKind::QuickBuyAdd, title, slots);
+}
+
+/// A click while a quick buy slot is chosen: the entry moves there and its old slot is freed.
+pub(crate) fn handle_add_click(inst: &mut Instance, player: Uuid, slot: usize) {
+    let Some(at) = quick_buy_slot_to_index(slot) else {
+        return;
+    };
+    let path = inst
+        .resource_mut::<BedWarsGame>()
+        .and_then(|g| g.players.get_mut(&player)?.adding.take());
+    if let Some(path) = path {
+        edit_quick_buy(inst, player, |page| {
+            for old in page.iter_mut().filter(|p| p.as_ref() == Some(&path)) {
+                *old = None;
+            }
+            page[at] = Some(path);
+        });
+        meteus_hub::sound::click(inst, player);
+    }
+    open_shop_menu(inst, player, None);
+}
+
 fn shop_slots(inst: &Instance, player: Uuid, category_idx: Option<usize>) -> Option<Vec<ItemStack>> {
     let g = inst.resource::<BedWarsGame>()?;
     let ps = g.players.get(&player)?;
@@ -76,7 +154,7 @@ fn shop_slots(inst: &Instance, player: Uuid, category_idx: Option<usize>) -> Opt
                     .as_deref()
                     .and_then(|p| find_content_by_path(&g.shop.categories, p));
                 slots[quick_buy_index_to_slot(idx)] = match content {
-                    Some(c) => display_item(inst, player, c, ps, color),
+                    Some(c) => display_item(inst, player, c, ps, color, "shop-lore-quick-remove"),
                     None => named(
                         "minecraft:yellow_stained_glass_pane",
                         lang().get("shop-items-messages.quick-buy-empty-item-name", &[]),
@@ -86,7 +164,7 @@ fn shop_slots(inst: &Instance, player: Uuid, category_idx: Option<usize>) -> Opt
         }
         Some(ci) => {
             for content in g.shop.categories.get(ci)?.items.iter().filter(|c| c.slot < 54) {
-                slots[content.slot] = display_item(inst, player, content, ps, color);
+                slots[content.slot] = display_item(inst, player, content, ps, color, "shop-lore-quick-add");
             }
         }
     }
@@ -159,6 +237,7 @@ fn display_item(
     content: &ShopContentDef,
     ps: &crate::state::BwPlayerState,
     color: TeamColor,
+    shift_hint: &str,
 ) -> ItemStack {
     let owned = owned_tiers(content, ps).unwrap_or(0);
     let index = owned.min(content.tiers.len().saturating_sub(1));
@@ -187,7 +266,10 @@ fn display_item(
     ));
     let price = legacy(&format!("&7가격: &f{} {currency}", tier.cost));
     st.set(Comp::Lore(
-        [price, status].into_iter().map(|l| l.italic(false)).collect(),
+        [price, lang().get(shift_hint, &[]), status]
+            .into_iter()
+            .map(|l| l.italic(false))
+            .collect(),
     ));
     st
 }
@@ -267,7 +349,13 @@ pub(crate) fn take_payment(
     take_currency(inst, player, item, cost)
 }
 
-pub fn handle_shop_click(inst: &mut Instance, player: Uuid, slot: usize, category_idx: Option<usize>) {
+pub fn handle_shop_click(
+    inst: &mut Instance,
+    player: Uuid,
+    slot: usize,
+    category_idx: Option<usize>,
+    shift: bool,
+) {
     if slot == 0 {
         open_shop_menu(inst, player, None);
         return;
@@ -295,10 +383,24 @@ pub fn handle_shop_click(inst: &mut Instance, player: Uuid, slot: usize, categor
             .find(|c| c.slot == slot)
             .map(|c| c.path.clone()),
     });
-    if let Some(path) = path_opt
-        && buy_by_path(inst, player, &path)
-    {
-        refresh_shop(inst, player, category_idx);
+    let Some(path) = path_opt else { return };
+    match category_idx {
+        // Like on other networks, shift-clicks arrange the quick buy page.
+        None if shift => {
+            edit_quick_buy(inst, player, |page| {
+                if let Some(at) = quick_buy_slot_to_index(slot) {
+                    page[at] = None;
+                }
+            });
+            meteus_hub::sound::click(inst, player);
+            refresh_shop(inst, player, None);
+        }
+        Some(_) if shift => open_add_menu(inst, player, path),
+        _ => {
+            if buy_by_path(inst, player, &path) {
+                refresh_shop(inst, player, category_idx);
+            }
+        }
     }
 }
 
@@ -349,14 +451,17 @@ pub fn buy_by_path(inst: &mut Instance, player: Uuid, path: &str) -> bool {
     }
 
     // Remove starter wooden sword when buying an upgraded sword; remove lower pickaxe/axe tier.
+    // What replaces them takes over their slot.
+    let mut freed = None;
     let is_sword_upgrade = content.id.ends_with("-sword") && content.id != "wooden-sword";
     if is_sword_upgrade
         && let Some(ws) = inst.item_table().get("minecraft:wooden_sword")
         && let Some(inv) = inst.inventory_mut(player)
     {
-        for slot in &mut inv.items {
+        for (i, slot) in inv.items.iter_mut().enumerate() {
             if !slot.is_empty() && slot.item == ws {
                 *slot = ItemStack::EMPTY;
+                freed = freed.or(Some(i));
             }
         }
     }
@@ -376,6 +481,7 @@ pub fn buy_by_path(inst: &mut Instance, player: Uuid, path: &str) -> bool {
                 }
             })
             .collect();
+        freed = freed.or(ids.first().copied());
         if let Some(inv) = inst.inventory_mut(player) {
             for idx in ids {
                 inv.items[idx] = ItemStack::EMPTY;
@@ -407,6 +513,10 @@ pub fn buy_by_path(inst: &mut Instance, player: Uuid, path: &str) -> bool {
             if let Some(inv) = inst.inventory_mut(player) {
                 inv.items[OFFHAND] = stack;
             }
+        } else if let Some(slot) = freed.take()
+            && let Some(inv) = inst.inventory_mut(player)
+        {
+            inv.items[slot] = stack;
         } else {
             let overflow = inst.give(player, stack);
             if !overflow.is_empty()

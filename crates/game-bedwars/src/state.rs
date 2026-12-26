@@ -22,6 +22,8 @@ pub enum BwMatchState {
 pub enum MenuKind {
     ShopMain,
     ShopCategory(usize),
+    /// Which quick buy slot gets `BwPlayerState::adding`.
+    QuickBuyAdd,
     UpgradesMain,
     Traps,
     TeamSelector,
@@ -88,6 +90,8 @@ pub struct BwPlayerState {
     pub axe_tier: u8,
     pub has_shears: bool,
     pub quick_buy: [Option<String>; 21],
+    /// Shop entry whose quick buy slot is being chosen.
+    pub adding: Option<String>,
     pub respawn_timer_secs: Option<u64>,
     pub spawn_invuln_until_tick: u64,
     pub invis_until_tick: u64,
@@ -126,6 +130,7 @@ impl BwPlayerState {
             axe_tier: 0,
             has_shears: false,
             quick_buy,
+            adding: None,
             respawn_timer_secs: None,
             spawn_invuln_until_tick: 0,
             invis_until_tick: 0,

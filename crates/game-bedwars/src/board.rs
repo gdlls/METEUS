@@ -161,12 +161,12 @@ pub(crate) fn playing(m: &Messages, g: &BedWarsGame, u: Uuid) -> Vec<Component> 
     lines.push(Component::empty());
     let mine = g.team_of.get(&u).copied();
     let teams = g.teams.iter().enumerate().map(|(i, t)| {
-        let state = if !t.bed_destroyed {
-            msg(m, "board.team.bed", &[])
-        } else if !t.eliminated {
-            msg(m, "board.team.alive", &[("count", t.alive.len().to_string())])
-        } else {
+        let state = if t.eliminated {
             msg(m, "board.team.out", &[])
+        } else if !t.bed_destroyed {
+            msg(m, "board.team.bed", &[])
+        } else {
+            msg(m, "board.team.alive", &[("count", t.alive.len().to_string())])
         };
         let you = if mine == Some(i) {
             msg(m, "board.team.you", &[])

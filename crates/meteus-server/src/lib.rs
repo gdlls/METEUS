@@ -270,6 +270,16 @@ impl App {
     }
 }
 
+impl App {
+    /// A full server still lets staff in, and a player whose lost connection still holds a place.
+    fn may_exceed(&self, player: uuid::Uuid) -> bool {
+        self.sim.services.get::<SharedHub>().is_some_and(|hub| {
+            let hub = hub.lock();
+            hub.rank(player).is_staff() || hub.snapshot.read().players.contains_key(&player)
+        })
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -363,7 +373,10 @@ impl Hooks for App {
         if self.control.is_draining() {
             return Err(serde_json::json!({ "text": DRAINING }).to_string());
         }
-        if self.cfg.max_players > 0 && self.sim.online() >= self.cfg.max_players as usize {
+        if self.cfg.max_players > 0
+            && self.sim.online() >= self.cfg.max_players as usize
+            && !self.may_exceed(profile.id)
+        {
             return Err(r#"{"text":"서버 인원이 가득 찼습니다."}"#.into());
         }
         if let Some(hub) = self.sim.services.get::<SharedHub>() {

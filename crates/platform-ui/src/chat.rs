@@ -14,6 +14,10 @@ use uuid::Uuid;
 pub const MAX_CHAT_LENGTH: usize = 100;
 /// Players without a title wait this long between public messages (`ChatService.COOLDOWN_MS`).
 pub const COOLDOWN_MS: i64 = 5_000;
+/// Private lines (party, friend and team chat, whispers) a player may send within
+/// [`PRIVATE_WINDOW_MS`]: a conversation never gets there, a flooding client does at once.
+pub const PRIVATE_LIMIT: usize = 6;
+pub const PRIVATE_WINDOW_MS: i64 = 5_000;
 pub const STRIKE_LIMIT: usize = 3;
 pub const STRIKE_WINDOW_MS: i64 = 10 * 60 * 1000;
 pub const AUTO_MUTE_DURATION_MS: i64 = 30 * 60 * 1000;
@@ -268,6 +272,7 @@ pub struct ChatGuard {
     filter: ChatFilter,
     strikes: HashMap<Uuid, VecDeque<i64>>,
     last_message: HashMap<Uuid, i64>,
+    private_lines: HashMap<Uuid, VecDeque<i64>>,
 }
 
 impl ChatGuard {
@@ -278,6 +283,18 @@ impl ChatGuard {
     pub fn remove_player(&mut self, player: Uuid) {
         self.strikes.remove(&player);
         self.last_message.remove(&player);
+        self.private_lines.remove(&player);
+    }
+
+    /// Counts a private line; `Some(ms)` is how long the player has to wait instead.
+    pub fn private_line(&mut self, sender: Uuid, now_ms: i64) -> Option<i64> {
+        let lines = self.private_lines.entry(sender).or_default();
+        lines.retain(|t| (0..PRIVATE_WINDOW_MS).contains(&(now_ms - t)));
+        if lines.len() >= PRIVATE_LIMIT {
+            return lines.front().map(|t| PRIVATE_WINDOW_MS - (now_ms - t));
+        }
+        lines.push_back(now_ms);
+        None
     }
 
     /// Evaluates an incoming chat line against mute state, length, and profanity filter.
@@ -325,18 +342,21 @@ impl ChatGuard {
             };
         }
 
-        // Party and friend chat (with a scope prefix) are not limited.
+        // Party, friend and team chat (with a scope prefix) only stop floods.
         let limited = rank == Rank::Default && scope_prefix.is_none();
-        if limited
-            && let Some(left) = self
-                .last_message
+        let wait = if limited {
+            self.last_message
                 .get(&sender)
                 .map(|last| COOLDOWN_MS - (now_ms - last))
                 .filter(|left| (1..=COOLDOWN_MS).contains(left))
-        {
-            let seconds = format!("{:.1}", left as f64 / 1000.0);
+        } else if scope_prefix.is_some() && !rank.is_staff() {
+            self.private_line(sender, now_ms)
+        } else {
+            None
+        };
+        if let Some(left) = wait {
             return ChatCheck::Reject {
-                notice: messages.get("chat.cooldown", &[("seconds", Placeholder::Text(seconds))]),
+                notice: cooldown_notice(messages, left),
                 auto_mute_ms: None,
             };
         }
@@ -377,6 +397,12 @@ impl ChatGuard {
             mentions,
         }
     }
+}
+
+/// "Wait a moment" with the seconds left.
+pub fn cooldown_notice(messages: &Messages, left_ms: i64) -> Component {
+    let seconds = format!("{:.1}", left_ms as f64 / 1000.0);
+    messages.get("chat.cooldown", &[("seconds", Placeholder::Text(seconds))])
 }
 
 /// Formats `[prefix ]name: message` using METEUS chat styling.

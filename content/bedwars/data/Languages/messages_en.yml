@@ -645,7 +645,7 @@ stats-games-played-lore:
 - '&f{gamesPlayed}'
 shop-items-messages:
   inventory-name: '&8빠른 구매'
-  quick-buy-add-inventory-name: '&8빠른 구매에 추가 중...'
+  quick-buy-add-inventory-name: '&8넣을 칸을 고르세요'
   separator-item-name: '&8⇧ 카테고리'
   separator-item-lore:
   - '&8⇩ 아이템'
@@ -654,7 +654,7 @@ shop-items-messages:
   quick-buy-empty-item-name: '&c빈 슬롯!'
   quick-buy-empty-item-lore:
   - '&7빠른 구매 슬롯입니다!'
-  - '&b웅크린 채 클릭하면 &7상점의 아이템을'
+  - '&bShift+클릭&7으로 상점의 아이템을'
   - '&7이곳에 추가할 수 있습니다.'
   can-buy-color: '&a'
   cant-buy-color: '&c'
@@ -1109,8 +1109,8 @@ shop-lore-status-can-buy: '&e클릭하여 구매하세요!'
 shop-lore-status-cant-afford: '&c{currency}가 부족합니다!'
 shop-lore-status-tier-maxed: '&a최대 등급!'
 shop-lore-status-armor: '&a장착 중!'
-shop-lore-quick-add: '&b웅크린 채 클릭하여 빠른 구매에 추가'
-shop-lore-quick-remove: '&b웅크린 채 클릭하여 빠른 구매에서 제거!'
+shop-lore-quick-add: '&bShift+클릭으로 빠른 구매에 추가'
+shop-lore-quick-remove: '&bShift+클릭으로 빠른 구매에서 제거'
 meaning-no-trap: 함정 없음!
 format-upgrade-trap-cost: '&7가격: {currencyColor}{cost} {currency}'
 format-upgrade-color-can-afford: '&e'

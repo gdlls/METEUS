@@ -114,6 +114,8 @@ pub struct HubService {
     pub mailbox: HashMap<Uuid, Vec<Component>>,
     /// Players mentioned in chat whose sound has not been played yet.
     pub(crate) mentioned: HashSet<Uuid>,
+    /// When somebody last asked somebody else for friendship or into a party.
+    pub(crate) asked: HashMap<(Uuid, Uuid), i64>,
     pub channels: HashMap<Uuid, social::Channel>,
     pub chat_guard: platform_ui::chat::ChatGuard,
     last_known_rank: HashMap<Uuid, Rank>,
@@ -130,6 +132,8 @@ pub struct HubService {
     next_offline_mark: u64,
     /// Disconnects and rank changes waiting for the instance that owns the player.
     kicks: HashMap<Uuid, Component>,
+    /// Party members on their way after their leader, and where to.
+    pub(crate) follows: HashMap<Uuid, String>,
     rank_updates: HashMap<Uuid, RankExpiryUpdate>,
     cosmetics: Option<Arc<CosmeticCatalog>>,
     last_rank_sweep_ms: i64,
@@ -151,6 +155,7 @@ impl HubService {
             profiles: HashMap::new(),
             mailbox: HashMap::new(),
             mentioned: HashSet::new(),
+            asked: HashMap::new(),
             channels: HashMap::new(),
             chat_guard: platform_ui::chat::ChatGuard::new(),
             last_known_rank: HashMap::new(),
@@ -162,6 +167,7 @@ impl HubService {
             offline_mark: HashMap::new(),
             next_offline_mark: 0,
             kicks: HashMap::new(),
+            follows: HashMap::new(),
             rank_updates: HashMap::new(),
             cosmetics: progress::load_cosmetics(),
             last_rank_sweep_ms: 0,
@@ -178,7 +184,7 @@ impl HubService {
     /// Fills the leaderboards, ratings and counters from PostgreSQL (once, at startup).
     pub fn restore_boards(&mut self, data: platform_db::progress::BoardData) {
         for (uuid, name) in &data.names {
-            self.friends.remember_name(*uuid, name.as_str());
+            self.friends.learn_name(*uuid, name);
         }
         self.progress.restore(data);
     }
@@ -299,6 +305,7 @@ impl HubService {
         self.coin_ledger.set_balance(uuid, profile.coins);
         self.friends.restore_blocks(uuid, profile.blocked.iter().copied());
         self.restore_game_xp(uuid, &profile.game_xp);
+        self.friends.learn_name(uuid, &profile.name);
         self.profiles.insert(uuid, profile);
         // Dropped again if the player never arrives.
         if !self.snapshot.read().players.contains_key(&uuid) {
@@ -666,6 +673,7 @@ impl HubService {
             self.notify_friends(uuid, "friend.left");
         }
         self.kicks.remove(&uuid);
+        self.follows.remove(&uuid);
         self.rank_updates.remove(&uuid);
         self.mailbox.remove(&uuid);
         self.mentioned.remove(&uuid);
@@ -744,7 +752,21 @@ impl HubService {
         let Some(catalog) = self.cosmetics.clone() else {
             return;
         };
-        for update in self.sweep_expired_ranks(now_ms, &catalog, &HashMap::new()) {
+        let expired: Vec<Uuid> = self
+            .profiles
+            .iter()
+            .filter(|(u, p)| {
+                let known = self.last_known_rank.get(u);
+                known.is_some_and(|&rank| p.active_rank(now_ms) != rank)
+            })
+            .map(|(&u, _)| u)
+            .collect();
+        if expired.is_empty() {
+            return;
+        }
+        // What a level unlocked stays when a title runs out.
+        let levels = expired.into_iter().map(|u| (u, self.game_levels(u))).collect();
+        for update in self.sweep_expired_ranks(now_ms, &catalog, &levels) {
             if let Some(db) = self.stored_change(update.player) {
                 for kind in &update.pruned_cosmetic_slots {
                     platform_db::profiles::write_cosmetic_unequipped(db.writer(), update.player, kind);

@@ -337,11 +337,7 @@ impl HubService {
         if let Some(&uuid) = self.snapshot.read().by_name_lower.get(&lower) {
             return Some(uuid);
         }
-        self.profiles
-            .iter()
-            .find(|(_, profile)| profile.name.to_ascii_lowercase() == lower)
-            .map(|(uuid, _)| *uuid)
-            .or_else(|| self.friends.id_by_name(name))
+        self.friends.id_by_name(name)
     }
 
     /// One game event for a player (`Quests.progress`): plain quests are counted per period and

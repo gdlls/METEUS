@@ -34,7 +34,7 @@ fn services(hub: &Arc<SharedHub>) -> meteus_sim::Services {
 }
 
 /// An arena exactly as the server sets it up, map included.
-fn real_arena(id: &str, hub: &Arc<SharedHub>) -> Instance {
+pub(crate) fn real_arena(id: &str, hub: &Arc<SharedHub>) -> Instance {
     Instance::new_with_services(
         sim_ctx(),
         &format!("bw-{id}"),
@@ -61,7 +61,7 @@ fn seconds(inst: &mut Instance, n: usize) {
     }
 }
 
-fn game(inst: &Instance) -> &BedWarsGame {
+pub(crate) fn game(inst: &Instance) -> &BedWarsGame {
     inst.resource::<BedWarsGame>().unwrap()
 }
 
@@ -870,4 +870,331 @@ fn eight_teams_fit_the_sidebar_and_the_result_lines_up() {
         mc_text::layout::stops(table[1], '|')
     );
     assert!(lines.iter().all(|l| mc_text::layout::width(l) <= 320));
+}
+
+/// What the hub holds for a player to read.
+fn mail(hub: &SharedHub, u: Uuid) -> String {
+    let lines = hub.lock().mailbox.remove(&u).unwrap_or_default();
+    lines.iter().map(|l| l.plain()).collect::<Vec<_>>().join("\n")
+}
+
+/// An arena with everything the network installs, as on the server.
+fn network_arena(id: &str, hub: &Arc<SharedHub>) -> Instance {
+    let mut s = services(hub);
+    s.install(meteus_hub::runtime::install);
+    Instance::new_with_services(
+        sim_ctx(),
+        &format!("bw-{id}"),
+        void_template(),
+        (arena(id).waiting.pos(), 0.0),
+        &arena_setup_default(),
+        Arc::new(s),
+    )
+}
+
+#[test]
+fn team_chat_obeys_mutes_blocks_and_the_chosen_channel() {
+    let p: [Uuid; 4] = ids(0xD00);
+    let hub = hub_with(&[(p[0], "A"), (p[1], "B"), (p[2], "C"), (p[3], "D")]);
+    let duo = &content().arenas.iter().find(|x| x.max_in_team == 2).unwrap().id;
+    let mut inst = network_arena(duo, &hub);
+    start_with(&mut inst, &[(p[0], 0), (p[1], 0), (p[2], 1), (p[3], 1)]);
+    let say = |inst: &mut Instance, u: Uuid, text: &str| {
+        for u in p {
+            mail(&hub, u);
+        }
+        let mut ev = hk::Chat {
+            player: u,
+            message: text.into(),
+            rendered: None,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(ev.cancelled);
+        p.map(|u| mail(&hub, u))
+    };
+    let heard = say(&mut inst, p[0], "안녕");
+    assert!(heard[1].contains("안녕") && heard[0].contains("안녕"));
+    assert!(heard[2].is_empty() && heard[3].is_empty(), "{heard:?}");
+    // No five seconds between the lines of a team, but no flood either.
+    assert!(say(&mut inst, p[0], "가자")[1].contains("가자"));
+    let through = (0..20).filter(|_| !say(&mut inst, p[1], "ㅋ")[0].is_empty());
+    assert!(through.count() < 10);
+
+    hub.lock().social_action(p[1], "block", Some(p[0])).unwrap();
+    assert!(say(&mut inst, p[0], "들려?")[1].is_empty(), "a blocked teammate");
+    hub.lock().social_action(p[1], "unblock", Some(p[0])).unwrap();
+    let mute = platform_db::profiles::ActivePunishment {
+        id: 1,
+        kind: "mute".into(),
+        reason: "test".into(),
+        issued_by: None,
+        issued_at_ms: 0,
+        expires_at_ms: None,
+    };
+    hub.lock().profile_mut(p[0]).unwrap().active_mute = Some(mute.clone());
+    let heard = say(&mut inst, p[0], "음소거");
+    assert!(
+        heard[1].is_empty() && heard[0].contains("금지"),
+        "a muted player talked: {heard:?}"
+    );
+    // The dead talk to the spectators, under the same rules.
+    hub.lock().profile_mut(p[2]).unwrap().active_mute = Some(mute);
+    handle_player_killed(&mut inst, p[2], None, Death::Damage);
+    handle_player_killed(&mut inst, p[3], None, Death::Damage);
+    assert!(say(&mut inst, p[2], "유령")[3].is_empty());
+}
+
+#[test]
+fn a_shop_works_only_at_its_keeper() {
+    let [a, b] = ids(0xE00);
+    let hub = hub_with(&[(a, "A"), (b, "B")]);
+    let mut inst = void_arena("speedway_1", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let shop_at = arena("speedway_1").teams[0].shop.pos();
+    let iron = stack(&inst, "minecraft:iron_ingot", 64);
+    inst.give(a, iron);
+    let had = count(&inst, a, "minecraft:iron_ingot");
+    let npc = |inst: &Instance, menu| {
+        let g = game(inst);
+        *g.npc_menus.iter().find(|(_, m)| **m == menu).unwrap().0
+    };
+    let use_npc = |inst: &mut Instance, entity_id| {
+        inst.fire(&mut hk::EntityInteract {
+            player: a,
+            entity_id,
+            attack: false,
+            hand: 0,
+            cancelled: false,
+        });
+    };
+    // A modified client knows the ids of the keepers from anywhere on the map.
+    inst.teleport(a, [shop_at[0] + 40.0, shop_at[1], shop_at[2]], None);
+    let (shop_id, upgrade_id) = (npc(&inst, MenuKind::ShopMain), npc(&inst, MenuKind::UpgradesMain));
+    use_npc(&mut inst, shop_id);
+    seconds(&mut inst, 1);
+    use_npc(&mut inst, upgrade_id);
+    inst.execute_command(a, "bw shop");
+    inst.execute_command(a, "bw upgrades");
+    assert_eq!(inst.menu_id(a), None);
+
+    inst.teleport(a, shop_at, None);
+    seconds(&mut inst, 1);
+    use_npc(&mut inst, shop_id);
+    let menu = inst.menu_id(a).unwrap();
+    assert!(click(&mut inst, a, menu, 19));
+    assert_eq!(count(&inst, a, "minecraft:iron_ingot"), had - 4);
+    // Taken away with the menu open.
+    inst.teleport(a, [shop_at[0] + 40.0, shop_at[1], shop_at[2]], None);
+    assert!(click(&mut inst, a, menu, 19));
+    assert_eq!(count(&inst, a, "minecraft:iron_ingot"), had - 4);
+    assert_eq!(inst.menu_id(a), None);
+}
+
+#[test]
+fn rejoin_is_the_networks_command_everywhere() {
+    let [a, b] = ids(0xF00);
+    let hub = hub_with(&[(a, "A"), (b, "B")]);
+    let mut inst = network_arena("speedway_1", &hub);
+    attach(&mut inst, a, "A");
+    let now = meteus_hub::runtime::now_ms();
+    let mut held = hub.lock();
+    held.router.register_instance(meteus_hub::routing::InstanceMeta {
+        id: "bw-other".into(),
+        role: meteus_hub::routing::InstanceRole::Bedwars,
+        soft_cap: 99,
+        hard_cap: 99,
+        state: meteus_hub::routing::InstanceState::Open,
+        online: 0,
+        mspt_ms: 0.0,
+        last_heartbeat_ms: now,
+    });
+    held.router.set_rejoin(a, "bw-other", "배드워즈", 60_000, now);
+    drop(held);
+    inst.execute_command(a, "rejoin");
+    // The seat is taken only when the player is sent there.
+    assert_eq!(hub.lock().router.rejoin_target(a), None);
+}
+
+#[test]
+fn quick_buy_is_arranged_with_shift_clicks_and_kept() {
+    let [a, b] = ids(0x1100);
+    let hub = hub_with(&[(a, "A"), (b, "B")]);
+    let mut inst = void_arena("speedway_1", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let shop_at = arena("speedway_1").teams[0].shop.pos();
+    inst.teleport(a, shop_at, None);
+    let gold = stack(&inst, "minecraft:gold_ingot", 64);
+    inst.give(a, gold);
+    let had = count(&inst, a, "minecraft:gold_ingot");
+    let shift = |inst: &mut Instance, slot: usize| {
+        let mut ev = hk::InventoryClick {
+            player: a,
+            container: inst.menu_id(a).unwrap(),
+            slot: slot as i16,
+            button: 0,
+            click: ClickType::QuickMove,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(ev.cancelled);
+    };
+    let layout = |inst: &Instance| game(inst).players[&a].quick_buy.clone();
+    let tools = content()
+        .shop
+        .categories
+        .iter()
+        .position(|c| c.id == "tools-category")
+        .unwrap();
+    let axe = content().shop.categories[tools]
+        .items
+        .iter()
+        .find(|i| i.id == "axe")
+        .unwrap();
+    // Out of the page, then from the category into the first slot. Neither costs anything.
+    shop::open_shop_menu(&mut inst, a, None);
+    shift(&mut inst, 19);
+    assert_eq!(layout(&inst)[0], None);
+    shop::open_shop_menu(&mut inst, a, Some(tools));
+    shift(&mut inst, axe.slot);
+    let menu = inst.menu_id(a).unwrap();
+    click(&mut inst, a, menu, 19);
+    let mine = layout(&inst);
+    assert_eq!(mine[0].as_ref(), Some(&axe.path));
+    assert_eq!(mine.iter().flatten().filter(|p| **p == axe.path).count(), 1);
+    assert_eq!(count(&inst, a, "minecraft:gold_ingot"), had);
+    assert_eq!(game(&inst).players[&a].axe_tier, 0);
+
+    // The next match starts with it, and only for that player.
+    let saved = hub.lock().profile(a).unwrap().settings.to_json();
+    let settings = platform_db::profiles::PlayerSettings::from_json(&saved);
+    hub.lock().profile_mut(a).unwrap().settings = settings;
+    let mut next = void_arena("speedway_1", &hub);
+    attach(&mut next, a, "A");
+    attach(&mut next, b, "B");
+    assert_eq!(layout(&next), mine);
+    assert_ne!(game(&next).players[&b].quick_buy, mine);
+}
+
+#[test]
+fn purchases_take_the_slot_of_what_they_replace() {
+    let [a, b] = ids(0x1200);
+    let hub = hub_with(&[(a, "A"), (b, "B")]);
+    let mut inst = void_arena("speedway_1", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let (iron, gold) = (
+        stack(&inst, "minecraft:iron_ingot", 64),
+        stack(&inst, "minecraft:gold_ingot", 64),
+    );
+    inst.inventory_mut(a).unwrap().items.swap(0, 5);
+    inst.give(a, iron);
+    inst.give(a, gold);
+    assert!(shop::buy_by_path(
+        &mut inst,
+        a,
+        "melee-category.category-content.iron-sword"
+    ));
+    let held = |inst: &Instance, slot: usize| {
+        let item = inst.inventory(a).unwrap().items[slot].item;
+        inst.item_table().info(item).name.clone()
+    };
+    assert_eq!(held(&inst, 5), "minecraft:iron_sword");
+    let pick = "tools-category.category-content.pickaxe";
+    assert!(shop::buy_by_path(&mut inst, a, pick));
+    let at = (0..36).find(|&i| held(&inst, i).ends_with("_pickaxe")).unwrap();
+    inst.inventory_mut(a).unwrap().items.swap(at, 7);
+    assert!(shop::buy_by_path(&mut inst, a, pick));
+    assert!(held(&inst, 7).ends_with("_pickaxe"));
+}
+
+#[test]
+fn the_heal_pool_heals_at_the_pace_of_regeneration() {
+    let [a, b] = ids(0x1300);
+    let mut inst = void_arena("speedway_1", &hub_with(&[(a, "A"), (b, "B")]));
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let home = arena("speedway_1").teams[0].spawn.pos();
+    game_mut(&mut inst).teams[0].heal_pool = true;
+    inst.teleport(a, home, None);
+    inst.set_food(a, 1, 0.0);
+    inst.set_health(a, 5.0);
+    for _ in 0..10 {
+        inst.teleport(a, home, None);
+        seconds(&mut inst, 1);
+    }
+    let healed = inst.health(a).unwrap() - 5.0;
+    assert!((3.0..=5.0).contains(&healed), "{healed} in ten seconds");
+}
+
+#[test]
+fn a_team_that_did_not_come_back_leaves_no_reward_and_no_check_mark() {
+    let [a, b, c] = ids(0x1400);
+    let hub = hub_with(&[(a, "A"), (b, "B"), (c, "C")]);
+    let solo = &content()
+        .arenas
+        .iter()
+        .find(|x| x.max_in_team == 1 && x.teams.len() > 2)
+        .unwrap()
+        .id;
+    let mut inst = void_arena(solo, &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1), (c, 2)]);
+    detach(&mut inst, b);
+    game_mut(&mut inst).rejoined_wait.insert(b, (1, 0));
+    seconds(&mut inst, 2);
+    assert!(game(&inst).teams[1].eliminated);
+    let coins = hub.lock().profile(a).unwrap().coins;
+    let bed = game(&inst).teams[1].def.bed;
+    destroy_bed_at(&mut inst, Some(a), 1, bed);
+    assert_eq!(game(&inst).players[&a].beds_broken, 0);
+    assert_eq!(hub.lock().profile(a).unwrap().coins, coins);
+    let messages = hub.lock().messages.clone();
+    let board = board::playing(&messages, game(&inst), a);
+    let text: String = board.iter().map(|l| l.plain()).collect();
+    assert_eq!(text.matches('✔').count(), 2, "{text}");
+}
+
+#[test]
+fn winners_who_jump_off_land_at_home_again() {
+    let [a, b] = ids(0x1500);
+    let mut inst = void_arena("speedway_1", &hub_with(&[(a, "A"), (b, "B")]));
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    detach(&mut inst, b);
+    assert_eq!(game(&inst).state, BwMatchState::Ending);
+    inst.teleport(a, [0.0, 50.0, 0.0], None);
+    fall_into_void(&mut inst, a);
+    assert_eq!(inst.position(a), Some(arena("speedway_1").teams[0].spawn.pos()));
+}
+
+#[test]
+fn play_again_leads_to_another_arena_once_the_match_is_over() {
+    let [a, b, c] = ids(0x1600);
+    let hub = hub_with(&[(a, "A"), (b, "B"), (c, "C")]);
+    let mut inst = void_arena("speedway_1", &hub);
+    start_with(&mut inst, &[(a, 0), (b, 1)]);
+    let heard = |inst: &mut Instance| {
+        inst.execute_command(a, "again");
+        lobby::expected(a)
+    };
+    let _open = real_arena("Yue_1", &hub);
+    assert_eq!(heard(&mut inst), None, "still playing");
+    detach(&mut inst, b);
+    assert_eq!(game(&inst).state, BwMatchState::Ending);
+    let tool = |slot: usize| {
+        let inv = inst.inventory(a).unwrap();
+        mg::item_action(&inv.items[slot]).map(str::to_owned)
+    };
+    assert_eq!(
+        (tool(4).as_deref(), tool(8).as_deref()),
+        (Some("again"), Some("leave"))
+    );
+    inst.inventory_mut(a).unwrap().selected = 4;
+    inst.fire(&mut hk::Interact {
+        player: a,
+        action: hk::InteractAction::RightClickAir,
+        pos: None,
+        face: 0,
+        hand: 0,
+        cancelled: false,
+    });
+    let target = lobby::expected(a).expect("on the way");
+    assert_ne!(target, inst.name());
 }
