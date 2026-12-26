@@ -139,6 +139,40 @@ pub struct BridgeSettings {
     pub bow_cooldown: i32,
     #[serde(default, rename = "commandsAllowedInGame")]
     pub commands_allowed_in_game: Vec<String>,
+    #[serde(default)]
+    pub frost: BridgeFrost,
+    #[serde(default, rename = "goalEffect")]
+    pub goal_effect: Option<GoalEffect>,
+}
+
+/// The ice of 26.4 in this game.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BridgeFrost {
+    pub ice_ball_damage: f32,
+    pub ice_ball_freeze_seconds: i32,
+    pub ice_ball_cooldown_ticks: i32,
+    pub brittle_ice_crack_ticks: u64,
+}
+
+impl Default for BridgeFrost {
+    fn default() -> Self {
+        Self {
+            ice_ball_damage: 1.0,
+            ice_ball_freeze_seconds: 2,
+            ice_ball_cooldown_ticks: 20,
+            brittle_ice_crack_ticks: 10,
+        }
+    }
+}
+
+/// What a portal does when someone scores in it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GoalEffect {
+    pub particle: String,
+    pub count: i32,
+    pub sound: String,
+    pub pitch: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +187,10 @@ pub struct BridgeItemDef {
     pub enchants: Option<HashMap<String, i32>>,
     #[serde(default)]
     pub potion: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub lore: Vec<String>,
 }
 
 impl BridgeItemDef {
@@ -181,6 +219,13 @@ impl BridgeItemDef {
         }
         if let Some(pot) = &self.potion {
             stack = stack.with(Comp::Potion(format!("minecraft:{}", pot.to_ascii_lowercase())));
+        }
+        if let Some(name) = &self.name {
+            stack = stack.with(Comp::ItemName(Component::text(name.as_str())));
+        }
+        if !self.lore.is_empty() {
+            let line = |l: &String| Component::text(l.as_str()).color(Named::Gray).italic(false);
+            stack = stack.with(Comp::Lore(self.lore.iter().map(line).collect()));
         }
         stack
     }

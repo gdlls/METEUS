@@ -21,14 +21,14 @@
 | `content/maps/*.slime` | Slime v13 월드 템플릿 241개(1.21.11, 데이터 버전 4671). `manifest.json`·`converted.json`은 변환 기록 |
 | `content/lobby/lobby.json` | 메인 로비 `lobby2`: 스폰·런치패드·더블점프·NPC 7개(모두 `npcLookAt` 지점을 본다)·홀로그램 6개 |
 | `content/pvp/pvp.json` | `game-pvp`가 시작할 때 읽는다: 로비·연습장 월드와 스폰, POT 낙사 높이, 전투 태그 초, 규칙 동의 게이트(`rules.enabled`). 없는 항목은 코드 기본값을 쓴다 |
-| `content/cosmetics.json` | 통합 치장품 256종 |
+| `content/cosmetics.json` | 통합 치장품 275종 |
 | `content/inventory.json` | 임포트 도구가 남긴 원본 맵·메뉴 목록 — 런타임이 읽지 않는다(`cargo xtask scan-maps`가 제외) |
 | `content/leaderboards.json` | 통합 리더보드 정의 41개 |
 | `content/quests.json` | 퀘스트 11종 + 일일 도전 10종(Asia/Seoul, 주간 초기화 금요일) |
 | `content/parkour.json` | 코스형 파쿠르 4코스(`lobby2`, `nice`, `bwlobby`, `swlobby7`) |
 | `content/parkour-endless.json` | 무한 파쿠르 영역 3개(`lobby2`, `tblobby`, `tntlobby1`), 블록 팔레트 14종 |
 | `content/bedwars/` | `lobby.json` + `data/`(`config.yml`, `Arenas/*.yml` 32개, `shop.yml`, `upgrades2.yml`, `levels.yml`, `rewards.yml`) |
-| `content/skywars/` | `skywars.json`, `lobby.json`, `maps/*.json`(8개), `loot/*.json`(6개), `kits/*.json`(9개) |
+| `content/skywars/` | `skywars.json`, `lobby.json`, `maps/*.json`(8개), `loot/*.json`(6개), `kits/*.json`(10개) |
 | `content/bridge/` | `bridge.json`, `lobby.json`, `kits.json`, `arenas/*.json`(12개) |
 | `content/buildbattle/` | `buildbattle.json`, `lobby.json`, `themes.json`, `options.json`, `arenas/*.json`(15개) |
 | `content/tntrun/` | `tntrun.json`, `lobby.json`, `arenas/*.json`(3개) |

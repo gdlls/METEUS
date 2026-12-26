@@ -22,5 +22,17 @@
   "commandsAllowedInGame": [
     "me",
     "help"
-  ]
+  ],
+  "frost": {
+    "iceBallDamage": 1.0,
+    "iceBallFreezeSeconds": 2,
+    "iceBallCooldownTicks": 20,
+    "brittleIceCrackTicks": 10
+  },
+  "goalEffect": {
+    "particle": "minecraft:yellow_poplar_leaves",
+    "count": 80,
+    "sound": "minecraft:block.note_block.trumpet",
+    "pitch": 1.5
+  }
 }

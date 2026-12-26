@@ -182,6 +182,53 @@
       ]
     },
     {
+      "id": "frost",
+      "name": "서리꾼",
+      "description": "얼음 공으로 다리 위의 적을 밀어내고 얼립니다. 살얼음은 밟으면 곧 깨집니다!",
+      "icon": "ICE_BALL",
+      "unlock": {
+        "type": "level",
+        "level": 15
+      },
+      "armor": "team",
+      "items": [
+        {
+          "type": "WOODEN_SWORD",
+          "enchants": {
+            "unbreaking": 10
+          }
+        },
+        {
+          "type": "ICE_BALL",
+          "amount": 6,
+          "name": "얼음 공",
+          "lore": [
+            "맞은 적을 밀어내고 2초 동안 얼립니다.",
+            "한 번 던지면 1초를 기다려야 합니다."
+          ]
+        },
+        {
+          "type": "BRITTLE_ICE",
+          "amount": 8,
+          "name": "살얼음",
+          "lore": [
+            "밟으면 금이 가다가 2초 뒤에 깨집니다."
+          ]
+        },
+        {
+          "type": "DIAMOND_PICKAXE",
+          "enchants": {
+            "unbreaking": 10,
+            "efficiency": 2
+          }
+        },
+        {
+          "type": "COOKED_PORKCHOP",
+          "amount": 8
+        }
+      ]
+    },
+    {
       "id": "terminator",
       "name": "터미네이터",
       "description": "힘 물약과 강력한 뼈로 다른 플레이어를 쉽게 처치하세요!",

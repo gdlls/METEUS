@@ -138,7 +138,7 @@ impl Instance {
     }
 
     /// Tells the player and everyone who sees them when the frost reaches another step.
-    fn show_frost(&mut self, i: usize) {
+    pub(super) fn show_frost(&mut self, i: usize) {
         let speed = self.globals.attrs.movement_speed;
         let p = &mut self.players[i];
         let step = p.living.frozen_ticks / FROST_STEP * FROST_STEP;

@@ -1507,7 +1507,9 @@ impl Instance {
             let player = &mut self.players[i];
             player.living.fall_distance = 0.0;
             player.living.fire_ticks = 0;
+            player.living.frozen_ticks = 0;
             player.using = None;
+            self.show_frost(i);
         }
     }
 
