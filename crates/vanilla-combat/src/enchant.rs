@@ -60,6 +60,8 @@ impl LevelValue {
                     .collect(),
                 fallback: Box::new(LevelValue::parse(&v["fallback"])?),
             },
+            // `EnchantmentLevelProvider`, the number provider Thorns' chance uses.
+            "minecraft:enchantment_level" => LevelValue::parse(&v["amount"])?,
             _ => return None,
         })
     }
@@ -322,6 +324,101 @@ impl Default for CrossbowSounds {
     }
 }
 
+/// `EnchantmentTarget`: whose item carries the enchantment, or who the effect is applied to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PostAttackTarget {
+    Attacker,
+    DamagingEntity,
+    Victim,
+}
+
+impl PostAttackTarget {
+    fn parse(v: &Value) -> Option<Self> {
+        Some(match v.as_str()? {
+            "attacker" => Self::Attacker,
+            "damaging_entity" => Self::DamagingEntity,
+            "victim" => Self::Victim,
+            _ => return None,
+        })
+    }
+}
+
+/// The `EnchantmentEntityEffect`s of `minecraft:post_attack` that change combat state. The
+/// explosion of Wind Burst and the lightning of Channeling are done by the simulation.
+#[derive(Clone, Debug, PartialEq)]
+enum EntityEffect {
+    AllOf(Vec<EntityEffect>),
+    Ignite(LevelValue),
+    DamageEntity {
+        damage_type: String,
+        min: LevelValue,
+        max: LevelValue,
+    },
+    ChangeItemDamage(LevelValue),
+}
+
+impl EntityEffect {
+    fn parse(v: &Value) -> Option<Self> {
+        Some(match v["type"].as_str()? {
+            "minecraft:all_of" => Self::AllOf(
+                v["effects"]
+                    .as_array()?
+                    .iter()
+                    .filter_map(EntityEffect::parse)
+                    .collect(),
+            ),
+            "minecraft:ignite" => Self::Ignite(LevelValue::parse(&v["duration"])?),
+            "minecraft:damage_entity" => Self::DamageEntity {
+                damage_type: v["damage_type"].as_str()?.to_owned(),
+                min: LevelValue::parse(&v["min_damage"])?,
+                max: LevelValue::parse(&v["max_damage"])?,
+            },
+            "minecraft:change_item_damage" => Self::ChangeItemDamage(LevelValue::parse(&v["amount"])?),
+            _ => return None,
+        })
+    }
+
+    fn resolve(&self, level: i32, random: &mut dyn FnMut() -> f32, out: &mut Vec<PostAttackEffect>) {
+        match self {
+            Self::AllOf(list) => list.iter().for_each(|e| e.resolve(level, random, out)),
+            Self::Ignite(seconds) => out.push(PostAttackEffect::Ignite {
+                seconds: seconds.calculate(level),
+            }),
+            Self::DamageEntity {
+                damage_type,
+                min,
+                max,
+            } => {
+                // `Mth.randomBetween`.
+                let (min, max) = (min.calculate(level), max.calculate(level));
+                out.push(PostAttackEffect::Damage {
+                    damage_type: damage_type.clone(),
+                    amount: random() * (max - min) + min,
+                });
+            }
+            Self::ChangeItemDamage(amount) => out.push(PostAttackEffect::ItemDamage {
+                amount: amount.calculate(level) as i32,
+            }),
+        }
+    }
+}
+
+/// One resolved `minecraft:post_attack` effect.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PostAttackEffect {
+    Ignite { seconds: f32 },
+    Damage { damage_type: String, amount: f32 },
+    ItemDamage { amount: i32 },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PostAttack {
+    enchanted: PostAttackTarget,
+    affected: PostAttackTarget,
+    effect: EntityEffect,
+    requirements: Option<Cond>,
+}
+
 /// The parts of an enchantment definition the server applies.
 #[derive(Clone, Debug, Default)]
 pub struct EnchantDef {
@@ -337,6 +434,7 @@ pub struct EnchantDef {
     pub projectile_count: Vec<CondEffect>,
     pub projectile_spread: Vec<CondEffect>,
     pub projectile_piercing: Vec<CondEffect>,
+    pub post_attack: Vec<PostAttack>,
     pub attributes: Vec<AttrEffect>,
     pub prevent_armor_change: bool,
 }
@@ -400,6 +498,19 @@ impl EnchantDef {
                 .unwrap_or_default(),
             projectile_spread: cond_effects("minecraft:projectile_spread"),
             projectile_piercing: cond_effects("minecraft:projectile_piercing"),
+            post_attack: effects["minecraft:post_attack"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|e| {
+                    Some(PostAttack {
+                        enchanted: PostAttackTarget::parse(&e["enchanted"])?,
+                        affected: PostAttackTarget::parse(&e["affected"])?,
+                        effect: EntityEffect::parse(&e["effect"])?,
+                        requirements: e.get("requirements").map(Cond::parse),
+                    })
+                })
+                .collect(),
             attributes,
             prevent_armor_change: effects.get("minecraft:prevent_armor_change").is_some(),
         })
@@ -531,6 +642,50 @@ impl CombatData {
             }
         }
         v
+    }
+
+    /// `Enchantment.doPostAttack` for every enchantment of one item worn or held in `slot` by
+    /// the `enchanted` side of a landed hit: who is affected, and how.
+    #[allow(clippy::too_many_arguments)]
+    pub fn post_attack(
+        &self,
+        enchanted: PostAttackTarget,
+        slot: Slot,
+        enchantments: &[(String, i32)],
+        victim: &str,
+        attacker: Option<&str>,
+        direct: Option<&str>,
+        damage: (usize, bool),
+        random: &mut dyn FnMut() -> f32,
+    ) -> Vec<(PostAttackTarget, PostAttackEffect)> {
+        let mut out = Vec::new();
+        for (key, level) in enchantments {
+            let Some(def) = self.enchantments.get(key) else {
+                continue;
+            };
+            if def.post_attack.is_empty() || !def.in_slot(slot) {
+                continue;
+            }
+            let cx = Ctx {
+                level: *level,
+                this: victim,
+                attacker,
+                direct,
+                damage: Some(damage),
+                tool: None,
+            };
+            for e in def.post_attack.iter().filter(|e| e.enchanted == enchanted) {
+                if e.requirements
+                    .as_ref()
+                    .is_none_or(|r| r.matches(self, &cx, random))
+                {
+                    let mut effects = Vec::new();
+                    e.effect.resolve(*level, random, &mut effects);
+                    out.extend(effects.into_iter().map(|effect| (e.affected, effect)));
+                }
+            }
+        }
+        out
     }
 
     /// `EnchantmentHelper.getDamageProtection`: protection points from every worn item,
@@ -684,6 +839,49 @@ mod tests {
             c.damage_protection(&eq2, "minecraft:player", None, (in_fire, false), &mut rnd),
             8.0
         );
+    }
+
+    #[test]
+    fn post_attack_effects_of_fire_aspect_and_thorns() {
+        use PostAttackTarget::{Attacker, Victim};
+        let (c, _) = crate::tests::data();
+        let melee = c.damage.index("minecraft:player_attack").unwrap();
+        let run = |side, slot, ench: &str, level, direct, roll: f32| {
+            c.post_attack(
+                side,
+                slot,
+                &[(ench.to_owned(), level)],
+                "minecraft:player",
+                Some("minecraft:player"),
+                Some("minecraft:player"),
+                (melee, direct),
+                &mut || roll,
+            )
+        };
+        assert_eq!(
+            run(Attacker, Slot::Mainhand, "minecraft:fire_aspect", 2, true, 0.9),
+            vec![(Victim, PostAttackEffect::Ignite { seconds: 8.0 })]
+        );
+        // Only direct hits, only from the main hand, only on the attacker's side.
+        assert!(run(Attacker, Slot::Mainhand, "minecraft:fire_aspect", 2, false, 0.9).is_empty());
+        assert!(run(Attacker, Slot::Offhand, "minecraft:fire_aspect", 2, true, 0.9).is_empty());
+        assert!(run(Victim, Slot::Mainhand, "minecraft:fire_aspect", 2, true, 0.9).is_empty());
+        // Thorns III: 45% chance, 1..5 damage, 2 durability.
+        assert_eq!(
+            run(Victim, Slot::Chest, "minecraft:thorns", 3, true, 0.25),
+            vec![
+                (
+                    Attacker,
+                    PostAttackEffect::Damage {
+                        damage_type: "minecraft:thorns".into(),
+                        amount: 2.0
+                    }
+                ),
+                (Attacker, PostAttackEffect::ItemDamage { amount: 2 }),
+            ]
+        );
+        assert!(run(Victim, Slot::Chest, "minecraft:thorns", 3, true, 0.46).is_empty());
+        assert!(run(Victim, Slot::Chest, "minecraft:thorns", 1, true, 0.2).is_empty());
     }
 
     #[test]
