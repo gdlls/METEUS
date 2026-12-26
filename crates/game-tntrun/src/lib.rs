@@ -1,9 +1,11 @@
 //! TNT Run match logic (`Waiting -> Starting -> Pregame -> Playing -> Ending`):
 //! - 10-tick delayed decay of stepped `(plate, support, tnt)` floor triples.
 //! - 3 feather double-jumps (`y = 0.85`, horizontal `0.55`).
+//! - A golden dandelion now and then that is worth one more double jump ([`pickup`]).
 //! - Air-stay (10s) and out-of-bounds elimination into Spectator; last survivor wins.
 
 pub mod content;
+mod pickup;
 
 use content::{TntArena, TntContent, TntSettings};
 use mc_data::blocks::BlockState;
@@ -200,11 +202,7 @@ pub fn install(reg: &mut Registry) {
             ev.cancelled = true;
         }
     });
-    reg.hooks.item_pickup.on(|inst, ev| {
-        if inst.game_mode(ev.player) != Some(1) {
-            ev.cancelled = true;
-        }
-    });
+    reg.hooks.item_pickup.on(pickup::on_pickup);
     reg.hooks.command.on(|inst, ev| {
         let Some((allowed, blocked)) = inst.resource::<TntRunGame>().and_then(|g| {
             g.everyone.contains(&ev.player).then(|| {
@@ -497,6 +495,7 @@ fn double_jump(inst: &mut Instance, player: Uuid) {
     inst.set_velocity(player, [look[0] * 0.55, 0.85, look[2] * 0.55]);
     if let Some(pos) = inst.position(player) {
         inst.play_sound(pos, "minecraft:entity.ender_dragon.flap", 7, 1.0, 1.2);
+        inst.spawn_particle(pos, "minecraft:small_gust", [0.3, 0.1, 0.3], 0.0, 4, false);
     }
 }
 
@@ -630,6 +629,7 @@ fn on_tick(inst: &mut Instance, ev: &mut hk::Tick) {
         }
         Some(TntMatchState::Playing) => {
             check_air(inst);
+            pickup::second(inst);
         }
         Some(TntMatchState::Ending) => {
             let done = {
@@ -798,13 +798,7 @@ fn start_play(inst: &mut Instance, g: &mut TntRunGame) {
     g.eliminated_order.clear();
     g.runners = g.alive.iter().copied().collect();
     g.out_at.clear();
-    let feather = mg::action_item(
-        inst,
-        "minecraft:feather",
-        3,
-        "double-jump",
-        g.msg("item.double-jump", &[]),
-    );
+    let feather = double_jump_item(inst, g, 3);
     let players: Vec<Uuid> = g.alive.iter().copied().collect();
     for u in players {
         if let Some(inv) = inst.inventory_mut(u) {
@@ -818,6 +812,11 @@ fn start_play(inst: &mut Instance, g: &mut TntRunGame) {
             inst.play_sound(pos, &sound, 7, 1.0, g.settings.start_sound.pitch);
         }
     }
+}
+
+fn double_jump_item(inst: &Instance, g: &TntRunGame, count: i32) -> ItemStack {
+    let name = g.msg("item.double-jump", &[]);
+    mg::action_item(inst, "minecraft:feather", count, "double-jump", name)
 }
 
 fn check_air(inst: &mut Instance) {
@@ -1058,6 +1057,7 @@ fn reset_match(inst: &mut Instance) {
         mg::send_to_lobby(inst, u);
     }
     inst.clear_all_entities();
+    pickup::clear(inst);
     let blocks = inst.resource_mut::<TntRunGame>().map(|g| {
         g.state = TntMatchState::Waiting;
         g.timer = 0;
@@ -1639,6 +1639,96 @@ mod tests {
         }
         click(&mut inst, 0);
         assert_eq!(left(&inst), 1);
+    }
+
+    #[test]
+    fn a_golden_dandelion_is_one_more_jump_and_never_outlives_the_run() {
+        let (mut inst, _hub) = hub_instance();
+        let (a, b) = (Uuid::from_u128(43), Uuid::from_u128(44));
+        attach(&mut inst, a, "Runner");
+        attach(&mut inst, b, "Other");
+        for v in mc_proto::ProtocolVersion::ALL {
+            let ids = &sim_ctx().globals.ids[&v];
+            for p in ["minecraft:firefly", "minecraft:small_gust"] {
+                assert!(ids.particles.contains_key(p), "{p} {v:?}");
+            }
+        }
+        // Its own patch of floor, high above the map's so that nobody runs into anything.
+        let arena = inst.resource::<TntRunGame>().unwrap().arena.clone();
+        let y = arena.max_y() - 1;
+        let (cx, cz) = (
+            (arena.min_x() + arena.max_x()) / 2,
+            (arena.min_z() + arena.max_z()) / 2,
+        );
+        let state = |inst: &Instance, n: &str| inst.block_table().state(n, &[]).unwrap();
+        for x in cx - 12..=cx + 12 {
+            for z in cz - 12..=cz + 12 {
+                for (dy, n) in [
+                    (0, "minecraft:heavy_weighted_pressure_plate"),
+                    (-1, "minecraft:sand"),
+                    (-2, "minecraft:tnt"),
+                ] {
+                    let s = state(&inst, n);
+                    inst.place(BlockPos::new(x, y + dy, z), s);
+                }
+            }
+        }
+        inst.resource_scope(|inst, g: &mut TntRunGame| {
+            g.settings.pickup.as_mut().unwrap().first_after_seconds = 1;
+            g.settings.block_fall_delay = 100_000;
+            g.settings.air_eliminate_time = -1;
+            g.force_start_for_test(inst);
+        });
+        let home = [f64::from(cx) + 0.5, f64::from(y), f64::from(cz) + 0.5];
+        for u in [a, b] {
+            inst.teleport(u, home, None);
+        }
+        let flower = "minecraft:golden_dandelion";
+        for _ in 0..60 {
+            inst.tick();
+        }
+        assert_eq!(inst.count_nearby_items(home, 16.0, flower), 1);
+        let id = inst.item_table().get(flower).unwrap();
+        // It lies on the floor near the runners: step onto it.
+        let spot = (cx - 12..=cx + 12)
+            .flat_map(|x| (cz - 12..=cz + 12).map(move |z| [f64::from(x) + 0.5, home[1], f64::from(z) + 0.5]))
+            .find(|p| inst.count_nearby_items(*p, 1.0, flower) == 1)
+            .unwrap();
+        inst.teleport(a, spot, None);
+        for _ in 0..12 {
+            inst.tick();
+        }
+        let left = |inst: &Instance, u| inst.inventory(u).unwrap().items[0].count;
+        assert_eq!((left(&inst, a), left(&inst, b)), (4, 3));
+        let inv = inst.inventory(a).unwrap();
+        assert!(
+            inv.items.iter().all(|s| s.item != id),
+            "the flower itself is not kept"
+        );
+        assert_eq!(inst.count_nearby_items(home, 30.0, flower), 0);
+
+        // The next one withers when nobody takes it, and a full hand leaves it lying.
+        inst.resource_mut::<TntRunGame>().unwrap().seconds += 40;
+        for _ in 0..40 {
+            inst.tick();
+        }
+        assert_eq!(inst.count_nearby_items(home, 30.0, flower), 1);
+        inst.inventory_mut(b).unwrap().items[0].count = 5;
+        let spot = (cx - 12..=cx + 12)
+            .flat_map(|x| (cz - 12..=cz + 12).map(move |z| [f64::from(x) + 0.5, home[1], f64::from(z) + 0.5]))
+            .chain([spot])
+            .find(|p| inst.count_nearby_items(*p, 1.0, flower) == 1);
+        if let Some(spot) = spot {
+            inst.teleport(a, [home[0] - 11.0, home[1], home[2] - 11.0], None);
+            inst.teleport(b, spot, None);
+            inst.tick();
+            assert_eq!(left(&inst, b), 5);
+        }
+        inst.resource_mut::<TntRunGame>().unwrap().seconds += 25;
+        for _ in 0..21 {
+            inst.tick();
+        }
+        assert_eq!(inst.count_nearby_items(home, 40.0, flower), 0);
     }
 
     #[test]

@@ -32,5 +32,12 @@
     "w",
     "whisper",
     "tell"
-  ]
+  ],
+  "pickup": {
+    "item": "golden_dandelion",
+    "firstAfterSeconds": 30,
+    "everySeconds": 30,
+    "witherSeconds": 20,
+    "maxJumps": 5
+  }
 }

@@ -68,6 +68,18 @@ impl TntArena {
     }
 }
 
+/// The flower that gives a runner one more double jump. Leave it out for runs without.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TntPickup {
+    pub item: String,
+    pub first_after_seconds: i32,
+    pub every_seconds: i32,
+    pub wither_seconds: i32,
+    /// Runners who hold this many double jumps leave it to others.
+    pub max_jumps: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TntSettings {
     #[serde(rename = "lobbyWorld")]
@@ -94,6 +106,8 @@ pub struct TntSettings {
     pub start_sound: TntSound,
     #[serde(default, rename = "commandsAllowedInGame")]
     pub commands_allowed_in_game: Vec<String>,
+    #[serde(default)]
+    pub pickup: Option<TntPickup>,
 }
 
 #[derive(Clone, Debug)]
