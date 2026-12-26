@@ -4,13 +4,22 @@
 //! written as two 3-byte surrogates. Java strings may hold lone surrogates, which Rust strings
 //! cannot; those decode to U+FFFD.
 
+/// Whether UTF-8 text without NUL and without characters outside the BMP: both encodings
+/// agree on it (checked without an early exit so that it vectorizes).
+fn same_as_utf8(bytes: &[u8]) -> bool {
+    !bytes
+        .iter()
+        .fold(false, |differs, &b| differs | (b == 0) | (b >= 0xF0))
+}
+
 /// Decodes modified UTF-8. Malformed sequences decode to U+FFFD (Java would throw; for data
 /// read from disk or clients we prefer to keep going and let validation happen above).
 pub fn decode(bytes: &[u8]) -> String {
-    // Fast path: plain ASCII without NUL is identical in both encodings.
-    if bytes.iter().all(|&b| b != 0 && b < 0x80) {
-        // SAFETY-free: ASCII is valid UTF-8.
-        return String::from_utf8(bytes.to_vec()).unwrap_or_default();
+    // Fast path: nearly all text, Korean included, is identical in both encodings.
+    if same_as_utf8(bytes)
+        && let Ok(s) = std::str::from_utf8(bytes)
+    {
+        return s.to_owned();
     }
     let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -45,6 +54,9 @@ pub fn decode(bytes: &[u8]) -> String {
 
 /// Length in bytes of `s` encoded as modified UTF-8.
 pub fn encoded_len(s: &str) -> usize {
+    if same_as_utf8(s.as_bytes()) {
+        return s.len();
+    }
     s.chars()
         .map(|c| match c as u32 {
             0 => 2,
@@ -58,7 +70,7 @@ pub fn encoded_len(s: &str) -> usize {
 
 /// Appends `s` encoded as modified UTF-8 (without the length prefix).
 pub fn encode_into(s: &str, out: &mut Vec<u8>) {
-    if s.bytes().all(|b| b != 0 && b < 0x80) {
+    if same_as_utf8(s.as_bytes()) {
         out.extend_from_slice(s.as_bytes());
         return;
     }
@@ -109,5 +121,8 @@ mod tests {
         assert_eq!(decode(&[b'a', 0xFF, b'b']), "a\u{FFFD}b");
         // Lone high surrogate.
         assert_eq!(decode(&[0xED, 0xA0, 0xBD]), "\u{FFFD}");
+        // Overlong forms are not UTF-8 but Java accepts them.
+        assert_eq!(decode(&[0xC1, 0x81, 0xE0, 0x81, 0x81]), "AA");
+        assert_eq!(decode(&[0xED, 0x95]), "\u{FFFD}\u{FFFD}");
     }
 }
