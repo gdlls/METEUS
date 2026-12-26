@@ -1,0 +1,12 @@
+{
+  "name": "meteus-e2e",
+  "private": true,
+  "description": "Plays on a running METEUS server with mineflayer, a client that shares no code with it",
+  "scripts": {
+    "postinstall": "node patch.js"
+  },
+  "dependencies": {
+    "minecraft-protocol": "1.68.0",
+    "mineflayer": "4.39.1"
+  }
+}
