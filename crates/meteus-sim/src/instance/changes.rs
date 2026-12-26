@@ -229,6 +229,7 @@ impl Instance {
                         delta: [0.0; 3],
                         yaw: p.yaw,
                         pitch: p.pitch,
+                        head_yaw: p.yaw,
                         on_ground: p.on_ground,
                     };
                     frame(run, scratch, v, &sync);

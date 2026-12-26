@@ -385,6 +385,8 @@ pub struct ItemProtocol {
     item_names: Vec<String>,
     comp_ids: HashMap<CompKind, i32>,
     comp_back: HashMap<i32, CompKind>,
+    /// `minecraft:tooltip_display` id where tooltips wrap long lines by default (26.4+).
+    unsplit_tooltip: Option<i32>,
     enchantments: HashMap<String, i32>,
     potions: HashMap<String, i32>,
     banner_patterns: HashMap<String, i32>,
@@ -451,6 +453,9 @@ impl ItemProtocol {
                 .collect(),
             comp_ids,
             comp_back,
+            unsplit_tooltip: (version >= ProtocolVersion::V778)
+                .then(|| d.static_id("minecraft:data_component_type", "minecraft:tooltip_display"))
+                .flatten(),
             enchantments,
             potions: d.static_ids.get("minecraft:potion").cloned().unwrap_or_default(),
             banner_patterns: match d.synced("minecraft:banner_pattern") {
@@ -524,6 +529,16 @@ impl ItemProtocol {
             id,
             count: s.count,
             data,
+        })
+    }
+
+    /// The `tooltip_display` component id for stacks with texts of ours: 26.4 wraps tooltip
+    /// lines unless told not to, which would break the layout of the lore.
+    fn unsplit_tooltip(&self, s: &ItemStack) -> Option<i32> {
+        self.unsplit_tooltip.filter(|_| {
+            s.comps
+                .iter()
+                .any(|c| matches!(c, Comp::Lore(_) | Comp::CustomName(_) | Comp::ItemName(_)))
         })
     }
 
@@ -635,7 +650,7 @@ impl ItemProtocol {
                     let known: Vec<_> = stacks.iter().filter_map(|stack| self.encode(stack)).collect();
                     entries.put_varint(known.len() as i32);
                     for stack in known {
-                        mc_proto::packets::inventory::put_slot(&mut entries, Some(&stack), v);
+                        mc_proto::packets::inventory::put_template(&mut entries, &stack, v);
                     }
                 }
                 Comp::Bees(bees) => {
@@ -718,6 +733,12 @@ impl ItemProtocol {
                 }
             }
         }
+        if let Some(id) = self.unsplit_tooltip(s) {
+            n += 1;
+            entries.put_varint(id);
+            // split_lines, hide_tooltip, no hidden components
+            entries.extend([0; 3]);
+        }
         let mut out = Vec::with_capacity(entries.len() + 2);
         out.put_varint(n);
         out.put_varint(0);
@@ -765,9 +786,13 @@ impl ItemProtocol {
                     .iter()
                     .filter_map(|c| {
                         self.comp_id(c.kind())
-                            .map(|id| (id, hash_comp(c, &self.item_names)))
+                            .map(|id| (id, hash_comp(c, &self.item_names, self.version)))
                     })
                     .collect();
+                if let Some(id) = self.unsplit_tooltip(s) {
+                    let hash = hash::map(vec![(hash::string("split_lines"), hash::boolean(false))]);
+                    mine.push((id, hash as i32));
+                }
                 let mut theirs = added.clone();
                 mine.sort_unstable();
                 theirs.sort_unstable();
@@ -1140,7 +1165,7 @@ fn hash_text_value(t: &Tag) -> u32 {
 }
 
 /// `TypedDataComponent.encodeValue(HashOps)` as the int the client sends.
-fn hash_comp(c: &Comp, names: &[String]) -> i32 {
+fn hash_comp(c: &Comp, names: &[String], v: ProtocolVersion) -> i32 {
     (match c {
         Comp::CustomName(t) | Comp::ItemName(t) => hash_text(t),
         Comp::Profile(profile) => {
@@ -1216,7 +1241,10 @@ fn hash_comp(c: &Comp, names: &[String]) -> i32 {
                 .iter()
                 .map(|stack| {
                     let mut entries = vec![(hash::string("id"), hash::string(&names[stack.item.0 as usize]))];
-                    entries.push((hash::string("count"), hash::int(stack.count)));
+                    // The templates of 26.1 leave out a count of one.
+                    if stack.count != 1 || v < ProtocolVersion::V775 {
+                        entries.push((hash::string("count"), hash::int(stack.count)));
+                    }
                     if !stack.comps.is_empty() {
                         entries.push((
                             hash::string("components"),
@@ -1224,7 +1252,7 @@ fn hash_comp(c: &Comp, names: &[String]) -> i32 {
                                 stack
                                     .comps
                                     .iter()
-                                    .map(|c| (hash::string(c.kind().name()), hash_comp(c, names) as u32))
+                                    .map(|c| (hash::string(c.kind().name()), hash_comp(c, names, v) as u32))
                                     .collect(),
                             ),
                         ));
@@ -1248,7 +1276,8 @@ mod tests {
         let arrow = ItemStack::new(table.get("arrow").unwrap(), 1);
         let intangible = arrow.clone().with(Comp::IntangibleProjectile);
         let golden: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json"))
+                .unwrap(),
         )
         .unwrap();
         let hex = golden["vectors"]
@@ -1364,7 +1393,12 @@ mod tests {
         let added = eff
             .components()
             .iter()
-            .map(|c| (ip773.comp_id(c.kind()).unwrap(), hash_comp(c, &ip773.item_names)))
+            .map(|c| {
+                (
+                    ip773.comp_id(c.kind()).unwrap(),
+                    hash_comp(c, &ip773.item_names, ip773.version),
+                )
+            })
             .collect();
         assert!(ip773.matches(
             &ClientStack::Item {
@@ -1450,7 +1484,12 @@ mod tests {
         let added = s
             .components()
             .iter()
-            .map(|c| (ip.comp_id(c.kind()).unwrap(), hash_comp(c, &ip.item_names)))
+            .map(|c| {
+                (
+                    ip.comp_id(c.kind()).unwrap(),
+                    hash_comp(c, &ip.item_names, ip.version),
+                )
+            })
             .collect();
         let client = ClientStack::Item {
             id: ip.item_id(s.item),
@@ -1707,7 +1746,8 @@ mod golden {
         let rocket = table.get("firework_rocket").unwrap();
         assert_eq!(table.info(rocket).fireworks_flight_duration, Some(1));
         let json: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json"))
+                .unwrap(),
         )
         .unwrap();
         for vector in json["vectors"].as_array().unwrap() {
@@ -1779,7 +1819,7 @@ mod golden {
         for v in vectors {
             let label = v["label"].as_str().unwrap();
             let want = v["hash"].as_i64().unwrap() as i32;
-            let got = hash_comp(&value(label), &names);
+            let got = hash_comp(&value(label), &names, ProtocolVersion::V774);
             if got != want {
                 bad.push(format!("{label}: vanilla {want}, ours {got}"));
             }

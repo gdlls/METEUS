@@ -2165,18 +2165,7 @@ impl Instance {
                     pos[1].floor() as i32,
                     pos[2].floor() as i32,
                 );
-                let ev = LevelEvent {
-                    event: 2002,
-                    pos: at,
-                    data: -13083194,
-                    global: false,
-                };
-                for o in &self.players {
-                    let d2: f64 = (0..3).map(|a| (o.pos[a] - pos[a]).powi(2)).sum();
-                    if d2 < 64.0 * 64.0 {
-                        o.send(&ev);
-                    }
-                }
+                self.splash_effect(at, pos, -13083194, false);
                 let n = 3 + self.rng.next_int(5) + self.rng.next_int(5);
                 self.award_experience(pos, n);
             }
@@ -2283,15 +2272,29 @@ impl Instance {
             pos[1].floor() as i32,
             pos[2].floor() as i32,
         );
+        self.splash_effect(at, pos, color, instant);
+    }
+
+    /// Splash particles (2002, 2007 for instant effects). Up to 26.2 they come with the
+    /// breaking glass; since 26.3 that sound is level event 1053 / 1054.
+    fn splash_effect(&self, at: mc_types::BlockPos, pos: [f64; 3], color: i32, instant: bool) {
         let ev = LevelEvent {
             event: if instant { 2007 } else { 2002 },
             pos: at,
             data: color,
             global: false,
         };
+        let glass = LevelEvent {
+            event: if instant { 1054 } else { 1053 },
+            data: 0,
+            ..ev
+        };
         for o in &self.players {
             let d2: f64 = (0..3).map(|a| (o.pos[a] - pos[a]).powi(2)).sum();
             if d2 < 64.0 * 64.0 {
+                if o.carry.version >= ProtocolVersion::V777 {
+                    o.send(&glass);
+                }
                 o.send(&ev);
             }
         }
@@ -2533,11 +2536,7 @@ impl Instance {
                         1,
                         DataEntry {
                             index: 9,
-                            serializer: if v == ProtocolVersion::V765 || v >= ProtocolVersion::V773 {
-                                19
-                            } else {
-                                20
-                            },
+                            serializer: mc_proto::entity_data::optional_unsigned_int(v),
                             value: DataValue::OptUnsignedInt(Some(self.players[target].carry.entity_id)),
                         },
                     );
@@ -2685,6 +2684,7 @@ impl Instance {
                                 delta: vel,
                                 yaw: p.yaw,
                                 pitch: p.pitch,
+                                head_yaw: p.yaw,
                                 on_ground: ground,
                             });
                         } else {

@@ -89,6 +89,8 @@ pub struct MapStore {
     biome_ids: HashMap<String, u16>,
     void_biome: u16,
     leaves: HashSet<u16>,
+    /// First and last state id of each bed.
+    beds: Vec<(u16, u16)>,
     pub tables: HashMap<ProtocolVersion, VersionTables>,
     templates: Mutex<HashMap<String, Arc<Template>>>,
     /// Encoded chunk bodies of template chunks: (chunk address, protocol) -> body.
@@ -238,6 +240,15 @@ impl MapStore {
                 .map(|s| blocks.info(BlockState(s as u16)).fluid.is_some())
                 .collect(),
         );
+        let mut beds: Vec<(u16, u16)> = Vec::new();
+        for s in 0..blocks.state_count() as u16 {
+            if blocks.block_of(BlockState(s)).name.ends_with("_bed") {
+                match beds.last_mut() {
+                    Some(last) if last.1 + 1 == s => last.1 = s,
+                    _ => beds.push((s, s)),
+                }
+            }
+        }
         let mut tables = HashMap::new();
         for v in ProtocolVersion::ALL {
             let vd = VersionData::load(data_dir, v.number()).map_err(|e| e.to_string())?;
@@ -384,6 +395,7 @@ impl MapStore {
             biome_ids,
             void_biome,
             leaves,
+            beds,
             tables,
             templates: Mutex::new(HashMap::new()),
             chunk_cache: Mutex::new(HashMap::new()),
@@ -528,6 +540,30 @@ impl MapStore {
         b
     }
 
+    /// The beds of a chunk: packed x and z, and y.
+    fn bed_blocks(&self, chunk: &Chunk, dim: Dimension) -> Vec<(u8, i16)> {
+        use mc_world::palette::Container;
+        let is_bed = |s: u16| self.beds.iter().any(|&(a, b)| (a..=b).contains(&s));
+        let mut out = Vec::new();
+        for (n, section) in chunk.sections.iter().enumerate() {
+            let any = match &section.blocks {
+                Container::Single(s) => is_bed(*s),
+                Container::Packed { palette, .. } => palette.iter().any(|&s| is_bed(s)),
+            };
+            if !any {
+                continue;
+            }
+            for i in 0..4096usize {
+                if is_bed(section.blocks.get(i)) {
+                    let (x, z) = (i & 15, (i >> 4) & 15);
+                    let y = dim.min_y() + n as i32 * 16 + (i >> 8) as i32;
+                    out.push(((x << 4 | z) as u8, y as i16));
+                }
+            }
+        }
+        out
+    }
+
     /// Encodes a chunk packet body for protocol `v`. Template chunks are cached.
     pub fn chunk_body(
         &self,
@@ -553,7 +589,7 @@ impl MapStore {
             heightmaps_nbt.insert(name, mc_nbt::Tag::LongArray(longs.clone()));
         }
         let l = light(chunk);
-        let block_entities = chunk
+        let mut block_entities: Vec<_> = chunk
             .block_entities
             .iter()
             .filter_map(|be| {
@@ -562,10 +598,23 @@ impl MapStore {
                 for k in ["id", "x", "y", "z", "keepPacked"] {
                     data.remove(k);
                 }
+                if v >= ProtocolVersion::V777 {
+                    pot_sherds(&mut data);
+                }
                 let xz = (((be.x & 15) << 4) | (be.z & 15)) as u8;
                 Some((xz, be.y as i16, ty, Some(mc_nbt::Tag::Compound(data))))
             })
             .collect();
+        // Up to 26.1 a bed is drawn by its block entity. Later versions have none, so beds
+        // placed here do not store one either.
+        if let Some(&ty) = t.block_entity_types.get("minecraft:bed") {
+            for (xz, y) in self.bed_blocks(chunk, dim) {
+                if !block_entities.iter().any(|be| (be.0, be.1) == (xz, y)) {
+                    let data = Some(mc_nbt::Tag::Compound(mc_nbt::Compound::new()));
+                    block_entities.push((xz, y, ty, data));
+                }
+            }
+        }
         let packet = LevelChunkWithLight {
             x: chunk.pos.x,
             z: chunk.pos.z,
@@ -609,6 +658,26 @@ fn vd_state_count(data_dir: &Path, protocol: i32) -> Option<usize> {
         .filter_map(|s| s["id"].as_u64())
         .max()?;
     Some(max as usize + 1)
+}
+
+/// Decorated pots name each side since 26.3; before, `sherds` was a list in this order.
+fn pot_sherds(data: &mut mc_nbt::Compound) {
+    let Some(mc_nbt::Tag::List(list)) = data.get("sherds") else {
+        return;
+    };
+    let mut sides = mc_nbt::Compound::new();
+    for (n, side) in ["back", "left", "right", "front"].into_iter().enumerate() {
+        let item = match list.iter().nth(n) {
+            Some(mc_nbt::Tag::String(item)) if item.trim_start_matches("minecraft:") != "air" => {
+                item.as_str()
+            }
+            _ => "minecraft:brick",
+        };
+        let mut template = mc_nbt::Compound::new();
+        template.insert("id", item);
+        sides.insert(side, mc_nbt::Tag::Compound(template));
+    }
+    data.insert("sherds", mc_nbt::Tag::Compound(sides));
 }
 
 #[cfg(test)]

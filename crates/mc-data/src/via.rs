@@ -424,7 +424,10 @@ mod tests {
             assert!(via.blockstates.iter().all(|&s| (s as usize) < max));
             for (s, _) in via.blockstates.iter().enumerate().filter(|(_, to)| **to == 0) {
                 let name = &blocks.block_of(BlockState(s as u16)).name;
-                assert!(old.static_id("minecraft:block", name).is_some(), "{name} is air on {p}");
+                assert!(
+                    old.static_id("minecraft:block", name).is_some(),
+                    "{name} is air on {p}"
+                );
             }
             for (reg, ids) in [
                 ("minecraft:item", &via.items),

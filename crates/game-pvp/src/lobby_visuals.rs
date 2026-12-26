@@ -9,6 +9,7 @@ use crate::network::context;
 use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy};
 use mc_proto::ProtocolVersion;
 use mc_proto::buf::Writer;
+use mc_proto::entity_data;
 use mc_proto::packets::login::{GameProfile, Property};
 use mc_proto::packets::play::{
     AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
@@ -75,24 +76,6 @@ fn pack_degrees(deg: f32) -> u8 {
 
 fn escape_mm(s: &str) -> String {
     s.replace('\\', "\\\\").replace('<', "\\<")
-}
-
-fn vec3_serializer(v: ProtocolVersion) -> i32 {
-    if v >= ProtocolVersion::V774 {
-        35
-    } else if v >= ProtocolVersion::V773 {
-        34
-    } else if v >= ProtocolVersion::V770 {
-        33
-    } else if v >= ProtocolVersion::V766 {
-        29
-    } else {
-        26
-    }
-}
-
-fn resolvable_profile_serializer(v: ProtocolVersion) -> i32 {
-    if v >= ProtocolVersion::V774 { 37 } else { 36 }
 }
 
 fn encode_resolvable_profile(profile: &GameProfile) -> Vec<u8> {
@@ -400,7 +383,7 @@ fn spawn_npc_for_viewer(
                         },
                         DataEntry {
                             index: 17,
-                            serializer: resolvable_profile_serializer(v),
+                            serializer: entity_data::resolvable_profile(v),
                             value: DataValue::Raw(encode_resolvable_profile(&profile)),
                         },
                         DataEntry {
@@ -563,7 +546,7 @@ fn spawn_text_display(
     let mut entries = vec![
         DataEntry {
             index: 12,
-            serializer: vec3_serializer(v),
+            serializer: entity_data::vector3(v),
             value: DataValue::Vector3([scale, scale, scale]),
         },
         DataEntry {

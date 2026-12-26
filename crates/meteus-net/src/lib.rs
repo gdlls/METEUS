@@ -135,8 +135,6 @@ pub struct Session {
     pub bundle: Arc<ConfigBundle>,
     /// The client lacks the vanilla data pack and gets full registry entries.
     pub full_registry_data: bool,
-    /// The player was authenticated by the session server.
-    pub online_mode: bool,
 }
 
 struct Shared {
@@ -549,7 +547,8 @@ async fn configure(
     }
 
     let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(1024);
-    let (session_tx, out_rx) = SessionTx::queue(v, conn.outbound.format());
+    let (mut session_tx, out_rx) = SessionTx::queue(v, conn.outbound.format());
+    session_tx.online_mode = shared.key.is_some();
     let Conn {
         mut inbound,
         outbound,
@@ -590,7 +589,6 @@ async fn configure(
         tx: session_tx,
         bundle,
         full_registry_data: full_data,
-        online_mode: shared.key.is_some(),
     }))
 }
 

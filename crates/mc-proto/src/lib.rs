@@ -10,6 +10,7 @@
 
 pub mod buf;
 pub mod crypto;
+pub mod entity_data;
 pub mod frame;
 pub mod ids;
 pub mod packets;

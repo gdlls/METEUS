@@ -222,7 +222,7 @@ fn spawn_npc(inst: &Instance, viewer: Uuid, v: ProtocolVersion, n: &Npc) -> Opti
                         entry(16, 0, DataValue::Byte(0x7F)),
                         entry(
                             17,
-                            if v >= ProtocolVersion::V774 { 37 } else { 36 },
+                            mc_proto::entity_data::resolvable_profile(v),
                             DataValue::Raw(raw),
                         ),
                         entry(18, 8, DataValue::Bool(true)),

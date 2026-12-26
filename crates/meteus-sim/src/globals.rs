@@ -30,6 +30,8 @@ pub struct VersionIds {
     pub entity_types: HashMap<String, i32>,
     /// `minecraft:particle_type` name -> id.
     pub particles: HashMap<String, i32>,
+    /// Options of the item particle that stands in for `item_snowball`, gone in 26.4.
+    pub snowball_particle: Vec<u8>,
     /// `minecraft:block` name -> id (block events).
     pub block_ids: HashMap<String, i32>,
     /// `minecraft:menu` name -> id.
@@ -141,13 +143,27 @@ impl Globals {
                 "minecraft:entity_type",
                 via.as_ref().map(|x| &x.entities),
             );
-            let particles = fill_missing(
+            let mut particles = fill_missing(
                 d.static_ids
                     .get("minecraft:particle_type")
                     .unwrap_or(&HashMap::new()),
                 "minecraft:particle_type",
                 via.as_ref().map(|x| &x.particles),
             );
+            let mut snowball_particle = Vec::new();
+            if v >= ProtocolVersion::V778 {
+                let snowball = mc_proto::packets::inventory::WireStack {
+                    id: get(d.static_id("minecraft:item", "minecraft:snowball"), "snowball")?,
+                    count: 1,
+                    data: Vec::new(),
+                };
+                mc_proto::packets::inventory::put_template(&mut snowball_particle, &snowball, v);
+                let item = get(
+                    d.static_id("minecraft:particle_type", "minecraft:item"),
+                    "item particle",
+                )?;
+                particles.insert("minecraft:item_snowball".to_owned(), item);
+            }
             ids.insert(
                 v,
                 VersionIds {
@@ -178,6 +194,7 @@ impl Globals {
                     sounds,
                     entity_types,
                     particles,
+                    snowball_particle,
                     block_ids: d.static_ids.get("minecraft:block").cloned().unwrap_or_default(),
                     menus: d.static_ids.get("minecraft:menu").cloned().unwrap_or_default(),
                     effects: effects
@@ -200,15 +217,7 @@ impl Globals {
                             .find_map(|n| d.static_id("minecraft:attribute", &n).map(|id| (id, n)))
                         })
                         .collect(),
-                    arg_types: {
-                        let arg = |n: &str| get(d.static_id("minecraft:command_argument_type", n), n);
-                        crate::commands::ArgTypeIds {
-                            bool: arg("brigadier:bool")?,
-                            double: arg("brigadier:double")?,
-                            integer: arg("brigadier:integer")?,
-                            string: arg("brigadier:string")?,
-                        }
-                    },
+                    arg_types: crate::commands::ArgTypeIds::load(&d)?,
                 },
             );
         }

@@ -52,7 +52,41 @@ pub struct ArgTypeIds {
     pub bool: i32,
     pub double: i32,
     pub integer: i32,
-    pub string: i32,
+    /// Ids for a word, a quotable phrase and the rest of the line.
+    pub strings: [i32; 3],
+    /// One id for all strings, followed by which kind it is (up to 26.3).
+    pub string_kind: bool,
+}
+
+impl ArgTypeIds {
+    pub fn load(data: &mc_data::VersionData) -> Result<Self, String> {
+        let id = |short: &str| {
+            // The name of brigadier's types changed twice; the reports use all three.
+            [
+                format!("brigadier:{short}"),
+                format!("minecraft:brigadier:{short}"),
+                format!("minecraft:{short}"),
+            ]
+            .iter()
+            .find_map(|n| data.static_id("minecraft:command_argument_type", n))
+        };
+        let need = |short: &str| id(short).ok_or_else(|| format!("command argument type {short} missing"));
+        // 26.4 has a type for each kind of string.
+        let (strings, string_kind) = match id("string") {
+            Some(string) => ([string; 3], true),
+            None => (
+                [need("word")?, need("quoted_string")?, need("greedy_string")?],
+                false,
+            ),
+        };
+        Ok(Self {
+            bool: need("bool")?,
+            double: need("double")?,
+            integer: need("integer")?,
+            strings,
+            string_kind,
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -885,17 +919,16 @@ fn encode_parser(p: Parser, ids: &ArgTypeIds) -> (i32, Vec<u8>) {
             }
             ids.double
         }
-        Parser::Word => {
-            out.put_varint(0);
-            ids.string
-        }
-        Parser::Phrase => {
-            out.put_varint(1);
-            ids.string
-        }
-        Parser::Greedy => {
-            out.put_varint(2);
-            ids.string
+        Parser::Word | Parser::Phrase | Parser::Greedy => {
+            let kind = match p {
+                Parser::Word => 0,
+                Parser::Phrase => 1,
+                _ => 2,
+            };
+            if ids.string_kind {
+                out.put_varint(kind);
+            }
+            ids.strings[kind as usize]
         }
     };
     (id, out)
@@ -1032,7 +1065,8 @@ mod tests {
             bool: 0,
             double: 2,
             integer: 3,
-            string: 5,
+            strings: [5; 3],
+            string_kind: true,
         };
         let open = t.packet(0, &ids);
         let staff = t.packet(STAFF, &ids);

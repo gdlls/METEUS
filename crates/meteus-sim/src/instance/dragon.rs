@@ -1072,6 +1072,7 @@ impl Instance {
                                 delta: dr.vel,
                                 yaw: dr.yaw,
                                 pitch: dr.pitch,
+                                head_yaw: dr.yaw,
                                 on_ground: false,
                             });
                         } else {

@@ -64,6 +64,10 @@ pub(super) fn particle_options(name: &str, color: u32, v: ProtocolVersion) -> Op
         | "minecraft:vibration"
         | "minecraft:trail" => return None,
         "minecraft:flash" if v >= ProtocolVersion::V773 => return None,
+        "minecraft:current_down" | "minecraft:bubble_column_up" if v >= ProtocolVersion::V778 => return None,
+        "minecraft:geyser" | "minecraft:geyser_base" | "minecraft:geyser_poof" | "minecraft:geyser_plume" => {
+            return None;
+        }
         _ => {}
     }
     Some(out)
@@ -97,7 +101,11 @@ impl Instance {
             let Some(&particle_id) = self.globals.ids[&v].particles.get(burst.name) else {
                 continue;
             };
-            let Some(extra) = particle_options(burst.name, burst.color, v) else {
+            let extra = if v >= ProtocolVersion::V778 && burst.name == "minecraft:item_snowball" {
+                self.globals.ids[&v].snowball_particle.clone()
+            } else if let Some(extra) = particle_options(burst.name, burst.color, v) {
+                extra
+            } else {
                 continue;
             };
             if let Some(body) = cache.get_with(v, || LevelParticles {

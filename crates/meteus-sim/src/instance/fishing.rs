@@ -552,6 +552,7 @@ impl Instance {
                                 delta: b.vel,
                                 yaw: b.yaw,
                                 pitch: b.pitch,
+                                head_yaw: b.yaw,
                                 on_ground: b.on_ground,
                             });
                         } else {

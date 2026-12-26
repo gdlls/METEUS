@@ -199,7 +199,8 @@ impl CombatData {
                 item_modifiers.insert(id.0, mods);
             }
         }
-        let v = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| CombatError(e.to_string()))?;
+        let v = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL)
+            .map_err(|e| CombatError(e.to_string()))?;
         let damage = damage::DamageTable::load(&v)?;
         let names = |reg: &str| -> HashMap<i32, String> {
             v.static_ids

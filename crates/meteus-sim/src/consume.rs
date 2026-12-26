@@ -105,6 +105,8 @@ pub struct UseTable {
     pub explosion_proof: std::collections::HashSet<ItemId>,
     pub attack_ranges: HashMap<ItemId, AttackRange>,
     pub piercing_weapons: HashMap<ItemId, PiercingWeapon>,
+    /// Items whose punch is a stab (`attack_animation`), with its length in ticks.
+    pub stab_durations: HashMap<ItemId, i32>,
     pub kinetic_weapons: HashMap<ItemId, KineticWeapon>,
     pub min_attack_charge: HashMap<ItemId, f32>,
     /// Items a right click puts on (`equippable` with `swappable`), with their equip sound.
@@ -230,6 +232,12 @@ impl UseTable {
                         mob_factor: ar["mob_factor"].as_f64().unwrap_or(1.0) as f32,
                     },
                 );
+            }
+            if let Some(anim) = c.get("minecraft:attack_animation")
+                && anim["type"] == "stab"
+            {
+                t.stab_durations
+                    .insert(id, anim["duration"].as_i64().unwrap_or(6) as i32);
             }
             if let Some(pw) = c.get("minecraft:piercing_weapon") {
                 t.piercing_weapons.insert(

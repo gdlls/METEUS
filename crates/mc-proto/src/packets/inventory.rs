@@ -57,6 +57,21 @@ pub fn put_slot(out: &mut Vec<u8>, s: Option<&WireStack>, v: ProtocolVersion) {
     }
 }
 
+/// `ItemStackTemplate`: the form of stacks inside item components since 26.1 (id, count,
+/// patch). Older protocols nest whole stacks.
+pub fn put_template(out: &mut Vec<u8>, s: &WireStack, v: ProtocolVersion) {
+    if v < ProtocolVersion::V775 {
+        return put_slot(out, Some(s), v);
+    }
+    out.put_varint(s.id);
+    out.put_varint(s.count);
+    if s.data.is_empty() {
+        out.put_slice(&[0, 0]);
+    } else {
+        out.put_slice(&s.data);
+    }
+}
+
 /// Component patch of a stack sent by a client.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClientPatch {

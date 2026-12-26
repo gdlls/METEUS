@@ -523,6 +523,7 @@ impl Instance {
         self.play_sound(pos, sound, 7, 1.0, pitch);
         let player_uuid = self.players[player_index].uuid();
         self.mobs[k].ignite(Some(player_uuid));
+        self.swing_for_use(player_uuid, hand);
         if self.players[player_index].game_mode != 1 {
             if consume {
                 self.players[player_index].inventory.items[slot].shrink(1);
@@ -1511,6 +1512,7 @@ impl Instance {
                                 delta: mob.vel,
                                 yaw: mob.yaw,
                                 pitch: mob.pitch,
+                                head_yaw: mob.yaw,
                                 on_ground: mob.on_ground,
                             });
                         } else {

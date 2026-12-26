@@ -407,6 +407,8 @@ struct Dig {
     last_sent: i32,
     /// (position, start tick) of a destroy the client finished before the server agreed.
     delayed: Option<(BlockPos, i32)>,
+    /// Side being hit: 26.3 clients get the hit particles and sounds from the server.
+    face: u8,
 }
 
 impl Player {
@@ -902,6 +904,12 @@ impl Instance {
             || (is("minecraft:flash") && v >= ProtocolVersion::V773)
         {
             out.put_i32(-1);
+        } else if v >= ProtocolVersion::V778 && is("minecraft:current_down") {
+            out.put_f32(0.6); // radius
+        } else if v >= ProtocolVersion::V778 && is("minecraft:bubble_column_up") {
+            out.put_f32(0.0); // chance to pop
+        } else if v >= ProtocolVersion::V778 && is("minecraft:item_snowball") {
+            out = self.globals.ids[&v].snowball_particle.clone();
         } else if v >= ProtocolVersion::V773 {
             if is("minecraft:effect") || is("minecraft:instant_effect") {
                 out.put_i32(-1);
@@ -1750,6 +1758,7 @@ impl Instance {
                 show_death_screen: !self.profile.rules.immediate_respawn,
                 do_limited_crafting: false,
                 spawn: self.spawn_info(v, dimension),
+                online_mode: carry.tx.online_mode,
                 enforces_secure_chat: false,
             });
         } else {
@@ -2060,6 +2069,20 @@ impl Instance {
                     if confirmed {
                         self.guard.teleport_confirmed(uuid, a.id);
                     }
+                    // 26.3+ clients answer with the position older ones send right behind.
+                    if let Some((pos, rot)) = a.at
+                        && let Ok(moved) = mc_proto::packets::encode_to_vec(
+                            &MovePlayerPosRot(MovePlayer {
+                                pos: Some(pos),
+                                rot: Some(rot),
+                                on_ground: false,
+                                horizontal_collision: false,
+                            }),
+                            v,
+                        )
+                    {
+                        self.handle_packet(uuid, &moved);
+                    }
                 }
             }
             K::PlayServerboundMovePlayerPos
@@ -2339,23 +2362,9 @@ impl Instance {
                     }
                 }
             }
-            K::PlayServerboundSwing => {
+            K::PlayServerboundSwing | K::PlayServerboundPunch => {
                 if let Ok(sw) = decode::<Swing>(r, v) {
-                    // Vanilla broadcasts the swing to the players tracking the swinger.
-                    let p = &self.players[i];
-                    let anim = Animate {
-                        entity_id: p.carry.entity_id,
-                        action: if sw.hand == 1 { 3 } else { 0 },
-                    };
-                    let mut cache = VersionBodies::default();
-                    for (vi, o) in self.players.iter().enumerate() {
-                        if !p.seen_slots.contains(vi) {
-                            continue;
-                        }
-                        if let Some(body) = cache.get_with(o.carry.version, || anim) {
-                            o.carry.tx.send_body_shared(body);
-                        }
-                    }
+                    self.broadcast_swing(i, sw.hand, true);
                 }
             }
             K::PlayServerboundChunkBatchReceived => {
@@ -2437,6 +2446,31 @@ impl Instance {
                     self.interact_entity(i, pk);
                 }
             }
+            // Since 26.1 attacks and a spectator's clicks are packets of their own.
+            K::PlayServerboundAttack
+            | K::PlayServerboundSpectateEntity
+            | K::PlayServerboundSpectatorAction => {
+                use mc_proto::packets::combat::{
+                    AttackEntity, InteractAction, InteractEntity, SpectateEntity,
+                };
+                let target = if kind == K::PlayServerboundAttack {
+                    decode::<AttackEntity>(r, v).ok().map(|a| a.entity_id)
+                } else {
+                    decode::<SpectateEntity>(r, v).ok().and_then(|s| s.entity_id)
+                };
+                if let Some(entity_id) = target {
+                    self.guard.attack_sent(uuid);
+                    let sneaking = self.players[i].sneaking;
+                    self.interact_entity(
+                        i,
+                        InteractEntity {
+                            entity_id,
+                            action: InteractAction::Attack,
+                            sneaking,
+                        },
+                    );
+                }
+            }
             K::PlayServerboundClientCommand => {
                 if let Ok(c) = decode::<mc_proto::packets::combat::ClientCommand>(r, v) {
                     self.client_command(i, c);
@@ -2484,7 +2518,10 @@ impl Instance {
                         && !self.equip_from_hand(i, u.hand)
                         && let Some(i) = self.index(uuid)
                     {
+                        // Eating, drawing or blocking does not swing the arm.
                         self.start_using(i, u.hand);
+                    } else if !ev.cancelled && self.index(uuid).is_some() {
+                        self.swing_for_use(uuid, u.hand);
                     }
                 }
             }
@@ -2813,6 +2850,9 @@ impl Instance {
             DigAction::StartDestroy | DigAction::AbortDestroy | DigAction::StopDestroy => {
                 let p = &mut self.players[i];
                 p.ack = p.ack.max(a.sequence);
+                if a.action == DigAction::StartDestroy {
+                    p.dig.face = a.face;
+                }
                 self.block_break_action(i, a.pos, a.action);
             }
             DigAction::DropItem | DigAction::DropAll => {
@@ -2837,6 +2877,8 @@ impl Instance {
                 }
             }
             DigAction::ReleaseUseItem => self.release_using(i),
+            DigAction::CancelUseItem => self.stop_using(i),
+            DigAction::ChangeDestroyDirection => self.players[i].dig.face = a.face,
             DigAction::Stab => self.piercing_jab(i),
         }
     }
@@ -2993,9 +3035,29 @@ impl Instance {
                     d.destroying = false;
                 } else {
                     self.increment_progress(i, state, pos, d.start_tick, tick);
+                    self.mining_feedback(i, pos, d, tick);
                 }
             }
         }
+    }
+
+    /// Up to 26.2 the client makes the hit particles and sounds of its own mining; since
+    /// 26.3 it waits for level events 2019 (particles) and 2020 (with the sound).
+    fn mining_feedback(&self, i: usize, pos: BlockPos, dig: Dig, tick: i32) {
+        let p = &self.players[i];
+        if p.carry.version < ProtocolVersion::V777 {
+            return;
+        }
+        p.send(&LevelEvent {
+            event: if (tick - dig.start_tick) % 4 == 0 {
+                2020
+            } else {
+                2019
+            },
+            pos,
+            data: i32::from(dig.face.min(5)),
+            global: false,
+        });
     }
 
     fn increment_progress(
@@ -3173,20 +3235,26 @@ impl Instance {
             self.send_block(i, rel);
             return;
         }
+        let hand = u.hand;
+        let before = (self.block_at(pos), self.block_at(rel));
+        let mut used = true;
         if !self.in_world_border(pos) {
             // `Level.mayInteract`: nothing outside the border reacts.
+            used = false;
         } else if self.use_sign(i, u.hand, pos) {
             // A sign opened its text editor.
         } else if self.use_container(i, u.hand, pos) {
             // A container or crafting table opened its menu.
         } else if self.players[i].game_mode == 3 {
             // Spectators only open menus.
+            used = false;
         } else if self.use_openable(i, u.hand, pos) {
             // A door, trapdoor or fence gate opened or closed.
         } else if self.use_explosive_block(i, u.hand, pos) {
             // The block used the click (TNT lit, anchor charged or exploded).
         } else if self.restricted(i) {
             // `ItemStack.useOn`: no item works on blocks without `mayBuild`.
+            used = false;
         } else if self.use_fire_item(i, u.hand, pos, u.face) {
             // Flint and steel or a fire charge lit the face.
         } else if self.use_end_crystal(i, u.hand, pos) {
@@ -3195,11 +3263,68 @@ impl Instance {
             // A rocket launches from the clicked face.
         } else if pos.y <= max_y && self.players[i].pending_teleport.is_none() {
             self.place_block(i, u, pos, rel, max_y);
-        } else if pos.y > max_y {
-            self.too_high(i, max_y);
+            used = before != (self.block_at(pos), self.block_at(rel));
+        } else {
+            if pos.y > max_y {
+                self.too_high(i, max_y);
+            }
+            used = false;
+        }
+        if used {
+            self.swing_for_use(uuid, hand);
         }
         self.send_block(i, pos);
         self.send_block(i, rel);
+    }
+
+    /// Shows a player's arm swing to the players tracking them. `attack` = a punch, which a
+    /// spear shows as a stab: up to 26.2 the viewer's client picks that from the item it
+    /// sees, since 26.3 the packet says it.
+    fn broadcast_swing(&self, i: usize, hand: i32, attack: bool) {
+        let p = &self.players[i];
+        let entity_id = p.carry.entity_id;
+        let swing = Animate {
+            entity_id,
+            action: if hand == 1 { 3 } else { 0 },
+        };
+        let stab = (attack && hand != 1)
+            .then(|| {
+                self.globals
+                    .uses
+                    .stab_durations
+                    .get(&p.inventory.selected_item().item)
+            })
+            .flatten()
+            .map(|&duration| SwingAnimation {
+                entity_id,
+                hand: 0,
+                kind: SwingAnimation::STAB,
+                duration,
+            });
+        let mut cache = VersionBodies::default();
+        for (vi, o) in self.players.iter().enumerate() {
+            if !p.seen_slots.contains(vi) {
+                continue;
+            }
+            let v = o.carry.version;
+            let body = match stab {
+                Some(stab) if v >= ProtocolVersion::V777 => cache.get_with(v, || stab),
+                _ => cache.get_with(v, || swing),
+            };
+            if let Some(body) = body {
+                o.carry.tx.send_body_shared(body);
+            }
+        }
+    }
+
+    /// The swing after a successful right click. Clients up to 26.2 report it themselves;
+    /// since 26.3 only punches are reported and the server swings the arm for the others.
+    pub(super) fn swing_for_use(&self, player: Uuid, hand: i32) {
+        if let Some(i) = self.index(player)
+            && self.players[i].carry.version >= ProtocolVersion::V777
+        {
+            self.broadcast_swing(i, hand, false);
+        }
     }
 
     fn too_high(&self, i: usize, max_y: i32) {
@@ -4011,6 +4136,7 @@ impl Instance {
                                 delta: e.vel,
                                 yaw: 0.0,
                                 pitch: 0.0,
+                                head_yaw: 0.0,
                                 on_ground: e.on_ground,
                             }) {
                                 o.carry.tx.send_body_shared(body);
@@ -4088,7 +4214,6 @@ impl Instance {
 
     /// Entity flags, use state and pose in each supported protocol.
     fn player_data(p: &Player, v: ProtocolVersion) -> Option<SetEntityData> {
-        // ViaVersion EntityDataTypes: pose 20 in 765/773+, 21 in 766..772.
         let mut living = 0u8;
         if let Some(u) = &p.using {
             living |= 0x01;
@@ -4113,11 +4238,7 @@ impl Instance {
         ];
         entries.push(DataEntry {
             index: 6,
-            serializer: if v == ProtocolVersion::V765 || v >= ProtocolVersion::V773 {
-                20
-            } else {
-                21
-            },
+            serializer: mc_proto::entity_data::pose(v),
             value: DataValue::Pose(p.pose),
         });
         Some(SetEntityData {

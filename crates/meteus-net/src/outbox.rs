@@ -315,6 +315,8 @@ pub struct SessionTx {
     shared: Arc<Shared>,
     _alive: Arc<Senders>,
     pub version: ProtocolVersion,
+    /// The session server vouched for the player, over an encrypted connection.
+    pub online_mode: bool,
     format: FrameFormat,
     mine: u64,
 }
@@ -334,6 +336,7 @@ impl SessionTx {
             _alive: Arc::new(Senders(shared.clone())),
             shared,
             version,
+            online_mode: false,
             format,
             mine: 0,
         }

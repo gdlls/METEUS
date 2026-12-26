@@ -857,6 +857,15 @@ impl Instance {
                 _ => "minecraft:entity.generic.explode",
             };
             let sound_id = ids.sounds.get(sound_name).copied().unwrap_or(0);
+            // Since 26.4 the push is a packet of its own, sent before the explosion.
+            if v >= ProtocolVersion::V778
+                && let Some(&velocity) = hit.get(&o.uuid())
+            {
+                o.send(&AddEntityMotion {
+                    id: o.carry.entity_id,
+                    velocity,
+                });
+            }
             o.send(&Explode {
                 center: e.center,
                 radius: e.radius,
@@ -1332,6 +1341,7 @@ impl Instance {
                                 delta: x.vel,
                                 yaw: 0.0,
                                 pitch: 0.0,
+                                head_yaw: 0.0,
                                 on_ground: x.on_ground,
                             });
                         } else {
