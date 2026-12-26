@@ -441,6 +441,11 @@ impl MapStore {
         Ok(t)
     }
 
+    /// Internal id of a biome (`minecraft:plains`).
+    pub fn biome_id(&self, name: &str) -> Option<u16> {
+        self.biome_ids.get(name).copied()
+    }
+
     /// Biome names indexed by internal biome id (`biome_ids`).
     pub fn biome_names(&self) -> Vec<String> {
         let len = self

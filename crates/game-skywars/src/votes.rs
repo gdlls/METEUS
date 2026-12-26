@@ -14,6 +14,22 @@ pub enum VoteKind {
 }
 
 impl VoteKind {
+    /// Its key in the language bundle (`vote.<key>`) and in menu actions.
+    pub fn key(self) -> &'static str {
+        match self {
+            VoteKind::Chest => "chest",
+            VoteKind::Health => "health",
+            VoteKind::Time => "time",
+            VoteKind::Weather => "weather",
+            VoteKind::Modifier => "modifier",
+            VoteKind::Kit => "kit",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<VoteKind> {
+        Self::ALL.into_iter().find(|k| k.key() == key)
+    }
+
     pub const ALL: [VoteKind; 6] = [
         VoteKind::Chest,
         VoteKind::Health,
@@ -89,6 +105,20 @@ impl VoteBox {
         self.votes.remove(&player);
     }
 
+    /// What a player voted for in one category.
+    pub fn choice(&self, player: Uuid, kind: VoteKind) -> Option<&str> {
+        self.votes.get(&player)?.get(&kind).map(String::as_str)
+    }
+
+    pub fn count(&self, kind: VoteKind, option: &str) -> usize {
+        self.votes
+            .values()
+            .filter(|m| m.get(&kind).is_some_and(|v| v == option))
+            .count()
+    }
+
+    /// Most votes wins, a tie goes to the option listed first, "random" picks one of the others
+    /// and no votes means the map's default.
     pub fn resolve(
         &self,
         kit_ids: &[String],
@@ -96,32 +126,26 @@ impl VoteBox {
         seed: u64,
     ) -> HashMap<VoteKind, String> {
         let mut resolved = HashMap::new();
-        for kind in VoteKind::ALL {
-            let mut candidates: Vec<String> = if kind == VoteKind::Kit {
+        for (n, kind) in VoteKind::ALL.into_iter().enumerate() {
+            let options: Vec<String> = if kind == VoteKind::Kit {
                 kit_ids.to_vec()
             } else {
                 kind.options().iter().map(|s| (*s).to_owned()).collect()
             };
-            if kind == VoteKind::Kit {
-                candidates.push("random".into());
-            }
-            let mut best: Option<String> = None;
+            let mut best: Option<&str> = None;
             let mut most = 0usize;
-            for opt in &candidates {
-                let count = self
-                    .votes
-                    .values()
-                    .filter(|m| m.get(&kind).is_some_and(|v| v == opt))
-                    .count();
+            for opt in options.iter().map(String::as_str).chain(["random"]) {
+                let count = self.count(kind, opt);
                 if count > most {
                     most = count;
-                    best = Some(opt.clone());
+                    best = Some(opt);
                 }
             }
-            let mut chosen = best.unwrap_or_else(|| default_for(kind, map_defaults));
-            if kind == VoteKind::Kit && chosen == "random" && !kit_ids.is_empty() {
-                let idx = (seed as usize) % kit_ids.len();
-                chosen = kit_ids[idx].clone();
+            let mut chosen = best.map_or_else(|| default_for(kind, map_defaults), str::to_owned);
+            if chosen == "random" && !options.is_empty() {
+                // One seed, but not the same bits for every category.
+                let roll = seed.rotate_right(n as u32 * 11) >> 1;
+                chosen = options[(roll % options.len() as u64) as usize].clone();
             }
             resolved.insert(kind, chosen);
         }

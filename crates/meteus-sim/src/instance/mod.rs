@@ -1123,6 +1123,25 @@ impl Instance {
         }
     }
 
+    /// Changes the biome inside a box and sends the affected chunks again. False for a biome the
+    /// registry does not have.
+    pub fn fill_biome(&mut self, min: BlockPos, max: BlockPos, name: &str) -> bool {
+        let Some(biome) = self.maps.biome_id(name) else {
+            return false;
+        };
+        for cp in self
+            .world
+            .fill_biome([min.x, min.y, min.z], [max.x, max.y, max.z], biome)
+        {
+            for player in &mut self.players {
+                if player.view.sent.remove(&cp) {
+                    player.view.pending.insert(cp);
+                }
+            }
+        }
+        true
+    }
+
     /// Restores every modified chunk in this instance back to its template `Arc<Chunk>` and
     /// queues chunk re-sends for viewing players. Returns the number of chunks reset.
     pub fn reset_sections_to_template(&mut self) -> usize {

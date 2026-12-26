@@ -382,6 +382,44 @@ impl World {
         Some(c.block_entities.remove(at))
     }
 
+    /// Sets the biome of every 4x4x4 cell touching the box, in the chunks that exist. Returns the
+    /// chunks that changed.
+    pub fn fill_biome(&mut self, min: [i32; 3], max: [i32; 3], biome: u16) -> Vec<ChunkPos> {
+        let mut changed = Vec::new();
+        for (&pos, chunk) in &mut self.chunks {
+            let (x0, z0) = (pos.x * 16, pos.z * 16);
+            if x0 + 15 < min[0] || x0 > max[0] || z0 + 15 < min[2] || z0 > max[2] {
+                continue;
+            }
+            let hit = |cell: i32, lo: i32, hi: i32| cell + 3 >= lo && cell <= hi;
+            let mut touched = false;
+            for si in 0..self.dim.sections {
+                let y0 = (self.dim.min_section + si as i32) * 16;
+                if y0 + 15 < min[1] || y0 > max[1] {
+                    continue;
+                }
+                for i in 0..64i32 {
+                    let (x, z, y) = (x0 + (i & 3) * 4, z0 + (i >> 2 & 3) * 4, y0 + (i >> 4) * 4);
+                    if !(hit(x, min[0], max[0]) && hit(z, min[2], max[2]) && hit(y, min[1], max[1]))
+                        || chunk.sections[si].biomes.get(i as usize) == biome
+                    {
+                        continue;
+                    }
+                    let section = &mut Arc::make_mut(chunk).sections[si];
+                    Arc::make_mut(section).biomes.set(i as usize, biome, 64, 1);
+                    touched = true;
+                }
+            }
+            if touched {
+                self.version_counter += 1;
+                let c = Arc::make_mut(chunk);
+                c.version = c.version.wrapping_add(1) | (self.version_counter << 32);
+                changed.push(pos);
+            }
+        }
+        changed
+    }
+
     /// Sets a block (no physics, no light update — the light engine runs separately).
     /// Copies only the chunk header and the touched section if they are shared.
     pub fn set_block(&mut self, x: i32, y: i32, z: i32, s: BlockState, table: &BlockTable) -> bool {

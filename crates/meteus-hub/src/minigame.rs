@@ -6,16 +6,19 @@
 use crate::HubService;
 use crate::routing::InstanceRole;
 use crate::runtime::{SharedHub, now_ms};
+use crate::social::Channel;
 use crate::sound;
 use mc_nbt::{Compound, Tag};
+use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_proto::packets::inventory::ClickType;
-use mc_text::Component;
+use mc_text::{Component, Named};
 use mc_text::minimessage::Placeholder;
 use meteus_sim::hooks as hk;
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Fireworks, ItemStack};
 use platform_db::economy::{CoinChange, CounterOp, MatchParticipant, MatchRecord};
 use platform_db::ranks::Rank;
+use platform_ui::chat::format_chat_line;
 use platform_ui::display::BoardView;
 use platform_ui::lang::Messages;
 use std::collections::HashMap;
@@ -159,6 +162,11 @@ impl Rotation {
         }
     }
 
+    /// Whether this instance plays on its arenas' own maps.
+    pub fn active(&self) -> bool {
+        !self.arenas.is_empty()
+    }
+
     /// A match ended: the next idle moment moves on to the next arena.
     pub fn match_over(&mut self) {
         self.due = !self.arenas.is_empty();
@@ -218,6 +226,74 @@ impl Boards {
     pub fn forget(&mut self, player: Uuid) {
         self.views.remove(&player);
     }
+}
+
+/// A team as every viewer sees it above heads and in the tab list.
+pub struct TeamTag {
+    pub id: String,
+    pub prefix: Component,
+    pub color: Named,
+    pub members: Vec<Uuid>,
+}
+
+/// Shows the teams' coloured name tags to everyone in the instance.
+pub fn show_team_tags(inst: &mut Instance, tags: &[TeamTag]) {
+    let names: Vec<Vec<String>> = tags
+        .iter()
+        .map(|t| {
+            t.members
+                .iter()
+                .filter_map(|&u| inst.player_name(u).map(str::to_owned))
+                .collect()
+        })
+        .collect();
+    for viewer in inst.players() {
+        let Some(mut hud) = inst.hud(viewer) else { continue };
+        let proto = hud.protocol();
+        for (tag, names) in tags.iter().zip(&names) {
+            hud.team(
+                &tag.id,
+                TeamParams {
+                    display: Component::text(&tag.id).to_nbt(proto),
+                    options: 0,
+                    nametag: TeamRule::Always,
+                    collision: TeamRule::Always,
+                    color: tag.color as i32,
+                    prefix: tag.prefix.to_nbt(proto),
+                    suffix: Component::text("").to_nbt(proto),
+                },
+            );
+            if !names.is_empty() {
+                hud.team_join(&tag.id, names.clone());
+            }
+        }
+    }
+}
+
+/// A chat line that only `to` hears, with a scope tag in front. The network's mute, filter and
+/// block rules still apply. False without a hub, where there is no chat to replace.
+pub fn scoped_chat(inst: &Instance, player: Uuid, raw: &str, scope: &Component, to: &[Uuid]) -> bool {
+    let Some(shared) = inst.service::<SharedHub>() else {
+        return false;
+    };
+    let mut hub = shared.lock();
+    let Some(line) = hub.profile(player).map(|p| {
+        format_chat_line(p.active_rank(now_ms()), p.display_name(), Some(scope), raw, &hub.messages)
+    }) else {
+        return false;
+    };
+    hub.send_chat(player, raw, Channel::Global, to, Some(line));
+    true
+}
+
+/// Whether the player talks in the instance's own chat (not in party or friend chat).
+pub fn in_local_chat(inst: &Instance, player: Uuid) -> bool {
+    inst.service::<SharedHub>().is_none_or(|h| {
+        h.lock()
+            .channels
+            .get(&player)
+            .is_none_or(|c| *c == Channel::Global)
+    })
 }
 
 pub fn title(inst: &mut Instance, player: Uuid, title: &Component, subtitle: &Component, times: (i32, i32, i32)) {
