@@ -1,10 +1,10 @@
-//! Items of 1.21.11 (the server's version) and their protocol ids in each client version.
+//! Items of 26.4.1 (the server's version) and their protocol ids in each client version.
 
 use crate::{DataError, VersionData, read_json};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Item id in the server's (1.21.11) item registry.
+/// Item id in the server's (26.4.1) item registry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ItemId(pub u16);
 
@@ -60,8 +60,8 @@ pub struct ItemTable {
 
 impl ItemTable {
     pub fn load(data_dir: &Path) -> Result<Self, DataError> {
-        let ex = read_json(&data_dir.join("vanilla-1.21.11/extracted/items.json"))?;
-        let report = read_json(&data_dir.join("vanilla-1.21.11/reports/items.json"))?;
+        let ex = read_json(&crate::reference_dir(data_dir).join("extracted/items.json"))?;
+        let report = read_json(&crate::reference_report(data_dir, "items.json"))?;
         let map = ex["items"]
             .as_object()
             .ok_or_else(|| DataError("extracted items: no items".into()))?;
@@ -151,7 +151,7 @@ impl ItemTable {
         protocol: i32,
     ) -> Result<(Vec<i32>, Vec<bool>), DataError> {
         let ids = v.static_ids.get("minecraft:item");
-        if protocol >= 774 {
+        if protocol >= crate::REFERENCE_PROTOCOL {
             let mapped = self
                 .items
                 .iter()

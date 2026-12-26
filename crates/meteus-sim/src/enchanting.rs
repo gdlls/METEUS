@@ -91,7 +91,7 @@ impl Enchanting {
                 _ => HashSet::new(),
             }
         };
-        let base = data_dir.join("vanilla-1.21.11/data/minecraft");
+        let base = mc_data::reference_dir(data_dir).join("data/minecraft");
         let tag_dir = base.join("tags/enchantment");
         let mut curses = Vec::new();
         enchantment_tag(&tag_dir, "#minecraft:curse", &mut curses, 0);
@@ -142,7 +142,7 @@ impl Enchanting {
         enchantment_tag(&tag_dir, "#minecraft:in_enchanting_table", &mut table, 0);
         e.table = table.iter().filter_map(|k| e.by_key.get(k).copied()).collect();
         let report: Value = serde_json::from_str(
-            &std::fs::read_to_string(data_dir.join("vanilla-1.21.11/reports/items.json"))
+            &std::fs::read_to_string(mc_data::reference_report(data_dir, "items.json"))
                 .map_err(|x| x.to_string())?,
         )
         .map_err(|x| x.to_string())?;

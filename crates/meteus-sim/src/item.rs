@@ -1248,7 +1248,7 @@ mod tests {
         let arrow = ItemStack::new(table.get("arrow").unwrap(), 1);
         let intangible = arrow.clone().with(Comp::IntangibleProjectile);
         let golden: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(data.join("vanilla-1.21.11/extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
         )
         .unwrap();
         let hex = golden["vectors"]
@@ -1707,7 +1707,7 @@ mod golden {
         let rocket = table.get("firework_rocket").unwrap();
         assert_eq!(table.info(rocket).fireworks_flight_duration, Some(1));
         let json: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(data.join("vanilla-1.21.11/extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
         )
         .unwrap();
         for vector in json["vectors"].as_array().unwrap() {
@@ -1766,7 +1766,7 @@ mod golden {
     #[test]
     fn hash_vectors_match_vanilla() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/vanilla-1.21.11/extracted/hash_vectors.json");
+            .join("../../data/vanilla-26.4.1/extracted/hash_vectors.json");
         let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let mut bad = Vec::new();
         let vectors = json["vectors"].as_array().unwrap();

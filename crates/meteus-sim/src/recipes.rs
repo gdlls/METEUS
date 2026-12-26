@@ -92,7 +92,7 @@ fn trim(grid: &[ItemStack], w: usize) -> (usize, usize, usize, usize) {
 
 /// Item tags (`minecraft:item`) as server item ids.
 pub fn item_tags(data_dir: &Path, items: &ItemTable) -> Result<HashMap<String, Vec<ItemId>>, String> {
-    let v = VersionData::load(data_dir, 774).map_err(|e| e.to_string())?;
+    let v = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| e.to_string())?;
     let names: HashMap<i32, String> = v
         .static_ids
         .get("minecraft:item")
@@ -144,7 +144,7 @@ impl Recipes {
                 v["count"].as_i64().unwrap_or(1) as i32,
             ))
         };
-        let dir = data_dir.join("vanilla-1.21.11/data/minecraft/recipe");
+        let dir = mc_data::reference_dir(data_dir).join("data/minecraft/recipe");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .map_err(|e| format!("{}: {e}", dir.display()))?
             .flatten()

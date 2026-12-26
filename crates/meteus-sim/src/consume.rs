@@ -113,7 +113,7 @@ pub struct UseTable {
 
 impl UseTable {
     pub fn load(data_dir: &Path, items: &ItemTable, effects: &EffectTable) -> Result<Self, String> {
-        let p = data_dir.join("vanilla-1.21.11/reports/items.json");
+        let p = mc_data::reference_report(data_dir, "items.json");
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;

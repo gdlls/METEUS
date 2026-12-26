@@ -63,10 +63,10 @@ pub fn enchantment_level(s: &ItemStack, key: &str) -> i32 {
 
 impl MiningData {
     pub fn load(data_dir: &Path, items: &ItemTable, blocks: &BlockTable) -> Result<Self, String> {
-        let text = std::fs::read_to_string(data_dir.join("vanilla-1.21.11/reports/items.json"))
+        let text = std::fs::read_to_string(mc_data::reference_report(data_dir, "items.json"))
             .map_err(|e| e.to_string())?;
         let report: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        let v = VersionData::load(data_dir, 774).map_err(|e| e.to_string())?;
+        let v = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| e.to_string())?;
         // Block registry id -> block index, by name.
         let mut by_name: HashMap<&str, u16> = HashMap::new();
         for (i, b) in blocks.blocks.iter().enumerate() {

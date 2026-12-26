@@ -8,7 +8,7 @@ pub struct Daylight {
 
 impl Daylight {
     pub fn load(data_dir: &Path) -> Result<Self, String> {
-        let path = data_dir.join("vanilla-1.21.11/data/minecraft/timeline/day.json");
+        let path = mc_data::reference_dir(data_dir).join("data/minecraft/timeline/day.json");
         let data: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?,
         )
@@ -77,7 +77,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let daylight = Daylight::load(&data).unwrap();
         let oracle: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(data.join("vanilla-1.21.11/extracted/daylight_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/daylight_vectors.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(daylight.period, oracle["period_ticks"].as_i64().unwrap());

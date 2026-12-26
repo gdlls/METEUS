@@ -19,7 +19,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let data = root.join("data");
     let t0 = Instant::now();
     let table = BlockTable::load(&data)?;
-    let vd = VersionData::load(&data, 774)?;
+    let vd = VersionData::load(&data, mc_data::REFERENCE_PROTOCOL)?;
     let biomes = vd.synced("minecraft:worldgen/biome").context("biomes")?.clone();
     let biome_of = |n: &str| biomes.index_of(n).map(|i| i as u16);
     let plains = biome_of("minecraft:plains").unwrap_or(0);
@@ -88,7 +88,7 @@ pub fn bake_pvp(root: &Path, args: &[String]) -> Result<()> {
     };
     let data = root.join("data");
     let table = BlockTable::load(&data)?;
-    let vd = VersionData::load(&data, 774)?;
+    let vd = VersionData::load(&data, mc_data::REFERENCE_PROTOCOL)?;
     let biomes = vd.synced("minecraft:worldgen/biome").context("biomes")?;
     let names: Vec<_> = biomes.entries.iter().map(|(name, _)| name.clone()).collect();
     let biome_of = |name: &str| biomes.index_of(name).map(|i| i as u16);

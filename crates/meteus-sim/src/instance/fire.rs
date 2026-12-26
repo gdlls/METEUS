@@ -14,7 +14,7 @@ use vanilla_combat::DamageSource;
 
 /// `FireBlock.igniteOdds` / `burnOdds` by block id (extracted `block_loot.json`).
 pub fn load_flammable(data_dir: &Path) -> Result<HashMap<String, (i32, i32)>, String> {
-    let p = data_dir.join("vanilla-1.21.11/extracted/block_loot.json");
+    let p = mc_data::reference_dir(data_dir).join("extracted/block_loot.json");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     Ok(v["flammable"]

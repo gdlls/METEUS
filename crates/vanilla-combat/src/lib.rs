@@ -131,7 +131,7 @@ pub struct ItemModifier {
     pub slots: SlotGroup,
 }
 
-/// All vanilla combat data of 1.21.11.
+/// All vanilla combat data of the reference version.
 pub struct CombatData {
     pub attrs: attributes::AttributeTable,
     pub player_base: Vec<f64>,
@@ -148,7 +148,7 @@ pub struct CombatData {
 
 impl CombatData {
     pub fn load(data_dir: &Path, items: &ItemTable) -> Result<Self, CombatError> {
-        let base = data_dir.join("vanilla-1.21.11");
+        let base = mc_data::reference_dir(data_dir);
         let attrs = attributes::AttributeTable::load(&read(&base.join("extracted/attributes.json"))?)?;
         let entities = read(&base.join("extracted/entities.json"))?;
         let mut player_base: Vec<f64> = attrs.defs.iter().map(|d| d.default).collect();
@@ -166,7 +166,7 @@ impl CombatData {
             .filter(|(_, e)| e.get("attributes").is_some())
             .map(|(n, _)| n.clone())
             .collect();
-        let report = read(&base.join("reports/items.json"))?;
+        let report = read(&mc_data::reference_report(data_dir, "items.json"))?;
         let mut item_modifiers = HashMap::new();
         let mut weapons = HashMap::new();
         for (name, item) in report.as_object().into_iter().flatten() {
@@ -199,7 +199,7 @@ impl CombatData {
                 item_modifiers.insert(id.0, mods);
             }
         }
-        let v = VersionData::load(data_dir, 774).map_err(|e| CombatError(e.to_string()))?;
+        let v = VersionData::load(data_dir, mc_data::REFERENCE_PROTOCOL).map_err(|e| CombatError(e.to_string()))?;
         let damage = damage::DamageTable::load(&v)?;
         let names = |reg: &str| -> HashMap<i32, String> {
             v.static_ids

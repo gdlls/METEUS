@@ -1142,7 +1142,7 @@ mod tests {
     #[test]
     fn gliding_matches_actual_living_entity_movement() {
         let golden: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../data/vanilla-1.21.11/extracted/mth_vectors.json"
+            "../../../data/vanilla-26.4.1/extracted/mth_vectors.json"
         ))
         .unwrap();
         for sample in golden["gliding"].as_array().unwrap() {
