@@ -11,6 +11,9 @@ use mc_types::ChunkPos;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Vanilla `ChunkPos.MAX_COORDINATE_VALUE`.
+const MAX_CHUNK: i32 = 1_875_066;
+
 pub type LightArray = Arc<[u8; 2048]>;
 
 #[derive(Clone, Debug)]
@@ -147,6 +150,12 @@ impl Template {
         let mut unknown = 0usize;
         let mut state_cache: HashMap<String, u16> = HashMap::new();
         for rc in raw {
+            if !(-MAX_CHUNK..=MAX_CHUNK).contains(&rc.x) || !(-MAX_CHUNK..=MAX_CHUNK).contains(&rc.z) {
+                return Err(WorldError::Format(format!(
+                    "chunk {} {} is outside the world",
+                    rc.x, rc.z
+                )));
+            }
             let mut sections: Vec<Arc<Section>> = Vec::with_capacity(dim.sections);
             let mut sky: Vec<Option<LightArray>> = vec![None; dim.sections + 2];
             let mut block: Vec<Option<LightArray>> = vec![None; dim.sections + 2];
@@ -391,16 +400,14 @@ impl World {
         }
         let pos = ChunkPos::new(x >> 4, z >> 4);
         let idx = (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize;
-        match self.chunks.get(&pos) {
-            Some(chunk) => {
-                if chunk.sections[si as usize].blocks.get(idx) == s.0 {
-                    return false;
-                }
-            }
-            // A missing chunk is implicitly all air (state 0): writing air is a no-op
-            // and must not materialise an empty chunk in `chunks`/`edited_chunks`/slime.
-            None if s.0 == 0 => return false,
-            None => {}
+        // A missing chunk is implicitly all air (state 0): writing air is a no-op
+        // and must not materialise an empty chunk in `chunks`/`edited_chunks`/slime.
+        let old = self
+            .chunks
+            .get(&pos)
+            .map_or(0, |chunk| chunk.sections[si as usize].blocks.get(idx));
+        if old == s.0 {
+            return false;
         }
         let void_biome = self.void_biome;
         let dim = self.dim;
@@ -421,7 +428,7 @@ impl World {
         let c = Arc::make_mut(chunk);
         c.version = c.version.wrapping_add(1) | (self.version_counter << 32);
         let sec = Arc::make_mut(&mut c.sections[si as usize]);
-        let old = BlockState(sec.blocks.get(idx));
+        let old = BlockState(old);
         let was_air = table.info(old).is_air;
         match (randomly_ticks(table, old), randomly_ticks(table, s)) {
             (true, false) => {
@@ -611,9 +618,9 @@ impl Template {
             let (x, rest) = (i % w, i / w);
             let (z, y) = (rest % l, rest / l);
             world.set_block(
-                origin[0] + x as i32,
-                origin[1] + y as i32,
-                origin[2] + z as i32,
+                origin[0].wrapping_add(x as i32),
+                origin[1].wrapping_add(y as i32),
+                origin[2].wrapping_add(z as i32),
                 st,
                 table,
             );
@@ -642,7 +649,12 @@ impl Template {
                     d
                 }
             };
-            let (wx, wy, wz) = (origin[0] + x, origin[1] + y, origin[2] + z);
+            // Positions come from the file; a damaged one must not overflow.
+            let (wx, wy, wz) = (
+                origin[0].wrapping_add(x),
+                origin[1].wrapping_add(y),
+                origin[2].wrapping_add(z),
+            );
             data.insert("id", id.as_str());
             data.insert("x", wx);
             data.insert("y", wy);

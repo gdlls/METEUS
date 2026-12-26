@@ -23,6 +23,42 @@ pub fn ceil_log2(n: usize) -> u32 {
     }
 }
 
+/// `ceil(2^32 / (64 / bits))` per bit width: turns the division by "entries per long" into a
+/// multiplication, exact for every index below 2^16 (vanilla `SimpleBitStorage.MAGIC`).
+const RECIPROCAL: [u64; 33] = {
+    let mut t = [0u64; 33];
+    let mut bits = 1;
+    while bits <= 32 {
+        t[bits] = (1u64 << 32).div_ceil(64 / bits as u64);
+        bits += 1;
+    }
+    t
+};
+
+/// Long index and bit shift of entry `i`.
+#[inline(always)]
+fn locate(bits: u8, i: usize) -> (usize, usize) {
+    let long = ((i as u64 * RECIPROCAL[bits as usize]) >> 32) as usize;
+    (long, (i - long * (64 / bits as usize)) * bits as usize)
+}
+
+/// The packed palette index of entry `i`.
+#[inline(always)]
+pub(crate) fn packed_index(bits: u8, data: &[u64], i: usize) -> usize {
+    let (long, shift) = locate(bits, i);
+    ((data[long] >> shift) & ((1u64 << bits) - 1)) as usize
+}
+
+/// First position of `v` (compares 16 entries at a time, which vectorizes).
+fn find(palette: &[u16], v: u16) -> Option<usize> {
+    palette.chunks(16).enumerate().find_map(|(c, chunk)| {
+        chunk
+            .iter()
+            .fold(false, |hit, &p| hit | (p == v))
+            .then(|| c * 16 + chunk.iter().position(|&p| p == v).unwrap_or(0))
+    })
+}
+
 pub(crate) fn pack_into(values: &[u16], bits: u32) -> Vec<u64> {
     let per = (64 / bits) as usize;
     let mut data = vec![0u64; values.len().div_ceil(per)];
@@ -37,15 +73,16 @@ impl Container {
     pub fn from_values(values: &[u16], min_bits: u32) -> Self {
         let mut palette: Vec<u16> = Vec::new();
         let mut idx = Vec::with_capacity(values.len());
+        let mut last = (0u16, usize::MAX);
         for &v in values {
-            let i = match palette.iter().position(|&p| p == v) {
-                Some(i) => i,
-                None => {
+            if last.0 != v || last.1 == usize::MAX {
+                let i = find(&palette, v).unwrap_or_else(|| {
                     palette.push(v);
                     palette.len() - 1
-                }
-            };
-            idx.push(i as u16);
+                });
+                last = (v, i);
+            }
+            idx.push(last.1 as u16);
         }
         if palette.len() == 1 {
             return Container::Single(palette[0]);
@@ -80,12 +117,7 @@ impl Container {
     pub fn get(&self, i: usize) -> u16 {
         match self {
             Container::Single(v) => *v,
-            Container::Packed { palette, bits, data } => {
-                let bits = *bits as usize;
-                let per = 64 / bits;
-                let raw = (data[i / per] >> ((i % per) * bits)) & ((1u64 << bits) - 1);
-                palette[raw as usize]
-            }
+            Container::Packed { palette, bits, data } => palette[packed_index(*bits, data, i)],
         }
     }
 
@@ -99,7 +131,7 @@ impl Container {
             return;
         }
         if let Container::Packed { palette, bits, data } = self {
-            let pi = match palette.iter().position(|&p| p == v) {
+            let pi = match find(palette, v) {
                 Some(pi) => Some(pi),
                 None if palette.len() < (1usize << *bits) => {
                     palette.push(v);
@@ -108,11 +140,9 @@ impl Container {
                 None => None,
             };
             if let Some(pi) = pi {
-                let b = *bits as usize;
-                let per = 64 / b;
-                let shift = (i % per) * b;
-                let mask = ((1u64 << b) - 1) << shift;
-                data[i / per] = (data[i / per] & !mask) | ((pi as u64) << shift);
+                let (long, shift) = locate(*bits, i);
+                let mask = ((1u64 << *bits) - 1) << shift;
+                data[long] = (data[long] & !mask) | ((pi as u64) << shift);
                 return;
             }
         }
