@@ -69,8 +69,9 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     let mut b = Client::join(srv.addr, "StageA2", ProtocolVersion::V765)
         .await
         .unwrap();
-    let spawn_a = b.expect::<AddEntity>(T).await.unwrap();
-    assert_eq!(spawn_a.id, a.entity_id);
+    // The lobby's NPCs are entities, too, and arrive with the join; players are added by the
+    // tracker of a later tick.
+    while b.expect::<AddEntity>(T).await.unwrap().id != a.entity_id {}
     a.collect(Duration::from_millis(250)).await.unwrap();
 
     let p = a.position;
@@ -82,8 +83,7 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     }))
     .await
     .unwrap();
-    let mv = b.expect::<MoveEntityPos>(T).await.unwrap();
-    assert_eq!(mv.0.id, a.entity_id);
+    while b.expect::<MoveEntityPos>(T).await.unwrap().0.id != a.entity_id {}
 
     // Move through PvP hub, UHC, POT, and back to lobby-1.
     for (cmd, expected_dim) in [

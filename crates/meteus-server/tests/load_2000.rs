@@ -24,7 +24,30 @@ fn data_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
 }
 
+/// Samples `(working_set_bytes, total_cpu_seconds)` of the current OS process.
+#[cfg(target_os = "linux")]
+fn sample_process_metrics() -> (u64, f64) {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let rss_kib: u64 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:")?.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0);
+    // Fields 14 and 15 (utime, stime) in 1/100 s, counted after the parenthesised name.
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
+    let ticks: f64 = stat
+        .rsplit(')')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .skip(11)
+        .take(2)
+        .filter_map(|f| f.parse::<f64>().ok())
+        .sum();
+    (rss_kib * 1024, ticks / 100.0)
+}
+
 /// Samples `(working_set_bytes, total_cpu_seconds)` of the current OS process via PowerShell.
+#[cfg(not(target_os = "linux"))]
 fn sample_process_metrics() -> (u64, f64) {
     let pid = std::process::id();
     let out = std::process::Command::new("powershell")
@@ -172,7 +195,12 @@ async fn load_2000_realistic_mix() {
     }
     tokio::time::sleep(Duration::from_secs(3)).await;
 
+    // The process sample may take seconds (PowerShell starts), so the clock runs exactly from
+    // one tick snapshot to the other. It used to start after the sample, which counted the
+    // ticks of that time without its seconds: 21.6-23.8 "TPS" at a true 20.
     let before_online = srv.sim.online();
+    let (before_ws, before_cpu) = sample_process_metrics();
+    let t0 = Instant::now();
     let before_stats: HashMap<u64, InstanceStatsSnapshot> = srv
         .sim
         .scheduler()
@@ -180,15 +208,13 @@ async fn load_2000_realistic_mix() {
         .into_iter()
         .map(|s| (s.id.0, s))
         .collect();
-    let (before_ws, before_cpu) = sample_process_metrics();
-    let t0 = Instant::now();
 
     // 15-second steady-state measurement window.
     tokio::time::sleep(Duration::from_secs(15)).await;
 
+    let after_stats = srv.sim.scheduler().stats_snapshot();
     let elapsed = t0.elapsed().as_secs_f64();
     let after_online = srv.sim.online();
-    let after_stats = srv.sim.scheduler().stats_snapshot();
     let (after_ws, after_cpu) = sample_process_metrics();
 
     stop.store(true, Ordering::Relaxed);

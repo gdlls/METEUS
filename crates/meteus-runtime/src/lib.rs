@@ -446,6 +446,56 @@ mod tests {
         sched.shutdown();
     }
 
+    /// Ticks, some of which take long; drains whenever it is notified.
+    struct Stalling {
+        ticks: Arc<AtomicUsize>,
+        stall: fn(usize) -> Duration,
+    }
+    impl Runnable for Stalling {
+        fn tick(&mut self) {
+            let n = self.ticks.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep((self.stall)(n));
+        }
+        fn drain(&mut self) {}
+    }
+
+    /// Packets (notifications) never add ticks, a short stall is caught up exactly, and a long
+    /// one is skipped: ticks never run ahead of 20 per second of real time.
+    #[test]
+    fn ticks_never_run_ahead_of_real_time() {
+        let sched = Scheduler::start(3, |_| {});
+        let run = |stall: fn(usize) -> Duration| {
+            let ticks = Arc::new(AtomicUsize::new(0));
+            let runnable = Stalling {
+                ticks: ticks.clone(),
+                stall,
+            };
+            // Taken first, so host noise can only make the bound looser.
+            let start = Instant::now();
+            (sched.spawn(Box::new(runnable)), ticks, start)
+        };
+        let flooded = run(|_| Duration::ZERO);
+        let caught_up = run(|n| Duration::from_millis(if n == 5 { 700 } else { 0 }));
+        let skipped = run(|n| Duration::from_millis(if n == 5 { 2300 } else { 0 }));
+        let due = |start: Instant| (start.elapsed().as_millis() / 50) as usize + 1;
+        while flooded.2.elapsed() < Duration::from_millis(3500) {
+            for (handle, ticks, start) in [&flooded, &caught_up, &skipped] {
+                handle.notify();
+                let n = ticks.load(Ordering::SeqCst);
+                assert!(n <= due(*start), "{n} ticks, {} due", due(*start));
+            }
+            std::thread::sleep(Duration::from_micros(300));
+        }
+        let missing = |(_, ticks, start): &(InstanceHandle, Arc<AtomicUsize>, Instant)| {
+            due(*start) - ticks.load(Ordering::SeqCst)
+        };
+        assert!(missing(&flooded) <= 4, "{}", missing(&flooded));
+        assert!(missing(&caught_up) <= 4, "{}", missing(&caught_up));
+        // About 2.3 s of ticks were dropped, not replayed.
+        assert!(missing(&skipped) >= 40, "{}", missing(&skipped));
+        sched.shutdown();
+    }
+
     struct Sleeper;
     impl Runnable for Sleeper {
         fn tick(&mut self) {
