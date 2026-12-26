@@ -5,7 +5,7 @@
 //! so the PostgreSQL tables stay in the shape the Java schema defines.
 
 use crate::economy::CounterOp;
-use crate::{Value, Writer};
+use crate::{Db, DbError, Value, Write, Writer};
 use uuid::Uuid;
 
 /// Adds progress capped at the goal (`QuestRepository.add` / `flush`).
@@ -54,7 +54,84 @@ ON CONFLICT (uuid, mode, stat) DO UPDATE SET value = EXCLUDED.value";
 /// Adds BedWars experience from quest rewards (`BedWars.getLevelSupport().addXp(OTHER)`).
 pub const BW_LEVEL_ADD_XP_SQL: &str = "\
 INSERT INTO bw_level (uuid, xp) VALUES ($1, $2::int) \
-ON CONFLICT (uuid) DO UPDATE SET xp = bw_level.xp + EXCLUDED.xp";
+ON CONFLICT (uuid) DO UPDATE SET xp = LEAST(bw_level.xp::bigint + EXCLUDED.xp, 2147483647)::int";
+
+/// A player's quest rows of the given periods.
+pub const LOAD_QUESTS_SQL: &str = "\
+SELECT quest, period, progress, completed_at IS NOT NULL FROM quest_progress \
+WHERE uuid = $1 AND period = ANY($2)";
+
+pub const LOAD_RATINGS_SQL: &str = "SELECT uuid, mode, elo, games FROM rating";
+pub const LOAD_COUNTERS_SQL: &str = "SELECT uuid, mode, stat, value FROM stat_counter";
+pub const LOAD_PARKOUR_SQL: &str = "SELECT uuid, course, millis FROM parkour_best";
+pub const LOAD_BW_XP_SQL: &str = "SELECT uuid, xp FROM bw_level WHERE xp > 0";
+/// Names of everyone who can appear on a leaderboard.
+pub const LOAD_BOARD_NAMES_SQL: &str = "\
+SELECT p.uuid, p.name FROM players p \
+WHERE EXISTS (SELECT 1 FROM rating r WHERE r.uuid = p.uuid) \
+   OR EXISTS (SELECT 1 FROM stat_counter s WHERE s.uuid = p.uuid) \
+   OR EXISTS (SELECT 1 FROM parkour_best b WHERE b.uuid = p.uuid)";
+
+/// One `quest_progress` row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestRow {
+    pub quest: String,
+    pub period: String,
+    pub progress: i32,
+    pub completed: bool,
+}
+
+/// Everything the leaderboards show, read once at startup; afterwards the hub's memory follows
+/// the same changes it queues for the database.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BoardData {
+    pub names: Vec<(Uuid, String)>,
+    /// `(uuid, mode, elo, games)`
+    pub ratings: Vec<(Uuid, String, i32, i32)>,
+    /// `(uuid, mode, stat, value)`
+    pub counters: Vec<(Uuid, String, String, i64)>,
+    /// `(uuid, course, millis)`
+    pub parkour: Vec<(Uuid, String, i32)>,
+    /// `(uuid, xp)`
+    pub bedwars_xp: Vec<(Uuid, i32)>,
+}
+
+pub async fn load_quests(db: &Db, uuid: Uuid, periods: &[String]) -> Result<Vec<QuestRow>, DbError> {
+    let rows = db.client().query(LOAD_QUESTS_SQL, &[&uuid, &periods]).await?;
+    Ok(rows
+        .iter()
+        .map(|r| QuestRow {
+            quest: r.get(0),
+            period: r.get(1),
+            progress: r.get(2),
+            completed: r.get(3),
+        })
+        .collect())
+}
+
+pub async fn load_boards(db: &Db) -> Result<BoardData, DbError> {
+    let c = db.client();
+    let (names, ratings, counters, parkour, bedwars_xp) = tokio::try_join!(
+        c.query(LOAD_BOARD_NAMES_SQL, &[]),
+        c.query(LOAD_RATINGS_SQL, &[]),
+        c.query(LOAD_COUNTERS_SQL, &[]),
+        c.query(LOAD_PARKOUR_SQL, &[]),
+        c.query(LOAD_BW_XP_SQL, &[]),
+    )?;
+    Ok(BoardData {
+        names: names.iter().map(|r| (r.get(0), r.get(1))).collect(),
+        ratings: ratings
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
+            .collect(),
+        counters: counters
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2), r.get(3)))
+            .collect(),
+        parkour: parkour.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect(),
+        bedwars_xp: bedwars_xp.iter().map(|r| (r.get(0), r.get(1))).collect(),
+    })
+}
 
 /// Queues a capped quest progress increase.
 pub fn write_quest_progress(writer: &Writer, uuid: Uuid, quest: &str, period: &str, delta: i32, goal: i32) {
@@ -108,15 +185,19 @@ pub fn write_parkour_best(writer: &Writer, uuid: Uuid, course: &str, millis: i32
     );
 }
 
-/// Queues a stat counter operation (parkour endless bests and match counters).
+/// Queues a stat counter operation outside a match (parkour endless bests).
 pub fn write_stat_counter(writer: &Writer, uuid: Uuid, mode: &str, stat: &str, op: CounterOp, value: i64) {
+    writer.write_atomic(vec![stat_counter_write(uuid, mode, stat, op, value)]);
+}
+
+pub(crate) fn stat_counter_write(uuid: Uuid, mode: &str, stat: &str, op: CounterOp, value: i64) -> Write {
     let sql = match op {
         CounterOp::Add => STAT_COUNTER_ADD_SQL,
         CounterOp::Max => STAT_COUNTER_MAX_SQL,
         CounterOp::Min => STAT_COUNTER_MIN_SQL,
         CounterOp::Set => STAT_COUNTER_SET_SQL,
     };
-    writer.write(
+    Write::new(
         sql,
         vec![
             Value::Uuid(uuid),
@@ -124,7 +205,7 @@ pub fn write_stat_counter(writer: &Writer, uuid: Uuid, mode: &str, stat: &str, o
             Value::Text(stat.to_owned()),
             Value::BigInt(value),
         ],
-    );
+    )
 }
 
 /// Queues a BedWars experience reward.
@@ -141,16 +222,9 @@ pub fn write_bw_level_xp(writer: &Writer, uuid: Uuid, xp: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::sync::mpsc;
-
-    fn writer() -> (Writer, mpsc::UnboundedReceiver<crate::Write>) {
-        let (tx, rx) = mpsc::unbounded_channel();
-        (Writer { tx }, rx)
-    }
-
     #[test]
     fn writer_helpers_queue_the_java_contract_rows() {
-        let (w, mut rx) = writer();
+        let (w, mut rx) = crate::writer::Queued::writer();
         let u = Uuid::from_u128(42);
 
         write_quest_progress(&w, u, "bw_bed_removal", "W:2026-10-16", 1, 2);
