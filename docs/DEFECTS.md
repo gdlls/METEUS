@@ -132,6 +132,8 @@
 | D122 | P1 | Rust 가드 | 정상 이동이 되돌려지는 오탐과, 지연·검 휘두르기 등을 이용한 우회가 있다 | 지연·속도 변경·클라이언트 상태를 예측에 반영하지 않음 | 수정: `meteus-guard` 재작업과 독립 클라이언트 모형 재생 시험. 1.20.4에서 150시드 중 드물게 한 번(시드 14000, 14300) 되돌림이 남음 | replay 시험 | 해결(잔여 있음) |
 | D123 | P1 | Rust 스케줄러 | 한 인스턴스에 수백 명이 몰리면 입장 처리가 끝날 때까지 그 인스턴스의 틱과 다른 인스턴스가 멈추고, PvP 로비는 10초를 넘겨 감시 스레드가 버린다 | 큐가 빌 때까지 도는 drain, 입장마다 전원의 이름표를 전원에게 다시 보내는 n² 작업 | 수정: drain을 한 번에 20 ms로 제한(`meteus-runtime`), 이름표는 새 사람 것만 전송(`game-pvp/src/hud.rs`) | `a_flooded_instance_keeps_ticking_…`, `a_newcomer_gets_every_tag_…`, load_2000 | 해결 |
 | D124 | P1 | Rust 속도 | 이동 속도가 바뀌면 클라이언트의 달리기 가속이 사라진다 | `UpdateAttributes`가 달리기 수정자를 빼고 보냄 | 수정: 달리기 수정자를 포함하고 전환 직후 한 번 더 전송 | `a_speed_change_keeps_the_sprint_boost_of_the_client` | 해결 |
+| D125 | P1 | Rust 베드워즈 매칭 | 여러 명이 동시에 빠른 참가를 누르면 서로 다른 빈 아레나로 흩어져 경기가 시작되지 않는다 | 아레나 인원이 도착한 뒤에야 집계되어 모두 빈 아레나로 봄 | 수정: 이동 중인 플레이어를 최대 5초 동안 인원에 포함(`game-bedwars/src/lobby.rs`) | `players_on_their_way_count_until_they_go_elsewhere` | 해결 |
+| D126 | P1 | Rust 운영(Windows) | 콘솔 창을 닫거나 PC를 끄면 진행 중인 경기를 기다리다가 Windows가 먼저 프로세스를 끝낸다 | `watch!` 매크로가 정의 시점의 핸들러만 써서 창 닫기용 즉시 정지 핸들러가 쓰이지 않음 | 수정: 핸들러를 인자로 전달(`meteus-server/src/ops.rs`) | Windows용 빌드 경고 0 | 해결(실기기 미시험) |
 
 ## 새 코드 점검 목록 (전수 확인 완료)
 

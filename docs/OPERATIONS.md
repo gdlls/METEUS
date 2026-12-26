@@ -47,6 +47,9 @@ cargo xtask check
 - `--metrics-interval SECS`: 지표 로그 간격(기본 60, 0이면 끔).
 - `--no-console`: 표준 입력을 읽지 않는다. 대화형 셸에서 `meteus &`처럼 백그라운드로 띄울 때 필요하다(터미널을 읽으려는 백그라운드 프로세스는 셸이 멈춘다). 입력이 닫혀 있거나(`< /dev/null`, 서비스) 파이프이면 지정하지 않아도 된다.
 
+혼자 기능을 시험할 때는 `testbots`로 가만히 서 있는 플레이어를 넣는다(오프라인 모드 서버 전용). 창에 입력한 줄은 모든 봇이 명령으로 실행한다.
+`testbots [--addr 127.0.0.1:25565] [--count 1..50] ["server skywars" ...]` (빌드: `cargo build --release -p meteus-testkit --bin testbots`)
+
 예시:
 ```powershell
 # 정식 운영 기동 (온라인 인증 + 전체 역할 + 안티치트 차단 활성)

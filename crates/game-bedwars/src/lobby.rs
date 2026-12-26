@@ -20,6 +20,7 @@ use meteus_sim::item::{Comp, ItemStack};
 use platform_ui::npc::SkinTexture;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const QUICK_SLOT: usize = 4;
@@ -47,10 +48,47 @@ impl ArenaStatus {
 /// Instance name to the arena running in it.
 static DIRECTORY: Mutex<BTreeMap<String, ArenaStatus>> = Mutex::new(BTreeMap::new());
 
+/// Players on their way to an arena, which does not count them yet. Without these, players who
+/// press quick join within the same moment all see empty arenas and end up in different ones.
+static INCOMING: Mutex<BTreeMap<String, Vec<(Uuid, Instant)>>> = Mutex::new(BTreeMap::new());
+/// A player who has not arrived by then went somewhere else or left.
+const TRAVEL_TIME: Duration = Duration::from_secs(5);
+
+/// Adds the players on their way to the ones an arena reported.
+fn with_incoming(name: &str, mut status: ArenaStatus) -> ArenaStatus {
+    let mut incoming = INCOMING.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(list) = incoming.get_mut(name) {
+        list.retain(|(_, since)| since.elapsed() < TRAVEL_TIME);
+        status.players += list.len();
+        if list.is_empty() {
+            incoming.remove(name);
+        }
+    }
+    status
+}
+
+fn expect_players(name: &str, who: &[Uuid]) {
+    let mut incoming = INCOMING.lock().unwrap_or_else(PoisonError::into_inner);
+    for list in incoming.values_mut() {
+        list.retain(|(u, _)| !who.contains(u));
+    }
+    let now = Instant::now();
+    incoming
+        .entry(name.to_owned())
+        .or_default()
+        .extend(who.iter().map(|&u| (u, now)));
+}
+
 /// Publishes an arena instance's current state for the lobby.
 pub(crate) fn publish(inst: &Instance) {
     if !inst.name().starts_with("bw-") {
         return;
+    }
+    if let Some(g) = inst.resource::<BedWarsGame>() {
+        let mut incoming = INCOMING.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(list) = incoming.get_mut(inst.name()) {
+            list.retain(|(u, _)| !g.everyone.contains(u));
+        }
     }
     let Some(status) = inst.resource::<BedWarsGame>().map(|g| ArenaStatus {
         arena_id: g.arena.id.clone(),
@@ -74,7 +112,7 @@ pub(crate) fn arenas(group: ArenaGroup) -> Vec<(String, ArenaStatus)> {
     let mut out: Vec<_> = dir
         .iter()
         .filter(|(_, s)| s.group == group)
-        .map(|(n, s)| (n.clone(), s.clone()))
+        .map(|(n, s)| (n.clone(), with_incoming(n, s.clone())))
         .collect();
     out.sort_by(|a, b| a.1.display_name.cmp(&b.1.display_name).then(a.0.cmp(&b.0)));
     out
@@ -426,7 +464,7 @@ pub(crate) fn join_group(inst: &mut Instance, player: Uuid, group: ArenaGroup) {
 pub(crate) fn join_arena(inst: &mut Instance, player: Uuid, name: &str) {
     let status = {
         let dir = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
-        dir.get(name).cloned()
+        dir.get(name).cloned().map(|s| with_incoming(name, s))
     };
     let Some(status) = status else {
         deny(inst, player, lang().get("cmd-join-arenas-full", &[]));
@@ -462,6 +500,7 @@ pub(crate) fn join_arena(inst: &mut Instance, player: Uuid, name: &str) {
 
 fn send(inst: &mut Instance, who: &[Uuid], target: &str) {
     sounds::play_all(inst, who, "join-allowed");
+    expect_players(target, who);
     for &u in who {
         inst.transfer(u, target);
     }
@@ -495,6 +534,30 @@ pub(crate) fn cmd_join(inst: &mut Instance, player: Uuid, args: &Parsed<CommandF
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn players_on_their_way_count_until_they_go_elsewhere() {
+        let (a, b) = (Uuid::from_u128(71), Uuid::from_u128(72));
+        let waiting = || status(BwMatchState::Waiting, 0);
+        expect_players("test-arena-1", &[a, b]);
+        let list = vec![
+            (
+                "test-arena-0".to_owned(),
+                with_incoming("test-arena-0", waiting()),
+            ),
+            (
+                "test-arena-1".to_owned(),
+                with_incoming("test-arena-1", waiting()),
+            ),
+        ];
+        // Whatever the seed, the next one follows them.
+        for seed in 0..4 {
+            assert_eq!(quick_pick(&list, 1, seed).as_deref(), Some("test-arena-1"));
+        }
+        expect_players("test-arena-2", &[b]);
+        assert_eq!(with_incoming("test-arena-1", waiting()).players, 1);
+        assert_eq!(with_incoming("test-arena-2", waiting()).players, 1);
+    }
 
     fn status(state: BwMatchState, players: usize) -> ArenaStatus {
         ArenaStatus {

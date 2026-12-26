@@ -451,10 +451,10 @@ fn spawn_signals(control: Arc<ServerControl>) {
         }
     };
     macro_rules! watch {
-        ($name:literal, $signal:expr) => {
+        ($name:literal, $signal:expr, $on_signal:expr) => {
             match $signal {
                 Ok(mut s) => {
-                    let on_signal = on_signal.clone();
+                    let on_signal = $on_signal.clone();
                     tokio::spawn(async move {
                         while s.recv().await.is_some() {
                             on_signal($name);
@@ -468,21 +468,21 @@ fn spawn_signals(control: Arc<ServerControl>) {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
-        watch!("SIGINT", signal(SignalKind::interrupt()));
-        watch!("SIGTERM", signal(SignalKind::terminate()));
+        watch!("SIGINT", signal(SignalKind::interrupt()), on_signal);
+        watch!("SIGTERM", signal(SignalKind::terminate()), on_signal);
     }
     #[cfg(windows)]
     {
         use tokio::signal::windows;
-        watch!("Ctrl+C", windows::ctrl_c());
-        watch!("Ctrl+Break", windows::ctrl_break());
+        watch!("Ctrl+C", windows::ctrl_c(), on_signal);
+        watch!("Ctrl+Break", windows::ctrl_break(), on_signal);
         // Windows ends the process a few seconds after these: no time for matches.
-        let on_signal = move |name: &str| {
+        let on_close = move |name: &str| {
             tracing::info!("{name}; stopping without waiting for matches");
             closing.request_stop(StopRequest::Now);
         };
-        watch!("console closed", windows::ctrl_close());
-        watch!("system shutdown", windows::ctrl_shutdown());
+        watch!("console closed", windows::ctrl_close(), on_close);
+        watch!("system shutdown", windows::ctrl_shutdown(), on_close);
     }
 }
 
