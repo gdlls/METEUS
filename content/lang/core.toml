@@ -87,6 +87,7 @@
 "cosmetic.menu.state.owned" = "<yellow>클릭하여 장착"
 "cosmetic.menu.state.buy" = "<yellow>클릭하여 구매하고 장착"
 "cosmetic.menu.state.locked" = "<red>랭크가 부족합니다"
+"cosmetic.menu.state.locked-level" = "<red>레벨이 부족합니다"
 "cosmetic.equipped" = "<ok><name> 치장품을 장착했습니다."
 "cosmetic.unequipped" = "<info><name> 장착을 해제했습니다."
 "cosmetic.bought" = "<ok><name> 치장품을 <price> 코인에 구매하고 장착했습니다!"
@@ -167,6 +168,12 @@
 "cosmetic.taunt-cooldown" = "<error>도발은 <seconds>초 뒤에 다시 쓸 수 있습니다."
 "cosmetic.menu.level" = "<gray>필요 레벨: <aqua>스카이워즈 <level>"
 "cosmetic.need-level" = "<error>스카이워즈 레벨 <level> 이상이 되어야 쓸 수 있습니다."
+
+# /setrank
+"rank.command.denied" = "<error>랭크를 변경할 권한이 없습니다. (소유자 전용)"
+"rank.command.usage" = "<error>사용법: /setrank \\<플레이어> \\<랭크> <muted>(<ranks>)"
+"rank.command.done" = "<ok><name>님의 랭크를 <rank> <ok>(으)로 변경했습니다."
+"rank.command.unchanged" = "<info><name>님은 이미 <rank> <info>랭크입니다."
 "endless.no-area" = "<error>여기에는 무한 파쿠르 구역이 없습니다."
 "endless.full" = "<error>무한 파쿠르 구역이 가득 찼습니다. 잠시 후 다시 시도하세요."
 "endless.no-room" = "<error>블록을 놓을 자리를 찾지 못했습니다. 다시 시도하세요."

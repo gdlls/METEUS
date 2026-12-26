@@ -217,6 +217,20 @@ impl CosmeticDef {
     }
 }
 
+/// SkyWarsReloaded's level from experience points (the 1.8 experience-level curve).
+pub fn sky_wars_level(xp: i64) -> i32 {
+    let root = |a: f64, b: f64, c: f64| (-b + (b * b - 4.0 * a * c).sqrt()) / (2.0 * a);
+    let xp = xp.max(0) as f64;
+    let level = if xp <= 352.0 {
+        root(1.0, 6.0, -xp)
+    } else if xp <= 1507.0 {
+        root(2.5, -40.5, 360.0 - xp)
+    } else {
+        root(4.5, -162.5, 2220.0 - xp)
+    };
+    level.floor() as i32
+}
+
 /// Loaded cosmetic catalog from `content/cosmetics.json`.
 #[derive(Clone, Debug)]
 pub struct CosmeticCatalog {
@@ -325,7 +339,8 @@ impl CosmeticCatalog {
             },
             now_ms,
         )?;
-        self.get(id)
+        // A stored row can name a cosmetic of another type; it must not act in this slot.
+        self.get(id).filter(|c| c.category == category)
     }
 }
 
@@ -537,7 +552,12 @@ impl CosmeticMenuPage {
                 ));
             }
             lore.push(Component::text(""));
-            lore.push(messages.get(&format!("cosmetic.menu.state.{state_key}"), &[]));
+            let state_line = if state == CosmeticSlotState::Locked && !level_ok {
+                "locked-level"
+            } else {
+                state_key
+            };
+            lore.push(messages.get(&format!("cosmetic.menu.state.{state_line}"), &[]));
 
             let icon_material = if state == CosmeticSlotState::Locked {
                 "GRAY_DYE".to_owned()
