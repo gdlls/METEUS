@@ -85,6 +85,8 @@ fn make_move<'a>(
         gliding: false,
         game_mode: 0,
         using_item: false,
+        sneaking_speed: 0.3,
+        nearby_mobs: 0,
         move_speed: 0.1,
         jump_boost_amp: None,
         speed_amp: None,
@@ -1069,4 +1071,85 @@ fn forward_and_jump_into_ladder_are_predicted() {
             "{label}: player never climbed the ladder (peak_y {peak_y})"
         );
     }
+}
+
+/// After a sprint hit the server stops counting the attacker as sprinting, while its client
+/// slows down for a moment and may sprint on without sending anything new.
+#[test]
+fn sprinting_on_after_a_sprint_hit_is_not_set_back() {
+    use mc_proto::packets::play::{PlayerAction, PlayerCommand};
+    let ctx = sim_ctx();
+    let tpl = ctx.maps.template("lobby2").unwrap();
+    let mut setup = Setup::dev();
+    setup.guard = setup_guard(GuardMode::Enforce);
+    let mut inst = Instance::new(ctx, "guard-sprint-hit", tpl, ([0.5, 65.0, 0.5], 0.0), &setup);
+    let stone = ctx.maps.blocks.state("minecraft:stone", &[]).unwrap();
+    for x in -8..=8 {
+        for z in -8..=24 {
+            inst.place(BlockPos::new(x, 63, z), stone);
+            for y in 64..70 {
+                inst.place(BlockPos::new(x, y, z), mc_data::blocks::BlockState::AIR);
+            }
+        }
+    }
+    let (attacker, attacker_eid, mut rx) = attach_live(&mut inst, "Sprinter");
+    let (target, target_eid, mut target_rx) = attach_live(&mut inst, "Victim");
+    inst.teleport(attacker, [0.5, 64.0, 0.5], None);
+    inst.teleport(target, [0.5, 64.0, 4.0], None);
+    let send = |inst: &mut Instance, player, body| inst.push_input(InMsg::Packet { player, body });
+    for p in [attacker, target] {
+        send(&mut inst, p, encode_pkt(&AcceptTeleportation { id: 2 }));
+        send(&mut inst, p, encode_pkt(&PlayerLoaded));
+    }
+    inst.drain();
+    for _ in 0..12 {
+        inst.tick();
+    }
+    send(
+        &mut inst,
+        attacker,
+        encode_pkt(&PlayerCommand {
+            entity_id: attacker_eid,
+            action: PlayerAction::StartSprinting,
+            data: 0,
+        }),
+    );
+    let mut pos = [0.5, 64.0, 0.5];
+    let mut vel = [0.0, -0.0784, 0.0];
+    let mut ground = true;
+    for tick in 0..70 {
+        if tick == 4 {
+            send(
+                &mut inst,
+                attacker,
+                encode_pkt(&InteractEntity {
+                    entity_id: target_eid,
+                    action: InteractAction::Attack,
+                    sneaking: false,
+                }),
+            );
+            vel[0] *= 0.6;
+            vel[2] *= 0.6;
+        }
+        ground = step_vanilla_walk(&mut vel, &mut pos, true, false, ground, false);
+        send(
+            &mut inst,
+            attacker,
+            encode_pkt(&MovePlayerPos(MovePlayer {
+                pos: Some(pos),
+                rot: None,
+                on_ground: ground,
+                horizontal_collision: false,
+            })),
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        inst.drain();
+        inst.tick();
+        while rx.try_recv().is_ok() {}
+        while target_rx.try_recv().is_ok() {}
+    }
+    let alerts = inst.drain_guard_alerts();
+    assert!(alerts.is_empty(), "{alerts:?}");
+    assert_eq!(inst.position(attacker), Some(pos));
+    assert!(inst.health(target).unwrap() < 20.0, "the hit landed");
 }
