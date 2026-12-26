@@ -287,6 +287,34 @@ impl Client {
     }
 }
 
+/// The first answer to a client of any protocol number, supported or not: the status JSON for
+/// [`Intent::Status`], the reason of a refused login for [`Intent::Login`].
+pub async fn first_answer(addr: SocketAddr, protocol: i32, intent: Intent) -> io::Result<String> {
+    let any = ProtocolVersion::LATEST;
+    let (r, w) = TcpStream::connect(addr).await?.into_split();
+    let (mut inbound, mut outbound) = (Inbound::new(r), Outbound::new(w));
+    let hello = Intention {
+        protocol,
+        host: "127.0.0.1".into(),
+        port: addr.port(),
+        intent,
+    };
+    outbound.queue(&hello, any)?;
+    if intent == Intent::Status {
+        outbound.queue(&mc_proto::packets::status::StatusRequest, any)?;
+    }
+    outbound.flush().await?;
+    let body = inbound.read_body().await?.ok_or_else(|| bad("closed"))?;
+    // Both answers are packet 0 with one string, in every version.
+    let mut r = mc_proto::buf::Reader::new(&body);
+    let read =
+        |r: &mut mc_proto::buf::Reader<'_>| Ok::<_, mc_proto::ProtoError>((r.varint()?, r.string(1 << 18)?));
+    match read(&mut r) {
+        Ok((0, text)) => Ok(text),
+        other => Err(bad(format!("{other:?}"))),
+    }
+}
+
 /// An empty signed tail for 1.20.3/4 `chat_command` (timestamp, salt, no signatures, no
 /// last-seen messages).
 fn legacy_tail(v: ProtocolVersion) -> Vec<u8> {

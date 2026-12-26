@@ -173,6 +173,32 @@ async fn all_protocols_matrix() {
     }
 }
 
+/// The server list shows every supported client its own version; others read which ones work.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_and_refusal_name_the_supported_versions() {
+    use mc_proto::packets::handshake::Intent;
+    use meteus_testkit::first_answer;
+    let addr = common::start(ServerConfig::dev(free_addr(), data_dir(), false)).await;
+    let status = async |protocol: i32| -> serde_json::Value {
+        let text = first_answer(addr, protocol, Intent::Status).await.unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+    for v in ProtocolVersion::ALL {
+        assert_eq!(status(v.number()).await["version"]["protocol"], v.number());
+    }
+    for protocol in [47, 764, 780, 1_073_742_100] {
+        let version = &status(protocol).await["version"];
+        assert_eq!(version["protocol"], 779, "{protocol}");
+        let name = version["name"].as_str().unwrap();
+        assert!(name.contains("1.20.4") && name.contains("26.4.1"), "{name}");
+        let reason = first_answer(addr, protocol, Intent::Login).await.unwrap();
+        assert!(
+            reason.contains("지원하지 않는 버전") && reason.contains("1.20.4 ~ 26.4.1"),
+            "{protocol}: {reason}"
+        );
+    }
+}
+
 #[test]
 fn protocol_fallbacks_and_ui_matrix() {
     let data = data_dir();
