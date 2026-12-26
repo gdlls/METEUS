@@ -67,6 +67,8 @@ pub struct Plot {
     pub floor_block: String,
     /// Entity ids of the mobs put here with spawn eggs.
     pub mobs: Vec<i32>,
+    /// Whether anybody built here: a plot nobody touched is not worth a visit.
+    pub touched: bool,
 }
 
 impl Plot {
@@ -87,6 +89,7 @@ impl Plot {
             biome: DEFAULT_BIOME.into(),
             floor_block: default_floor.to_owned(),
             mobs: Vec::new(),
+            touched: false,
         }
     }
 
@@ -189,5 +192,6 @@ impl Plot {
         self.time = PlotTime::World;
         self.weather = PlotWeather::Clear;
         self.mobs.clear();
+        self.touched = false;
     }
 }

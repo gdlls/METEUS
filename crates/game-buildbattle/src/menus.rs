@@ -391,6 +391,7 @@ pub(crate) fn floor_from_hand(inst: &mut Instance, player: Uuid) {
         let done =
             !block.is_empty() && !g.is_blacklisted_floor(block) && g.plots[plot].set_floor(inst, block);
         let key = if done {
+            g.plots[plot].touched = true;
             sound::success(inst, player);
             "options.floor.done"
         } else {
