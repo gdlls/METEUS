@@ -759,16 +759,15 @@ impl Instance {
                     .damage
                     .index("minecraft:mob_attack")
                     .unwrap_or(0);
-                self.hurt(
-                    ti,
-                    DamageSource {
-                        ty,
-                        causing: Some((did, "minecraft:ender_dragon".to_owned())),
-                        direct: Some((did, "minecraft:ender_dragon".to_owned())),
-                        position: Some(dpos),
-                    },
-                    5.0,
-                );
+                let src = DamageSource {
+                    ty,
+                    causing: Some((did, "minecraft:ender_dragon".to_owned())),
+                    direct: Some((did, "minecraft:ender_dragon".to_owned())),
+                    position: Some(dpos),
+                };
+                if self.hurt(ti, src.clone(), 5.0) {
+                    self.post_attack_player(tu, &src, None);
+                }
                 // If the hurt landed it marked `hurt_marked`, and `track` reports the final
                 // velocity (including the hurt knockback) once. Only report the wing push for
                 // hits that did not mark the victim.
@@ -806,16 +805,15 @@ impl Instance {
                     .damage
                     .index("minecraft:mob_attack")
                     .unwrap_or(0);
-                self.hurt(
-                    ti,
-                    DamageSource {
-                        ty,
-                        causing: Some((did, "minecraft:ender_dragon".to_owned())),
-                        direct: Some((did, "minecraft:ender_dragon".to_owned())),
-                        position: Some(dpos),
-                    },
-                    10.0,
-                );
+                let src = DamageSource {
+                    ty,
+                    causing: Some((did, "minecraft:ender_dragon".to_owned())),
+                    direct: Some((did, "minecraft:ender_dragon".to_owned())),
+                    position: Some(dpos),
+                };
+                if self.hurt(ti, src.clone(), 10.0) {
+                    self.post_attack_player(tu, &src, None);
+                }
             }
         }
     }
@@ -916,10 +914,27 @@ impl Instance {
         if amount < 0.01 {
             return false;
         }
+        // `EnderDragon.hurt` only really hurts for players and `#always_hurts_ender_dragons`
+        // (explosions), and reports a hit either way, also inside the invulnerability frames:
+        // an arrow that lands then is used up instead of bouncing off.
+        let by_player = src
+            .causing
+            .as_ref()
+            .is_some_and(|(_, ty)| ty == "minecraft:player");
+        if !by_player
+            && !self
+                .globals
+                .combat
+                .damage
+                .has_tag(src.ty, "minecraft:always_hurts_ender_dragons")
+        {
+            return true;
+        }
         let mut eff = amount;
-        if self.dragons[d].invuln_time > 10 {
+        let full = self.dragons[d].invuln_time <= 10;
+        if !full {
             if amount <= self.dragons[d].last_hurt {
-                return false;
+                return true;
             }
             eff = amount - self.dragons[d].last_hurt;
             self.dragons[d].last_hurt = amount;
@@ -935,6 +950,10 @@ impl Instance {
             self.set_phase(d, DragonPhase::Dying);
         }
 
+        if !full {
+            return true;
+        }
+        self.knockback_dragon(d, &src);
         let did = self.dragons[d].id;
         let damage_name = self.globals.combat.damage.types[src.ty].name.clone();
         for o in &self.players {
@@ -950,6 +969,41 @@ impl Instance {
             }
         }
         true
+    }
+
+    /// `LivingEntity.hurtServer`'s default `knockback(0.4, ...)` on the dragon itself. The parts
+    /// are not living entities, so sprinting, Knockback and Punch add nothing to it; the dragon
+    /// is never on the ground, so its vertical motion stays.
+    fn knockback_dragon(&mut self, d: usize, src: &DamageSource) {
+        if self
+            .globals
+            .combat
+            .damage
+            .has_tag(src.ty, "minecraft:no_knockback")
+        {
+            return;
+        }
+        let flight = src.direct.as_ref().and_then(|(id, _)| {
+            self.projectiles
+                .iter()
+                .find(|p| p.id == *id)
+                .and_then(super::projectiles::Projectile::hurt_direction)
+        });
+        let pos = self.dragons[d].pos;
+        let (mut x, mut z) = match (flight, src.position) {
+            (Some((vx, vz)), _) => (-vx, -vz),
+            (None, Some(from)) => (from[0] - pos[0], from[2] - pos[2]),
+            (None, None) => (0.0, 0.0),
+        };
+        while x * x + z * z < 1.0E-5 {
+            x = (self.rng.next_f32() as f64 - self.rng.next_f32() as f64) * 0.01;
+            z = (self.rng.next_f32() as f64 - self.rng.next_f32() as f64) * 0.01;
+        }
+        let len = (x * x + z * z).sqrt();
+        let dr = &mut self.dragons[d];
+        dr.vel[0] = dr.vel[0] / 2.0 - x / len * 0.4;
+        dr.vel[2] = dr.vel[2] / 2.0 - z / len * 0.4;
+        dr.tracker.needs_sync = true;
     }
 
     pub(super) fn track_dragons(&mut self) {

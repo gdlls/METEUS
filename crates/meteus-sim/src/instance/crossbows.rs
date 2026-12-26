@@ -110,7 +110,9 @@ impl Instance {
             if event.cancelled {
                 // The load was refused for this use; stop charging so the hook does not
                 // fire again on every following tick.
-                self.stop_using(i);
+                if let Some(i) = self.index(player) {
+                    self.stop_using(i);
+                }
                 continue;
             }
             let Some(i) = self.index(player) else { continue };

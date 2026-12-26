@@ -350,6 +350,7 @@ impl Instance {
         let mut shield_broke = false;
         if blocked >= b.threshold && self.players[t].game_mode != 1 {
             let mut amount = (b.base + b.factor * blocked).floor() as i32;
+            amount = amount.min(super::combat::MAX_DURABILITY_ROLLS);
             let slot = hand_slot(&self.players[t], u.hand);
             let s = &self.players[t].inventory.items[slot];
             let max = s.max_damage(&g.items);
@@ -410,9 +411,10 @@ impl Instance {
         if blocked <= 0.0 || is_projectile {
             return;
         }
-        // `blockedByItem`: the attacker is pushed back (away from defender).
+        // `blockedByItem`: the attacker is pushed back (away from defender) and told so.
         let (ax, az) = (pos[0] - self.players[a].pos[0], pos[2] - self.players[a].pos[2]);
         self.knockback(a, 0.5, ax, az);
+        self.players[a].living.hurt_marked = true;
         // An axe (weapon with disable time) puts the shield on cooldown.
         let weapon = self.players[a].inventory.selected_item().clone();
         if let Some((_, secs)) = g.combat.weapon(weapon.item.0)
@@ -491,9 +493,17 @@ impl Instance {
                 (true, true)
             }
         };
+        // `MobEffectInstance.onEffectStarted` runs for every application, also one that is only
+        // remembered under a stronger or longer effect: a golden apple always refills to its own
+        // absorption hearts.
+        let absorbs = def.name == "minecraft:absorption";
         if !changed {
+            if absorbs {
+                self.start_absorption(i, e.amplifier);
+            }
             return;
         }
+        let amplifier = e.amplifier;
         let cur = self.players[i]
             .living
             .effects
@@ -502,16 +512,25 @@ impl Instance {
             .cloned()
             .unwrap_or(e);
         self.apply_effect_attributes(i, &cur, true);
-        if def.name == "minecraft:absorption" {
-            let l = &mut self.players[i].living;
-            l.absorption = l.absorption.max(4.0 * (1 + cur.amplifier) as f32);
-            l.absorption_dirty = true;
+        if absorbs {
+            self.start_absorption(i, amplifier);
         }
         let p = &self.players[i];
         if let Some(pk) = self.effect_packet(p, &cur) {
             p.send(&pk);
         }
         self.players[i].data_dirty = true;
+    }
+
+    /// `AbsorptionMobEffect.onEffectStarted`.
+    fn start_absorption(&mut self, i: usize, amplifier: i32) {
+        let max = self.players[i]
+            .living
+            .attrs
+            .value(self.globals.attrs.max_absorption) as f32;
+        let l = &mut self.players[i].living;
+        l.absorption = l.absorption.max(4.0 * (1 + amplifier) as f32).min(max);
+        l.absorption_dirty = true;
     }
 
     pub(super) fn remove_effect_index(&mut self, i: usize, def: usize) {

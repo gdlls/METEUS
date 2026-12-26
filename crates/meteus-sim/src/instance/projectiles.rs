@@ -156,6 +156,24 @@ impl Projectile {
         }
     }
 
+    /// `Projectile.calculateHorizontalHurtKnockbackDirection`: along the flight. Thrown potions
+    /// and firework rockets override it with the way from them to the victim, which is what
+    /// `None` (the source position) gives.
+    pub(super) fn hurt_direction(&self) -> Option<(f64, f64)> {
+        (!matches!(self.kind, Kind::Potion(_) | Kind::Firework { .. })).then_some((self.vel[0], self.vel[2]))
+    }
+
+    /// `Projectile.updateRotation`: a fifth of the way towards the direction of `motion`
+    /// (backwards while a trident returns).
+    pub(super) fn lerp_rotation(&mut self, motion: [f64; 3]) {
+        let sign = if self.no_physics { -1.0 } else { 1.0 };
+        let horizontal = (motion[0] * motion[0] + motion[2] * motion[2]).sqrt();
+        let yaw = (sign * motion[0]).atan2(sign * motion[2]).to_degrees() as f32;
+        let pitch = motion[1].atan2(horizontal).to_degrees() as f32;
+        self.yaw = lerp_rotation(self.yaw, yaw);
+        self.pitch = lerp_rotation(self.pitch, pitch);
+    }
+
     pub fn is_fireball(&self) -> bool {
         matches!(self.kind, Kind::Fireball { .. })
     }
@@ -184,6 +202,24 @@ impl Projectile {
             self.owner = owner;
         }
     }
+}
+
+/// `Projectile.lerpRotation` (`Mth.lerp(0.2F, current, target)` the short way round).
+pub(super) fn lerp_rotation(current: f32, target: f32) -> f32 {
+    let mut from = current;
+    while target - from < -180.0 {
+        from -= 360.0;
+    }
+    while target - from >= 180.0 {
+        from += 360.0;
+    }
+    from + 0.2 * (target - from)
+}
+
+/// `ThrownTrident.onHitEntity`: `ProjectileDeflection.REVERSE` halves and turns the motion,
+/// then it is multiplied by (0.02, 0.2, 0.02).
+fn trident_rebound(v: [f64; 3]) -> [f64; 3] {
+    [v[0] * -0.5 * 0.02, v[1] * -0.5 * 0.2, v[2] * -0.5 * 0.02]
 }
 
 /// What a projectile hit.
@@ -436,6 +472,9 @@ impl Instance {
         } else {
             self.players[i].inventory.selected
         };
+        if self.players[i].living.dead || self.players[i].game_mode == 3 {
+            return true;
+        }
         let stack = self.players[i].inventory.items[slot].clone();
         if stack.is_empty() || self.on_cooldown(i, &stack) {
             return stack.is_empty();
@@ -568,7 +607,8 @@ impl Instance {
     /// `ItemStack.hurtWithoutBreaking`: creative pays nothing, Unbreaking can avoid damage,
     /// and the item remains at max - 1 rather than breaking.
     pub(super) fn hurt_without_breaking(&mut self, stack: &mut ItemStack, creative: bool) {
-        if creative {
+        let max = stack.max_damage(&self.globals.items);
+        if creative || max <= 0 || stack.get(CompKind::Unbreakable).is_some() {
             return;
         }
         let unbreaking = crate::mining::enchantment_level(stack, "minecraft:unbreaking");
@@ -580,7 +620,6 @@ impl Instance {
         if take == 0 {
             return;
         }
-        let max = stack.max_damage(&self.globals.items);
         let old = match stack.get(CompKind::Damage) {
             Some(Comp::Damage(damage)) => *damage,
             _ => 0,
@@ -851,6 +890,17 @@ impl Instance {
             self.projectiles[k].removed = true;
             return;
         }
+        if fireball || dragon_fb || wind {
+            // Vanilla stops ticking (and saves) a projectile that reaches unloaded chunks. These
+            // have no gravity, so without that one shot over the edge flew on forever.
+            let reach = ((self.view_distance + 2) * 16) as f64;
+            let near =
+                |o: &Player| (o.pos[0] - p.pos[0]).abs() <= reach && (o.pos[2] - p.pos[2]).abs() <= reach;
+            if !self.players.iter().any(near) {
+                p.removed = true;
+                return;
+            }
+        }
         if fireball || dragon_fb {
             // `AbstractHurtingProjectile.tick`: gone with its player owner (for LargeFireball);
             // accelerates first.
@@ -883,6 +933,27 @@ impl Instance {
             if self.projectiles[k].removed {
                 return;
             }
+        }
+        if self.arrow_should_fall(k) {
+            // `AbstractArrow.startFalling`: the block it stuck in is gone. Its motion was already
+            // zeroed on impact, and flight resumes next tick with a fresh lifetime.
+            let p = &mut self.projectiles[k];
+            if let Kind::Arrow {
+                in_ground,
+                ground_ticks,
+                ..
+            }
+            | Kind::Trident {
+                in_ground,
+                ground_ticks,
+                ..
+            } = &mut p.kind
+            {
+                *in_ground = false;
+                *ground_ticks = 0;
+            }
+            p.data_dirty = true;
+            return;
         }
         let p = &mut self.projectiles[k];
         if let Kind::Trident {
@@ -988,9 +1059,13 @@ impl Instance {
             None => to,
         };
         p.pos = land;
-        let h = (p.vel[0] * p.vel[0] + p.vel[2] * p.vel[2]).sqrt();
-        p.yaw = p.vel[0].atan2(p.vel[2]).to_degrees() as f32;
-        p.pitch = p.vel[1].atan2(h).to_degrees() as f32;
+        if fireball || dragon_fb || wind {
+            let h = (p.vel[0] * p.vel[0] + p.vel[2] * p.vel[2]).sqrt();
+            p.yaw = p.vel[0].atan2(p.vel[2]).to_degrees() as f32;
+            p.pitch = p.vel[1].atan2(h).to_degrees() as f32;
+        } else {
+            p.lerp_rotation(p.vel);
+        }
         // checkLeftOwner
         if !p.left_owner {
             let owner_box = p
@@ -1025,6 +1100,21 @@ impl Instance {
                 }
             }
         }
+    }
+
+    /// `AbstractArrow.shouldFall`: stuck, and no block within 0.06 of the tip.
+    fn arrow_should_fall(&self, k: usize) -> bool {
+        let p = &self.projectiles[k];
+        !p.no_physics
+            && matches!(
+                p.kind,
+                Kind::Arrow { in_ground: true, .. } | Kind::Trident { in_ground: true, .. }
+            )
+            && !physics::colliding(
+                &self.world,
+                &self.maps.blocks,
+                physics::inflate(physics::entity_box(p.pos, 0.0, 0.0), 0.06, 0.06, 0.06),
+            )
     }
 
     /// `ThrownTrident.tick`: Loyalty starts returning after a hit or after four ground ticks.
@@ -1125,6 +1215,9 @@ impl Instance {
         {
             let p = &mut self.projectiles[k];
             p.old_pos = from;
+            // `AbstractArrow.tick` turns before it moves, so an arrow that sticks keeps the
+            // angle of its last stretch.
+            p.lerp_rotation(velocity);
             if !p.left_owner {
                 let owner_box = p
                     .owner
@@ -1180,13 +1273,6 @@ impl Instance {
                 Kind::Arrow { in_ground: true, .. } | Kind::Trident { in_ground: true, .. }
             )
         {
-            let speed = (p.vel[0] * p.vel[0] + p.vel[2] * p.vel[2]).sqrt();
-            p.yaw = if p.no_physics {
-                (-p.vel[0]).atan2(-p.vel[2]).to_degrees() as f32
-            } else {
-                p.vel[0].atan2(p.vel[2]).to_degrees() as f32
-            };
-            p.pitch = p.vel[1].atan2(speed).to_degrees() as f32;
             if !in_water {
                 p.vel = p.vel.map(|value| value * 0.99f32 as f64);
             }
@@ -1231,7 +1317,7 @@ impl Instance {
                 }
                 let projectile = &mut self.projectiles[k];
                 let velocity = projectile.vel;
-                projectile.vel = [-velocity[0] * 0.002, -velocity[1] * 0.02, -velocity[2] * 0.002];
+                projectile.vel = trident_rebound(velocity);
                 projectile.yaw += 180.0;
                 projectile.tracker.needs_sync = true;
                 let pos = projectile.pos;
@@ -1603,6 +1689,9 @@ impl Instance {
                 if !landed && let Some(t) = self.index(victim) {
                     self.players[t].living.fire_ticks = previous_fire;
                 }
+                if landed {
+                    self.post_attack_player(victim, &src, Some(&weapon));
+                }
                 let p = &mut self.projectiles[k];
                 if landed {
                     // Punch: knockback along the arrow's horizontal flight.
@@ -1679,15 +1768,17 @@ impl Instance {
                     *dealt_damage = true;
                 }
                 let target_uuid = self.players[t].uuid();
-                let landed = self.hurt(t, src, damage);
+                let landed = self.hurt(t, src.clone(), damage);
+                if landed {
+                    self.post_attack_player(target_uuid, &src, Some(&weapon));
+                }
                 if landed && let Some(t) = self.index(target_uuid) {
                     let pos = self.players[t].pos;
                     self.channeling_entity(k, pos);
                 }
                 let projectile = &mut self.projectiles[k];
-                // REVERSE deflection followed by ThrownTrident's (0.02, 0.2, 0.02) scale.
                 let velocity = projectile.vel;
-                projectile.vel = [-velocity[0] * 0.002, -velocity[1] * 0.02, -velocity[2] * 0.002];
+                projectile.vel = trident_rebound(velocity);
                 projectile.yaw += 180.0;
                 projectile.tracker.needs_sync = true;
                 let pos = projectile.pos;
@@ -1696,22 +1787,32 @@ impl Instance {
             Kind::Fireball { .. } => {
                 // `LargeFireball.onHitEntity`: 6 fireball damage, then the explosion.
                 let src = self.projectile_source(k, "minecraft:fireball");
-                self.hurt(t, src, 6.0);
+                let victim = self.players[t].uuid();
+                if self.hurt(t, src.clone(), 6.0) {
+                    self.post_attack_player(victim, &src, None);
+                }
                 self.fireball_explode(k);
             }
             Kind::DragonFireball { .. } => self.dragon_fireball_splash(k),
             Kind::WindCharge => {
                 // `AbstractWindCharge.onHitEntity`: 1.0 wind_charge damage, then burst at pos.
                 let src = self.projectile_source(k, "minecraft:wind_charge");
-                self.hurt(t, src, 1.0);
+                let victim = self.players[t].uuid();
+                if self.hurt(t, src.clone(), 1.0) {
+                    self.post_attack_player(victim, &src, None);
+                }
                 let pos = self.projectiles[k].pos;
                 self.wind_charge_burst_at(k, pos);
                 self.projectiles[k].removed = true;
             }
             other => {
-                // Thrown items deal 0 damage to players (Paper: no effect, no knockback).
-                let src = self.projectile_source(k, "minecraft:thrown");
-                self.hurt(t, src, 0.0);
+                // Snowballs, eggs and pearls hurt players for 0 (Paper: the damage event fires,
+                // nothing else happens unless game code raises it). Potions and experience
+                // bottles only act in `onHit`: touching a player is not an attack.
+                if matches!(other, Kind::Snowball | Kind::Egg | Kind::Pearl) {
+                    let src = self.projectile_source(k, "minecraft:thrown");
+                    self.hurt(t, src, 0.0);
+                }
                 self.throwable_impact(k, other, Some(t));
             }
         }
@@ -1838,7 +1939,7 @@ impl Instance {
                 }
                 let projectile = &mut self.projectiles[k];
                 let velocity = projectile.vel;
-                projectile.vel = [-velocity[0] * 0.002, -velocity[1] * 0.02, -velocity[2] * 0.002];
+                projectile.vel = trident_rebound(velocity);
                 projectile.yaw += 180.0;
                 projectile.tracker.needs_sync = true;
                 let pos = projectile.pos;
@@ -1930,7 +2031,7 @@ impl Instance {
                 self.hurt_dragon_part(d, part_idx, src, damage);
                 let projectile = &mut self.projectiles[k];
                 let velocity = projectile.vel;
-                projectile.vel = [-velocity[0] * 0.002, -velocity[1] * 0.02, -velocity[2] * 0.002];
+                projectile.vel = trident_rebound(velocity);
                 projectile.yaw += 180.0;
                 projectile.tracker.needs_sync = true;
                 let pos = projectile.pos;
@@ -2021,6 +2122,7 @@ impl Instance {
                 // and velocity (relative flags), then 5 ender pearl damage.
                 self.teleport_relative(o, old);
                 self.players[o].living.fall_distance = 0.0;
+                self.players[o].living.reset_impulse_context();
                 let ty = self
                     .globals
                     .combat
@@ -2222,23 +2324,34 @@ impl Instance {
 
     // ------------------------------------------------------------ burning
 
+    /// `LivingEntity.igniteForTicks`: Fire Protection shortens it (`burning_time`), and
+    /// `Player.setRemainingFireTicks` caps invulnerable players at one tick.
     pub(super) fn ignite(&mut self, t: usize, ticks: i32) {
-        let l = &mut self.players[t].living;
-        if l.fire_ticks < ticks {
-            l.fire_ticks = ticks;
+        let burning_time = self.globals.attrs.burning_time;
+        let p = &mut self.players[t];
+        let mut ticks = (ticks as f64 * p.living.attrs.value(burning_time)).ceil() as i32;
+        if matches!(p.game_mode, 1 | 3) {
+            ticks = ticks.min(1);
         }
+        p.living.fire_ticks = p.living.fire_ticks.max(ticks);
     }
 
-    /// `Entity.baseTick` fire: 1 damage every 20 ticks while burning, water puts it out.
+    /// `Entity.isInRain` of a player: rain on the feet block or on the top of the box.
+    fn in_rain(&self, i: usize) -> bool {
+        let p = &self.players[i];
+        self.weather.raining
+            && (self.can_see_sky(p.pos) || self.can_see_sky([p.pos[0], p.pos[1] + p.height(), p.pos[2]]))
+    }
+
+    /// `Entity.baseTick` fire: 1 damage every 20 ticks while burning; water and rain put it out.
     pub(super) fn tick_fire(&mut self) {
         let uuids: Vec<Uuid> = self.players.iter().map(|p| p.uuid()).collect();
         for uuid in uuids {
             let Some(i) = self.index(uuid) else { continue };
-            let pos = self.players[i].pos;
             if self.players[i].living.fire_ticks <= 0 || self.players[i].living.dead {
                 continue;
             }
-            if self.in_water_at(pos) {
+            if self.in_water(i) || self.in_rain(i) {
                 self.players[i].living.fire_ticks = 0;
                 continue;
             }
