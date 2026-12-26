@@ -175,7 +175,7 @@ fn tagged_item(
         .with(Comp::ItemName(name))
         .with(Comp::CustomData(nbt));
     if let Some(lore) = lore {
-        stack = stack.with(Comp::Lore(vec![lore]));
+        stack = stack.with(meteus_hub::minigame::lore([lore]));
     }
     stack
 }

@@ -19,6 +19,7 @@ pub mod runtime;
 pub mod snapshot;
 pub mod social;
 pub mod sound;
+mod staff;
 
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;

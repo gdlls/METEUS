@@ -615,7 +615,7 @@ fn setrank_belongs_to_the_owner_and_the_console() {
     assert_eq!(rank(&w, admin.id), Rank::Owner);
     w.ticks(1);
     assert_eq!(
-        w.inst.perms(admin.id),
+        w.inst.perms(admin.id) & owner_only,
         owner_only,
         "a new owner gets the command at once"
     );

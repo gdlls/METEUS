@@ -698,7 +698,7 @@ fn give_hotbar(inst: &mut Instance, player: Uuid) {
             nbt.insert(LOBBY_ITEM_TAG, Tag::String(tag_val.to_owned()));
             ItemStack::new(id, 1)
                 .with(Comp::ItemName(state.msg(name_key, &[])))
-                .with(Comp::Lore(vec![state.msg(lore_key, &[])]))
+                .with(mg::lore([state.msg(lore_key, &[])]))
                 .with(Comp::CustomData(nbt))
         };
 
@@ -871,7 +871,7 @@ fn refresh_hud(inst: &mut Instance, player: Uuid, rank: Rank, coins: i64) {
         if game.is_none() {
             board.update_default(&mut hud, &title_msg, &inst_name, rank, coins, online, now);
         }
-        tab.refresh(&mut hud, &title_msg, online, &inst_name, "lobby");
+        tab.refresh(&mut hud, &title_msg, online, &inst_name);
     }
     if let Some(state) = inst.resource_mut::<LobbyState>() {
         state.boards.insert(player, board);
@@ -957,7 +957,7 @@ fn open_main_menu(inst: &mut Instance, player: Uuid) {
         if let Some(btn) = menu.buttons.get(btn_idx) {
             items[slot] = ItemStack::new(item_id, 1)
                 .with(Comp::ItemName(btn.label.clone()))
-                .with(Comp::Lore(vec![btn.tooltip.clone().italic(false)]));
+                .with(mg::lore([btn.tooltip.clone()]));
         }
     }
     if let Some(cid) = inst.open_display_menu(player, 3, menu.title, items)
@@ -990,7 +990,7 @@ pub(crate) fn open_games_menu(inst: &mut Instance, player: Uuid) {
         let icon = it.get(&format!("minecraft:{}", game.icon)).unwrap_or_default();
         items[*slot] = ItemStack::new(icon, 1)
             .with(Comp::ItemName(btn.label.clone()))
-            .with(Comp::Lore(vec![btn.tooltip.clone().italic(false)]));
+            .with(mg::lore([btn.tooltip.clone()]));
     }
     if let Some(cid) = inst.open_display_menu(player, 3, menu.title, items)
         && let Some(state) = inst.resource_mut::<LobbyState>()
@@ -1012,9 +1012,7 @@ fn cosmetic_icon(inst: &Instance, material: &str, title: Component, lore: &[Comp
         .expect("paper");
     let mut stack = ItemStack::new(id, 1).with(Comp::ItemName(title.italic(false)));
     if !lore.is_empty() {
-        stack.set(Comp::Lore(
-            lore.iter().map(|line| line.clone().italic(false)).collect(),
-        ));
+        stack.set(mg::lore(lore.iter().cloned()));
     }
     stack
 }
@@ -1358,7 +1356,7 @@ fn cmd_games(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
 fn send_help(inst: &mut Instance, player: Uuid) {
     let msg = inst
         .resource::<LobbyState>()
-        .map(|s| s.messages.get("help.body", &[]))
+        .map(|s| s.msg("help.body", &[]))
         .unwrap_or_else(|| Component::text("/menu, /games, /spawn, /discord"));
     inst.send_message(player, &msg);
 }
@@ -1423,6 +1421,7 @@ mod tests {
     use platform_db::profiles::PlayerProfile;
     use platform_ui::cosmetics::{PAGE_SLOTS, SLOT_BACK_CATEGORIES};
     use platform_ui::npc::npc_uuid;
+    use std::collections::BTreeSet;
     use std::sync::OnceLock;
     use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -1461,12 +1460,29 @@ mod tests {
         name: &str,
         version: ProtocolVersion,
     ) -> UnboundedReceiver<OutMsg> {
+        attach_with_skin(inst, uuid, name, version, None)
+    }
+
+    fn attach_with_skin(
+        inst: &mut Instance,
+        uuid: Uuid,
+        name: &str,
+        version: ProtocolVersion,
+        skin: Option<&str>,
+    ) -> UnboundedReceiver<OutMsg> {
         let (tx, rx) = SessionTx::channel(version);
         let core = CarryCore {
             profile: mc_proto::packets::login::GameProfile {
                 id: uuid,
                 name: name.into(),
-                properties: Vec::new(),
+                properties: skin
+                    .map(|value| mc_proto::packets::login::Property {
+                        name: "textures".into(),
+                        value: value.into(),
+                        signature: Some("own".into()),
+                    })
+                    .into_iter()
+                    .collect(),
             },
             version,
             client_info: meteus_net::ClientInformation::default(),
@@ -1577,13 +1593,62 @@ mod tests {
     }
 
     #[test]
-    fn loads_real_lobby_config_with_12_npcs() {
-        let content_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
-        let cfg = LobbyConfig::load_file(&content_dir.join("lobby/lobby.json")).expect("load lobby.json");
+    fn the_main_lobby_has_seven_npcs_on_solid_ground_facing_the_middle() {
+        let cfg = lobby_fixture();
         assert_eq!(cfg.world, "lobby2");
         assert!((cfg.void_y - 30.0).abs() < 1e-6);
-        assert_eq!(cfg.npcs.len(), 12);
         assert_eq!(cfg.holograms.len(), 6);
+        let leads_to: Vec<&str> = cfg
+            .npcs
+            .iter()
+            .map(|npc| match &npc.action {
+                NpcAction::Game { game, mode: None } => game,
+                NpcAction::Menu { menu } => menu,
+                other => panic!("{other:?}"),
+            })
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            leads_to,
+            [
+                "bedwars",
+                "skywars",
+                "buildbattle",
+                "tntrun",
+                "pvp",
+                "bridge",
+                "cosmetics"
+            ]
+        );
+        let (inst, _) = hub_instance("lobby-1", NETWORK);
+        let empty = |x: f64, y: i32, z: f64| {
+            let pos = BlockPos::new(x.floor() as i32, y, z.floor() as i32);
+            inst.block_table().info(inst.block(pos)).is_air
+        };
+        for (i, npc) in cfg.npcs.iter().enumerate() {
+            let y = npc.y as i32;
+            assert_eq!(npc.y, f64::from(y));
+            assert!(!empty(npc.x, y - 1, npc.z), "{} stands on nothing", npc.id);
+            assert!(
+                empty(npc.x, y, npc.z) && empty(npc.x, y + 1, npc.z),
+                "{} is stuck",
+                npc.id
+            );
+            // Its look goes through x = 0, z = 0.
+            let look = mc_types::mth::view_vector(npc.yaw, npc.pitch);
+            let away = npc.x.hypot(npc.z);
+            assert!(
+                (npc.x + look[0] * away).hypot(npc.z + look[2] * away) < 0.05 && look[1].abs() < 1e-6,
+                "{} looks at {look:?}",
+                npc.id
+            );
+            // Left and right of the middle one are alike.
+            let twin = &cfg.npcs[cfg.npcs.len() - 1 - i];
+            assert_eq!((npc.x + twin.x, npc.z), (1.0, twin.z));
+        }
+        // The spawn looks at them.
+        let look = mc_types::mth::view_vector(cfg.spawn.yaw, 0.0);
+        assert!(look[2] < -0.99);
     }
 
     #[test]
@@ -1821,7 +1886,7 @@ mod tests {
         };
         inst.fire(&mut click);
         assert!(click.cancelled);
-        assert_eq!(inst.resource::<LobbyState>().unwrap().npc_entities.len(), 12);
+        assert_eq!(inst.resource::<LobbyState>().unwrap().npc_entities.len(), 7);
     }
 
     #[test]
@@ -1850,7 +1915,7 @@ mod tests {
                 .collect();
             (npc_entities, holo_entities)
         };
-        assert_eq!(npc_entities.len(), 12);
+        assert_eq!(npc_entities.len(), 7);
         assert_eq!(holo_entities.len(), 6);
 
         let adds: Vec<AddEntity> = decode_all(&initial, ProtocolVersion::LATEST);
@@ -2014,7 +2079,7 @@ mod tests {
         let initial = parse_play_packets(&mut rx, ProtocolVersion::LATEST);
         let adds: Vec<AddEntity> = decode_all(&initial, ProtocolVersion::LATEST);
         let spawned: HashSet<i32> = adds.iter().map(|a| a.id).collect();
-        assert_eq!(spawned.len(), 18);
+        assert_eq!(spawned.len(), 13);
 
         inst.push_input(meteus_sim::InMsg::Disconnected { player: p });
         inst.drain();
@@ -2028,7 +2093,7 @@ mod tests {
 
         let st = inst.resource::<LobbyState>().unwrap();
         assert!(st.visuals.viewers.is_empty(), "viewer visuals state dropped");
-        assert!(st.visuals.fake_players_unlisted_at.is_empty());
+        assert!(st.visuals.unlisting.is_empty());
         assert!(!st.rendered_holograms.contains_key(&p));
     }
 
@@ -2080,40 +2145,31 @@ mod tests {
         let npc_uuids: HashSet<Uuid> = npc_entities.iter().map(|(_, uuid)| *uuid).collect();
         assert!(npc_uuids.is_subset(&listed));
 
-        let skin_expected = cfg
-            .npcs
-            .iter()
-            .find(|n| n.id == "169")
-            .unwrap()
-            .skin
-            .as_ref()
-            .unwrap();
-        let entry = updates
-            .iter()
-            .flat_map(|u| u.entries.iter())
-            .find(|e| {
-                e.profile
-                    .as_ref()
-                    .is_some_and(|profile| profile.id == npc_uuid("169"))
-            })
-            .expect("NPC 169 profile listed");
-        let profile = entry.profile.as_ref().unwrap();
-        assert_eq!(profile.properties.len(), 1);
-        assert_eq!(profile.properties[0].name, "textures");
-        assert_eq!(profile.properties[0].value, skin_expected.value);
-        assert_eq!(profile.properties[0].signature, skin_expected.signature);
-
         assert_eq!(
-            inst.resource::<LobbyState>()
-                .unwrap()
-                .visuals
-                .fake_players_unlisted_at
-                .get(&p)
-                .map(Vec::len),
-            Some(npc_entities.len())
+            inst.resource::<LobbyState>().unwrap().visuals.unlisting.len(),
+            npc_entities.len()
         );
+        // Their names would hang over their heads without a team that hides them.
+        let teams: Vec<mc_proto::packets::display::SetPlayerTeam> = decode_all(&initial, version);
+        let nameless: HashSet<String> = teams
+            .into_iter()
+            .filter_map(|team| match team.action {
+                mc_proto::packets::display::TeamAction::Add(params, members)
+                    if params.nametag == mc_proto::packets::display::TeamRule::Never =>
+                {
+                    Some(members)
+                }
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        for entry in updates.iter().flat_map(|u| &u.entries) {
+            if let Some(profile) = entry.profile.as_ref().filter(|p| npc_uuids.contains(&p.id)) {
+                assert!(nameless.contains(&profile.name), "{}", profile.name);
+            }
+        }
 
-        for _ in 0..20 {
+        for _ in 0..platform_ui::npc::UNLIST_DELAY_TICKS {
             inst.tick();
         }
         let later = parse_play_packets(&mut rx, version);
@@ -2123,14 +2179,113 @@ mod tests {
             .collect();
         assert_eq!(unlisted, npc_uuids, "pending tab entries are removed");
         let st = inst.resource::<LobbyState>().unwrap();
-        assert!(
-            st.visuals.fake_players_unlisted_at.is_empty(),
-            "empty viewer key is pruned"
-        );
+        assert!(st.visuals.unlisting.is_empty(), "nothing is left to remove");
         assert!(
             !st.visuals.viewers.is_empty(),
             "NPC/hologram spawn state stays registered"
         );
+    }
+
+    /// The skins each NPC was sent with, by entity id, in the order of sending.
+    fn sent_skins(
+        pkts: &[(PacketKind, Vec<u8>)],
+        version: ProtocolVersion,
+        known: &[&str],
+    ) -> HashMap<i32, Vec<Option<String>>> {
+        let find = |payload: &[u8]| {
+            known
+                .iter()
+                .find(|value| payload.windows(value.len()).any(|w| w == value.as_bytes()))
+                .map(|value| (*value).to_owned())
+        };
+        let mut by_uuid: HashMap<Uuid, Option<String>> = HashMap::new();
+        let mut out: HashMap<i32, Vec<Option<String>>> = HashMap::new();
+        for pkt in pkts {
+            let one = std::slice::from_ref(pkt);
+            for update in decode_all::<PlayerInfoUpdate>(one, version) {
+                for profile in update.entries.into_iter().filter_map(|e| e.profile) {
+                    let skin = profile.properties.first().map(|p| p.value.clone());
+                    by_uuid.insert(profile.id, skin);
+                }
+            }
+            if version < ProtocolVersion::V773 {
+                for add in decode_all::<AddEntity>(one, version) {
+                    if let Some(skin) = by_uuid.get(&add.uuid) {
+                        out.entry(add.id).or_default().push(skin.clone());
+                    }
+                }
+            } else if pkt.0 == PacketKind::PlayClientboundSetEntityData
+                && let Some(id) = set_entity_data_target(&pkt.1).filter(|id| *id >= NPC_ENTITY_BASE)
+            {
+                out.entry(id).or_default().push(find(&pkt.1));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn npcs_wear_the_six_skins_in_order_and_cosmetics_the_viewer_s_own() {
+        use platform_ui::npc::SkinTexture;
+        use platform_ui::skins::Skins;
+        // `{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/abc"}}}`
+        const NEW: &str = "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYWJjIn19fQ==";
+        const OWN: &str = "the viewer's own textures";
+        for (n, version) in [
+            ProtocolVersion::V765,
+            ProtocolVersion::V772,
+            ProtocolVersion::LATEST,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let skins = Arc::new(Skins::default());
+            let (mut inst, _) = hub_instance_with("lobby-1", NETWORK, |s| s.insert(skins.clone()));
+            let cast: Vec<_> = (0..6).map(|i| skins.cast(i).map(|s| s.value.clone())).collect();
+            assert_eq!(cast.iter().flatten().count(), 4, "two need a lookup");
+            let mut known: Vec<&str> = cast.iter().flatten().map(String::as_str).collect();
+            known.extend([OWN, NEW]);
+
+            let p = Uuid::from_u128(0x5100 + n as u128);
+            let mut rx = attach_with_skin(&mut inst, p, "Dressed", version, Some(OWN));
+            let sent = sent_skins(&parse_play_packets(&mut rx, version), version, &known);
+            for (i, skin) in cast.iter().enumerate() {
+                assert_eq!(
+                    sent[&(NPC_ENTITY_BASE + i as i32)],
+                    std::slice::from_ref(skin),
+                    "{version:?} NPC {i}"
+                );
+            }
+            assert_eq!(sent[&(NPC_ENTITY_BASE + 6)], [Some(OWN.to_owned())]);
+
+            // The skin of the fourth (uteus) arrives: that NPC alone appears again, with it.
+            assert!(skins.put(
+                "uteus",
+                SkinTexture {
+                    value: NEW.into(),
+                    signature: Some("s".into())
+                }
+            ));
+            for _ in 0..REFRESH_TICKS {
+                inst.tick();
+            }
+            let pkts = parse_play_packets(&mut rx, version);
+            let sent = sent_skins(&pkts, version, &known);
+            let bodies = NPC_ENTITY_BASE..NPC_ENTITY_BASE + 7;
+            let again: Vec<_> = sent.iter().filter(|(id, _)| bodies.contains(id)).collect();
+            assert_eq!(again, [(&(NPC_ENTITY_BASE + 3), &vec![Some(NEW.to_owned())])]);
+            let removed: Vec<RemoveEntities> = decode_all(&pkts, version);
+            assert!(
+                removed.iter().any(|r| r.0 == [NPC_ENTITY_BASE + 3]),
+                "{version:?}"
+            );
+
+            // Offline there is no skin of one's own; the account of that name is looked up.
+            let q = Uuid::from_u128(0x5200 + n as u128);
+            let mut rx = attach_player_version(&mut inst, q, "Plain", version);
+            let sent = sent_skins(&parse_play_packets(&mut rx, version), version, &known);
+            assert_eq!(sent[&(NPC_ENTITY_BASE + 6)], [None]);
+            assert_eq!(skins.take_wanted(), ["Plain"]);
+        }
     }
 
     fn lobby_cosmetics(coins: i64) -> (Instance, Uuid, UnboundedReceiver<OutMsg>) {
@@ -3177,12 +3332,21 @@ mod tests {
 
     /// The named instance as a server boots it, next to the other instances of the network.
     fn hub_instance(name: &str, network: &[&str]) -> (Instance, Arc<Mutex<HubService>>) {
+        hub_instance_with(name, network, |_| {})
+    }
+
+    fn hub_instance_with(
+        name: &str,
+        network: &[&str],
+        prepare: impl FnOnce(&mut meteus_sim::Services),
+    ) -> (Instance, Arc<Mutex<HubService>>) {
         let messages =
             Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
                 .unwrap();
         let hub = meteus_hub::runtime::build(Arc::new(messages), network.iter().copied());
         let mut services = meteus_sim::Services::default();
         services.insert(hub.clone());
+        prepare(&mut services);
         let lobby = sim_ctx().maps.template("lobby2").unwrap();
         let inst = Instance::new_with_services(
             sim_ctx(),
@@ -3307,7 +3471,7 @@ mod tests {
             out
         };
         assert!(
-            lines(&inst, "npc:225").starts_with("솔로 (0명)"),
+            lines(&inst, "npc:225").starts_with("솔로\n플레이 중 0명\n"),
             "{}",
             lines(&inst, "npc:225")
         );
@@ -3352,7 +3516,7 @@ mod tests {
         for _ in 0..BOARDS_TICKS {
             inst.tick();
         }
-        assert!(lines(&inst, "npc:225").starts_with("솔로 (1명)"));
+        assert!(lines(&inst, "npc:225").starts_with("솔로\n플레이 중 1명\n"));
         assert!(
             lines(&inst, "board:Sww").contains("Lobbyist - 1"),
             "{}",
@@ -3419,5 +3583,166 @@ mod tests {
         let container = inst.menu_id(p).unwrap();
         assert!(parkour_click(&mut inst, p, container, 12));
         press(&mut inst, "join:skywars:team");
+    }
+
+    /// All texts of an NBT component.
+    fn plain_tag(tag: &Tag) -> String {
+        fn walk(v: &serde_json::Value, out: &mut String) {
+            match v {
+                serde_json::Value::String(s) => out.push_str(s),
+                serde_json::Value::Array(all) => all.iter().for_each(|v| walk(v, out)),
+                serde_json::Value::Object(o) => {
+                    for key in ["", "text", "translate", "extra"] {
+                        if let Some(v) = o.get(key) {
+                            walk(v, out);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = String::new();
+        walk(
+            &serde_json::from_str(&mc_text::tag_to_json(tag)).unwrap(),
+            &mut out,
+        );
+        out
+    }
+
+    /// Why a player should not be shown this: a key, an id of ours, a tag or a colour code.
+    fn oddity(text: &str) -> Option<String> {
+        if text.contains(['§', '{', '}']) || text.contains("null") || text.contains("minecraft:") {
+            return Some("code".into());
+        }
+        // `</menu ...>` has no place, `<닉네임>` in a usage line has.
+        let tag = text.split('<').skip(1).any(|t| {
+            t.split_once('>')
+                .is_some_and(|(t, _)| t.starts_with(['/', '#']) || t.bytes().all(|b| b.is_ascii_graphic()))
+        });
+        if tag {
+            return Some("a tag".into());
+        }
+        let id = text
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_ascii_alphanumeric()))
+            .find(|word| {
+                word.contains(['.', '-', '_'])
+                    && word.starts_with(|c: char| c.is_ascii_lowercase())
+                    && !word.contains("meteus.xgs.kr")
+                    && !word.contains("discord")
+            })?;
+        Some(format!("`{id}`"))
+    }
+
+    #[test]
+    fn no_screen_of_any_lobby_shows_a_key_or_a_tag() {
+        use mc_proto::packets::display::{ObjectiveAction, SetObjective, SetScore, TabList};
+        use mc_proto::packets::inventory::OpenScreen;
+        for lobby in [
+            "lobby-1",
+            "skywars-lobby",
+            "bridge-lobby",
+            "tntrun-lobby",
+            "buildbattle-lobby",
+        ] {
+            for (n, version) in [ProtocolVersion::V765, ProtocolVersion::LATEST]
+                .into_iter()
+                .enumerate()
+            {
+                let (mut inst, hub) =
+                    hub_instance_with(lobby, NETWORK, |s| s.install(meteus_hub::runtime::install));
+                let p = Uuid::from_u128(0x7100 + n as u128);
+                hub.lock().attach(p, "Reader", lobby);
+                let mut rx = attach_player_version(&mut inst, p, "Reader", version);
+                let mut shown: Vec<(String, String)> = Vec::new();
+                let mut look = |inst: &mut Instance, what: &str| {
+                    let pkts = parse_play_packets(&mut rx, version);
+                    let mut add = |kind: &str, text: String| {
+                        shown.push((format!("{what} {kind}"), text));
+                    };
+                    for m in decode_all::<SystemChat>(&pkts, version) {
+                        add("chat", plain_tag(&m.content));
+                    }
+                    for m in decode_all::<OpenScreen>(&pkts, version) {
+                        add("title", plain_tag(&m.title));
+                    }
+                    for m in decode_all::<SetScore>(&pkts, version) {
+                        m.display.iter().for_each(|d| add("sidebar", plain_tag(d)));
+                    }
+                    for m in decode_all::<SetObjective>(&pkts, version) {
+                        if let ObjectiveAction::Set { title, .. } = &m.action {
+                            add("sidebar", plain_tag(title));
+                        }
+                    }
+                    for m in decode_all::<TabList>(&pkts, version) {
+                        add("tab", plain_tag(&m.header) + &plain_tag(&m.footer));
+                    }
+                    let own = inst.inventory(p).unwrap().items.to_vec();
+                    let menu = inst.menu_items(p).map(<[_]>::to_vec).unwrap_or_default();
+                    for item in own.iter().chain(&menu) {
+                        if let Some(Comp::ItemName(name) | Comp::CustomName(name)) =
+                            item.get(CompKind::ItemName).or(item.get(CompKind::CustomName))
+                        {
+                            assert!(!name.plain().is_empty(), "{what}: an item without a name");
+                            add("item", name.plain());
+                        }
+                        if let Some(Comp::Lore(lines)) = item.get(CompKind::Lore) {
+                            for line in lines {
+                                assert!(!line.plain().contains('\n'), "{what}: {}", line.plain());
+                                add("lore", line.plain());
+                            }
+                        }
+                    }
+                };
+                for _ in 0..REFRESH_TICKS {
+                    inst.tick();
+                }
+                look(&mut inst, "join");
+                for command in [
+                    "menu",
+                    "games",
+                    "lobbies",
+                    "settings",
+                    "cosmetics",
+                    "help",
+                    "ranking",
+                    "parkour",
+                    "parkour leaderboard",
+                    "discord",
+                    "party",
+                    "friend",
+                    "friend list",
+                    "msg Nobody hi",
+                ] {
+                    inst.execute_command(p, command);
+                    for _ in 0..2 {
+                        inst.tick();
+                    }
+                    look(&mut inst, command);
+                }
+                for game in games::GAMES {
+                    games::open_game(&mut inst, p, game);
+                    look(&mut inst, game.id);
+                }
+                for category in CosmeticCategory::ALL {
+                    open_cosmetics_category(&mut inst, p, category, 0);
+                    look(&mut inst, "cosmetics");
+                }
+                let state = inst.resource::<LobbyState>().unwrap();
+                for h in &state.rendered_holograms[&p] {
+                    shown.push((format!("hologram {}", h.id.0), h.text.plain()));
+                }
+                assert!(shown.len() > 300, "{lobby}: only {} texts", shown.len());
+                let odd: BTreeSet<String> = shown
+                    .iter()
+                    .filter_map(|(what, text)| Some(format!("{what}: {} in {text:?}", oddity(text)?)))
+                    .collect();
+                assert!(
+                    odd.is_empty(),
+                    "{lobby} on {version:?}:\n{}",
+                    odd.into_iter().collect::<Vec<_>>().join("\n")
+                );
+            }
+        }
     }
 }

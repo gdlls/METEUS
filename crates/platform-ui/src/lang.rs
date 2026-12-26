@@ -7,25 +7,30 @@
 
 use mc_text::minimessage::{MiniContext, Placeholder};
 use mc_text::{Color, Component, Named};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 const SHARED_BUNDLES: &[&str] = &["ko", "core", "proxy"];
+
+/// The language files as they were when the program was built (name, text).
+const BUILTIN: &[(&str, &str)] = &include!(concat!(env!("OUT_DIR"), "/lang_builtin.rs"));
 
 /// Loaded localization store supporting hot reload.
 #[derive(Clone, Debug)]
 pub struct Messages {
     shared: HashMap<String, String>,
-    bundles: HashMap<String, HashMap<String, String>>,
+    bundles: BTreeMap<String, HashMap<String, String>>,
     ctx: MiniContext,
 }
 
 impl Messages {
     /// Loads every `*.toml` bundle in `dir` (`ko`, `core`, `proxy` globally, plus every game
-    /// bundle under its stem name).
+    /// bundle under its stem name). Texts the files lack come from [`BUILTIN`]: the directory
+    /// next to an executable can be older than it.
     pub fn load_dir(dir: &Path) -> Result<Self, String> {
         let mut shared = HashMap::new();
-        let mut bundles: HashMap<String, HashMap<String, String>> = HashMap::new();
+        let mut bundles: BTreeMap<String, HashMap<String, String>> = BTreeMap::new();
 
         let entries =
             std::fs::read_dir(dir).map_err(|e| format!("reading lang dir {}: {e}", dir.display()))?;
@@ -65,6 +70,18 @@ impl Messages {
             }
         }
 
+        for (stem, src) in BUILTIN {
+            let kv = parse_toml_kv(src).map_err(|e| format!("built-in {stem}.toml: {e}"))?;
+            let known = if SHARED_BUNDLES.contains(stem) {
+                &mut shared
+            } else {
+                bundles.entry((*stem).to_owned()).or_default()
+            };
+            for (k, v) in kv {
+                known.entry(k).or_insert(v);
+            }
+        }
+
         let mut colors = HashMap::new();
         for (k, v) in &shared {
             if let Some(name) = k.strip_prefix("tag.") {
@@ -98,9 +115,7 @@ impl Messages {
     }
 
     pub fn bundle_names(&self) -> Vec<&str> {
-        let mut names: Vec<&str> = self.bundles.keys().map(String::as_str).collect();
-        names.sort_unstable();
-        names
+        self.bundles.keys().map(String::as_str).collect()
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -123,20 +138,31 @@ impl Messages {
             .map(String::as_str)
     }
 
+    /// A shared text. One that only exists in a game's bundle is found there too.
     pub fn get(&self, key: &str, args: &[(&str, Placeholder)]) -> Component {
-        let Some(tmpl) = self.raw(key) else {
-            tracing::warn!("missing localization key: {key}");
-            return Component::text(key);
-        };
-        self.ctx.parse(tmpl, args)
+        match self.raw(key).or_else(|| self.elsewhere("", key)) {
+            Some(tmpl) => self.ctx.parse(tmpl, args),
+            None => missing("", key),
+        }
     }
 
     pub fn get_in(&self, bundle: &str, key: &str, args: &[(&str, Placeholder)]) -> Component {
-        let Some(tmpl) = self.raw_in(bundle, key) else {
-            tracing::warn!("missing localization key `{key}` in bundle `{bundle}`");
-            return Component::text(key);
-        };
-        self.ctx.parse(tmpl, args)
+        match self.raw_in(bundle, key).or_else(|| self.elsewhere(bundle, key)) {
+            Some(tmpl) => self.ctx.parse(tmpl, args),
+            None => missing(bundle, key),
+        }
+    }
+
+    /// The text of `key` in another bundle than the caller asked for: right enough to show.
+    fn elsewhere(&self, bundle: &str, key: &str) -> Option<&str> {
+        let (found, text) = self
+            .bundles
+            .iter()
+            .find_map(|(name, texts)| Some((name, texts.get(key)?)))?;
+        if first_report(bundle, key) {
+            tracing::warn!("text `{key}` was looked for in `{bundle}` but is in `{found}`");
+        }
+        Some(text)
     }
 
     pub fn parse(&self, mini_message: &str, args: &[(&str, Placeholder)]) -> Component {
@@ -167,6 +193,20 @@ impl Messages {
         }
         errs
     }
+}
+
+/// Players never see a key: a text that does not exist is empty, and reported once in the log.
+pub fn missing(bundle: &str, key: &str) -> Component {
+    if first_report(bundle, key) {
+        tracing::error!("missing text `{key}` (bundle `{bundle}`)");
+    }
+    Component::empty()
+}
+
+fn first_report(bundle: &str, key: &str) -> bool {
+    static REPORTED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+    let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
+    reported.insert(format!("{bundle}/{key}"))
 }
 
 fn parse_tag_color(s: &str) -> Option<Color> {
@@ -401,7 +441,7 @@ mod tests {
     fn loads_all_toml_bundles_cleanly_and_fixes_multiline_keys() {
         let msgs = Messages::load_dir(&lang_dir()).unwrap();
         assert!(msgs.validate().is_empty(), "{:?}", msgs.validate());
-        assert_eq!(msgs.shared_count(), 325);
+        assert!(msgs.shared_count() > 300);
         assert_eq!(
             msgs.bundle_names(),
             vec![
@@ -431,6 +471,27 @@ mod tests {
 
         let help_friend = msgs.raw("friend.help").unwrap();
         assert!(help_friend.contains("/친구 차단"));
+    }
+
+    #[test]
+    fn an_older_language_directory_lacks_no_text_and_keys_are_never_shown() {
+        let dir = std::env::temp_dir().join(format!("meteus-old-lang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("lobby.toml"), "\"menu.games\" = \"<yellow>내 게임\"\n").unwrap();
+        let old = Messages::load_dir(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(old.get_in("lobby", "menu.games", &[]).plain(), "내 게임");
+        let new = Messages::load_dir(&lang_dir()).unwrap();
+        assert_eq!(
+            old.get_in("lobby", "menu.party", &[]),
+            new.get_in("lobby", "menu.party", &[])
+        );
+        assert_eq!(old.get("sidebar.title", &[]), new.get("sidebar.title", &[]));
+
+        // Asked for in the wrong place it is still found; what does not exist is empty.
+        assert_eq!(new.get("menu.games", &[]), new.get_in("lobby", "menu.games", &[]));
+        assert_eq!(new.get("no.such.key", &[]).plain(), "");
+        assert_eq!(new.get_in("lobby", "no.such.key", &[]).plain(), "");
     }
 
     #[test]

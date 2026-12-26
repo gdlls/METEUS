@@ -1,7 +1,7 @@
 {
   "_source": "BuildBattle arenas.yml instances.gtb#2",
   "id": "gtb2",
-  "name": "빌드 배틀 Guess The Build #2",
+  "name": "빌드 배틀 건축 맞히기 #2",
   "type": "gtb",
   "world": "buildbattle22",
   "minPlayers": 2,

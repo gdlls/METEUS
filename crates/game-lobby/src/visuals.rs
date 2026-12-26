@@ -6,26 +6,26 @@
 //! (`npc_entities`, `rendered_holograms`, `HologramRegistry`) stay the source of truth.
 
 use mc_proto::ProtocolVersion;
-use mc_proto::buf::Writer;
 use mc_proto::entity_data;
-use mc_proto::packets::login::{GameProfile, Property};
-use mc_proto::packets::play::{
-    AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
-    RotateHead, SetEntityData, info_action,
-};
+use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
 use mc_text::Component;
 use meteus_sim::instance::Instance;
 use platform_ui::hologram::RenderedHologram;
-use platform_ui::npc::{NpcEntityKind, NpcRegistry, NpcSpec, npc_entity_kind, npc_uuid};
+use platform_ui::npc::{NpcBody, NpcRegistry, NpcSpec, SkinTexture, Unlisting, npc_uuid};
+use platform_ui::npc::{respawn_body, spawn_body};
+use platform_ui::skins::Skins;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use uuid::Uuid;
 
-const FAKE_PLAYER_UNLIST_DELAY_TICKS: u64 = 20;
 const HOLOGRAM_TEXT_SCALE: f32 = 1.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct ViewerVisuals {
-    npcs: HashSet<i32>,
+    /// The NPCs on screen and the skin each was shown with.
+    pub(crate) npcs: HashMap<i32, Option<Arc<SkinTexture>>>,
+    /// [`Skins::version`] when they were last compared.
+    skins_seen: u64,
     holograms: HashMap<i32, Component>,
 }
 
@@ -34,7 +34,7 @@ pub(crate) struct ViewerVisuals {
 pub struct LobbyVisuals {
     pub(crate) viewers: HashMap<Uuid, ViewerVisuals>,
     /// Legacy fake-player tab-list entries awaiting `PlayerInfoRemove` after the skin loads.
-    pub(crate) fake_players_unlisted_at: HashMap<Uuid, Vec<(Uuid, u64)>>,
+    pub(crate) unlisting: Unlisting,
 }
 
 impl LobbyVisuals {
@@ -51,23 +51,28 @@ impl LobbyVisuals {
             return;
         };
 
-        let mut desired_npcs: Vec<(i32, &NpcSpec)> = npc_entities
+        // The skins go round the NPCs in their order; the cosmetics NPC is the viewer.
+        let mut cast = 0..;
+        let places: Vec<Option<usize>> = npcs
+            .all()
             .iter()
-            .filter_map(|(&eid, &idx)| npcs.all().get(idx).map(|spec| (eid, spec)))
+            .map(|spec| if spec.is_viewer() { None } else { cast.next() })
             .collect();
-        desired_npcs.sort_by_key(|(eid, _)| *eid);
-        let desired_npc_ids: HashSet<i32> = desired_npcs.iter().map(|(eid, _)| *eid).collect();
+        let mut desired_npcs: Vec<(i32, &NpcSpec, Option<usize>)> = npc_entities
+            .iter()
+            .filter_map(|(&eid, &idx)| npcs.all().get(idx).map(|spec| (eid, spec, places[idx])))
+            .collect();
+        desired_npcs.sort_by_key(|(eid, ..)| *eid);
+        let desired_npc_ids: HashSet<i32> = desired_npcs.iter().map(|(eid, ..)| *eid).collect();
 
         let desired_holos: HashMap<i32, &RenderedHologram> =
             holograms.iter().map(|h| (h.entity_id, h)).collect();
 
         {
             let viewer_state = self.viewers.entry(viewer).or_default();
-            let pending = &mut self.fake_players_unlisted_at;
-
             let mut removed_npcs: Vec<i32> = viewer_state
                 .npcs
-                .iter()
+                .keys()
                 .copied()
                 .filter(|eid| !desired_npc_ids.contains(eid))
                 .collect();
@@ -79,13 +84,36 @@ impl LobbyVisuals {
                 }
             }
 
-            for (eid, spec) in desired_npcs {
-                if viewer_state.npcs.contains(&eid) {
+            let skins = Skins::of(inst);
+            let same_skins = viewer_state.skins_seen == skins.version();
+            viewer_state.skins_seen = skins.version();
+            for (eid, spec, cast) in desired_npcs {
+                let shown = viewer_state.npcs.get(&eid);
+                if shown.is_some() && same_skins {
                     continue;
                 }
-                if spawn_npc_for_viewer(inst, viewer, version, eid, spec, pending) {
-                    viewer_state.npcs.insert(eid);
+                let skin = match cast {
+                    Some(place) => skins.cast(place),
+                    None => skins.viewer(inst, viewer),
+                };
+                if shown == Some(&skin) {
+                    continue;
                 }
+                let uuid = npc_uuid(&spec.id);
+                let body = NpcBody {
+                    entity_id: eid,
+                    uuid,
+                    name: &spec.id,
+                    pos: [spec.x, spec.y, spec.z],
+                    yaw: spec.yaw,
+                    pitch: spec.pitch,
+                    skin: skin.as_deref(),
+                };
+                let show = if shown.is_some() { respawn_body } else { spawn_body };
+                if show(inst, viewer, version, &body) {
+                    self.unlisting.schedule(inst, viewer, uuid);
+                }
+                viewer_state.npcs.insert(eid, skin);
             }
 
             let mut removed_holos: Vec<i32> = viewer_state
@@ -137,13 +165,13 @@ impl LobbyVisuals {
 
     /// Removes every spawned entity for a leaving viewer and drops all of that viewer's state.
     pub fn despawn_for(&mut self, inst: &Instance, viewer: Uuid) {
-        self.fake_players_unlisted_at.remove(&viewer);
+        self.unlisting.finish(inst, viewer);
         let Some(state) = self.viewers.remove(&viewer) else {
             return;
         };
         let mut ids: Vec<i32> = state
             .npcs
-            .into_iter()
+            .into_keys()
             .chain(state.holograms.into_keys())
             .collect();
         if !ids.is_empty() {
@@ -152,196 +180,9 @@ impl LobbyVisuals {
         }
     }
 
-    /// Sends delayed legacy fake-player `PlayerInfoRemove` packets and prunes empty viewer keys.
+    /// Removes the tab list entries of old clients' fake players once their time has come.
     pub fn tick(&mut self, inst: &Instance) {
-        if self.fake_players_unlisted_at.is_empty() {
-            return;
-        }
-        let now = inst.ticks();
-        for (viewer, entries) in &mut self.fake_players_unlisted_at {
-            let mut remove_uuids = Vec::new();
-            entries.retain(|(uuid, at)| {
-                if now >= *at {
-                    remove_uuids.push(*uuid);
-                    false
-                } else {
-                    true
-                }
-            });
-            if !remove_uuids.is_empty() {
-                inst.send_packet_to(*viewer, &PlayerInfoRemove(remove_uuids));
-            }
-        }
-        self.fake_players_unlisted_at
-            .retain(|_, entries| !entries.is_empty());
-    }
-}
-
-fn pack_degrees(deg: f32) -> u8 {
-    ((deg.rem_euclid(360.0) * 256.0 / 360.0).round() as u32 & 0xFF) as u8
-}
-
-fn encode_resolvable_profile(profile: &GameProfile) -> Vec<u8> {
-    let mut out = Vec::with_capacity(128);
-    // Complete GameProfile (ResolvableProfile.Complete).
-    out.put_bool(true);
-    profile.write(&mut out);
-    // No texture, cape, elytra, or model overrides (4 empty optionals).
-    out.extend([0; 4]);
-    out
-}
-
-fn npc_profile(spec: &NpcSpec) -> (Uuid, GameProfile) {
-    let uuid = npc_uuid(&spec.id);
-    let name: String = if spec.id.is_empty() {
-        "NPC".to_owned()
-    } else {
-        spec.id.chars().take(16).collect()
-    };
-    let properties = spec.skin.as_ref().map_or_else(Vec::new, |skin| {
-        vec![Property {
-            name: "textures".to_owned(),
-            value: skin.value.clone(),
-            signature: skin.signature.clone(),
-        }]
-    });
-    (
-        uuid,
-        GameProfile {
-            id: uuid,
-            name,
-            properties,
-        },
-    )
-}
-
-fn spawn_npc_for_viewer(
-    inst: &Instance,
-    viewer: Uuid,
-    v: ProtocolVersion,
-    entity_id: i32,
-    spec: &NpcSpec,
-    pending: &mut HashMap<Uuid, Vec<(Uuid, u64)>>,
-) -> bool {
-    let (uuid, profile) = npc_profile(spec);
-    let pos = [spec.x, spec.y, spec.z];
-    let yaw_byte = pack_degrees(spec.yaw);
-    let pitch_byte = pack_degrees(spec.pitch);
-
-    match npc_entity_kind(v) {
-        NpcEntityKind::Mannequin => {
-            let Some(entity_type) = inst.entity_type_id_for(viewer, "minecraft:mannequin") else {
-                return false;
-            };
-            inst.send_packet_to(
-                viewer,
-                &AddEntity {
-                    id: entity_id,
-                    uuid,
-                    entity_type,
-                    pos,
-                    velocity: [0.0; 3],
-                    pitch: pitch_byte,
-                    yaw: yaw_byte,
-                    head_yaw: yaw_byte,
-                    data: 0,
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &SetEntityData {
-                    entity_id,
-                    entries: vec![
-                        DataEntry {
-                            index: 16,
-                            serializer: 0,
-                            value: DataValue::Byte(0x7F),
-                        },
-                        DataEntry {
-                            index: 17,
-                            serializer: entity_data::resolvable_profile(v),
-                            value: DataValue::Raw(encode_resolvable_profile(&profile)),
-                        },
-                        DataEntry {
-                            index: 18,
-                            serializer: 8,
-                            value: DataValue::Bool(true),
-                        },
-                        DataEntry {
-                            index: 19,
-                            serializer: 6,
-                            value: DataValue::OptComponent(None),
-                        },
-                    ],
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &RotateHead {
-                    id: entity_id,
-                    head_yaw: yaw_byte,
-                },
-            );
-            true
-        }
-        NpcEntityKind::FakePlayer => {
-            let Some(entity_type) = inst.entity_type_id_for(viewer, "minecraft:player") else {
-                return false;
-            };
-            inst.send_packet_to(
-                viewer,
-                &PlayerInfoUpdate {
-                    actions: info_action::ADD_PLAYER | info_action::UPDATE_LISTED,
-                    entries: vec![PlayerInfoEntry {
-                        uuid,
-                        profile: Some(profile),
-                        game_mode: 2,
-                        listed: false,
-                        latency: 0,
-                        display_name: None,
-                        list_order: 0,
-                        show_hat: true,
-                    }],
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &AddEntity {
-                    id: entity_id,
-                    uuid,
-                    entity_type,
-                    pos,
-                    velocity: [0.0; 3],
-                    pitch: pitch_byte,
-                    yaw: yaw_byte,
-                    head_yaw: yaw_byte,
-                    data: 0,
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &SetEntityData {
-                    entity_id,
-                    entries: vec![DataEntry {
-                        index: 17,
-                        serializer: 0,
-                        value: DataValue::Byte(0x7F),
-                    }],
-                },
-            );
-            inst.send_packet_to(
-                viewer,
-                &RotateHead {
-                    id: entity_id,
-                    head_yaw: yaw_byte,
-                },
-            );
-            pending
-                .entry(viewer)
-                .or_default()
-                .push((uuid, inst.ticks() + FAKE_PLAYER_UNLIST_DELAY_TICKS));
-            true
-        }
+        self.unlisting.tick(inst);
     }
 }
 

@@ -11,29 +11,37 @@ use platform_db::ranks::Rank;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-/// Localized role names shown in the tab list footer (matches `TabList.java` + D46).
-pub fn localized_role(role: &str) -> &str {
-    match role {
+/// What players call an instance: `lobby-1` is `로비 #1`, `bridge-2v2` is `더 브릿지 2v2`.
+pub fn instance_label(id: &str) -> String {
+    let (head, tail) = id.split_once(['-', '_']).unwrap_or((id, ""));
+    let name = match head {
         "lobby" => "로비",
         "pvp" => "PvP",
-        "bedwars" => "배드워즈",
+        "bw" | "bedwars" | "bwlobby" => "배드워즈",
         "skywars" => "스카이워즈",
-        "arcade" => "아케이드",
         "bridge" => "더 브릿지",
         "buildbattle" => "빌드 배틀",
         "tntrun" => "TNT 런",
         "build" => "빌드",
-        "dev" => "개발",
-        other => other,
-    }
-}
-
-/// Formats `lobby-1` as `로비 #1`.
-pub fn format_instance_display(instance_id: &str, role: &str) -> String {
-    let role_ko = localized_role(role);
-    match instance_id.rsplit_once('-') {
-        Some((_, suffix)) if !suffix.is_empty() => format!("{role_ko} #{suffix}"),
-        _ => role_ko.to_owned(),
+        _ => return "METEUS".to_owned(),
+    };
+    let place = match (head, tail) {
+        ("bwlobby", _) | (_, "lobby") => "로비",
+        ("buildbattle", "team") => "듀오",
+        (_, "team") => "팀",
+        (_, "gtb") => "건축 맞히기",
+        (_, "ffa") => "연습장",
+        (_, "uhc") => "난투장",
+        (_, "pot") => "POT",
+        (_, "underwater") => "수중전",
+        ("bridge", mode) => mode,
+        (_, n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => return format!("{name} #{n}"),
+        _ => "",
+    };
+    if place.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} {place}")
     }
 }
 
@@ -94,11 +102,11 @@ impl BoardView {
             "sidebar.header",
             &[
                 ("date", Placeholder::Text(date)),
-                ("server", Placeholder::Text(instance_id.to_owned())),
+                ("server", Placeholder::Text(instance_label(instance_id))),
             ],
         );
         let rank_style = if rank == Rank::Default {
-            "<gray>DEFAULT</gray>"
+            "<gray>일반</gray>"
         } else {
             rank.prefix()
         };
@@ -163,15 +171,8 @@ pub struct TabListView {
 }
 
 impl TabListView {
-    pub fn refresh(
-        &mut self,
-        hud: &mut Hud<'_>,
-        messages: &Messages,
-        online: usize,
-        instance_id: &str,
-        role: &str,
-    ) {
-        let server = format_instance_display(instance_id, role);
+    pub fn refresh(&mut self, hud: &mut Hud<'_>, messages: &Messages, online: usize, instance_id: &str) {
+        let server = instance_label(instance_id);
         if self.last_total != Some(online) || self.last_server != server || self.header.is_none() {
             self.last_total = Some(online);
             self.last_server = server.clone();
@@ -386,5 +387,29 @@ impl Toast {
             out.put_bool(false);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instances_have_names_players_understand() {
+        for (id, label) in [
+            ("lobby-2", "로비 #2"),
+            ("skywars-lobby", "스카이워즈 로비"),
+            ("skywars-team", "스카이워즈 팀"),
+            ("skywars", "스카이워즈"),
+            ("bridge-4v4", "더 브릿지 4v4"),
+            ("buildbattle-team", "빌드 배틀 듀오"),
+            ("bwlobby", "배드워즈 로비"),
+            ("bw-atlantis", "배드워즈"),
+            ("pvp_lobby", "PvP 로비"),
+            ("pvp_uhc", "PvP 난투장"),
+            ("somewhere", "METEUS"),
+        ] {
+            assert_eq!(instance_label(id), label, "{id}");
+        }
     }
 }

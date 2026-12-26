@@ -7,6 +7,7 @@ mod codec;
 mod config;
 mod outbox;
 pub mod session_keys;
+pub mod skins;
 
 pub use codec::{Inbound, InboundLimits, Outbound};
 pub use config::ConfigBundle;
@@ -208,7 +209,7 @@ pub async fn serve_listener(listener: TcpListener, cfg: NetConfig, hooks: Arc<dy
     let shared = Arc::new(Shared {
         cfg,
         key,
-        http: reqwest::Client::new(),
+        http: auth::http_client(),
         hooks,
         bundles: Mutex::new(HashMap::new()),
         pending: Mutex::new(HashMap::new()),

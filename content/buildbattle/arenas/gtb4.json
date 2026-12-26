@@ -1,7 +1,7 @@
 {
   "_source": "BuildBattle arenas.yml instances.gtb#4",
   "id": "gtb4",
-  "name": "빌드 배틀 Guess The Build #4",
+  "name": "빌드 배틀 건축 맞히기 #4",
   "type": "gtb",
   "world": "buildbattle24",
   "minPlayers": 2,

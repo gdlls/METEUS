@@ -13,7 +13,6 @@
 "board.time" = "<white>경과 시간: <value><time>"
 "board.spectating" = "<gray>관전 중"
 "bar.starting" = "<green>게임이 <dark_green><seconds></dark_green>초 후 시작합니다"
-"lobby.npc-count" = " <gray>(<value><count></value>명)"
 "lobby.board-line" = "<aqua><place>.</aqua> <white><name></white> <gray>-</gray> <green><n>"
 "lobby.board-empty" = "<aqua><place>.</aqua> <dark_gray>-"
 "item.play" = "<green><bold>게임 참가</bold> <gray>(우클릭)"

@@ -201,6 +201,14 @@ fn two_full_matches_in_the_same_arena() {
         format!("minecraft:{}_bed", def.teams[ta].color.block_prefix())
     );
     assert_eq!(game(&inst).npc_menus.len(), def.teams.len() * 2);
+    inst.tick();
+    let known = platform_ui::skins::Skins::default();
+    let cast: Vec<_> = (0..def.teams.len() * 2).map(|i| known.cast(i)).collect();
+    assert_eq!(
+        game(&inst).npcs.skins(),
+        cast,
+        "keepers wear the six skins in turn"
+    );
     attach(&mut inst, watcher, "W");
     assert_eq!(inst.game_mode(watcher), Some(3));
     assert!(!game(&inst).team_of.contains_key(&watcher));

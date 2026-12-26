@@ -157,7 +157,14 @@ pub fn valid_nickname(text: &str) -> bool {
 }
 
 fn label<'a>(messages: &'a Messages, key: &'a str) -> &'a str {
-    messages.raw_in("pvp", key).unwrap_or(key)
+    // Some callers pass a text of their own.
+    messages.raw_in("pvp", key).unwrap_or_else(|| {
+        if key.is_ascii() && key.contains('.') {
+            platform_ui::lang::missing("pvp", key);
+            return "";
+        }
+        key
+    })
 }
 
 pub(crate) fn icon(inst: &Instance, item: &str, name: &str, lore: &[String]) -> ItemStack {

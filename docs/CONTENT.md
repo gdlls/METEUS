@@ -19,7 +19,7 @@
 | 경로 | 내용 |
 |---|---|
 | `content/maps/*.slime` | Slime v13 월드 템플릿 241개(1.21.11, 데이터 버전 4671). `manifest.json`·`converted.json`은 변환 기록 |
-| `content/lobby/lobby.json` | 메인 로비 `lobby2`: 스폰·런치패드·더블점프·NPC 12개·홀로그램 6개 |
+| `content/lobby/lobby.json` | 메인 로비 `lobby2`: 스폰·런치패드·더블점프·NPC 7개(모두 `npcLookAt` 지점을 본다)·홀로그램 6개 |
 | `content/pvp/pvp.json` | `game-pvp`가 시작할 때 읽는다: 로비·연습장 월드와 스폰, POT 낙사 높이, 전투 태그 초, 규칙 동의 게이트(`rules.enabled`). 없는 항목은 코드 기본값을 쓴다 |
 | `content/cosmetics.json` | 통합 치장품 256종 |
 | `content/inventory.json` | 임포트 도구가 남긴 원본 맵·메뉴 목록 — 런타임이 읽지 않는다(`cargo xtask scan-maps`가 제외) |
@@ -62,4 +62,6 @@
 - 공유 번들(전역 네임스페이스): `ko.toml`, `core.toml`, `proxy.toml` — 셋 사이 또는 번들 안에서 키가 겹치면 로드 오류
 - 모듈 번들(모듈 범위): `lobby.toml`, `pvp.toml`, `bedwars.toml`, `skywars.toml`, `bridge.toml`, `buildbattle.toml`, `tntrun.toml` — 번들 안에서 키가 겹치면 로드 오류
 
-공유 번들의 `prefix`·`brand`·`tag.*`는 접두사와 색 정의이며, 모듈 번들은 `<prefix>`·`<brand>`·`tag.*`로 참조한다. `meteus content check`가 같은 로더로 번들을 검사하므로 키 중복과 잘못된 색 값은 검사에서 드러난다. 코드에서 참조하는 키가 번들에 없는지는 이 검사가 확인하지 않는다.
+공유 번들의 `prefix`·`brand`·`tag.*`는 접두사와 색 정의이며, 모듈 번들은 `<prefix>`·`<brand>`·`tag.*`로 참조한다. `meteus content check`가 같은 로더로 번들을 검사하므로 키 중복과 잘못된 색 값은 검사에서 드러난다. 코드에서 참조하는 키가 번들에 있는지는 테스트(`crates/platform-ui/tests/lang_keys.rs`)가 모든 크레이트의 소스를 읽어 확인한다. 폴더에 없는 문구는 실행 파일에 내장된 번들에서 가져오고, 키 자체가 화면에 나오는 일은 없다.
+
+로비 화면의 모양은 `core.toml`의 `sidebar.*`·`tab.*`·`npc.*`(NPC 위 글: 이름·인원·클릭 안내)와 `proxy.toml`의 `motd.*`에서 한 번에 바꾼다.

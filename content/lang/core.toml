@@ -6,6 +6,8 @@
 "chat.cooldown" = "<error>잠시 후 다시 채팅해 주세요. <muted>(남은 시간: <seconds>초)"
 "chat.filtered" = "<error>부적절한 표현이 포함되어 메시지를 보내지 않았습니다. <muted>(반복하면 채팅이 금지됩니다)"
 "chat.auto-muted" = "<error>부적절한 표현을 반복해 <remaining> 동안 채팅이 금지되었습니다."
+
+# ---- 화면 모양: 사이드바, 탭 목록, NPC 위 글 (서버 목록의 MOTD는 proxy.toml의 motd.*) ----
 "sidebar.title" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"
 "sidebar.header" = "<muted><date> <dark><server>"
 "sidebar.rank" = "<white>랭크: <rank>"
@@ -22,7 +24,17 @@
 <value><bold><online></bold></value><muted>명 접속 중 <dark>·</dark> <white><server>
 <info><bold>meteus.xgs.kr</bold> <dark>|</dark> <white>/menu <dark>|</dark> <white>/party
 """
+# 모든 로비의 NPC 위 글. <name>은 각 lobby.json의 title이다.
+"npc.title" = "<name>"
+"npc.count" = "<gray>플레이 중 <value><count></value>명"
+"npc.join" = "<yellow>클릭하여 입장"
+"npc.open" = "<yellow>클릭하여 열기"
+"npc.back" = "<yellow>클릭하여 이동"
+
 "settings.title" = "<accent><bold>설정</bold>"
+"settings.on" = "<green>켜짐"
+"settings.off" = "<red>꺼짐"
+"settings.change" = "<yellow>클릭하여 변경"
 "settings.body" = "<muted>바꿀 항목을 고른 뒤 <white>저장</white>을 누르세요. 모든 서버에 적용됩니다."
 "settings.save" = "<green><bold>저장"
 "settings.cancel" = "<gray>닫기"
@@ -77,7 +89,8 @@
 "cosmetic.menu.close" = "<red>닫기"
 "cosmetic.menu.back" = "<gray>뒤로"
 "cosmetic.menu.coins" = "<gold>보유 코인: <yellow><coins>"
-"cosmetic.menu.price" = "<gray>가격: <gold><price> 코인</gold> <dark_gray>(정가 <full>, 랭크 할인 <discount>%)"
+"cosmetic.menu.price" = "<gray>가격: <gold><price> 코인"
+"cosmetic.menu.price-reduced" = "<gray>가격: <gold><price> 코인</gold> <dark_gray>(정가 <full>, 랭크 할인 <discount>%)"
 "cosmetic.menu.rank" = "<gray>필요 랭크: <rank>"
 "cosmetic.menu.name.equipped" = "<green>[장착중] <white><name>"
 "cosmetic.menu.name.owned" = "<aqua>[보유중] <white><name>"
@@ -168,6 +181,14 @@
 "cosmetic.taunt-cooldown" = "<error>도발은 <seconds>초 뒤에 다시 쓸 수 있습니다."
 "cosmetic.menu.level" = "<gray>필요 레벨: <aqua>스카이워즈 <level>"
 "cosmetic.need-level" = "<error>스카이워즈 레벨 <level> 이상이 되어야 쓸 수 있습니다."
+
+# 운영진 명령어
+"staff.server.unknown" = "<error><server> 서버가 없습니다. <muted>(Tab 키로 목록을 볼 수 있습니다)"
+"staff.server.here" = "<info>이미 <server>에 있습니다."
+"staff.gamemode.survival" = "<ok>게임 모드를 서바이벌로 바꿨습니다."
+"staff.gamemode.creative" = "<ok>게임 모드를 크리에이티브로 바꿨습니다."
+"staff.gamemode.adventure" = "<ok>게임 모드를 모험으로 바꿨습니다."
+"staff.gamemode.spectator" = "<ok>게임 모드를 관전으로 바꿨습니다."
 
 # /setrank
 "rank.command.denied" = "<error>랭크를 변경할 권한이 없습니다. (소유자 전용)"

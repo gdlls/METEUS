@@ -119,6 +119,17 @@ pub fn tool_action(inst: &Instance, ev: &hk::Interact) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Item lore as it is written: a line for every line of the texts, and not in italics.
+pub fn lore(texts: impl IntoIterator<Item = Component>) -> Comp {
+    Comp::Lore(
+        texts
+            .into_iter()
+            .flat_map(|text| text.lines())
+            .map(|line| line.italic(false))
+            .collect(),
+    )
+}
+
 /// One button of a [`open_buttons`] menu.
 pub struct Button {
     pub icon: String,
@@ -157,7 +168,7 @@ pub fn open_buttons(
         .map(|b| {
             let mut stack = action_item(inst, &b.icon, 1, &b.action, b.label);
             if !b.lore.is_empty() {
-                stack.set(Comp::Lore(b.lore.into_iter().map(|l| l.italic(false)).collect()));
+                stack.set(lore(b.lore));
             }
             stack
         })

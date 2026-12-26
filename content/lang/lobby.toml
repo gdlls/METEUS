@@ -1,16 +1,12 @@
 # METEUS v7 TOML localization bundle (migrated from lobby.properties)
 "join.welcome" = """
-<dark><strikethrough>+---------------</strikethrough>***<strikethrough>---------------</strikethrough>+</dark>
 
-    <gray>환영합니다, <aqua><underlined><player></underlined></aqua><gray>님!
-
-  <dark_aqua><bold>METEUS</bold></dark_aqua> <white>PvP 중심 통합 게임 네트워크
-  <blue><bold>즐거운 시간 보내세요</bold>
-
-            <gray><italic>meteus.xgs.kr
-<dark><strikethrough>+---------------</strikethrough>***<strikethrough>---------------</strikethrough>+</dark>"""
-"join.title" = "<aqua><bold>환영합니다"
-"join.subtitle" = "<white><player>"
+<brand> <dark>»</dark> <white><player></white><gray>님, 환영합니다!
+<gray>로비의 NPC나 <yellow>게임 선택</yellow>으로 게임을 고르세요.
+<gray>메뉴 <white>/menu</white> <dark>·</dark> 명령어 <white>/help</white> <dark>·</dark> <aqua>meteus.xgs.kr
+"""
+"join.title" = "<brand>"
+"join.subtitle" = "<white><player></white><gray>님, 환영합니다!"
 "join.announce" = "<dark_green><bold>+</bold></dark_green> <prefix> <namecolor><player></namecolor><gray>님이 로비에 입장했습니다."
 "item.menu" = "<aqua>메뉴 <gray>(우클릭)"
 "item.menu.lore" = "<gray>우클릭하여 메뉴를 엽니다."
@@ -22,7 +18,6 @@
 "item.hider.hidden.lore" = "<gray>클릭하면 다른 플레이어를 보이게 합니다."
 "hider.hidden" = "<info>다른 플레이어를 숨겼습니다."
 "hider.shown" = "<ok>다른 플레이어가 다시 보입니다."
-"npc.count" = "<gray> · <value><count>명"
 "menu.title" = "<gradient:#FFEB84:#FFB908><bold>METEUS 메뉴</bold></gradient>"
 "menu.body" = "<white>현재 <value><online></value>명이 접속 중입니다."
 "menu.games" = "<yellow><bold>게임 선택"
@@ -46,7 +41,7 @@
 "games.body" = "<white>게임을 고르면 해당 게임 로비로 이동합니다."
 "games.tip" = "<gray>플레이 중: <value><count>명"
 "games.tip-arcade" = "<gray>아케이드 서버 전체: <value><count>명"
-"game.sending" = "<ok><game><ok>(으)로 이동합니다..."
+"game.sending" = "<ok><game> <ok>입장 중입니다..."
 "game.unavailable" = "<error><game><error> 서버가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요."
 "game.failed" = "<error><game><error>(으)로 이동하지 못했습니다."
 "game.unknown" = "<error>아직 연결되지 않은 입구입니다."
@@ -57,17 +52,22 @@
 "lobbies.already" = "<info>이미 이 로비에 있습니다."
 "help.title" = "<gold><bold>명령어 안내"
 "help.body" = """
+<gold><bold>명령어 안내</bold></gold>
 <white>/menu <gray>메뉴 열기
 <white>/games <gray>게임 선택
 <white>/lobby <gray>로비로 이동 (어디서나)
+<white>/lobbies <gray>다른 로비로 이동
 <white>/spawn <gray>로비 스폰으로 이동
-<white>/friend <gray>친구 (add · accept · list)
-<white>/msg <플레이어> <내용> <gray>귓속말, <white>/r <gray>답장
-<white>/block <플레이어> <gray>차단
-<white>/settings <gray>설정
-<white>/cosmetics <gray>치장품
+<white>/party <gray>파티 (생성 · 초대 · 수락)
+<white>/friend <gray>친구 (추가 · 수락 · 목록)
+<white>/msg \\<플레이어> \\<내용> <gray>귓속말, <white>/r <gray>답장
+<white>/ignore 추가 \\<플레이어> <gray>차단
+<white>/report \\<플레이어> \\<사유> <gray>신고
 <white>/ranking <gray>랭킹
-<white>/party <gray>파티"""
+<white>/cosmetics <gray>치장품
+<white>/parkour <gray>파쿠르
+<white>/settings <gray>설정
+<white>/discord <gray>디스코드"""
 "modes.body" = "<white>바로 게임에 들어가거나 게임 로비로 이동합니다."
 "modes.hub" = "<aqua><bold>게임 로비"
 "modes.hub.tip" = "<gray>게임 로비에서 맵과 모드를 고릅니다"

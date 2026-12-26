@@ -1,5 +1,6 @@
 //! Self-contained asset archive (`MPAK` v1 inside zstd) extractor for standalone `meteus.exe`.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,12 @@ pub const VERSION: u32 = 1;
 pub const DATA_HASH_FILE: &str = ".meteus-bundle-hash";
 /// Exists in `content/` while it is being extracted; still there at startup = interrupted.
 pub const CONTENT_PARTIAL_FILE: &str = ".meteus-extracting";
+
+/// The bundle `content/` was last taken from (first line) and what every file of it was when it
+/// was written (hash, path): a file that still is as it was written has not been edited.
+pub const CONTENT_MANIFEST_FILE: &str = ".meteus-content";
+/// Where files go that a new version replaces although nobody knows whether they were edited.
+pub const CONTENT_BACKUP_DIR: &str = "content-backup";
 
 /// Computes a deterministic 16-hex-char FNV-1a 64-bit fingerprint.
 pub fn fnv1a_64_hex(bytes: &[u8]) -> String {
@@ -58,10 +65,95 @@ fn read_u64_le<R: Read>(r: &mut R) -> io::Result<u64> {
 /// Extracts all entries whose archive path starts with `prefix` into `dest_root`, replacing
 /// existing files.
 pub fn extract_prefix(compressed: &[u8], dest_root: &Path, prefix: &str) -> io::Result<usize> {
-    extract(compressed, dest_root, prefix, true)
+    let mut extracted = 0;
+    for_each_file(compressed, prefix, |path, data| {
+        write_whole(&dest_root.join(path), data)?;
+        extracted += 1;
+        Ok(())
+    })?;
+    Ok(extracted)
 }
 
-fn extract(compressed: &[u8], dest_root: &Path, prefix: &str, replace: bool) -> io::Result<usize> {
+/// Writes beside the target and renames, so no file is ever half written.
+fn write_whole(path: &Path, data: &mut dyn Read) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut tmp = path.to_path_buf().into_os_string();
+    tmp.push(".meteus-tmp");
+    let mut writer = BufWriter::new(File::create(&tmp)?);
+    io::copy(data, &mut writer)?;
+    writer.flush()?;
+    drop(writer);
+    fs::rename(&tmp, path)
+}
+
+/// Brings `content/` to the version of the bundle. Files that were edited since they were
+/// extracted stay; directories from before there was a manifest cannot tell, so what differs in
+/// them is kept in [`CONTENT_BACKUP_DIR`]. While the `first` extraction is still being completed,
+/// every file there is new or edited. Returns (written, kept, backed up).
+fn update_content(
+    compressed: &[u8],
+    base: &Path,
+    hash: &str,
+    first: bool,
+) -> io::Result<(usize, usize, usize)> {
+    let manifest_path = base.join("content").join(CONTENT_MANIFEST_FILE);
+    let known: Option<BTreeMap<String, String>> = fs::read_to_string(&manifest_path).ok().map(|text| {
+        let lines = text.lines().skip(1);
+        lines
+            .filter_map(|line| line.split_once(' '))
+            .map(|(hash, path)| (path.to_owned(), hash.to_owned()))
+            .collect()
+    });
+    // Files this version no longer has stay known, in case a later one has them again.
+    let mut manifest: BTreeMap<String, String> = known.clone().unwrap_or_default();
+    let (mut written, mut kept, mut backed_up) = (0, 0, 0);
+    for_each_file(compressed, "content/", |path, data| {
+        let mut new = Vec::new();
+        data.read_to_end(&mut new)?;
+        let new_hash = fnv1a_64_hex(&new);
+        manifest.insert(path.to_owned(), new_hash);
+        let target = base.join(path);
+        if let Ok(old) = fs::read(&target) {
+            if old == new {
+                return Ok(());
+            }
+            match known.as_ref().map(|known| known.get(path)) {
+                Some(Some(extracted)) if *extracted == fnv1a_64_hex(&old) => {}
+                _ if first => return Ok(()),
+                Some(_) => {
+                    kept += 1;
+                    tracing::info!("{path} was edited and stays as it is");
+                    return Ok(());
+                }
+                None => {
+                    let saved = base.join(CONTENT_BACKUP_DIR).join(path);
+                    if !saved.exists() {
+                        write_whole(&saved, &mut old.as_slice())?;
+                    }
+                    backed_up += 1;
+                }
+            }
+        }
+        write_whole(&target, &mut new.as_slice())?;
+        written += 1;
+        Ok(())
+    })?;
+    let mut text = format!("{hash}\n");
+    for (path, hash) in &manifest {
+        text.push_str(&format!("{hash} {path}\n"));
+    }
+    write_whole(&manifest_path, &mut text.as_bytes())?;
+    Ok((written, kept, backed_up))
+}
+
+/// Calls `use_file` with every file of the archive below `prefix` and its contents.
+fn for_each_file(
+    compressed: &[u8],
+    prefix: &str,
+    mut use_file: impl FnMut(&str, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
     let mut decoder = zstd::stream::Decoder::new(Cursor::new(compressed))?;
 
     let mut magic = [0u8; 4];
@@ -82,7 +174,6 @@ fn extract(compressed: &[u8], dest_root: &Path, prefix: &str, replace: bool) -> 
     }
 
     let entry_count = read_u32_le(&mut decoder)?;
-    let mut extracted = 0usize;
 
     for _ in 0..entry_count {
         let path_len = read_u16_le(&mut decoder)? as usize;
@@ -93,50 +184,50 @@ fn extract(compressed: &[u8], dest_root: &Path, prefix: &str, replace: bool) -> 
         validate_entry_path(&rel_path)?;
 
         let data_len = read_u64_le(&mut decoder)?;
-        let out_path = dest_root.join(&rel_path);
-        if rel_path.starts_with(prefix) && (replace || !out_path.exists()) {
-            if let Some(parent) = out_path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            // Written beside the target and renamed, so no file is ever half written.
-            let mut tmp_path = out_path.clone().into_os_string();
-            tmp_path.push(".meteus-tmp");
-            let out_file = File::create(&tmp_path)?;
-            let mut writer = BufWriter::new(out_file);
-            let mut limited = decoder.by_ref().take(data_len);
-            let copied = io::copy(&mut limited, &mut writer)?;
-            if copied != data_len {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    format!("truncated embedded asset {rel_path}"),
-                ));
-            }
-            writer.flush()?;
-            drop(writer);
-            fs::rename(&tmp_path, &out_path)?;
-            extracted += 1;
-        } else {
-            let mut limited = decoder.by_ref().take(data_len);
-            let copied = io::copy(&mut limited, &mut io::sink())?;
-            if copied != data_len {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    format!("truncated embedded asset {rel_path}"),
-                ));
-            }
+        let mut data = Whole {
+            left: data_len,
+            from: &mut decoder,
+        };
+        if rel_path.starts_with(prefix) {
+            use_file(&rel_path, &mut data)?;
         }
+        io::copy(&mut data, &mut io::sink())?;
     }
 
-    Ok(extracted)
+    Ok(())
+}
+
+/// The bytes of one file; an archive that ends within it is an error, not a shorter file.
+struct Whole<'a> {
+    left: u64,
+    from: &'a mut dyn Read,
+}
+
+impl Read for Whole<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let most = buf.len().min(usize::try_from(self.left).unwrap_or(usize::MAX));
+        if most == 0 {
+            return Ok(0);
+        }
+        let n = self.from.read(&mut buf[..most])?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "truncated embedded asset",
+            ));
+        }
+        self.left -= n as u64;
+        Ok(n)
+    }
 }
 
 /// Ensures runtime `data/` and `content/` directories exist.
 ///
 /// If both exist in `cwd` and were not extracted by this function (a source checkout), uses
 /// them untouched. Otherwise extracts missing assets beside `exe_dir` (falling back to
-/// `cwd`), keeping any user-modified `content/` intact while refreshing managed `data/` when
-/// the embedded bundle hash changes. An extraction that was interrupted is completed by the
-/// next start.
+/// `cwd`), and refreshes managed `data/` and `content/` when the embedded bundle changes,
+/// keeping files of `content/` that were edited. An extraction that was interrupted is
+/// completed by the next start.
 pub fn ensure_runtime_assets(
     compressed: &[u8],
     cwd: &Path,
@@ -172,16 +263,25 @@ pub fn ensure_runtime_assets(
 
     let content_dir = base.join("content");
     let partial = content_dir.join(CONTENT_PARTIAL_FILE);
-    if !content_dir.join("lang").is_dir() || partial.is_file() {
+    let current = fs::read_to_string(content_dir.join(CONTENT_MANIFEST_FILE))
+        .is_ok_and(|manifest| manifest.lines().next() == Some(hash.as_str()));
+    if !content_dir.join("lang").is_dir() || partial.is_file() || !current {
         fs::create_dir_all(&content_dir)?;
-        fs::write(&partial, "")?;
-        // Files that exist may already have been edited; each of them is complete.
-        let count = extract(compressed, base, "content/", false)?;
+        // An empty marker is a first extraction, one that says otherwise an update.
+        let first = fs::read(&partial).map_or(!content_dir.join("lang").is_dir(), |m| m.is_empty());
+        fs::write(&partial, if first { "" } else { "update" })?;
+        let (written, kept, backed_up) = update_content(compressed, base, &hash, first)?;
         fs::remove_file(&partial)?;
         tracing::info!(
-            "extracted {count} embedded content files to {}",
+            "{}: {written} files brought to this version, {kept} edited ones kept",
             content_dir.display()
         );
+        if backed_up > 0 {
+            tracing::warn!(
+                "{backed_up} files of an older version were replaced; they are in {}",
+                base.join(CONTENT_BACKUP_DIR).display()
+            );
+        }
     }
 
     Ok((data_dir, content_dir))
@@ -265,6 +365,33 @@ mod tests {
             fs::read_to_string(content_dir.join("lang/en.toml")).unwrap(),
             "hello = \"custom\"\n"
         );
+
+        // Files nobody touched follow the bundle, new ones appear.
+        let bundle_v3 = encode_test_bundle(&[
+            ("content/lang/en.toml", b"hello = \"third\"\n"),
+            ("content/lang/new.toml", b"new = \"1\"\n"),
+            ("content/maps/lobby2.slime", b"SLIME3"),
+        ]);
+        ensure_runtime_assets(&bundle_v3, &cwd, Some(&exe_dir)).unwrap();
+        let read = |path: &str| fs::read_to_string(content_dir.join(path)).unwrap();
+        assert_eq!(read("lang/en.toml"), "hello = \"custom\"\n");
+        assert_eq!(
+            (read("lang/new.toml"), read("maps/lobby2.slime")),
+            ("new = \"1\"\n".into(), "SLIME3".into())
+        );
+        assert!(!exe_dir.join(CONTENT_BACKUP_DIR).exists());
+
+        // A directory of a version without a manifest: replaced, and what it had is kept aside.
+        fs::remove_file(content_dir.join(CONTENT_MANIFEST_FILE)).unwrap();
+        fs::write(content_dir.join("lang/new.toml"), b"new = \"0\"\n").unwrap();
+        ensure_runtime_assets(&bundle_v3, &cwd, Some(&exe_dir)).unwrap();
+        assert_eq!(read("lang/en.toml"), "hello = \"third\"\n");
+        let backup = exe_dir.join(CONTENT_BACKUP_DIR).join("content/lang");
+        assert_eq!(
+            fs::read_to_string(backup.join("en.toml")).unwrap(),
+            "hello = \"custom\"\n"
+        );
+        assert_eq!(fs::read(backup.join("new.toml")).unwrap(), b"new = \"0\"\n");
 
         // If cwd already has both data and content, ensure_runtime_assets leaves them alone.
         fs::create_dir_all(cwd.join("data/vanilla-26.4.1")).unwrap();

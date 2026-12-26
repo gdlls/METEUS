@@ -286,12 +286,6 @@ pub struct ArenaDef {
     pub emerald_gens: Vec<LocationDef>,
 }
 
-#[derive(Clone, Debug)]
-pub struct LobbySkin {
-    pub value: String,
-    pub signature: String,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct LobbyAction {
     #[serde(rename = "type")]
@@ -308,10 +302,7 @@ pub struct LobbyNpcDef {
     pub z: f64,
     pub yaw: f32,
     pub title: String,
-    pub subtitle: String,
     pub action: LobbyAction,
-    pub skin_value: String,
-    pub skin_signature: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -614,18 +605,7 @@ fn load_lobby(path: &Path) -> Result<LobbyContent> {
                 z: n.get("z").and_then(Value::as_f64).unwrap_or(0.0),
                 yaw: n.get("yaw").and_then(Value::as_f64).unwrap_or(0.0) as f32,
                 title: n.get("title").and_then(Value::as_str).unwrap_or("").to_owned(),
-                subtitle: n.get("subtitle").and_then(Value::as_str).unwrap_or("").to_owned(),
                 action,
-                skin_value: n
-                    .pointer("/skin/value")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-                skin_signature: n
-                    .pointer("/skin/signature")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
             });
         }
     }

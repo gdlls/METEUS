@@ -4,6 +4,7 @@ use std::process::Command;
 
 fn run(args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_meteus"))
+        .env("METEUS_SKINS", "off")
         .args(args)
         .output()
         .expect("run meteus")

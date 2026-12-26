@@ -75,7 +75,9 @@ cargo xtask check
 - **지표 로그**: `metrics online=… instances=… ticks=… max_avg_mspt=… max_worst_mspt=… window=60s min_tps=… window_max_avg_mspt=…`. 앞쪽 값은 기동 이후 누적, `window` 뒤는 직전 구간의 가장 느린 인스턴스 값이다. `min_tps`가 20보다 잠시 높으면 밀린 틱을 따라잡는 중이다(최대 2초분, 바닐라와 같음).
 - **접속 보호(`meteus_net::NetLimits`)**: 첫 패킷 10초, 플레이 진입까지 30초, 진입 전 연결 총 4096개·주소당 128개(루프백 제외), 클라이언트당 초당 500패킷(순간 3500)·1 MiB(순간 16 MiB), 30초 동안 아무 바이트도 받지 않는 상대는 끊는다. 앞에 TCP 프록시를 둬서 모든 접속이 한 주소로 보이면 주소당 제한을 늘려야 한다.
 - **콘텐츠 검증(`ops::reload_content`)**: `content/`의 JSON·TOML 번들·Slime v13 헤더·파쿠르 월드 참조를 검사해 오류 목록을 돌려준다. **런타임 핫 리로드는 아니다** — 검사를 통과해도 살아 있는 인스턴스의 설정·번역·맵은 바뀌지 않는다. 콘텐츠는 기동 시 크레이트별 `Arc<Messages>`·설정 구조체·맵 템플릿으로 한 번만 읽히므로 반영하려면 프로세스를 재시작해야 한다. 같은 검사는 CLI `meteus content check [--content DIR]`로도 실행한다(오류 0건이면 종료 코드 0, 아니면 1).
-- **개발자 전환 명령(`/server`)**: `Rank::Dev` 권한 이상만 인스턴스 간 직접 이동에 사용할 수 있다.
+- **운영진 명령**: 온라인 모드에서는 현재 랭크로만 열린다(자동 완성 포함). `MODERATOR` 이상: `/server <인스턴스>`, `/ban`·`/unban`·`/mute`·`/unmute`·`/kick`·`/warn`·`/reports`, `ADMIN` 이상: `/gamemode`, `OWNER`: `/setrank`. `/give`·`/effect`·`/dev*`는 `--offline`에서만 쓸 수 있다.
+- **NPC 스킨**: `crates/platform-ui/src/skins.rs`의 여섯 명(`CAST`)이 모든 NPC에 차례로 쓰인다. 서버가 기동 때와 하루 한 번 Mojang에서 받아 `data/skins.json`에 저장하고, 받지 못하면 저장된 것 → 내장된 것 → 기본 스킨 순으로 보인다. 환경 변수 `METEUS_SKINS=off`는 조회를 끄고, 주소를 넣으면 그 서버에 묻는다.
+- **새 실행 파일과 기존 `content/`**: 손대지 않은 파일은 새 버전으로 바뀌고 고친 파일은 그대로 남는다(`content/.meteus-content`에 기록). 이 기록이 없는 옛 폴더에서 바뀌는 파일은 `content-backup/`에 보관한다.
 
 ---
 
