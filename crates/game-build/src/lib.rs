@@ -13,9 +13,12 @@ use mc_data::blocks::BlockState;
 use mc_data::items::ItemId;
 use mc_text::Component;
 use mc_types::BlockPos;
+use meteus_hub::minigame::rank;
+use meteus_hub::runtime::SharedHub;
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::ItemStack;
+use meteus_sim::perms;
 use meteus_sim::profile::SimProfile;
 use ops::{
     BrushKind, BrushTool, ShapeOpts, apply_smooth, check_cylinder_limit, check_sphere_limit, count_region,
@@ -23,6 +26,7 @@ use ops::{
     set_region, stack_region, walls_region,
 };
 use pattern::{BlockMask, BlockPattern};
+use platform_db::ranks::Rank;
 use region::{Clipboard, Cuboid, Direction, EditDelta, UndoStack};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -33,6 +37,8 @@ pub struct BuildState {
     pub clipboards: HashMap<Uuid, Clipboard>,
     pub history: HashMap<Uuid, UndoStack>,
     pub brushes: HashMap<(Uuid, ItemId), BrushTool>,
+    /// Tick of each player's last brush stroke: one click on a block sends two packets.
+    brushed: HashMap<Uuid, u64>,
     pub schematic_dir: PathBuf,
     pub maps_dir: PathBuf,
     pub rng: u64,
@@ -50,6 +56,7 @@ impl Default for BuildState {
             clipboards: HashMap::new(),
             history: HashMap::new(),
             brushes: HashMap::new(),
+            brushed: HashMap::new(),
             schematic_dir: content_dir.join("schematics"),
             maps_dir: content_dir.join("maps"),
             rng: 0x5EED_B11D_2026_0001,
@@ -79,6 +86,7 @@ impl BuildState {
         self.clipboards.remove(&player);
         self.history.remove(&player);
         self.brushes.retain(|&(u, _), _| u != player);
+        self.brushed.remove(&player);
     }
 
     /// Executes a command line (without leading `/`, e.g. `"/set stone"` or `"build physics off"`).
@@ -575,8 +583,24 @@ pub fn init(inst: &mut Instance) {
     inst.insert_resource(BuildState::default());
 }
 
+/// Editing maps and saving them is for admins. A build server on its own, without the platform
+/// hub, has no ranks: whoever is let in there builds.
+fn may_build(inst: &Instance, player: Uuid) -> bool {
+    inst.service::<SharedHub>().is_none()
+        || rank(inst, player).is_at_least(Rank::Admin)
+        || inst.perms(player) & perms::DEV != 0
+}
+
+const NOT_A_BUILDER: &str = "[빌드] 건축은 관리자만 할 수 있습니다.";
+
 pub fn install(r: &mut Registry) {
     r.hooks.join.on(|inst, ev| {
+        if !may_build(inst, ev.player) {
+            inst.set_game_mode_of(ev.player, 2);
+            inst.set_allow_flight(ev.player, true);
+            inst.send_message(ev.player, &Component::text(NOT_A_BUILDER));
+            return;
+        }
         inst.set_game_mode_of(ev.player, 1);
         inst.set_allow_flight(ev.player, true);
         inst.send_message(
@@ -593,8 +617,26 @@ pub fn install(r: &mut Registry) {
         }
     });
 
+    r.hooks.block_place.on(|inst, ev| {
+        if !may_build(inst, ev.player) {
+            ev.cancelled = true;
+        }
+    });
+    r.hooks.block_break.on(|inst, ev| {
+        if !may_build(inst, ev.player) {
+            ev.cancelled = true;
+        }
+    });
+
     r.hooks.interact.on(|inst, ev| {
         let player = ev.player;
+        if !may_build(inst, player) {
+            ev.cancelled = true;
+            return;
+        }
+        if ev.hand != 0 {
+            return;
+        }
         let wand_id = inst.item_table().get("wooden_axe");
         let held = held_item_id(inst, player);
 
@@ -629,6 +671,21 @@ pub fn install(r: &mut Registry) {
             hk::InteractAction::RightClickAir | hk::InteractAction::RightClickBlock
         ) && let Some(item_id) = held
         {
+            let bound = inst
+                .resource::<BuildState>()
+                .is_some_and(|st| st.brushes.contains_key(&(player, item_id)));
+            if !bound {
+                return;
+            }
+            // The brush is a tool now: a block in hand is not placed as well.
+            ev.cancelled = true;
+            let tick = inst.ticks();
+            if inst
+                .resource_mut::<BuildState>()
+                .is_some_and(|st| st.brushed.insert(player, tick) == Some(tick))
+            {
+                return;
+            }
             let pos_eye = inst.position(player).map(|p| [p[0], p[1] + 1.62, p[2]]);
             let rot = inst.rotation(player);
             if let (Some(eye), Some((yaw, pitch))) = (pos_eye, rot) {
@@ -763,6 +820,10 @@ pub fn install(r: &mut Registry) {
         ev.cancelled = true;
         let line = ev.line.clone();
         let player = ev.player;
+        if !may_build(inst, player) {
+            inst.send_message(player, &Component::text(NOT_A_BUILDER));
+            return;
+        }
         let out = inst
             .resource_scope(|inst, st: &mut BuildState| st.run_command(inst, player, &line))
             .unwrap_or_else(|| Err("BuildState missing".into()));

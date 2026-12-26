@@ -740,6 +740,10 @@ impl Instance {
         }
     }
 
+    pub fn perms(&self, u: Uuid) -> u64 {
+        self.index(u).map_or(0, |i| self.players[i].carry.perms)
+    }
+
     pub fn set_perms(&mut self, u: Uuid, perms: u64) {
         if let Some(i) = self.index(u) {
             self.players[i].carry.perms = perms;
@@ -842,7 +846,8 @@ impl Instance {
         let mut out = Vec::new();
         let ids = &self.globals.ids[&v].particles;
         let is = |name: &str| ids.get(name) == Some(&id);
-        let state = |name: &str| self.proto_state(self.maps.blocks.state(name, &[]).unwrap_or(BlockState::AIR), v);
+        let state =
+            |name: &str| self.proto_state(self.maps.blocks.state(name, &[]).unwrap_or(BlockState::AIR), v);
         if is("minecraft:dust") {
             if v < ProtocolVersion::V768 {
                 for c in [1.0f32, 0.0, 0.0] {

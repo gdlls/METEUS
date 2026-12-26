@@ -13,7 +13,9 @@ mc-proto.workspace = true
 mc-text.workspace = true
 mc-types.workspace = true
 mc-world.workspace = true
+meteus-hub.workspace = true
 meteus-sim.workspace = true
+platform-db.workspace = true
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
@@ -21,6 +23,7 @@ uuid = { version = "1", features = ["v4"] }
 crossbeam-channel = "0.5"
 meteus-net.workspace = true
 meteus-runtime.workspace = true
+platform-ui.workspace = true
 
 [lints]
 workspace = true

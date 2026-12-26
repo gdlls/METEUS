@@ -11,6 +11,9 @@ use std::collections::HashMap;
 
 pub const MAX_EDIT_BLOCKS: usize = 250_000;
 pub const MAX_UNDO_HISTORY: usize = 32;
+/// Changed blocks one player's history remembers in all, about 20 MB. 32 steps of the largest
+/// edits would be eight times that.
+pub const MAX_UNDO_BLOCKS: usize = 1_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -242,10 +245,21 @@ impl UndoStack {
             return;
         }
         self.redo.clear();
-        if self.undo.len() >= MAX_UNDO_HISTORY {
-            self.undo.remove(0);
-        }
         self.undo.push(delta);
+        // Forget the oldest steps, but never the edit just made.
+        let mut blocks: usize = self.undo.iter().map(|d| d.changes.len()).sum();
+        while self.undo.len() > 1 && (self.undo.len() > MAX_UNDO_HISTORY || blocks > MAX_UNDO_BLOCKS) {
+            blocks -= self.undo.remove(0).changes.len();
+        }
+    }
+
+    /// Steps that can be undone.
+    pub fn len(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.undo.is_empty()
     }
 
     pub fn undo(&mut self, inst: &mut Instance) -> Option<usize> {

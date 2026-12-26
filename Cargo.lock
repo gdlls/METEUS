@@ -454,9 +454,12 @@ dependencies = [
  "mc-text",
  "mc-types",
  "mc-world",
+ "meteus-hub",
  "meteus-net",
  "meteus-runtime",
  "meteus-sim",
+ "platform-db",
+ "platform-ui",
  "tracing",
  "uuid",
 ]
