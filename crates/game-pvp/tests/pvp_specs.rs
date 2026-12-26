@@ -923,7 +923,7 @@ fn battle_flow_teams_league_withdraw_and_old_cleanup() {
     ticks(&mut inst, 140);
     let st = inst.resource::<PvpArenaState>().unwrap();
     assert!(st.by_party_player.is_empty() && st.party_battles.is_empty());
-    assert!(!st.cells[0].occupied);
+    assert!(st.cells.iter().all(|c| !c.occupied));
 }
 
 /// A side whose players are all gone loses its next match without a fight.

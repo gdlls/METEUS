@@ -69,6 +69,9 @@ settings! {
         /// How long a hit in the hall waits for the answer.
         practice_hit_seconds: u64 = 15,
         combat_log_counts_as_loss: bool = true,
+        /// Cells built at startup for each kit that needs one; more are built when they are
+        /// needed. The plugin kept 5, because building one took it seconds; here it is one tick.
+        cells_per_isolation_kit: usize = 1,
     }
 }
 

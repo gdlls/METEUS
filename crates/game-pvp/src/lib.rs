@@ -437,6 +437,7 @@ fn init_ffa(inst: &mut Instance) {
         z: spot.z,
         yaw: spot.yaw,
     }));
+    inst.resource_scope(|inst, st: &mut PvpArenaState| st.prepare_cells(inst));
 }
 
 /// Tells the player when a staff command is not for them.

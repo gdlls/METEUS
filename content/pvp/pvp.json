@@ -18,7 +18,8 @@
     "resultTicks": 60,
     "challengeTimeoutTicks": 200,
     "practiceHitSeconds": 15,
-    "combatLogCountsAsLoss": true
+    "combatLogCountsAsLoss": true,
+    "cellsPerIsolationKit": 1
   },
   "creeper": {
     "tntAutoPrime": true,

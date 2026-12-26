@@ -726,6 +726,19 @@ impl PvpArenaState {
         i
     }
 
+    /// Builds the cells the first fights will need while nobody is here yet.
+    pub(crate) fn prepare_cells(&mut self, inst: &mut Instance) {
+        let kits: Vec<KitDef> = self.registry.display_kits().into_iter().cloned().collect();
+        for kit in kits.iter().filter(|k| k.requires_isolation) {
+            for _ in 0..crate::content::get().fights.cells_per_isolation_kit {
+                self.alloc_cell(inst, kit);
+            }
+        }
+        for cell in &mut self.cells {
+            cell.occupied = false;
+        }
+    }
+
     fn alloc_spawn_slot(&mut self) -> usize {
         let mut slot = 0;
         while !self.used_spawn_slots.insert(slot) {

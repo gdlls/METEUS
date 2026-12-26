@@ -540,6 +540,27 @@ fn uhc_cell_fluids_flow_and_every_change_is_rolled_back() {
     assert_eq!(state(&inst).fight(a).unwrap().state, FightState::Countdown);
 }
 
+/// The first match of a kit with a cell finds one that is already there.
+#[test]
+fn cells_are_built_before_anybody_comes_and_used_again() {
+    let mut inst = arena();
+    let kits = |inst: &Instance| -> Vec<String> {
+        let cells = &state(inst).cells;
+        cells.iter().filter_map(|c| c.owner_kit.clone()).collect()
+    };
+    let ready = kits(&inst);
+    assert_eq!(ready, ["UHC", "VANILLA", "CREEPER", "UNDERWATER"]);
+    let [a, b, c, d] = ["CellA", "CellB", "CellC", "CellD"].map(|n| attach(&mut inst, n));
+    assert_eq!(start(&mut inst, a, b, "UHC", 1), Some(0));
+    assert_eq!(
+        start(&mut inst, c, d, "UHC", 1),
+        Some(4),
+        "one more when it is needed"
+    );
+    let c = &state(&inst).cells[1];
+    assert_eq!([c.center_x, c.center_z], [4048, 2048]);
+}
+
 #[test]
 fn broken_blocks_leave_no_items() {
     let mut inst = arena();
