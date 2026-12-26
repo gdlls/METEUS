@@ -5,6 +5,8 @@ use mc_types::BlockPos;
 use meteus_sim::instance::Instance;
 use uuid::Uuid;
 
+const DEFAULT_BIOME: &str = "PLAINS";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlotTime {
     World,
@@ -15,6 +17,15 @@ pub enum PlotTime {
 }
 
 impl PlotTime {
+    /// With their names in the lang file.
+    pub const ALL: [(&'static str, PlotTime); 5] = [
+        ("world", PlotTime::World),
+        ("day", PlotTime::Day),
+        ("sunset", PlotTime::Sunset),
+        ("night", PlotTime::Night),
+        ("sunrise", PlotTime::Sunrise),
+    ];
+
     pub fn ticks(self) -> i64 {
         match self {
             PlotTime::World => -1,
@@ -54,7 +65,8 @@ pub struct Plot {
     pub weather: PlotWeather,
     pub biome: String,
     pub floor_block: String,
-    pub mobs: usize,
+    /// Entity ids of the mobs put here with spawn eggs.
+    pub mobs: Vec<i32>,
 }
 
 impl Plot {
@@ -72,9 +84,9 @@ impl Plot {
             points: 0,
             time: PlotTime::World,
             weather: PlotWeather::Clear,
-            biome: "PLAINS".into(),
+            biome: DEFAULT_BIOME.into(),
             floor_block: default_floor.to_owned(),
-            mobs: 0,
+            mobs: Vec::new(),
         }
     }
 
@@ -100,10 +112,32 @@ impl Plot {
         self.members.contains(&player)
     }
 
-    pub fn teleport_pos(&self) -> [f64; 3] {
+    /// The middle of the plot, above whatever is built there.
+    pub fn arrival(&self, inst: &Instance) -> [f64; 3] {
         let cx = (self.min_x + self.max_x) / 2;
         let cz = (self.min_z + self.max_z) / 2;
-        [cx as f64 + 0.5, self.min_y as f64 + 1.0, cz as f64 + 0.5]
+        let top = (self.min_y + 1..=self.max_y)
+            .rev()
+            .find(|&y| {
+                let state = inst.block(BlockPos::new(cx, y, cz));
+                let info = inst.block_table().info(state);
+                !info.is_air && inst.block_table().block_of(state).name != "minecraft:barrier"
+            })
+            .unwrap_or(self.min_y);
+        [cx as f64 + 0.5, f64::from(top) + 1.0, cz as f64 + 0.5]
+    }
+
+    /// Changes what the plot looks like from now on; false for an unknown biome.
+    pub fn set_biome(&mut self, inst: &mut Instance, name: &str) -> bool {
+        let done = inst.fill_biome(
+            BlockPos::new(self.min_x, self.min_y, self.min_z),
+            BlockPos::new(self.max_x, self.max_y, self.max_z),
+            &format!("minecraft:{}", name.to_ascii_lowercase()),
+        );
+        if done {
+            self.biome = name.to_owned();
+        }
+        done
     }
 
     pub fn set_floor(&mut self, inst: &mut Instance, block_name: &str) -> bool {
@@ -127,16 +161,25 @@ impl Plot {
         for x in self.min_x..=self.max_x {
             for z in self.min_z..=self.max_z {
                 for y in (self.min_y + 1)..=self.max_y {
-                    inst.place(BlockPos::new(x, y, z), BlockState::AIR);
+                    let pos = BlockPos::new(x, y, z);
+                    if inst.block(pos) != BlockState::AIR {
+                        inst.place(pos, BlockState::AIR);
+                    }
                 }
             }
         }
         self.set_floor(inst, default_floor);
+        inst.clear_entities_in_aabb(
+            [self.min_x as f64 - 1.0, self.min_y as f64, self.min_z as f64 - 1.0],
+            [self.max_x as f64 + 2.0, self.max_y as f64 + 1.0, self.max_z as f64 + 2.0],
+        );
+        if self.biome != DEFAULT_BIOME {
+            self.set_biome(inst, DEFAULT_BIOME);
+        }
         self.particles.clear();
         self.points = 0;
         self.time = PlotTime::World;
         self.weather = PlotWeather::Clear;
-        self.biome = "PLAINS".into();
-        self.mobs = 0;
+        self.mobs.clear();
     }
 }

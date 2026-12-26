@@ -3,24 +3,37 @@
 //! theme voting, 1-6 plot voting (default 3 when unvoted), and GTB chat guess detection.
 
 pub mod content;
+mod menus;
+mod mobs;
 pub mod plot;
 
-use content::{BbArena, BbContent, BbOptions, BbSettings, BbThemes, ThemeDef};
-use mc_nbt::{Compound, Tag};
+use content::{BbArena, BbContent, BbOptions, BbSettings, BbThemes, ClassicTimers, ThemeDef, holiday};
+use mc_proto::packets::play::{GameEvent, SetTime};
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
+use mc_types::BlockPos;
+use meteus_hub::minigame::{self as mg, Boards, Finish, MemberResult, Outcome, Rotation, SideResult};
+use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
-use meteus_sim::item::{Comp, CompKind, ItemStack};
+use meteus_sim::item::ItemStack;
 use meteus_sim::profile::SimProfile;
+use platform_db::economy::CounterOp;
 use platform_ui::lang::Messages;
-use plot::{PlacedParticle, Plot, PlotTime, PlotWeather};
+use plot::{Plot, PlotTime, PlotWeather};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
 
-const TAG_ITEM: &str = "meteus_bb_item";
+const BAR_ID: Uuid = Uuid::from_u128(0x6262_6174_746c_4000_8000_0000_0000_0001);
+/// How far a builder may leave the plot (`keepInPlots`).
+const PLOT_MARGIN: f64 = 5.0;
+const THEMES_OFFERED: usize = 5;
+const WAITING_NOTICE: i32 = 30;
+/// A plot nobody voted on gets this from each voter.
+const DEFAULT_VOTE: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BbMatchState {
@@ -54,16 +67,51 @@ pub struct BuildBattleGame {
     pub vote_queue: Vec<usize>,
     pub voting_plot: Option<usize>,
     pub vote_of: HashMap<Uuid, i32>,
-    pub reported_plots: HashSet<usize>,
+    /// (reporter, plot): everyone may report a build once.
+    pub reported: HashSet<(Uuid, usize)>,
     pub ranked_plots: Vec<usize>,
     // GTB
     pub gtb_points: HashMap<Uuid, i32>,
     pub builders: Vec<Uuid>,
+    /// Index into `builders`; one who leaves drops out of the list.
     pub round: usize,
+    /// Rounds begun: the plots are used in turn.
+    rounds_begun: usize,
     pub current_builder: Option<Uuid>,
+    /// The builder's three themes, one of each difficulty.
+    pub offered: Vec<ThemeDef>,
     pub gtb_difficulty: i32,
     pub gtb_guessed: Vec<Uuid>,
+    /// Letters of the theme shown in the hint.
+    revealed: HashSet<usize>,
+    arenas: std::collections::BTreeMap<String, BbArena>,
+    rotation: Rotation,
+    boards: Boards,
+    match_id: Uuid,
+    started_at_ms: i64,
+    waiting_notice: i32,
+    floor_npcs: Vec<i32>,
+    /// Whose sky differs from the world's: (time set, raining).
+    skies: HashMap<Uuid, (PlotTime, PlotWeather)>,
     tick_accum: u64,
+    ticks: u64,
+}
+
+/// Lower case without spaces, hyphens and apostrophes: how guesses are compared.
+fn normalize(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '\''))
+        .collect()
+}
+
+/// A random index below `n` (which is not 0).
+fn random(n: usize) -> usize {
+    (Uuid::new_v4().as_u128() % n as u128) as usize
+}
+
+fn text(s: impl ToString) -> Placeholder {
+    Placeholder::Text(s.to_string())
 }
 
 impl BuildBattleGame {
@@ -73,19 +121,15 @@ impl BuildBattleGame {
             .get(arena_id)
             .cloned()
             .ok_or_else(|| format!("unknown buildbattle arena `{arena_id}`"))?;
-        let mut plots = Vec::with_capacity(arena.plots.len());
-        for (i, corners) in arena.plots.iter().enumerate() {
-            plots.push(Plot::from_corners(i, corners, &content.settings.default_floor));
-        }
-        Ok(Self {
+        let mut game = Self {
             settings: content.settings,
             themes: content.themes,
             options: content.options,
-            arena,
+            arena: arena.clone(),
             messages,
             state: BbMatchState::Waiting,
             timer: 0,
-            plots,
+            plots: Vec::new(),
             everyone: HashSet::new(),
             join_order: Vec::new(),
             plot_of: HashMap::new(),
@@ -95,16 +139,102 @@ impl BuildBattleGame {
             vote_queue: Vec::new(),
             voting_plot: None,
             vote_of: HashMap::new(),
-            reported_plots: HashSet::new(),
+            reported: HashSet::new(),
             ranked_plots: Vec::new(),
             gtb_points: HashMap::new(),
             builders: Vec::new(),
             round: 0,
+            rounds_begun: 0,
             current_builder: None,
+            offered: Vec::new(),
             gtb_difficulty: 1,
             gtb_guessed: Vec::new(),
+            revealed: HashSet::new(),
+            arenas: content.arenas,
+            rotation: Rotation::default(),
+            boards: Boards::default(),
+            match_id: Uuid::new_v4(),
+            started_at_ms: 0,
+            waiting_notice: 0,
+            floor_npcs: Vec::new(),
+            skies: HashMap::new(),
             tick_accum: 0,
-        })
+            ticks: 0,
+        };
+        game.set_arena(arena);
+        Ok(game)
+    }
+
+    fn set_arena(&mut self, arena: BbArena) {
+        self.plots = arena
+            .plots
+            .iter()
+            .enumerate()
+            .map(|(i, corners)| Plot::from_corners(i, corners, &self.settings.default_floor))
+            .collect();
+        self.arena = arena;
+    }
+
+    pub fn msg(&self, key: &str, args: &[(&str, Placeholder)]) -> Component {
+        self.messages.get_in("buildbattle", key, args)
+    }
+
+    /// To everyone in the match.
+    fn broadcast(&self, inst: &Instance, msg: &Component) {
+        for &u in &self.everyone {
+            inst.send_message(u, msg);
+        }
+    }
+
+    fn classic_timers(&self) -> &ClassicTimers {
+        if self.arena.kind == "team" {
+            &self.settings.timers.team
+        } else {
+            &self.settings.timers.classic
+        }
+    }
+
+    fn lobby_time(&self) -> i32 {
+        if self.arena.is_gtb() {
+            self.settings.timers.gtb.lobby
+        } else {
+            self.classic_timers().lobby
+        }
+    }
+
+    fn theme_name(&self) -> String {
+        self.active_theme.as_ref().map(|t| t.ko.clone()).unwrap_or_default()
+    }
+
+    /// Where this player may build right now.
+    fn builder_plot(&self, player: Uuid) -> Option<usize> {
+        let building = match self.state {
+            BbMatchState::Build => true,
+            BbMatchState::GtbBuild => self.current_builder == Some(player),
+            _ => false,
+        };
+        building.then(|| self.plot_of.get(&player).copied()).flatten()
+    }
+
+    /// Whose options this player may change: also while the theme is voted on.
+    fn option_plot(&self, player: Uuid) -> Option<usize> {
+        if self.state == BbMatchState::ThemeVote {
+            return self.plot_of.get(&player).copied();
+        }
+        self.builder_plot(player)
+    }
+
+    /// The plot the player is at: their own, or the one everybody visits.
+    fn visited_plot(&self, player: Uuid) -> Option<usize> {
+        match self.state {
+            BbMatchState::Waiting | BbMatchState::Starting => None,
+            BbMatchState::ThemeVote | BbMatchState::Build => self.plot_of.get(&player).copied(),
+            BbMatchState::PlotVote => self.voting_plot,
+            BbMatchState::GtbSelect | BbMatchState::GtbBuild | BbMatchState::GtbDelay => {
+                self.current_builder.and_then(|b| self.plot_of.get(&b).copied())
+            }
+            BbMatchState::Ending => self.ranked_plots.first().copied(),
+        }
     }
 
     pub fn is_blacklisted_item(&self, mc_name: &str) -> bool {
@@ -126,8 +256,30 @@ impl BuildBattleGame {
             .any(|b| b.eq_ignore_ascii_case(&upper))
     }
 
+    /// Solo and team themes: the holiday's own around it.
+    fn theme_pool(&self, seoul_date: &str) -> Vec<ThemeDef> {
+        let pool = holiday(seoul_date)
+            .and_then(|h| self.themes.holidays.get(h))
+            .unwrap_or(if self.arena.kind == "team" {
+                &self.themes.teams
+            } else {
+                &self.themes.classic
+            });
+        pool.iter()
+            .filter(|t| !self.themes.blacklist.contains(&t.en.to_lowercase()))
+            .cloned()
+            .collect()
+    }
+
+    /// Players by points; those who left come last. Equal points share a place.
+    pub fn gtb_ranking(&self) -> Vec<(Uuid, i32)> {
+        let mut list: Vec<(Uuid, i32)> = self.gtb_points.iter().map(|(u, p)| (*u, *p)).collect();
+        list.sort_by_key(|&(u, p)| (!self.everyone.contains(&u), std::cmp::Reverse(p), u));
+        list
+    }
+
     pub fn start_classic_build_for_test(&mut self, inst: &mut Instance, theme: ThemeDef) {
-        assign_plots(self);
+        assign_plots(inst, self);
         self.active_theme = Some(theme);
         enter_build(inst, self);
     }
@@ -141,48 +293,13 @@ impl BuildBattleGame {
     }
 
     pub fn start_gtb_round_for_test(&mut self, builder: Uuid, theme: ThemeDef, difficulty: i32) {
-        if self.plot_of.is_empty() {
-            assign_plots(self);
-        }
+        self.plot_of.entry(builder).or_insert(0);
         self.state = BbMatchState::GtbBuild;
         self.current_builder = Some(builder);
         self.active_theme = Some(theme);
         self.gtb_difficulty = difficulty;
         self.gtb_guessed.clear();
         self.timer = self.settings.timers.gtb.build;
-    }
-
-    pub fn set_plot_particle(&mut self, plot_idx: usize, particle: &str, pos: [f64; 3]) -> bool {
-        if plot_idx >= self.plots.len() || self.plots[plot_idx].particles.len() >= self.settings.max_particles
-        {
-            return false;
-        }
-        self.plots[plot_idx].particles.push(PlacedParticle {
-            particle: particle.to_owned(),
-            pos,
-        });
-        true
-    }
-
-    pub fn set_plot_options(
-        &mut self,
-        plot_idx: usize,
-        time: Option<PlotTime>,
-        weather: Option<PlotWeather>,
-        biome: Option<&str>,
-    ) {
-        let Some(p) = self.plots.get_mut(plot_idx) else {
-            return;
-        };
-        if let Some(t) = time {
-            p.time = t;
-        }
-        if let Some(w) = weather {
-            p.weather = w;
-        }
-        if let Some(b) = biome {
-            p.biome = b.to_owned();
-        }
     }
 }
 
@@ -195,6 +312,14 @@ pub fn setup() -> Setup {
         init: init_default,
         guard: || Box::new(meteus_sim::guard::NoGuard),
     }
+}
+
+/// The instances of a full server: one per mode.
+pub fn setups() -> Vec<(String, Setup)> {
+    ["buildbattle", "buildbattle-team", "buildbattle-gtb"]
+        .into_iter()
+        .map(|n| (n.to_owned(), setup()))
+        .collect()
 }
 
 fn find_content_dir() -> PathBuf {
@@ -211,9 +336,27 @@ fn find_content_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content")
 }
 
+/// `buildbattle` is solo; `buildbattle-team` and `buildbattle-gtb` name their mode.
 pub fn init_default(inst: &mut Instance) {
     let dir = find_content_dir();
-    match load_arena(&dir, "duo1") {
+    let mode = mg::instance_mode(inst.name()).unwrap_or("solo").to_owned();
+    let loaded = BbContent::load_dir(&dir.join("buildbattle")).and_then(|c| {
+        let ids: Vec<String> = c
+            .arenas
+            .iter()
+            .filter(|(_, a)| a.kind == mode)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let first = ids
+            .first()
+            .ok_or_else(|| format!("no buildbattle arenas for `{mode}`"))?;
+        let msgs = Arc::new(Messages::load_dir(&dir.join("lang"))?);
+        let mut g = BuildBattleGame::new(c, first, msgs)?;
+        inst.use_map(&g.arena.world)?;
+        g.rotation = Rotation::new(ids);
+        Ok(g)
+    });
+    match loaded {
         Ok(g) => inst.insert_resource(g),
         Err(e) => tracing::error!("buildbattle init failed: {e}"),
     }
@@ -226,12 +369,14 @@ pub fn load_arena(content_dir: &Path, arena_id: &str) -> Result<BuildBattleGame,
 }
 
 pub fn install(reg: &mut Registry) {
-    reg.hooks.join.on(on_join);
+    reg.hooks.join.on(|inst, ev| admit(inst, ev.player));
     reg.hooks.leave.on(on_leave);
     reg.hooks.player_move.on(on_player_move);
     reg.hooks.block_place.on(on_block_place);
     reg.hooks.block_break.on(on_block_break);
     reg.hooks.interact.on(on_interact);
+    reg.hooks.entity_interact.on(on_entity_interact);
+    reg.hooks.inventory_click.on(on_inventory_click);
     reg.hooks.chat.on(on_chat);
     reg.hooks.tick.on(on_tick);
 
@@ -240,223 +385,232 @@ pub fn install(reg: &mut Registry) {
             ev.cancelled = true;
         }
     });
+    reg.hooks.item_drop.on(|_, ev| ev.cancelled = true);
+    reg.hooks.explode.on(|_, ev| ev.blocks.clear());
+    reg.hooks.player_launch_projectile.on(|inst, ev| {
+        if plot_box(inst, ev.player).is_none() {
+            ev.cancelled = true;
+        }
+    });
+    reg.hooks.command.on(|inst, ev| {
+        let Some((allowed, blocked)) = inst.resource::<BuildBattleGame>().and_then(|g| {
+            g.everyone.contains(&ev.player).then(|| {
+                (
+                    g.settings.commands_allowed_in_game.clone(),
+                    g.msg("game.command-blocked", &[]),
+                )
+            })
+        }) else {
+            return;
+        };
+        if !mg::command_allowed(inst, ev.player, &ev.line, &allowed, &["bb", "buildbattle", "빌드배틀"]) {
+            ev.cancelled = true;
+            inst.send_message(ev.player, &blocked);
+        }
+    });
 
     let t = &mut reg.commands;
-    for cmd in ["bb", "buildbattle"] {
+    for cmd in ["bb", "buildbattle", "빌드배틀"] {
         let node = t.literal(ROOT, cmd);
         t.executes(node, CommandFn(cmd_status));
+        let leave = t.literal(node, "leave");
+        t.executes(leave, CommandFn(|inst, u, _| mg::send_to_lobby(inst, u)));
+        let options = t.literal(node, "options");
+        t.executes(options, CommandFn(|inst, u, _| menus::options(inst, u)));
     }
     let leave = t.literal(ROOT, "leave");
-    t.executes(leave, CommandFn(|inst, u, _| inst.transfer(u, "lobby-1")));
+    t.executes(leave, CommandFn(|inst, u, _| mg::send_to_lobby(inst, u)));
 }
 
-fn tagged_item(inst: &Instance, mat: &str, count: i32, tag: &str, name: &str) -> ItemStack {
-    tagged_item_component(inst, mat, count, tag, Component::text(name))
-}
+// ---- joining and leaving --------------------------------------------------------------------------
 
-fn tagged_item_component(inst: &Instance, mat: &str, count: i32, tag: &str, name: Component) -> ItemStack {
-    let id = inst.item_table().get(mat).unwrap_or_default();
-    let mut nbt = Compound::new();
-    nbt.insert(TAG_ITEM, Tag::String(tag.to_owned()));
-    ItemStack::new(id, count)
-        .with(Comp::ItemName(name))
-        .with(Comp::CustomData(nbt))
-}
-
-fn read_tag(stack: &ItemStack) -> Option<String> {
-    let Some(Comp::CustomData(nbt)) = stack.get(CompKind::CustomData) else {
-        return None;
-    };
-    nbt.get_str(TAG_ITEM).map(str::to_owned)
-}
-
-fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
-    let player = ev.player;
-    let join_info = inst.resource_mut::<BuildBattleGame>().map(|g| {
+fn admit(inst: &mut Instance, player: Uuid) {
+    let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| {
         let can_play = matches!(g.state, BbMatchState::Waiting | BbMatchState::Starting)
             && g.everyone.len() < g.arena.max_players;
+        if let Some(inv) = inst.inventory_mut(player) {
+            inv.items.fill(ItemStack::EMPTY);
+        }
         if can_play {
             g.everyone.insert(player);
             g.join_order.push(player);
-            (
-                true,
-                [g.arena.waiting.x, g.arena.waiting.y, g.arena.waiting.z],
-                Some((g.arena.waiting.yaw, g.arena.waiting.pitch)),
-            )
+            inst.set_game_mode_of(player, 2);
+            inst.set_allow_flight(player, false);
+            inst.set_flying(player, false);
+            let w = &g.arena.waiting;
+            inst.teleport(player, [w.x, w.y, w.z], Some((w.yaw, w.pitch)));
+            let leave = mg::action_item(inst, "red_bed", 1, "leave", g.msg("item.leave", &[]));
+            if let Some(inv) = inst.inventory_mut(player) {
+                inv.items[8] = leave;
+            }
+            announce_count(inst, g, player, "game.joined");
+            mg::join_sound(inst, player);
         } else {
-            let spec_pos = g
-                .voting_plot
-                .and_then(|idx| g.plots.get(idx))
-                .or_else(|| {
-                    g.current_builder
-                        .and_then(|b| g.plot_of.get(&b))
-                        .and_then(|&idx| g.plots.get(idx))
-                })
-                .or_else(|| g.plots.first())
-                .map(|p| p.teleport_pos())
-                .unwrap_or([g.arena.waiting.x, g.arena.waiting.y, g.arena.waiting.z]);
-            (false, spec_pos, None)
+            inst.set_game_mode_of(player, 3);
+            inst.set_allow_flight(player, true);
+            inst.set_flying(player, true);
+            let at = g
+                .visited_plot(player)
+                .or(g.join_order.first().and_then(|u| g.visited_plot(*u)))
+                .and_then(|i| g.plots.get(i))
+                .map_or([g.arena.waiting.x, g.arena.waiting.y, g.arena.waiting.z], |p| {
+                    p.arrival(inst)
+                });
+            inst.teleport(player, at, None);
         }
+        refresh_board(inst, g, player);
     });
-    let Some((can_play, pos, rot)) = join_info else {
-        return;
-    };
+}
 
-    if can_play {
-        inst.set_game_mode_of(player, 2);
-        inst.set_allow_flight(player, false);
-        inst.set_flying(player, false);
-        inst.teleport(player, pos, rot);
-        let leave = tagged_item(inst, "minecraft:red_bed", 1, "leave", "나가기");
-        if let Some(inv) = inst.inventory_mut(player) {
-            inv.items.fill(ItemStack::EMPTY);
-            inv.items[8] = leave;
-        }
-    } else {
-        inst.set_game_mode_of(player, 3);
-        inst.set_allow_flight(player, true);
-        inst.set_flying(player, true);
-        inst.teleport(player, pos, rot);
-        if let Some(inv) = inst.inventory_mut(player) {
-            inv.items.fill(ItemStack::EMPTY);
-        }
-    }
+/// "name joined/left (count/max)".
+fn announce_count(inst: &Instance, g: &BuildBattleGame, player: Uuid, key: &str) {
+    let args = [
+        ("name", text(inst.player_name(player).unwrap_or("?"))),
+        ("count", text(g.everyone.len())),
+        ("max", text(g.arena.max_players)),
+    ];
+    g.broadcast(inst, &g.msg(key, &args));
 }
 
 fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
-    enum LeaveFollowUp {
-        None,
-        NextGtbBuilder,
-        EndMatch,
-    }
-    let follow_up = {
-        let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
+    let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+        g.boards.forget(player);
+        g.skies.remove(&player);
+        if !g.everyone.remove(&player) {
             return;
-        };
-        g.everyone.remove(&player);
+        }
         g.join_order.retain(|&u| u != player);
-        if let Some(pi) = g.plot_of.remove(&player)
-            && let Some(p) = g.plots.get_mut(pi)
-        {
+        if let Some(p) = g.plot_of.remove(&player).and_then(|i| g.plots.get_mut(i)) {
             p.members.retain(|&u| u != player);
         }
         g.theme_votes.remove(&player);
         g.vote_of.remove(&player);
         g.gtb_guessed.retain(|&u| u != player);
-        let removed_idx = g.builders.iter().position(|&u| u == player);
-        if let Some(idx) = removed_idx {
+        if let Some(idx) = g.builders.iter().position(|&u| u == player) {
             g.builders.remove(idx);
             if idx < g.round {
-                g.round = g.round.saturating_sub(1);
+                g.round -= 1;
             }
         }
-        let active = matches!(
+        announce_count(inst, g, player, "game.left");
+
+        if matches!(
             g.state,
-            BbMatchState::ThemeVote
-                | BbMatchState::Build
-                | BbMatchState::PlotVote
-                | BbMatchState::GtbSelect
-                | BbMatchState::GtbBuild
-                | BbMatchState::GtbDelay
-        );
-        if active && g.everyone.len() < 2 {
-            g.current_builder = None;
-            LeaveFollowUp::EndMatch
-        } else if g.current_builder == Some(player)
-            && matches!(
-                g.state,
-                BbMatchState::GtbSelect | BbMatchState::GtbBuild | BbMatchState::GtbDelay
-            )
-        {
-            g.current_builder = None;
-            if g.round >= g.builders.len() {
-                LeaveFollowUp::EndMatch
-            } else {
-                LeaveFollowUp::NextGtbBuilder
-            }
+            BbMatchState::Waiting | BbMatchState::Starting | BbMatchState::Ending
+        ) {
+            return;
+        }
+        let sides = if g.arena.is_gtb() {
+            g.everyone.len()
         } else {
-            if g.state == BbMatchState::GtbBuild && g.everyone.len() >= 2 {
-                let guessers_total = g.everyone.len().saturating_sub(1);
-                if g.gtb_guessed.len() >= guessers_total {
-                    g.timer = g.timer.min(g.settings.timers.gtb.all_guessed);
-                }
+            g.plots.iter().filter(|p| !p.members.is_empty()).count()
+        };
+        if sides < 2 {
+            g.broadcast(inst, &g.msg("game.only-you", &[]));
+            enter_ending(inst, g);
+        } else if g.current_builder == Some(player) {
+            if g.state == BbMatchState::GtbBuild {
+                g.broadcast(inst, &g.msg("gtb.was", &[("theme", text(g.theme_name()))]));
             }
-            LeaveFollowUp::None
+            g.current_builder = None;
+            next_builder(inst, g);
+        } else {
+            all_guessed(inst, g);
         }
-    };
-    match follow_up {
-        LeaveFollowUp::NextGtbBuilder => {
-            inst.resource_scope(|inst, g: &mut BuildBattleGame| start_gtb_select(inst, g));
-        }
-        LeaveFollowUp::EndMatch => {
-            if let Some(g) = inst.resource_mut::<BuildBattleGame>() {
-                g.state = BbMatchState::Ending;
-                g.timer = if g.arena.is_gtb() {
-                    g.settings.gtb_end_time
-                } else {
-                    g.settings.end_time
-                }
-                .max(1);
-            }
-        }
-        LeaveFollowUp::None => {}
-    }
+    });
 }
+
+// ---- staying in the plot, building ----------------------------------------------------------------
 
 fn on_player_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
     let player = ev.player;
-    let action = inst.resource::<BuildBattleGame>().and_then(|g| {
-        let plot_idx = match g.state {
-            BbMatchState::Build => g.plot_of.get(&player).copied(),
-            BbMatchState::GtbBuild if g.current_builder == Some(player) => g.plot_of.get(&player).copied(),
-            _ => None,
-        }?;
-        let plot = g.plots.get(plot_idx)?;
-        if plot.contains_with_margin(ev.to, 2.0) {
-            return None;
+    let Some(g) = inst.resource::<BuildBattleGame>() else {
+        return;
+    };
+    if !g.everyone.contains(&player) {
+        return;
+    }
+    let confined = matches!(
+        g.state,
+        BbMatchState::ThemeVote | BbMatchState::Build | BbMatchState::GtbBuild
+    );
+    let floor = g
+        .plots
+        .iter()
+        .map(|p| f64::from(p.min_y))
+        .fold(g.arena.waiting.y, f64::min);
+    let plot = g.visited_plot(player).and_then(|i| g.plots.get(i));
+    match plot {
+        Some(plot) if confined && !plot.contains_with_margin(ev.to, PLOT_MARGIN) => {
+            let back = (!plot.contains_with_margin(ev.from, PLOT_MARGIN)).then(|| plot.arrival(inst));
+            let warning = g.msg("game.stay-in-plot", &[]);
+            ev.cancelled = true;
+            if let Some(at) = back {
+                inst.teleport(player, at, None);
+            }
+            mg::action_bar(inst, player, &warning);
         }
-        let needs_tp = !plot.contains_with_margin(ev.from, 2.0);
-        Some((needs_tp, plot.teleport_pos()))
-    });
-    if let Some((needs_tp, tp_pos)) = action {
-        ev.cancelled = true;
-        if needs_tp {
-            inst.teleport(player, tp_pos, None);
+        // Out of the bottom of the map.
+        _ if ev.to[1] < floor - 10.0 => {
+            let w = &g.arena.waiting;
+            let at = plot.map_or([w.x, w.y, w.z], |p| p.arrival(inst));
+            ev.cancelled = true;
+            inst.teleport(player, at, None);
         }
+        _ => {}
     }
 }
 
-fn can_edit_at(inst: &Instance, player: Uuid, pos: mc_types::BlockPos) -> bool {
-    let Some(g) = inst.resource::<BuildBattleGame>() else {
-        return false;
-    };
-    let allow_state = match g.state {
-        BbMatchState::Build | BbMatchState::ThemeVote => g.plot_of.get(&player).copied(),
-        BbMatchState::GtbBuild if g.current_builder == Some(player) => g.plot_of.get(&player).copied(),
-        _ => None,
-    };
-    let Some(plot_idx) = allow_state else {
-        return false;
-    };
-    let plot = &g.plots[plot_idx];
-    // Protect floor layer (`min_y`) or allow inside `min_y + 1..=max_y` inside plot box.
-    plot.contains_block(pos) && pos.y > plot.min_y
+/// The player's own plot while they may build on it.
+fn plot_box(inst: &Instance, player: Uuid) -> Option<&Plot> {
+    let g = inst.resource::<BuildBattleGame>()?;
+    g.plots.get(g.builder_plot(player)?)
+}
+
+/// Inside the plot and above its floor, which only the options menu changes.
+fn can_edit_at(inst: &Instance, player: Uuid, pos: BlockPos) -> bool {
+    plot_box(inst, player).is_some_and(|p| p.contains_block(pos) && pos.y > p.min_y)
+}
+
+fn refuse_item(inst: &mut Instance, player: Uuid) {
+    if let Some(msg) = inst
+        .resource::<BuildBattleGame>()
+        .map(|g| g.msg("game.blacklisted", &[]))
+    {
+        mg::action_bar(inst, player, &msg);
+    }
+}
+
+fn held_name(inst: &Instance, player: Uuid, hand: i32) -> String {
+    inst.inventory(player)
+        .map(|inv| {
+            let stack = if hand == 1 {
+                &inv.items[meteus_sim::menu::OFFHAND]
+            } else {
+                inv.selected_item()
+            };
+            if stack.is_empty() {
+                String::new()
+            } else {
+                inst.item_table().info(stack.item).name.clone()
+            }
+        })
+        .unwrap_or_default()
 }
 
 fn on_block_place(inst: &mut Instance, ev: &mut hk::BlockPlace) {
-    let item_name = inst
-        .inventory(ev.player)
-        .map(|inv| inst.item_table().info(inv.selected_item().item).name.as_str())
-        .unwrap_or("");
-    let state_block = inst.block_table().blocks[inst.block_table().info(ev.state).block as usize]
-        .name
-        .as_str();
-    let blocked = inst
-        .resource::<BuildBattleGame>()
-        .is_some_and(|g| g.is_blacklisted_item(item_name) || g.is_blacklisted_item(state_block));
-    if blocked || !can_edit_at(inst, ev.player, ev.pos) {
+    if !can_edit_at(inst, ev.player, ev.pos) {
         ev.cancelled = true;
+        return;
+    }
+    let block = inst.block_table().block_of(ev.state).name.clone();
+    if inst
+        .resource::<BuildBattleGame>()
+        .is_some_and(|g| g.is_blacklisted_item(&block))
+    {
+        ev.cancelled = true;
+        refuse_item(inst, ev.player);
     }
 }
 
@@ -467,305 +621,551 @@ fn on_block_break(inst: &mut Instance, ev: &mut hk::BlockBreak) {
 }
 
 fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
+    let player = ev.player;
+    if inst.resource::<BuildBattleGame>().is_none() {
+        return;
+    }
+    if let Some(action) = mg::tool_action(inst, ev) {
+        ev.cancelled = true;
+        match action.as_str() {
+            "leave" => mg::send_to_lobby(inst, player),
+            "options" => menus::options(inst, player),
+            "theme" => menus::theme_vote(inst, player),
+            "gtb-theme" => menus::gtb_themes(inst, player),
+            "report" => report_build(inst, player),
+            other => {
+                if let Some(points) = other.strip_prefix("vote:").and_then(|p| p.parse().ok()) {
+                    cast_plot_vote(inst, player, points);
+                }
+            }
+        }
+        return;
+    }
     if !matches!(
         ev.action,
         hk::InteractAction::RightClickAir | hk::InteractAction::RightClickBlock
     ) {
         return;
     }
-    let player = ev.player;
-    let tag = inst
-        .inventory(player)
-        .and_then(|inv| read_tag(inv.selected_item()));
-    let Some(tag) = tag else { return };
-    if let Some(pts_str) = tag.strip_prefix("vote:")
-        && let Ok(pts) = pts_str.parse::<i32>()
+    // Voters, guessers and spectators leave the builds alone.
+    if plot_box(inst, player).is_none() {
+        ev.cancelled = true;
+        return;
+    }
+    let held = held_name(inst, player, ev.hand);
+    if inst
+        .resource::<BuildBattleGame>()
+        .is_some_and(|g| g.is_blacklisted_item(&held))
     {
         ev.cancelled = true;
-        cast_plot_vote(inst, player, pts);
-    } else if tag == "report" {
+        refuse_item(inst, player);
+    } else if held.ends_with("_spawn_egg") {
         ev.cancelled = true;
-        let feedback = inst.resource_mut::<BuildBattleGame>().and_then(|g| {
-            let vp = g.voting_plot?;
-            let first = g.reported_plots.insert(vp);
-            let key = if first {
-                "vote.reported"
-            } else {
-                "vote.reported-already"
-            };
-            Some(g.messages.get_in("buildbattle", key, &[]))
-        });
-        if let Some(msg) = feedback {
-            inst.send_message(player, &msg);
+        if ev.action == hk::InteractAction::RightClickBlock
+            && let Some(pos) = ev.pos
+        {
+            spawn_mob(inst, player, block_side(pos, ev.face), &held);
         }
-    } else if tag == "leave" {
-        ev.cancelled = true;
-        inst.transfer(player, "lobby-1");
+    } else if held.ends_with("bucket") && ev.action == hk::InteractAction::RightClickAir {
+        let empty = held == "minecraft:bucket";
+        if let Some((hit, beside)) = inst.look_target(player, empty)
+            && !can_edit_at(inst, player, if empty { hit } else { beside })
+        {
+            ev.cancelled = true;
+        }
     }
 }
 
-fn cast_plot_vote(inst: &mut Instance, player: Uuid, points: i32) {
-    if let Some(g) = inst.resource_mut::<BuildBattleGame>() {
-        if g.state != BbMatchState::PlotVote || !g.everyone.contains(&player) {
-            return;
+/// The block next to `pos` on that face (down, up, north, south, west, east).
+fn block_side(pos: BlockPos, face: u8) -> BlockPos {
+    let (dx, dy, dz) = match face {
+        0 => (0, -1, 0),
+        1 => (0, 1, 0),
+        2 => (0, 0, -1),
+        3 => (0, 0, 1),
+        4 => (-1, 0, 0),
+        _ => (1, 0, 0),
+    };
+    BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz)
+}
+
+/// Spawn eggs: inside the plot, at most `mobsPerPlot`; the mobs stand still.
+fn spawn_mob(inst: &mut Instance, player: Uuid, at: BlockPos, egg: &str) {
+    let Some((kind, width, height, health)) = mobs::of_egg(egg) else {
+        return;
+    };
+    if !can_edit_at(inst, player, at) {
+        return;
+    }
+    let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+        let limit = g.settings.mobs_per_plot;
+        if let Some(plot) = g.builder_plot(player).map(|i| &mut g.plots[i])
+            && plot.mobs.len() < limit
+        {
+            let pos = [f64::from(at.x) + 0.5, f64::from(at.y), f64::from(at.z) + 0.5];
+            plot.mobs
+                .push(inst.spawn_static_mob(pos, kind, width, height, health));
         }
-        let Some(vp) = g.voting_plot else { return };
-        if g.plots[vp].is_member(player) {
-            return;
+    });
+}
+
+/// Hitting a mob takes it off the player's own plot; the floor villager changes the floor.
+fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
+    let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
+        return;
+    };
+    ev.cancelled = true;
+    if g.floor_npcs.contains(&ev.entity_id) {
+        if !ev.attack && ev.hand == 0 {
+            menus::floor_from_hand(inst, ev.player);
         }
-        g.vote_of.insert(player, points);
+    } else if ev.attack
+        && let Some(plot) = g.builder_plot(ev.player)
+        && let Some(at) = g.plots[plot].mobs.iter().position(|&id| id == ev.entity_id)
+    {
+        g.plots[plot].mobs.remove(at);
+        inst.remove_mob(ev.entity_id);
     }
 }
+
+fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
+    if let Some(action) = mg::clicked_button(inst, ev) {
+        ev.cancelled = true;
+        menus::click(inst, ev.player, ev.container, &action);
+        return;
+    }
+    if inst
+        .resource::<BuildBattleGame>()
+        .is_some_and(|g| g.option_plot(ev.player).is_none())
+    {
+        ev.cancelled = true;
+    }
+}
+
+// ---- votes and reports ----------------------------------------------------------------------------
+
+fn cast_plot_vote(inst: &mut Instance, player: Uuid, points: i32) {
+    let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
+        return;
+    };
+    if g.state != BbMatchState::PlotVote || !g.everyone.contains(&player) {
+        return;
+    }
+    let Some(vp) = g.voting_plot else { return };
+    let reply = if g.plots[vp].is_member(player) {
+        g.msg("vote.own", &[])
+    } else if g.options.votes.iter().any(|v| v.points == points) {
+        g.vote_of.insert(player, points);
+        let name = g.msg(&format!("vote.item.{points}"), &[]);
+        g.msg("vote.cast", &[("vote", Placeholder::Component(name))])
+    } else {
+        return;
+    };
+    inst.send_message(player, &reply);
+    inst.sound_to(player, "minecraft:entity.cat.purreow", 1.0, 1.0);
+}
+
+/// The build being voted on goes to the staff, once per player.
+fn report_build(inst: &mut Instance, player: Uuid) {
+    let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
+        return;
+    };
+    let Some(vp) = g.voting_plot else { return };
+    if !g.everyone.contains(&player) || g.plots[vp].is_member(player) {
+        return;
+    }
+    let first = g.reported.insert((player, vp));
+    let reply = g.msg(
+        if first {
+            "vote.reported"
+        } else {
+            "vote.reported-already"
+        },
+        &[],
+    );
+    if first {
+        let reason = format!("빌드 배틀 작품 신고 ({})", g.arena.name);
+        for owner in g.plots[vp].members.clone() {
+            mg::file_report(inst, player, owner, &reason);
+        }
+    }
+    inst.send_message(player, &reply);
+}
+
+// ---- Guess The Build chat ---------------------------------------------------------------------------
 
 fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
     let player = ev.player;
     let raw = ev.message.trim().to_owned();
-    enum ChatAction {
-        None,
-        CancelSpoiler,
-        CorrectGuess,
-    }
-    let action = {
-        let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
-            return;
-        };
-        if g.state != BbMatchState::GtbBuild {
-            ChatAction::None
-        } else if !g.everyone.contains(&player) {
-            if g.active_theme
-                .as_ref()
-                .is_some_and(|t| raw.eq_ignore_ascii_case(&t.ko) || raw.eq_ignore_ascii_case(&t.en))
-            {
-                ChatAction::CancelSpoiler
-            } else {
-                ChatAction::None
-            }
-        } else if g.current_builder == Some(player) || g.gtb_guessed.contains(&player) {
-            ChatAction::CancelSpoiler
-        } else if let Some(theme) = &g.active_theme
-            && (raw.eq_ignore_ascii_case(&theme.ko) || raw.eq_ignore_ascii_case(&theme.en))
-        {
-            g.gtb_guessed.push(player);
-            let pts = g.gtb_difficulty.max(1);
-            *g.gtb_points.entry(player).or_insert(0) += pts;
-            if let Some(b) = g.current_builder {
-                *g.gtb_points.entry(b).or_insert(0) += pts;
-            }
-            let guessers_total = g.everyone.len().saturating_sub(1);
-            let all_done = g.gtb_guessed.len() >= guessers_total;
-            if all_done {
-                g.timer = g.timer.min(g.settings.timers.gtb.all_guessed);
-            } else {
-                g.timer = (g.timer - g.settings.timers.gtb.shortener).max(1);
-            }
-            ChatAction::CorrectGuess
-        } else {
-            ChatAction::None
-        }
+    let Some(g) = inst.resource::<BuildBattleGame>() else {
+        return;
     };
-    match action {
-        ChatAction::CancelSpoiler => ev.cancelled = true,
-        ChatAction::CorrectGuess => {
+    let Some(theme) = g
+        .active_theme
+        .as_ref()
+        .filter(|_| g.state == BbMatchState::GtbBuild)
+    else {
+        return;
+    };
+    let said = normalize(&raw);
+    let answers = [normalize(&theme.ko), normalize(&theme.en)];
+    let playing = g.everyone.contains(&player);
+    let insider = g.current_builder == Some(player) || g.gtb_guessed.contains(&player);
+    if playing && !insider {
+        if answers.contains(&said) {
             ev.cancelled = true;
-            inst.send_message(player, &Component::text("정답입니다!"));
+            let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| correct_guess(inst, g, player));
         }
-        ChatAction::None => {}
+        return;
+    }
+    // The builder and those who know the answer talk among themselves, spectators too; nobody
+    // spells the theme out.
+    ev.cancelled = true;
+    if answers
+        .iter()
+        .any(|a| said == *a || a.chars().count() > 1 && said.contains(a.as_str()))
+    {
+        let msg = g.msg("gtb.no-spoil", &[]);
+        inst.send_message(player, &msg);
+        return;
+    }
+    let hearers: Vec<Uuid> = inst
+        .players()
+        .into_iter()
+        .filter(|u| {
+            if playing {
+                g.current_builder == Some(*u) || g.gtb_guessed.contains(u)
+            } else {
+                !g.everyone.contains(u)
+            }
+        })
+        .collect();
+    let scope = if g.gtb_guessed.contains(&player) {
+        g.msg("chat.guessed", &[])
+    } else {
+        Component::text("")
+    };
+    mg::scoped_chat(inst, player, &raw, &scope, &hearers);
+}
+
+fn correct_guess(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid) {
+    let place = g.gtb_guessed.len();
+    g.gtb_guessed.push(player);
+    let points = g.gtb_difficulty.max(1);
+    let bonus = g.settings.guessing_points.get(place).map_or(0, |b| (*b).max(0));
+    *g.gtb_points.entry(player).or_default() += points + bonus;
+    // The builder earns the theme's points once, for the first who got it.
+    if place == 0
+        && let Some(b) = g.current_builder
+    {
+        *g.gtb_points.entry(b).or_default() += points;
+    }
+    let name = text(inst.player_name(player).unwrap_or("?"));
+    g.broadcast(inst, &g.msg("gtb.guessed", &[("name", name)]));
+    inst.send_message(player, &g.msg("gtb.plus", &[("points", text(points + bonus))]));
+    sound::success(inst, player);
+    if g.timer >= 15 {
+        g.timer -= g.settings.timers.gtb.shortener;
+    }
+    all_guessed(inst, g);
+}
+
+/// Nobody left to guess: the round ends in a few seconds.
+fn all_guessed(inst: &Instance, g: &mut BuildBattleGame) {
+    if g.state == BbMatchState::GtbBuild
+        && g.gtb_guessed.len() + 1 >= g.everyone.len()
+        && g.timer > g.settings.timers.gtb.all_guessed
+    {
+        g.timer = g.settings.timers.gtb.all_guessed;
+        g.broadcast(inst, &g.msg("gtb.all-guessed", &[]));
     }
 }
 
+// ---- the clock --------------------------------------------------------------------------------------
+
 fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
-    let second = {
-        let Some(g) = inst.resource_mut::<BuildBattleGame>() else {
-            return;
-        };
+    let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+        g.ticks += 1;
+        if g.ticks
+            .is_multiple_of(g.settings.particle_refresh_ticks.max(1) as u64)
+        {
+            show_particles(inst, g);
+        }
+        show_skies(inst, g);
         g.tick_accum += 1;
         if g.tick_accum >= 20 {
             g.tick_accum = 0;
-            true
-        } else {
-            false
+            second(inst, g);
         }
-    };
-    if !second {
+    });
+    seat_strays(inst);
+}
+
+/// Players still here from the last match (their way to the lobby failed) join the next one.
+fn seat_strays(inst: &mut Instance) {
+    let players = inst.players();
+    let ready = inst
+        .resource_mut::<BuildBattleGame>()
+        .filter(|g| g.state == BbMatchState::Waiting && g.tick_accum == 0)
+        .map(|g| {
+            let unseated: Vec<Uuid> = players
+                .into_iter()
+                .filter(|u| !g.everyone.contains(u))
+                .collect();
+            let room = g.arena.max_players.saturating_sub(g.everyone.len());
+            let mut ready = g.rotation.strays(&unseated);
+            ready.truncate(room);
+            ready
+        })
+        .unwrap_or_default();
+    for u in ready {
+        admit(inst, u);
+    }
+}
+
+fn second(inst: &mut Instance, g: &mut BuildBattleGame) {
+    match g.state {
+        BbMatchState::Waiting => waiting_second(inst, g),
+        BbMatchState::Starting => starting_second(inst, g),
+        BbMatchState::ThemeVote => {
+            g.timer -= 1;
+            if g.timer <= 0 {
+                g.active_theme = Some(resolve_theme_vote(g));
+                enter_build(inst, g);
+            }
+        }
+        BbMatchState::Build => {
+            g.timer -= 1;
+            time_notice(inst, g);
+            if g.timer <= 0 {
+                begin_plot_vote(inst, g);
+            }
+        }
+        BbMatchState::PlotVote => {
+            g.timer -= 1;
+            if g.timer <= 0 {
+                next_plot(inst, g);
+            }
+        }
+        BbMatchState::GtbSelect => {
+            g.timer -= 1;
+            if g.timer <= 0 {
+                choose_gtb_theme(inst, g, 1 + random(3) as i32);
+            }
+        }
+        BbMatchState::GtbBuild => {
+            g.timer -= 1;
+            time_notice(inst, g);
+            gtb_hints(inst, g);
+            if g.timer <= 0 {
+                enter_gtb_delay(inst, g);
+            }
+        }
+        BbMatchState::GtbDelay => {
+            g.timer -= 1;
+            if g.timer <= 0 {
+                g.round += 1;
+                next_builder(inst, g);
+            }
+        }
+        BbMatchState::Ending => {
+            g.timer -= 1;
+            if g.settings.fireworks && g.timer % 2 == 0 {
+                for u in g.everyone.iter().copied().collect::<Vec<_>>() {
+                    mg::victory_firework(inst, u);
+                }
+            }
+            if g.timer <= 0 {
+                reset_match(inst, g);
+            }
+        }
+    }
+    for u in inst.players() {
+        refresh_board(inst, g, u);
+    }
+    refresh_bar(inst, g);
+}
+
+fn waiting_second(inst: &mut Instance, g: &mut BuildBattleGame) {
+    if let Some(id) = g.rotation.next_arena(inst)
+        && let Some(next) = g.arenas.get(&id).cloned()
+    {
+        match inst.use_map(&next.world) {
+            Ok(()) => g.set_arena(next),
+            Err(e) => tracing::error!("buildbattle arena {id}: {e}"),
+        }
+    }
+    if g.everyone.len() >= g.arena.min_players {
+        g.state = BbMatchState::Starting;
+        g.timer = g.lobby_time();
+        g.broadcast(inst, &g.msg("game.enough", &[]));
+    } else if !g.everyone.is_empty() {
+        g.waiting_notice -= 1;
+        if g.waiting_notice <= 0 {
+            g.waiting_notice = WAITING_NOTICE;
+            g.broadcast(
+                inst,
+                &g.msg("game.waiting", &[("min", text(g.arena.min_players))]),
+            );
+        }
+    }
+}
+
+fn starting_second(inst: &mut Instance, g: &mut BuildBattleGame) {
+    if g.everyone.len() < g.arena.min_players {
+        g.state = BbMatchState::Waiting;
+        g.waiting_notice = 0;
         return;
     }
-
-    let state = inst.resource::<BuildBattleGame>().map(|g| g.state);
-    match state {
-        Some(BbMatchState::Waiting) => {
-            if let Some(g) = inst.resource_mut::<BuildBattleGame>()
-                && g.everyone.len() >= g.arena.min_players
-            {
-                g.state = BbMatchState::Starting;
-                g.timer = if g.arena.is_gtb() {
-                    g.settings.timers.gtb.lobby
-                } else {
-                    g.settings.timers.classic.lobby
-                };
-            }
+    g.timer -= 1;
+    if (1..=5).contains(&g.timer) {
+        for &u in &g.everyone {
+            mg::countdown_sound(inst, u, g.timer);
         }
-        Some(BbMatchState::Starting) => {
-            let start = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                if g.everyone.len() < g.arena.min_players {
-                    g.state = BbMatchState::Waiting;
-                    false
-                } else {
-                    g.timer -= 1;
-                    g.timer <= 0
-                }
-            };
-            if start {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| {
-                    assign_plots(g);
-                    if g.arena.is_gtb() {
-                        g.builders = g.join_order.clone();
-                        g.round = 0;
-                        start_gtb_select(inst, g);
-                    } else {
-                        let pool = if g.arena.kind == "team" {
-                            &g.themes.teams
-                        } else {
-                            &g.themes.classic
-                        };
-                        g.theme_choices = pool.iter().take(5).cloned().collect();
-                        g.state = BbMatchState::ThemeVote;
-                        g.timer = g.settings.timers.classic.theme_vote;
-                    }
-                });
-            }
-        }
-        Some(BbMatchState::ThemeVote) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| {
-                    let chosen = resolve_theme_vote(g);
-                    g.active_theme = Some(chosen);
-                    enter_build(inst, g);
-                });
-            }
-        }
-        Some(BbMatchState::Build) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| begin_plot_vote(inst, g));
-            }
-        }
-        Some(BbMatchState::PlotVote) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| next_plot(inst, g));
-            }
-        }
-        Some(BbMatchState::GtbSelect) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| enter_gtb_build(inst, g));
-            }
-        }
-        Some(BbMatchState::GtbBuild) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| enter_gtb_delay(inst, g));
-            }
-        }
-        Some(BbMatchState::GtbDelay) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                inst.resource_scope(|inst, g: &mut BuildBattleGame| advance_gtb_round(inst, g));
-            }
-        }
-        Some(BbMatchState::Ending) => {
-            let done = {
-                let g = inst.resource_mut::<BuildBattleGame>().unwrap();
-                g.timer -= 1;
-                g.timer <= 0
-            };
-            if done {
-                reset_match(inst);
-            }
-        }
-        None => {}
+    }
+    if g.timer <= 0 {
+        start_match(inst, g);
     }
 }
 
-fn assign_plots(g: &mut BuildBattleGame) {
+fn time_notice(inst: &Instance, g: &BuildBattleGame) {
+    if g.timer > 0 && g.settings.build_time_notices.contains(&g.timer) {
+        g.broadcast(
+            inst,
+            &g.msg("game.time-left", &[("time", text(mg::clock(g.timer)))]),
+        );
+    }
+}
+
+fn start_match(inst: &mut Instance, g: &mut BuildBattleGame) {
+    g.match_id = Uuid::new_v4();
+    g.started_at_ms = now_ms();
+    if g.arena.is_gtb() {
+        g.gtb_points = g.everyone.iter().map(|&u| (u, 0)).collect();
+        g.builders = g.join_order.clone();
+        g.round = 0;
+        next_builder(inst, g);
+        return;
+    }
+    assign_plots(inst, g);
+    let mut pool = g.theme_pool(&platform_ui::display::seoul_date_string(now_ms()));
+    g.theme_choices.clear();
+    while !pool.is_empty() && g.theme_choices.len() < THEMES_OFFERED {
+        g.theme_choices.push(pool.swap_remove(random(pool.len())));
+    }
+    g.state = BbMatchState::ThemeVote;
+    g.timer = g.classic_timers().theme_vote;
+    let vote = mg::action_item(inst, "paper", 1, "theme", g.msg("item.theme-vote", &[]));
+    let options = options_item(inst, g);
+    for u in g.join_order.clone() {
+        visit(inst, g, u, 1);
+        if let Some(inv) = inst.inventory_mut(u) {
+            inv.items[4] = vote.clone();
+            inv.items[8] = options.clone();
+        }
+        menus::show_theme_vote(inst, g, u);
+    }
+}
+
+fn options_item(inst: &Instance, g: &BuildBattleGame) -> ItemStack {
+    mg::action_item(inst, "nether_star", 1, "options", g.msg("item.options", &[]))
+}
+
+/// To the plot the player should be at, with an empty inventory, flying.
+fn visit(inst: &mut Instance, g: &BuildBattleGame, player: Uuid, game_mode: u8) {
+    if let Some(inv) = inst.inventory_mut(player) {
+        inv.items.fill(ItemStack::EMPTY);
+    }
+    fly(inst, player, game_mode);
+    if let Some(at) = g.visited_plot(player).map(|i| g.plots[i].arrival(inst)) {
+        inst.teleport(player, at, None);
+    }
+}
+
+fn fly(inst: &mut Instance, player: Uuid, game_mode: u8) {
+    inst.set_game_mode_of(player, game_mode);
+    inst.set_allow_flight(player, true);
+    inst.set_flying(player, true);
+}
+
+/// One plot each in join order; in teams two per plot, party members together.
+fn assign_plots(inst: &Instance, g: &mut BuildBattleGame) {
     let team_size = g.arena.team_size();
-    for (plot_idx, chunk) in g.join_order.chunks(team_size).enumerate() {
-        if plot_idx >= g.plots.len() {
-            break;
+    let mut order: Vec<Uuid> = Vec::with_capacity(g.join_order.len());
+    if team_size > 1 {
+        // Parties first: a pair must not be split over two plots.
+        let mut alone = Vec::new();
+        for &u in &g.join_order {
+            if order.contains(&u) {
+                continue;
+            }
+            let friend = mg::party_members(inst, u)
+                .into_iter()
+                .find(|m| *m != u && g.join_order.contains(m) && !order.contains(m));
+            match friend {
+                Some(m) => order.extend([u, m]),
+                None => alone.push(u),
+            }
         }
-        for &u in chunk {
-            g.plots[plot_idx].members.push(u);
-            g.plot_of.insert(u, plot_idx);
-        }
+        alone.retain(|u| !order.contains(u));
+        order.append(&mut alone);
+    } else {
+        order.clone_from(&g.join_order);
+    }
+    for (i, chunk) in order.chunks(team_size).enumerate() {
+        let Some(plot) = g.plots.get_mut(i) else { break };
+        plot.members = chunk.to_vec();
+        g.plot_of.extend(chunk.iter().map(|&u| (u, i)));
     }
 }
 
+// ---- solo and teams: theme, build, votes --------------------------------------------------------------
+
+/// Most votes; a tie is drawn by lot.
 fn resolve_theme_vote(g: &BuildBattleGame) -> ThemeDef {
-    let mut best_idx = 0usize;
-    let mut best_cnt = 0usize;
-    for idx in 0..g.theme_choices.len() {
-        let cnt = g.theme_votes.values().filter(|&&v| v == idx).count();
-        if cnt > best_cnt {
-            best_cnt = cnt;
-            best_idx = idx;
-        }
-    }
-    g.theme_choices
-        .get(best_idx)
-        .cloned()
-        .unwrap_or_else(|| ThemeDef {
+    let votes: Vec<usize> = (0..g.theme_choices.len())
+        .map(|i| g.theme_votes.values().filter(|&&v| v == i).count())
+        .collect();
+    let most = votes.iter().max().copied().unwrap_or(0);
+    let best: Vec<usize> = (0..votes.len()).filter(|&i| votes[i] == most).collect();
+    if best.is_empty() {
+        return ThemeDef {
             ko: "집".into(),
             en: "House".into(),
-        })
+        };
+    }
+    g.theme_choices[best[random(best.len())]].clone()
 }
 
 fn enter_build(inst: &mut Instance, g: &mut BuildBattleGame) {
     g.state = BbMatchState::Build;
-    g.timer = if g.arena.kind == "team" {
-        g.settings.timers.team.build
-    } else {
-        g.settings.timers.classic.build
-    };
-    let members: Vec<(Uuid, [f64; 3])> = g
-        .plots
+    g.timer = g.classic_timers().build;
+    let theme = [("theme", text(g.theme_name()))];
+    let title = g.msg("title.theme", &theme);
+    let sub = g.msg("title.theme-sub", &[]);
+    let started = g.msg("game.started", &theme);
+    let options = options_item(inst, g);
+    for u in g.join_order.clone() {
+        close_menu(inst, u);
+        visit(inst, g, u, 1);
+        if let Some(inv) = inst.inventory_mut(u) {
+            inv.items[8] = options.clone();
+        }
+        mg::title(inst, u, &title, &sub, (10, 70, 20));
+        inst.send_message(u, &started);
+        mg::start_sound(inst, u);
+    }
+    g.floor_npcs = g
+        .arena
+        .floor_npcs
         .iter()
-        .filter(|p| !p.members.is_empty())
-        .flat_map(|p| {
-            let pos = p.teleport_pos();
-            p.members.iter().map(move |&u| (u, pos))
-        })
+        .map(|n| inst.spawn_static_mob([n.x, n.y, n.z], "minecraft:villager", 0.6, 1.95, 20.0))
         .collect();
-    for (u, pos) in members {
-        inst.set_game_mode_of(u, 1);
-        inst.set_allow_flight(u, true);
-        inst.set_flying(u, true);
-        inst.teleport(u, pos, None);
+}
+
+fn close_menu(inst: &mut Instance, player: Uuid) {
+    if let Some(id) = inst.menu_id(player).filter(|&id| id != 0) {
+        inst.close_display(player, id);
     }
 }
 
@@ -778,149 +1178,325 @@ fn begin_plot_vote(inst: &mut Instance, g: &mut BuildBattleGame) {
         .map(|p| p.index)
         .collect();
     g.voting_plot = None;
-    let vote_items: Vec<(usize, ItemStack)> = g
+    let mut items: Vec<(usize, ItemStack)> = g
         .options
         .votes
         .iter()
         .take(8)
         .enumerate()
         .map(|(i, v)| {
+            let name = g.msg(&format!("vote.item.{}", v.points), &[]);
             (
                 i,
-                tagged_item(
-                    inst,
-                    &format!("minecraft:{}", v.icon.to_ascii_lowercase()),
-                    1,
-                    &format!("vote:{}", v.points),
-                    &v.name,
-                ),
+                mg::action_item(inst, &v.icon, 1, &format!("vote:{}", v.points), name),
             )
         })
         .collect();
-    let report_item = tagged_item_component(
-        inst,
-        "minecraft:paper",
-        1,
-        "report",
-        g.messages.get_in("buildbattle", "vote.report", &[]),
-    );
-    let players: Vec<Uuid> = g.everyone.iter().copied().collect();
-    for u in players {
-        inst.set_game_mode_of(u, 2);
-        inst.set_allow_flight(u, true);
-        inst.set_flying(u, true);
+    let report = g.msg("vote.report", &[]);
+    items.push((8, mg::action_item(inst, "book", 1, "report", report)));
+    for u in g.join_order.clone() {
+        close_menu(inst, u);
+        visit(inst, g, u, 2);
         if let Some(inv) = inst.inventory_mut(u) {
-            inv.items.fill(ItemStack::EMPTY);
-            for (slot, stack) in &vote_items {
+            for (slot, stack) in &items {
                 inv.items[*slot] = stack.clone();
             }
-            inv.items[8] = report_item.clone();
         }
     }
+    g.broadcast(inst, &g.msg("game.build-over", &[]));
     next_plot(inst, g);
 }
 
+fn plot_names(inst: &Instance, plot: &Plot) -> String {
+    let names: Vec<&str> = plot
+        .members
+        .iter()
+        .map(|&u| inst.player_name(u).unwrap_or("?"))
+        .collect();
+    names.join(", ")
+}
+
+/// The visited plot gets every present voter's points; then the next plot, or the results.
 fn next_plot(inst: &mut Instance, g: &mut BuildBattleGame) {
-    if let Some(vp) = g.voting_plot {
-        let mut total_add = 0;
-        let voters: Vec<Uuid> = g.everyone.iter().copied().collect();
-        for u in voters {
-            if !g.plots[vp].is_member(u) {
-                total_add += g.vote_of.get(&u).copied().unwrap_or(3);
-            }
-        }
-        g.plots[vp].points += total_add;
-        g.vote_of.clear();
-    }
-    if g.vote_queue.is_empty() {
-        let mut ranked: Vec<usize> = g
-            .plots
+    if let Some(vp) = g.voting_plot.take() {
+        let total: i32 = g
+            .everyone
             .iter()
-            .filter(|p| !p.members.is_empty())
-            .map(|p| p.index)
-            .collect();
-        ranked.sort_by(|&a, &b| g.plots[b].points.cmp(&g.plots[a].points));
-        g.ranked_plots = ranked;
-        g.state = BbMatchState::Ending;
-        g.voting_plot = None;
-        g.timer = g.settings.end_time.max(1);
+            .filter(|&&u| !g.plots[vp].is_member(u))
+            .map(|u| g.vote_of.get(u).copied().unwrap_or(DEFAULT_VOTE))
+            .sum();
+        g.plots[vp].points += total;
+        g.vote_of.clear();
+        if !g.plots[vp].members.is_empty() {
+            let names = text(plot_names(inst, &g.plots[vp]));
+            g.broadcast(inst, &g.msg("vote.was", &[("names", names)]));
+        }
+    }
+    // A plot whose builders are gone is not worth a visit.
+    let plots = &g.plots;
+    g.vote_queue.retain(|&i| !plots[i].members.is_empty());
+    if g.vote_queue.is_empty() {
+        classic_results(inst, g);
         return;
     }
-    let next_idx = g.vote_queue.remove(0);
-    g.voting_plot = Some(next_idx);
-    g.timer = g.settings.timers.classic.plot_vote;
-    let pos = g.plots[next_idx].teleport_pos();
+    let next = g.vote_queue.remove(0);
+    g.voting_plot = Some(next);
+    g.timer = g.classic_timers().plot_vote;
+    let at = g.plots[next].arrival(inst);
+    let (title, sub) = (g.msg("title.vote", &[]), g.msg("title.vote-sub", &[]));
     for &u in &g.everyone {
-        inst.teleport(u, pos, None);
+        inst.teleport(u, at, None);
+        mg::title(inst, u, &title, &sub, (10, 40, 10));
+    }
+    g.broadcast(inst, &g.msg("vote.next", &[]));
+}
+
+/// 1 for the most points; equal points share a place.
+fn places(points: &[i32]) -> Vec<i32> {
+    points
+        .iter()
+        .map(|p| 1 + points.iter().filter(|q| *q > p).count() as i32)
+        .collect()
+}
+
+fn classic_results(inst: &mut Instance, g: &mut BuildBattleGame) {
+    let mut ranked: Vec<usize> = g
+        .plots
+        .iter()
+        .filter(|p| !p.members.is_empty())
+        .map(|p| p.index)
+        .collect();
+    ranked.sort_by_key(|&i| std::cmp::Reverse(g.plots[i].points));
+    let points: Vec<i32> = ranked.iter().map(|&i| g.plots[i].points).collect();
+    let place = places(&points);
+    g.broadcast(
+        inst,
+        &g.msg("results.header", &[("theme", text(g.theme_name()))]),
+    );
+    for (n, &i) in ranked.iter().enumerate().take(3) {
+        let line = g.msg(
+            "results.place",
+            &[
+                ("place", text(place[n])),
+                ("names", text(plot_names(inst, &g.plots[i]))),
+                ("points", text(points[n])),
+            ],
+        );
+        g.broadcast(inst, &line);
+    }
+    let winners: Vec<String> = ranked
+        .iter()
+        .zip(&place)
+        .filter(|(_, p)| **p == 1)
+        .map(|(&i, _)| plot_names(inst, &g.plots[i]))
+        .collect();
+    let title = g.msg("title.winner", &[("names", text(winners.join(", ")))]);
+    let sub = g.msg(
+        "title.winner-sub",
+        &[("points", text(points.first().copied().unwrap_or(0)))],
+    );
+    let at = ranked.first().map(|&i| g.plots[i].arrival(inst));
+    for (n, &i) in ranked.iter().enumerate() {
+        let you = g.msg(
+            "results.you",
+            &[("place", text(place[n])), ("points", text(points[n]))],
+        );
+        for u in g.plots[i].members.clone() {
+            inst.send_message(u, &you);
+            if let Some(at) = at {
+                inst.teleport(u, at, None);
+            }
+            finish(inst, g, u, place[n] == 1);
+            mg::title(inst, u, &title, &sub, (6, 60, 14));
+        }
+    }
+    let sides = ranked
+        .iter()
+        .enumerate()
+        .map(|(n, &i)| SideResult {
+            team: i.to_string(),
+            placement: place[n],
+            members: g.plots[i]
+                .members
+                .iter()
+                .map(|&u| member_result(u, place[n] == 1, points[n]))
+                .collect(),
+        })
+        .collect();
+    g.ranked_plots = ranked;
+    record(inst, g, sides);
+    enter_ending(inst, g);
+}
+
+fn finish(inst: &mut Instance, g: &BuildBattleGame, player: Uuid, won: bool) {
+    let how = if won { Finish::Victory } else { Finish::Defeat };
+    mg::finish_effect(inst, &g.messages, player, how, "");
+}
+
+fn member_result(uuid: Uuid, won: bool, points: i32) -> MemberResult {
+    MemberResult {
+        uuid,
+        won,
+        coins: 0,
+        counters: vec![
+            ("games", CounterOp::Add, 1),
+            (if won { "wins" } else { "losses" }, CounterOp::Add, 1),
+            ("points", CounterOp::Add, i64::from(points)),
+            ("highest_points", CounterOp::Max, i64::from(points)),
+        ],
     }
 }
 
-fn start_gtb_select(inst: &mut Instance, g: &mut BuildBattleGame) {
+fn record(inst: &Instance, g: &BuildBattleGame, sides: Vec<SideResult>) {
+    let theme = g.active_theme.as_ref().map_or("", |t| t.en.as_str());
+    mg::record_outcome(
+        inst,
+        &Outcome {
+            match_id: g.match_id,
+            game: "buildbattle",
+            mode: format!("buildbattle:{}", g.arena.kind),
+            map: g.arena.id.clone(),
+            started_at_ms: g.started_at_ms,
+            data: serde_json::json!({ "arena": g.arena.id, "theme": theme }),
+            sides,
+        },
+    );
+}
+
+// ---- Guess The Build ------------------------------------------------------------------------------------
+
+/// The round of `builders[round]`, or the results after the last one.
+fn next_builder(inst: &mut Instance, g: &mut BuildBattleGame) {
+    g.gtb_guessed.clear();
+    g.revealed.clear();
     let Some(builder) = g.builders.get(g.round).copied() else {
-        g.current_builder = None;
-        g.state = BbMatchState::Ending;
-        g.timer = g.settings.gtb_end_time.max(1);
+        gtb_results(inst, g);
         return;
     };
+    // The plots are used in turn; one that was built on is cleared first.
+    let used = g.rounds_begun;
+    g.rounds_begun += 1;
+    let idx = used % g.plots.len();
+    if used >= g.plots.len() {
+        let floor = g.settings.default_floor.clone();
+        g.plots[idx].reset(inst, &floor);
+    }
+    for p in &mut g.plots {
+        p.members.clear();
+    }
+    g.plots[idx].members.push(builder);
+    g.plot_of.clear();
+    g.plot_of.insert(builder, idx);
     g.current_builder = Some(builder);
-    g.gtb_guessed.clear();
-    g.gtb_difficulty = 1;
-    let pool = g.themes.gtb.of(g.gtb_difficulty);
-    let fallback = pool
-        .get(g.round % pool.len().max(1))
-        .or_else(|| g.themes.classic.first())
-        .cloned()
-        .unwrap_or_else(|| ThemeDef {
-            ko: "집".into(),
-            en: "House".into(),
-        });
-    g.active_theme = Some(fallback);
+    g.active_theme = None;
+    g.offered = (1..=3)
+        .filter_map(|d| {
+            let pool = g.themes.gtb.of(d);
+            (!pool.is_empty()).then(|| pool[random(pool.len())].clone())
+        })
+        .collect();
     g.state = BbMatchState::GtbSelect;
     g.timer = g.settings.timers.gtb.theme_select;
 
-    if let Some(pos) = g
-        .plot_of
-        .get(&builder)
-        .and_then(|&idx| g.plots.get(idx))
-        .map(|p| p.teleport_pos())
-    {
-        for &u in &g.everyone {
-            inst.set_game_mode_of(u, 2);
-            inst.set_allow_flight(u, true);
-            inst.set_flying(u, true);
-            inst.teleport(u, pos, None);
+    let name = text(inst.player_name(builder).unwrap_or("?"));
+    let selecting = g.msg("gtb.selecting", &[("name", name)]);
+    let choose = mg::action_item(inst, "paper", 1, "gtb-theme", g.msg("menu.gtb.title", &[]));
+    for u in g.join_order.clone() {
+        close_menu(inst, u);
+        visit(inst, g, u, 2);
+        if u != builder {
+            mg::title(inst, u, &Component::text(""), &selecting, (10, 60, 10));
         }
     }
+    if let Some(inv) = inst.inventory_mut(builder) {
+        inv.items[4] = choose;
+    }
+    menus::show_gtb_themes(inst, g, builder);
 }
 
-fn enter_gtb_build(inst: &mut Instance, g: &mut BuildBattleGame) {
-    let Some(builder) = g.current_builder else {
-        advance_gtb_round(inst, g);
+/// The builder's choice, or one drawn by lot when the time ran out.
+fn choose_gtb_theme(inst: &mut Instance, g: &mut BuildBattleGame, difficulty: i32) {
+    let Some(builder) = g.current_builder.filter(|_| g.state == BbMatchState::GtbSelect) else {
         return;
     };
-    if g.active_theme.is_none() {
-        let pool = g.themes.gtb.of(g.gtb_difficulty);
-        g.active_theme = pool.first().cloned().or_else(|| {
-            Some(ThemeDef {
+    let difficulty = difficulty.clamp(1, 3);
+    g.gtb_difficulty = difficulty;
+    g.active_theme = Some(
+        g.offered
+            .get(difficulty as usize - 1)
+            .cloned()
+            .unwrap_or_else(|| ThemeDef {
                 ko: "집".into(),
                 en: "House".into(),
-            })
-        });
-    }
+            }),
+    );
     g.state = BbMatchState::GtbBuild;
     g.timer = g.settings.timers.gtb.build;
-    if let Some(pos) = g
-        .plot_of
-        .get(&builder)
-        .and_then(|&idx| g.plots.get(idx))
-        .map(|p| p.teleport_pos())
-    {
-        for &u in &g.everyone {
-            let mode = if u == builder { 1 } else { 2 };
-            inst.set_game_mode_of(u, mode);
-            inst.set_allow_flight(u, true);
-            inst.set_flying(u, true);
-            inst.teleport(u, pos, None);
+    close_menu(inst, builder);
+    fly(inst, builder, 1);
+    let options = options_item(inst, g);
+    if let Some(inv) = inst.inventory_mut(builder) {
+        inv.items[4] = ItemStack::EMPTY;
+        inv.items[8] = options;
+    }
+    let yours = g.msg(
+        "gtb.your-theme-chat",
+        &[
+            ("theme", text(g.theme_name())),
+            ("points", text(difficulty)),
+        ],
+    );
+    inst.send_message(builder, &yours);
+    let start = g.msg("gtb.start-guessing", &[]);
+    let round = g.msg(
+        "gtb.round",
+        &[
+            ("round", text(g.round + 1)),
+            ("rounds", text(g.builders.len())),
+        ],
+    );
+    for &u in &g.everyone {
+        if u != builder {
+            mg::title(inst, u, &start, &Component::text(""), (10, 40, 10));
+        }
+        inst.send_message(u, &round);
+    }
+    gtb_hints(inst, g);
+}
+
+/// The builder and those who guessed see the theme above the hotbar, the others its length from
+/// 90 seconds on and a letter more every ten seconds from 70 (two always stay hidden).
+fn gtb_hints(inst: &mut Instance, g: &mut BuildBattleGame) {
+    let theme = g.theme_name();
+    let letters: Vec<char> = theme.chars().collect();
+    if g.timer == 90 {
+        let n = letters.iter().filter(|c| !c.is_whitespace()).count();
+        g.broadcast(inst, &g.msg("gtb.length", &[("n", text(n))]));
+    }
+    if g.timer <= 70 && g.timer % 10 == 0 {
+        let hidden: Vec<usize> = (0..letters.len())
+            .filter(|i| !letters[*i].is_whitespace() && !g.revealed.contains(i))
+            .collect();
+        if hidden.len() > 2 {
+            g.revealed.insert(hidden[random(hidden.len())]);
+        }
+    }
+    let mask: Vec<String> = letters
+        .iter()
+        .enumerate()
+        .map(|(i, c)| match c {
+            c if c.is_whitespace() => " ".into(),
+            c if g.revealed.contains(&i) => c.to_string(),
+            _ => "_".into(),
+        })
+        .collect();
+    let mask = Component::text(mask.join(" "));
+    let known = g.msg("gtb.your-theme", &[("theme", text(&theme))]);
+    for &u in &g.everyone {
+        if g.current_builder == Some(u) || g.gtb_guessed.contains(&u) {
+            mg::action_bar(inst, u, &known);
+        } else if g.timer <= 90 {
+            mg::action_bar(inst, u, &mask);
         }
     }
 }
@@ -929,60 +1505,286 @@ fn enter_gtb_delay(inst: &mut Instance, g: &mut BuildBattleGame) {
     g.state = BbMatchState::GtbDelay;
     g.timer = g.settings.timers.gtb.delay.max(1);
     if let Some(b) = g.current_builder {
-        inst.set_game_mode_of(b, 2);
+        close_menu(inst, b);
+        fly(inst, b, 2);
+        if let Some(inv) = inst.inventory_mut(b) {
+            inv.items.fill(ItemStack::EMPTY);
+        }
     }
-    if let Some(theme) = &g.active_theme {
-        let msg = Component::text(format!("주제: {} ({})", theme.ko, theme.en));
-        for &u in &g.everyone {
-            inst.send_message(u, &msg);
+    let theme = [("theme", text(g.theme_name()))];
+    g.broadcast(inst, &g.msg("gtb.was", &theme));
+    let (title, sub) = (g.msg("gtb.was-title", &[]), g.msg("gtb.was-sub", &theme));
+    for &u in &g.everyone {
+        mg::title(inst, u, &title, &sub, (10, 60, 10));
+    }
+}
+
+fn gtb_results(inst: &mut Instance, g: &mut BuildBattleGame) {
+    g.current_builder = None;
+    let ranking = g.gtb_ranking();
+    // Whoever left ranks below everyone who stayed.
+    let scores: Vec<i32> = ranking
+        .iter()
+        .map(|&(u, p)| if g.everyone.contains(&u) { p } else { p - 1_000_000 })
+        .collect();
+    let place = places(&scores);
+    g.broadcast(inst, &g.msg("results.gtb-header", &[]));
+    for (n, &(u, points)) in ranking.iter().enumerate().take(3) {
+        if !g.everyone.contains(&u) {
+            break;
+        }
+        let line = g.msg(
+            "results.place",
+            &[
+                ("place", text(place[n])),
+                ("names", text(inst.player_name(u).unwrap_or("?"))),
+                ("points", text(points)),
+            ],
+        );
+        g.broadcast(inst, &line);
+    }
+    let mut sides = Vec::new();
+    for (n, &(u, points)) in ranking.iter().enumerate() {
+        let won = place[n] == 1;
+        if g.everyone.contains(&u) {
+            finish(inst, g, u, won);
+        }
+        sides.push(SideResult {
+            team: "-".into(),
+            placement: place[n],
+            members: vec![member_result(u, won, points)],
+        });
+    }
+    record(inst, g, sides);
+    enter_ending(inst, g);
+}
+
+// ---- the end, what players see ----------------------------------------------------------------------------
+
+fn enter_ending(inst: &mut Instance, g: &mut BuildBattleGame) {
+    g.state = BbMatchState::Ending;
+    g.current_builder = None;
+    g.voting_plot = None;
+    g.timer = if g.arena.is_gtb() {
+        g.settings.gtb_end_time
+    } else {
+        g.settings.end_time
+    }
+    .max(1);
+    for u in g.everyone.iter().copied().collect::<Vec<_>>() {
+        close_menu(inst, u);
+        fly(inst, u, 2);
+        if let Some(inv) = inst.inventory_mut(u) {
+            inv.items.fill(ItemStack::EMPTY);
         }
     }
 }
 
-fn advance_gtb_round(inst: &mut Instance, g: &mut BuildBattleGame) {
-    g.round += 1;
-    if g.round < g.builders.len() {
-        start_gtb_select(inst, g);
-    } else {
-        g.current_builder = None;
-        g.state = BbMatchState::Ending;
-        g.timer = g.settings.gtb_end_time.max(1);
-    }
-}
-
-fn reset_match(inst: &mut Instance) {
+fn reset_match(inst: &mut Instance, g: &mut BuildBattleGame) {
     for u in inst.players() {
         inst.set_allow_flight(u, false);
         inst.set_flying(u, false);
-        inst.transfer(u, "lobby-1");
+        mg::send_to_lobby(inst, u);
     }
-    inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+    if g.rotation.active() {
+        inst.reset_sections_to_template();
+        inst.clear_all_entities();
+        g.set_arena(g.arena.clone());
+    } else {
+        inst.clear_all_entities();
         let default_floor = g.settings.default_floor.clone();
         for plot in &mut g.plots {
             plot.reset(inst, &default_floor);
             plot.members.clear();
         }
-        g.state = BbMatchState::Waiting;
-        g.timer = 0;
-        g.everyone.clear();
-        g.join_order.clear();
-        g.plot_of.clear();
-        g.theme_choices.clear();
-        g.theme_votes.clear();
-        g.active_theme = None;
-        g.vote_queue.clear();
-        g.voting_plot = None;
-        g.vote_of.clear();
-        g.reported_plots.clear();
-        g.ranked_plots.clear();
-        g.gtb_points.clear();
-        g.builders.clear();
-        g.round = 0;
-        g.current_builder = None;
-        g.gtb_difficulty = 1;
-        g.gtb_guessed.clear();
-        g.tick_accum = 0;
-    });
+    }
+    g.state = BbMatchState::Waiting;
+    g.timer = 0;
+    g.everyone.clear();
+    g.join_order.clear();
+    g.plot_of.clear();
+    g.theme_choices.clear();
+    g.theme_votes.clear();
+    g.active_theme = None;
+    g.vote_queue.clear();
+    g.voting_plot = None;
+    g.vote_of.clear();
+    g.reported.clear();
+    g.ranked_plots.clear();
+    g.gtb_points.clear();
+    g.builders.clear();
+    g.round = 0;
+    g.rounds_begun = 0;
+    g.current_builder = None;
+    g.offered.clear();
+    g.gtb_difficulty = 1;
+    g.gtb_guessed.clear();
+    g.revealed.clear();
+    g.floor_npcs.clear();
+    g.waiting_notice = 0;
+    g.tick_accum = 0;
+    g.rotation.match_over();
+}
+
+fn show_particles(inst: &Instance, g: &BuildBattleGame) {
+    if matches!(g.state, BbMatchState::Waiting | BbMatchState::Starting) {
+        return;
+    }
+    let count = g.settings.particle_amount as i32;
+    for p in g.plots.iter().flat_map(|p| &p.particles) {
+        inst.spawn_particle(p.pos, &p.particle, [0.5; 3], 0.0, count, false);
+    }
+}
+
+/// Everyone sees the time and weather of the plot they are at. The world's time goes out every
+/// second just before this hook, so a plot's own is repeated.
+fn show_skies(inst: &Instance, g: &mut BuildBattleGame) {
+    let repeat = inst.ticks().is_multiple_of(20);
+    let leader = g.join_order.first().copied();
+    for u in inst.players() {
+        let at = g.visited_plot(u).or(leader
+            .filter(|_| !g.everyone.contains(&u))
+            .and_then(|l| g.visited_plot(l)));
+        let want = at.map_or((PlotTime::World, PlotWeather::Clear), |i| {
+            (g.plots[i].time, g.plots[i].weather)
+        });
+        let have = g
+            .skies
+            .get(&u)
+            .copied()
+            .unwrap_or((PlotTime::World, PlotWeather::Clear));
+        if want.0 != PlotTime::World && (repeat || want.0 != have.0) {
+            inst.send_packet_to(
+                u,
+                &SetTime {
+                    game_time: inst.ticks() as i64,
+                    day_time: want.0.ticks(),
+                    tick_day_time: false,
+                },
+            );
+        } else if want.0 != have.0 {
+            inst.send_packet_to(
+                u,
+                &SetTime {
+                    game_time: inst.ticks() as i64,
+                    day_time: inst.day_time(),
+                    tick_day_time: false,
+                },
+            );
+        }
+        if want.1 != have.1 {
+            let rain = want.1 == PlotWeather::Rain;
+            let (event, level) = if rain { (1, 1.0) } else { (2, 0.0) };
+            inst.send_packet_to(u, &GameEvent { event, param: 0.0 });
+            inst.send_packet_to(u, &GameEvent { event: 7, param: level });
+        }
+        if want != have {
+            g.skies.insert(u, want);
+        }
+    }
+}
+
+fn refresh_bar(inst: &mut Instance, g: &BuildBattleGame) {
+    let seconds = [("seconds", text(g.timer.max(0)))];
+    let part = |of: i32| (g.timer as f32 / of.max(1) as f32).clamp(0.0, 1.0);
+    let timed = |key: &str, name: &str, value: String| {
+        g.msg(key, &[(name, text(value)), ("time", text(mg::clock(g.timer)))])
+    };
+    let (name, progress) = match g.state {
+        BbMatchState::Waiting => (g.msg("bar.waiting", &[]), 1.0),
+        BbMatchState::Starting => (g.msg("bar.starting", &seconds), part(g.lobby_time())),
+        BbMatchState::ThemeVote => (
+            g.msg("bar.theme-vote", &seconds),
+            part(g.classic_timers().theme_vote),
+        ),
+        BbMatchState::Build => (
+            timed("bar.build", "theme", g.theme_name()),
+            part(g.classic_timers().build),
+        ),
+        BbMatchState::PlotVote => (
+            g.msg("bar.vote", &seconds),
+            part(g.classic_timers().plot_vote),
+        ),
+        BbMatchState::GtbSelect | BbMatchState::GtbDelay => (g.msg("bar.gtb-select", &seconds), 1.0),
+        BbMatchState::GtbBuild => (
+            timed("bar.gtb-build", "name", builder_name(inst, g)),
+            part(g.settings.timers.gtb.build),
+        ),
+        BbMatchState::Ending => (g.msg("bar.ended", &[]), 1.0),
+    };
+    for &u in &g.everyone {
+        if let Some(mut hud) = inst.hud(u) {
+            hud.boss_bar(BAR_ID, &name, progress, 4, 0);
+        }
+    }
+}
+
+fn builder_name(inst: &Instance, g: &BuildBattleGame) -> String {
+    g.current_builder
+        .and_then(|b| inst.player_name(b))
+        .unwrap_or("-")
+        .to_owned()
+}
+
+/// `BbBoard`.
+fn refresh_board(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid) {
+    let blank = || Component::text("");
+    let players = g.msg(
+        "board.players",
+        &[
+            ("count", text(g.everyone.len())),
+            ("max", text(g.arena.max_players)),
+        ],
+    );
+    let seconds = [("seconds", text(g.timer.max(0)))];
+    let theme = g.msg("board.theme", &[("theme", text(g.theme_name()))]);
+    let time = g.msg("board.time", &[("time", text(mg::clock(g.timer)))]);
+    let mode = g.msg(&format!("mode.{}", g.arena.kind), &[]);
+    let mut lines = vec![
+        g.msg("board.header", &[("server", text(inst.name()))]),
+        blank(),
+        g.msg("board.mode", &[("mode", Placeholder::Component(mode))]),
+    ];
+    match g.state {
+        BbMatchState::Waiting | BbMatchState::Starting => {
+            lines.push(players);
+            lines.push(g.msg("board.min-players", &[("n", text(g.arena.min_players))]));
+            if g.state == BbMatchState::Starting {
+                lines.push(g.msg("board.starting", &seconds));
+            }
+        }
+        BbMatchState::ThemeVote => lines.push(g.msg("board.theme-vote", &seconds)),
+        BbMatchState::Build => lines.extend([theme, time, players]),
+        BbMatchState::PlotVote => lines.extend([theme, g.msg("board.voting", &seconds)]),
+        BbMatchState::GtbSelect | BbMatchState::GtbBuild | BbMatchState::GtbDelay => {
+            lines.push(g.msg(
+                "board.round",
+                &[
+                    ("round", text((g.round + 1).min(g.builders.len()))),
+                    ("rounds", text(g.builders.len())),
+                ],
+            ));
+            lines.push(g.msg("board.builder", &[("name", text(builder_name(inst, g)))]));
+            if g.state == BbMatchState::GtbBuild {
+                lines.push(time);
+            }
+            lines.push(blank());
+            for (u, points) in g.gtb_ranking().into_iter().take(5) {
+                let Some(name) = inst.player_name(u) else { continue };
+                let key = if u == player {
+                    "board.points-me"
+                } else {
+                    "board.points"
+                };
+                lines.push(g.msg(key, &[("name", text(name)), ("n", text(points))]));
+            }
+        }
+        BbMatchState::Ending => lines.push(g.msg("board.ended", &[])),
+    }
+    lines.push(blank());
+    lines.push(g.msg("board.footer", &[]));
+    let title = g.msg("board.title", &[]);
+    g.boards.show(inst, player, &title, &lines);
 }
 
 fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
@@ -1003,7 +1805,6 @@ fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mc_types::BlockPos;
     use meteus_net::SessionTx;
     use meteus_runtime::Runnable;
     use meteus_sim::globals::Globals;
@@ -1024,6 +1825,14 @@ mod tests {
                 hub: crossbeam_channel::unbounded().0,
             }
         })
+    }
+
+    /// The tests that bring their own small arena.
+    fn bare_setup() -> Setup {
+        Setup {
+            init: |_| {},
+            ..setup()
+        }
     }
 
     fn attach(inst: &mut Instance, uuid: Uuid, name: &str) {
@@ -1064,7 +1873,7 @@ mod tests {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         // Override arena plots into local coords around chunk (0, 0) so BlockPos edits stay in loaded chunks.
         let mut game = load_arena(&root.join("content"), "duo1").unwrap();
-        game.arena.kind = "classic".into();
+        game.arena.kind = "solo".into();
         game.arena.plots = vec![[[0, 64, 0], [8, 80, 8]], [[20, 64, 0], [28, 80, 8]]];
         game.plots = game
             .arena
@@ -1097,7 +1906,7 @@ mod tests {
             void_biome: 0,
             unknown_blocks: 0,
         });
-        let s = setup();
+        let s = bare_setup();
         // Verify static blocks (no scheduled liquid ticks).
         assert!(!s.profile.scheduled_ticks);
 
@@ -1168,30 +1977,23 @@ mod tests {
 
         // Voting: p2 votes 6 for plot 0; plot 1 gets default 3 from p1.
         inst.resource_scope(|inst, g: &mut BuildBattleGame| g.begin_plot_vote_for_test(inst));
-        // Report item is granted in slot 8 and marks the currently voted plot.
-        assert_eq!(
-            read_tag(&inst.inventory(p1).unwrap().items[8]).as_deref(),
-            Some("report")
-        );
-        if let Some(inv) = inst.inventory_mut(p1) {
-            inv.selected = 8;
+        // The report item is in slot 8. A build is reported by others, once each.
+        for player in [p1, p2, p2] {
+            assert_eq!(
+                mg::item_action(&inst.inventory(player).unwrap().items[8]),
+                Some("report")
+            );
+            inst.inventory_mut(player).unwrap().selected = 8;
+            assert!(use_item(&mut inst, player));
         }
-        let mut report = hk::Interact {
-            player: p1,
-            action: hk::InteractAction::RightClickAir,
-            pos: None,
-            face: 0,
-            hand: 0,
-            cancelled: false,
-        };
-        inst.fire(&mut report);
-        assert!(report.cancelled);
-        assert!(
-            inst.resource::<BuildBattleGame>()
-                .unwrap()
-                .reported_plots
-                .contains(&0)
+        assert_eq!(
+            inst.resource::<BuildBattleGame>().unwrap().reported,
+            HashSet::from([(p2, 0)])
         );
+        // Nobody votes on their own build or with points that are not on offer.
+        cast_plot_vote(&mut inst, p1, 6);
+        cast_plot_vote(&mut inst, p2, 60);
+        assert!(inst.resource::<BuildBattleGame>().unwrap().vote_of.is_empty());
         cast_plot_vote(&mut inst, p2, 6);
         inst.resource_scope(|inst, g: &mut BuildBattleGame| {
             g.advance_plot_vote_for_test(inst); // scores plot 0, enters plot 1
@@ -1271,7 +2073,7 @@ mod tests {
             void_biome: 0,
             unknown_blocks: 0,
         });
-        let mut inst = Instance::new(sim_ctx(), "bb-gtb", tpl, ([4.0, 65.0, 4.0], 0.0), &setup());
+        let mut inst = Instance::new(sim_ctx(), "bb-gtb", tpl, ([4.0, 65.0, 4.0], 0.0), &bare_setup());
         inst.insert_resource(game);
 
         let p1 = Uuid::from_u128(101);
@@ -1418,7 +2220,7 @@ mod tests {
             "bb-leave",
             tpl.clone(),
             ([4.0, 65.0, 4.0], 0.0),
-            &setup(),
+            &bare_setup(),
         );
         inst.insert_resource(game);
 
@@ -1452,7 +2254,7 @@ mod tests {
 
         // Classic: when fewer than two players remain, the match ends instead of idling on the build timer.
         let mut classic = load_arena(&root.join("content"), "duo1").unwrap();
-        classic.arena.kind = "classic".into();
+        classic.arena.kind = "solo".into();
         classic.arena.min_players = 2;
         classic.arena.max_players = 2;
         classic.arena.plots = vec![[[0, 64, 0], [8, 80, 8]], [[20, 64, 0], [28, 80, 8]]];
@@ -1470,7 +2272,7 @@ mod tests {
             "bb-classic-leave",
             tpl,
             ([4.0, 65.0, 4.0], 0.0),
-            &setup(),
+            &bare_setup(),
         );
         inst2.insert_resource(classic);
         let c1 = Uuid::from_u128(211);
@@ -1498,5 +2300,396 @@ mod tests {
             inst2.resource::<BuildBattleGame>().unwrap().state,
             BbMatchState::Waiting
         );
+    }
+
+    /// Right click with the main hand; true when the game took it.
+    fn use_item(inst: &mut Instance, player: Uuid) -> bool {
+        let mut ev = hk::Interact {
+            player,
+            action: hk::InteractAction::RightClickAir,
+            pos: None,
+            face: 0,
+            hand: 0,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        ev.cancelled
+    }
+
+    /// The named instance as a server boots it: real maps, rotation and the platform hub.
+    fn hub_instance(name: &str) -> (Instance, Arc<meteus_hub::runtime::SharedHub>) {
+        let messages =
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap();
+        let hub = meteus_hub::runtime::build(Arc::new(messages), [name].into_iter());
+        let mut services = meteus_sim::Services::default();
+        services.insert(hub.clone());
+        let lobby = sim_ctx().maps.template("lobby2").unwrap();
+        let inst = Instance::new_with_services(
+            sim_ctx(),
+            name,
+            lobby,
+            ([0.0, 64.0, 0.0], 0.0),
+            &setup(),
+            Arc::new(services),
+        );
+        (inst, hub)
+    }
+
+    fn game(inst: &Instance) -> &BuildBattleGame {
+        inst.resource::<BuildBattleGame>().unwrap()
+    }
+
+    fn leave(inst: &mut Instance, player: Uuid) {
+        inst.push_input(meteus_sim::InMsg::Disconnected { player });
+        inst.drain();
+    }
+
+    fn run_until(inst: &mut Instance, seconds: usize, done: impl Fn(&BuildBattleGame) -> bool) {
+        for _ in 0..seconds * 20 {
+            if done(game(inst)) {
+                return;
+            }
+            inst.tick();
+        }
+        panic!("not reached, still {:?}", game(inst).state);
+    }
+
+    fn click(inst: &mut Instance, player: Uuid, action: &str) {
+        let slot = inst
+            .menu_items(player)
+            .expect("an open menu")
+            .iter()
+            .position(|s| mg::item_action(s) == Some(action))
+            .unwrap_or_else(|| panic!("no `{action}` button"));
+        let mut ev = hk::InventoryClick {
+            player,
+            container: inst.menu_id(player).unwrap(),
+            slot: slot as i16,
+            button: 0,
+            click: mc_proto::packets::inventory::ClickType::Pickup,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(ev.cancelled);
+    }
+
+    fn say(inst: &mut Instance, player: Uuid, line: &str) -> bool {
+        let mut ev = hk::Chat {
+            player,
+            message: line.into(),
+            rendered: None,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        ev.cancelled
+    }
+
+    fn place(inst: &mut Instance, player: Uuid, pos: BlockPos, block: &str) -> bool {
+        let state = inst.block_table().state(block, &[]).unwrap();
+        let mut ev = hk::BlockPlace {
+            player,
+            pos,
+            state,
+            against: pos,
+            hand: 0,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        if !ev.cancelled {
+            inst.place(pos, state);
+        }
+        !ev.cancelled
+    }
+
+    fn hold(inst: &mut Instance, player: Uuid, item: &str) {
+        let id = inst.item_table().get(item).unwrap();
+        let inv = inst.inventory_mut(player).unwrap();
+        inv.selected = 0;
+        inv.items[0] = ItemStack::new(id, 1);
+    }
+
+    #[test]
+    fn two_solo_matches_with_votes_options_results_and_records() {
+        let (mut inst, hub) = hub_instance("buildbattle");
+        let [a, b, c] = [1, 2, 3].map(|n| Uuid::from_u128(300 + n));
+        let mut maps = Vec::new();
+        for round in 1..=2i64 {
+            maps.push(game(&inst).arena.id.clone());
+            attach(&mut inst, a, "Alpha");
+            attach(&mut inst, b, "Beta");
+            run_until(&mut inst, 3, |g| g.state == BbMatchState::Starting);
+            leave(&mut inst, b);
+            run_until(&mut inst, 3, |g| g.state == BbMatchState::Waiting);
+            attach(&mut inst, b, "Beta");
+            attach(&mut inst, c, "Gamma");
+            run_until(&mut inst, 65, |g| g.state == BbMatchState::ThemeVote);
+
+            // The vote opens by itself, a changed mind counts once and a leaver's vote is gone.
+            assert!((1..=THEMES_OFFERED).contains(&game(&inst).theme_choices.len()));
+            click(&mut inst, a, "theme:1");
+            click(&mut inst, a, "theme:0");
+            click(&mut inst, b, "theme:0");
+            click(&mut inst, c, "theme:1");
+            assert_eq!(game(&inst).theme_votes.len(), 3);
+            leave(&mut inst, c);
+            assert_eq!(game(&inst).theme_votes.len(), 2);
+            let chosen = game(&inst).theme_choices[0].clone();
+            let plot = game(&inst).plots[game(&inst).plot_of[&a]].clone();
+            let (x, y, z) = (plot.min_x + 2, plot.min_y, plot.min_z + 2);
+            assert!(!place(&mut inst, a, BlockPos::new(x, y + 1, z), "minecraft:stone"));
+            run_until(&mut inst, 30, |g| g.state == BbMatchState::Build);
+            assert_eq!(game(&inst).active_theme.as_ref(), Some(&chosen));
+
+            // Only on their own plot, without the blacklisted items; the floor through the menu.
+            let was = inst.block(BlockPos::new(x, y + 1, z));
+            assert!(inst.block_table().info(was).is_air, "an empty plot");
+            assert!(place(&mut inst, a, BlockPos::new(x, y + 1, z), "minecraft:stone"));
+            assert!(!place(&mut inst, b, BlockPos::new(x, y + 2, z), "minecraft:stone"));
+            assert!(!place(&mut inst, a, BlockPos::new(x, y + 2, z), "minecraft:tnt"));
+            hold(&mut inst, a, "minecraft:water_bucket");
+            assert!(use_item(&mut inst, a));
+            hold(&mut inst, a, "minecraft:gold_block");
+            inst.execute_command(a, "bb options");
+            click(&mut inst, a, "opt:floor");
+            let gold = inst.block_table().state("minecraft:gold_block", &[]).unwrap();
+            assert_eq!(inst.block(BlockPos::new(x, y, z)), gold);
+            hold(&mut inst, a, "minecraft:tnt");
+            click(&mut inst, a, "opt:floor");
+            assert_eq!(inst.block(BlockPos::new(x, y, z)), gold);
+
+            click(&mut inst, a, "opt:time");
+            click(&mut inst, a, "time:night");
+            click(&mut inst, a, "opt:back");
+            click(&mut inst, a, "opt:weather");
+            click(&mut inst, a, "weather:downfall");
+            click(&mut inst, a, "opt:back");
+            click(&mut inst, a, "opt:biomes");
+            click(&mut inst, a, "biome:1");
+            click(&mut inst, a, "opt:back");
+            click(&mut inst, a, "opt:particles");
+            for _ in 0..30 {
+                click(&mut inst, a, "particle:0");
+            }
+            click(&mut inst, a, "opt:particles:1");
+            click(&mut inst, a, "opt:back");
+            click(&mut inst, a, "opt:heads");
+            click(&mut inst, a, "heads:0");
+            click(&mut inst, a, "head:0:0");
+            {
+                let p = &game(&inst).plots[plot.index];
+                assert_eq!((p.time, p.weather), (PlotTime::Night, PlotWeather::Rain));
+                assert_eq!(p.biome, game(&inst).options.biomes[1].biome);
+                assert_eq!(p.particles.len(), game(&inst).settings.max_particles);
+            }
+            let head = inst.item_table().get("minecraft:player_head").unwrap();
+            assert!(inst.inventory(a).unwrap().items.iter().any(|s| s.item == head));
+
+            // Spawn eggs stop at the plot's limit; hitting a mob takes it away again.
+            hold(&mut inst, a, "minecraft:cow_spawn_egg");
+            for _ in 0..25 {
+                inst.fire(&mut hk::Interact {
+                    player: a,
+                    action: hk::InteractAction::RightClickBlock,
+                    pos: Some(BlockPos::new(x + 3, y, z)),
+                    face: 1,
+                    hand: 0,
+                    cancelled: false,
+                });
+            }
+            assert_eq!(game(&inst).plots[plot.index].mobs.len(), 20);
+            let cow = game(&inst).plots[plot.index].mobs[0];
+            for player in [b, a] {
+                inst.fire(&mut hk::EntityInteract {
+                    player,
+                    entity_id: cow,
+                    attack: true,
+                    hand: 0,
+                    cancelled: false,
+                });
+            }
+            assert_eq!(game(&inst).plots[plot.index].mobs.len(), 19);
+            assert_eq!(inst.mob_health(cow), None);
+
+            // Somebody who comes late watches, and cannot build, vote or get a record.
+            let late = Uuid::from_u128(310);
+            attach(&mut inst, late, "Late");
+            assert_eq!(inst.game_mode(late), Some(3));
+            assert!(!place(&mut inst, late, BlockPos::new(x, y + 3, z), "minecraft:stone"));
+
+            run_until(&mut inst, 490, |g| g.state == BbMatchState::PlotVote);
+            // Alpha's build gets 5, Beta's one either 1 or, without a vote, 3.
+            for _ in 0..2 {
+                let vp = game(&inst).voting_plot.unwrap();
+                cast_plot_vote(&mut inst, late, 6);
+                if vp == game(&inst).plot_of[&a] {
+                    cast_plot_vote(&mut inst, b, 1);
+                    cast_plot_vote(&mut inst, b, 5);
+                } else if round == 1 {
+                    cast_plot_vote(&mut inst, a, 1);
+                }
+                run_until(&mut inst, 25, |g| g.voting_plot != Some(vp));
+            }
+            assert_eq!(game(&inst).state, BbMatchState::Ending);
+            assert_eq!(game(&inst).ranked_plots[0], plot.index);
+            assert_eq!(game(&inst).plots[plot.index].points, 5);
+            {
+                let hub = hub.lock();
+                for (u, wins) in [(a, round), (b, 0)] {
+                    assert_eq!(hub.stat_counter(u, "buildbattle", "games"), round);
+                    assert_eq!(hub.stat_counter(u, "buildbattle", "wins"), wins);
+                }
+                assert_eq!(hub.stat_counter(a, "buildbattle", "points"), 5 * round);
+                assert_eq!(hub.stat_counter(a, "buildbattle", "highest_points"), 5);
+                assert_eq!(hub.stat_counter(late, "buildbattle", "games"), 0);
+                assert_eq!(hub.stat_counter(c, "buildbattle", "games"), 0);
+                assert!(hub.rating(a, "buildbattle:solo") > 1000);
+            }
+            run_until(&mut inst, 15, |g| g.state == BbMatchState::Waiting);
+            assert!(game(&inst).everyone.is_empty() && game(&inst).plot_of.is_empty());
+            for u in [a, b, late] {
+                leave(&mut inst, u);
+            }
+            for _ in 0..40 {
+                inst.tick();
+            }
+        }
+        assert_ne!(maps[0], maps[1], "the next match is on the next map");
+    }
+
+    #[test]
+    fn two_guess_the_build_matches_without_leaks() {
+        let (mut inst, hub) = hub_instance("buildbattle-gtb");
+        let [a, b, c] = [1, 2, 3].map(|n| Uuid::from_u128(400 + n));
+        for round in 1..=2i64 {
+            for (u, name) in [(a, "Alpha"), (b, "Beta"), (c, "Gamma")] {
+                attach(&mut inst, u, name);
+            }
+            let watcher = Uuid::from_u128(410);
+            for turn in 0..3usize {
+                run_until(&mut inst, 70, |g| g.state == BbMatchState::GtbSelect && g.round == turn);
+                if turn == 0 {
+                    attach(&mut inst, watcher, "Watcher");
+                }
+                let builder = game(&inst).current_builder.unwrap();
+                assert_eq!(builder, [a, b, c][turn]);
+                assert_eq!(game(&inst).offered.len(), 3);
+                assert_eq!(game(&inst).active_theme, None);
+                if turn == 0 {
+                    // The builder's pick; nobody else has the menu.
+                    assert!(inst.menu_items(b).is_none());
+                    click(&mut inst, a, "gtb:3");
+                    assert_eq!(game(&inst).gtb_difficulty, 3);
+                } else {
+                    run_until(&mut inst, 20, |g| g.state == BbMatchState::GtbBuild);
+                }
+                let points = game(&inst).gtb_difficulty;
+                let theme = game(&inst).active_theme.clone().unwrap();
+                let guessers: Vec<Uuid> = [a, b, c].into_iter().filter(|u| *u != builder).collect();
+                let before = game(&inst).gtb_points.clone();
+                // Neither the builder nor a spectator can say it, alone or in a sentence.
+                assert!(say(&mut inst, builder, &format!("정답은 {}!", theme.ko)));
+                assert!(say(&mut inst, watcher, &theme.en.to_uppercase()));
+                assert!(!say(&mut inst, guessers[0], "전혀 모르겠어요"));
+                assert_eq!(game(&inst).gtb_points, before);
+                if turn < 2 {
+                    // Spaces do not matter, a second try does not pay again.
+                    let spaced: Vec<String> = theme.ko.chars().map(String::from).collect();
+                    assert!(say(&mut inst, guessers[0], &spaced.join(" ")));
+                    assert!(say(&mut inst, guessers[0], &theme.ko));
+                    assert!(say(&mut inst, guessers[1], &theme.en));
+                    let g = game(&inst);
+                    for u in [builder, guessers[0], guessers[1]] {
+                        assert_eq!(g.gtb_points[&u] - before[&u], points, "one share each");
+                    }
+                    assert!(g.timer <= g.settings.timers.gtb.all_guessed);
+                } else {
+                    // The builder walks out: the round is over and with it the match.
+                    leave(&mut inst, builder);
+                    assert_eq!(game(&inst).state, BbMatchState::Ending);
+                }
+            }
+            {
+                let hub = hub.lock();
+                for u in [a, b, c] {
+                    assert_eq!(hub.stat_counter(u, "buildbattle", "games"), round);
+                }
+                assert_eq!(hub.stat_counter(c, "buildbattle", "wins"), 0, "who left cannot win");
+                let wins = hub.stat_counter(a, "buildbattle", "wins") + hub.stat_counter(b, "buildbattle", "wins");
+                assert!(wins >= round);
+                assert_eq!(hub.stat_counter(watcher, "buildbattle", "games"), 0);
+            }
+            run_until(&mut inst, 20, |g| g.state == BbMatchState::Waiting);
+            for u in [a, b, watcher] {
+                leave(&mut inst, u);
+            }
+            for _ in 0..40 {
+                inst.tick();
+            }
+        }
+    }
+
+    #[test]
+    fn teams_pair_parties_and_end_when_one_plot_is_left() {
+        let (mut inst, hub) = hub_instance("buildbattle-team");
+        let [a, b, c, d] = [1, 2, 3, 4].map(|n| Uuid::from_u128(500 + n));
+        for (u, name) in [(a, "Alpha"), (b, "Beta"), (c, "Gamma"), (d, "Delta")] {
+            attach(&mut inst, u, name);
+        }
+        {
+            let mut hub = hub.lock();
+            for (u, name) in [(a, "Alpha"), (d, "Delta")] {
+                hub.attach(u, name, "buildbattle-team");
+            }
+            hub.social_action(a, "party.create", None).unwrap();
+            hub.social_action(a, "party.invite", Some(d)).unwrap();
+            hub.social_action(d, "party.accept", Some(a)).unwrap();
+        }
+        assert_eq!(mg::party_members(&inst, a).len(), 2, "the party stands");
+        run_until(&mut inst, 65, |g| g.state == BbMatchState::ThemeVote);
+        let g = game(&inst);
+        assert_eq!(g.plot_of[&a], g.plot_of[&d]);
+        assert_eq!(g.plot_of[&b], g.plot_of[&c]);
+        assert_ne!(g.plot_of[&a], g.plot_of[&b]);
+        leave(&mut inst, b);
+        assert_eq!(game(&inst).state, BbMatchState::ThemeVote);
+        leave(&mut inst, c);
+        assert_eq!(game(&inst).state, BbMatchState::Ending);
+        assert_eq!(hub.lock().stat_counter(a, "buildbattle", "games"), 0);
+    }
+
+    #[test]
+    fn every_arena_has_empty_plots_on_its_map() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/buildbattle");
+        let c = BbContent::load_dir(&dir).unwrap();
+        for a in c.arenas.values() {
+            let world = sim_ctx().maps.template(&a.world).unwrap().instantiate();
+            let empty = |x: i32, y: i32, z: i32| {
+                sim_ctx().maps.blocks.info(world.block(x, y, z)).is_air
+            };
+            for (i, corners) in a.plots.iter().enumerate() {
+                let p = Plot::from_corners(i, corners, "OAK_LOG");
+                let (x, z) = ((p.min_x + p.max_x) / 2, (p.min_z + p.max_z) / 2);
+                assert!(!empty(x, p.min_y, z), "{} plot {i} has a floor", a.id);
+                assert!(empty(x, p.min_y + 1, z), "{} plot {i} is free", a.id);
+            }
+        }
+    }
+
+    #[test]
+    fn holidays_ties_and_answers() {
+        assert_eq!(holiday("2026.12.26"), Some("Christmas"));
+        assert_eq!(holiday("2026.12.30"), None);
+        assert_eq!(holiday("2026.04.05"), Some("April-Fools"));
+        assert_eq!(places(&[9, 7, 9, 1]), vec![1, 3, 1, 4]);
+        assert_eq!(normalize("Jack-o' Lantern"), "jackolantern");
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let mut g = load_arena(&root, "solo1").unwrap();
+        assert_eq!(g.theme_pool("2026.12.26"), g.themes.holidays["Christmas"]);
+        assert_eq!(g.theme_pool("2026.07.01").len(), g.themes.classic.len());
+        g.theme_choices = g.themes.classic[..3].to_vec();
+        g.theme_votes = HashMap::from([(Uuid::from_u128(1), 1), (Uuid::from_u128(2), 2)]);
+        for _ in 0..20 {
+            assert_ne!(resolve_theme_vote(&g), g.theme_choices[0], "a tie is between the leaders");
+        }
     }
 }

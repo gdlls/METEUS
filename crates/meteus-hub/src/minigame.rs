@@ -409,6 +409,24 @@ pub fn stat(inst: &Instance, player: Uuid, game: &str, stat: &str) -> i64 {
         .map_or(0, |h| h.lock().stat_counter(player, game, stat))
 }
 
+/// Files a report about something a player made and shows it to the staff who are online.
+pub fn file_report(inst: &Instance, reporter: Uuid, target: Uuid, reason: &str) {
+    let Some(shared) = inst.service::<SharedHub>() else {
+        return;
+    };
+    let mut hub = shared.lock();
+    let (from, about) = (hub.name(reporter).to_owned(), hub.name(target).to_owned());
+    let report = hub.moderation.file_report(reporter, &from, target, &about, reason, now_ms());
+    let staff: Vec<Uuid> = {
+        let online = hub.snapshot.read();
+        online.players.keys().copied().filter(|u| hub.rank(*u).is_staff()).collect()
+    };
+    for u in staff {
+        let line = format!("[신고 #{}] {from} → {about} ({}) {reason}", report.id, inst.name());
+        hub.tell(u, line);
+    }
+}
+
 /// Party members of `player` (the player included), empty without a party.
 pub fn party_members(inst: &Instance, player: Uuid) -> Vec<Uuid> {
     inst.service::<SharedHub>()

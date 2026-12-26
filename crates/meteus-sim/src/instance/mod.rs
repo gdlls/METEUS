@@ -51,7 +51,7 @@ use crossbeam_queue::SegQueue;
 use mc_data::blocks::BlockState;
 use mc_nbt::{Compound, Tag};
 use mc_proto::ProtocolVersion;
-use mc_proto::buf::pack_degrees;
+use mc_proto::buf::{Writer, pack_degrees};
 use mc_proto::ids::PacketKind as K;
 use mc_proto::packets::display::InitializeBorder;
 use mc_proto::packets::inventory::*;
@@ -835,7 +835,43 @@ impl Instance {
         self.globals.ids[&v].entity_types.get(name).copied()
     }
 
-    /// Spawns a simple particle effect (`minecraft:level_particles`) for nearby players.
+    /// The options a particle type carries after its id (`ParticleOptions`): white or red colours,
+    /// full power, sand. A client that misses them drops the connection. Goes by the id, since a
+    /// name the version lacks stands for another of its particles.
+    fn particle_data(&self, id: i32, v: ProtocolVersion) -> Vec<u8> {
+        let mut out = Vec::new();
+        let ids = &self.globals.ids[&v].particles;
+        let is = |name: &str| ids.get(name) == Some(&id);
+        let state = |name: &str| self.proto_state(self.maps.blocks.state(name, &[]).unwrap_or(BlockState::AIR), v);
+        if is("minecraft:dust") {
+            if v < ProtocolVersion::V768 {
+                for c in [1.0f32, 0.0, 0.0] {
+                    out.put_f32(c);
+                }
+            } else {
+                out.put_i32(0xFF_0000);
+            }
+            out.put_f32(1.2);
+        } else if is("minecraft:block") || is("minecraft:falling_dust") {
+            out.put_varint(state("minecraft:sand"));
+        } else if is("minecraft:block_marker") {
+            out.put_varint(state("minecraft:barrier"));
+        } else if (is("minecraft:entity_effect") && v >= ProtocolVersion::V766)
+            || (is("minecraft:flash") && v >= ProtocolVersion::V773)
+        {
+            out.put_i32(-1);
+        } else if v >= ProtocolVersion::V773 {
+            if is("minecraft:effect") || is("minecraft:instant_effect") {
+                out.put_i32(-1);
+                out.put_f32(1.0);
+            } else if is("minecraft:dragon_breath") {
+                out.put_f32(1.0);
+            }
+        }
+        out
+    }
+
+    /// Spawns a particle effect (`minecraft:level_particles`) for nearby players.
     pub fn spawn_particle(
         &self,
         pos: [f64; 3],
@@ -852,7 +888,8 @@ impl Instance {
             if d2 > r2 {
                 continue;
             }
-            if let Some(&particle_id) = self.globals.ids[&o.carry.version].particles.get(name) {
+            let v = o.carry.version;
+            if let Some(&particle_id) = self.globals.ids[&v].particles.get(name) {
                 o.send(&LevelParticles {
                     override_limiter: long_distance,
                     always_show: long_distance,
@@ -861,7 +898,7 @@ impl Instance {
                     max_speed,
                     count,
                     particle_id,
-                    extra: Vec::new(),
+                    extra: self.particle_data(particle_id, v),
                 });
             }
         }
