@@ -8,7 +8,7 @@ use meteus_runtime::InstanceStatsSnapshot;
 use meteus_sim::hooks::{Priority, Registry};
 use meteus_sim::instance::Instance;
 use parking_lot::Mutex;
-use platform_db::{DbHandle, Value};
+use platform_db::{DbHandle, Durability};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -372,8 +372,8 @@ pub async fn stop(server: &RunningServer, grace: Duration) {
     control.mark_stopped();
     sim.shutdown();
     if let Some(db) = sim.services.get::<DbHandle>() {
-        match flush_writer(&db, &server.spool, FLUSH_WITHIN).await {
-            Some(how) => tracing::info!("database writes flushed ({how})"),
+        match flush_writer(&db, FLUSH_WITHIN).await {
+            Some(how) => tracing::info!("database writes flushed ({how:?})"),
             None => tracing::error!("database writes were not confirmed within {FLUSH_WITHIN:?}"),
         }
     }
@@ -423,37 +423,17 @@ async fn wait_for_matches(server: &RunningServer, grace: Duration) -> usize {
     }
 }
 
-/// Waits until everything queued before this call is in the database or in the spool file,
-/// from which the next start replays it. `None` = not confirmed in time.
-///
-/// `platform_db::Writer` has no flush of its own, so this queues a harmless marker statement
-/// and looks for it: in the writer's idle connection, or in the spool.
-pub async fn flush_writer(db: &DbHandle, spool: &Path, within: Duration) -> Option<&'static str> {
-    const SEEN: &str = "SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND state = 'idle'";
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let marker = format!("meteus-flush-{}-{nanos}", std::process::id());
-    db.writer().write(
-        "SELECT set_config('application_name', $1, false)",
-        vec![Value::Text(marker.clone())],
-    );
-    tokio::time::timeout(within, async {
-        loop {
-            // `idle` = the transaction that carried the marker has committed.
-            let seen = async { db.db().client().query_opt(SEEN, &[&marker]).await };
-            if let Ok(Ok(Some(_))) = tokio::time::timeout(Duration::from_secs(2), seen).await {
-                return "committed";
-            }
-            if std::fs::read_to_string(spool).is_ok_and(|s| s.contains(&marker) && s.ends_with('\n')) {
-                return "spooled for the next start";
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+/// Makes every queued write durable and stops the writer: in the database, or during an outage in
+/// the spool file, from which the next start replays it. `None` = not confirmed in time.
+pub async fn flush_writer(db: &DbHandle, within: Duration) -> Option<Durability> {
+    match tokio::time::timeout(within, db.close()).await {
+        Ok(Ok(how)) => Some(how),
+        Ok(Err(error)) => {
+            tracing::error!("database writes were not saved: {error}");
+            None
         }
-    })
-    .await
-    .ok()
+        Err(_) => None,
+    }
 }
 
 /// Turns Ctrl+C, SIGTERM and their Windows counterparts into stop requests.

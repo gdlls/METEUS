@@ -169,12 +169,15 @@ impl PartyService {
             }
         }
 
-        let mine = self.invites.entry(target).or_default();
-        mine.retain(|_, inv| now_ms - inv.created_ms <= INVITE_TTL_MS);
-        if let Some(prev) = mine.get(&inviter)
-            && now_ms - prev.created_ms <= INVITE_TTL_MS
-        {
-            return Err(PartyError::Cooldown);
+        if let Some(mine) = self.invites.get_mut(&target) {
+            mine.retain(|_, inv| now_ms - inv.created_ms <= INVITE_TTL_MS);
+            // An invite into a party that is gone (disbanded, left) is dead and can be replaced.
+            if mine
+                .get(&inviter)
+                .is_some_and(|prev| self.by_player.get(&inviter) == Some(&prev.party_id))
+            {
+                return Err(PartyError::Cooldown);
+            }
         }
 
         // Never create a party for an invalid invitation.
@@ -423,8 +426,9 @@ impl PartyService {
     pub fn remove_player(&mut self, player: Uuid, rank_of: &dyn Fn(Uuid) -> Rank) {
         self.leave(player, rank_of);
         self.invites.remove(&player);
-        for mine in self.invites.values_mut() {
+        self.invites.retain(|_, mine| {
             mine.remove(&player);
-        }
+            !mine.is_empty()
+        });
     }
 }

@@ -242,6 +242,14 @@ impl Router {
         Some(ticket)
     }
 
+    /// A player arrived somewhere: their reserved seat now counts as an online player.
+    pub fn seat_taken(&mut self, player: Uuid) {
+        self.reservations.retain(|_, r| {
+            r.players.retain(|&p| p != player);
+            !r.players.is_empty()
+        });
+    }
+
     pub fn release_reservation(&mut self, ticket: u64) -> bool {
         self.reservations.remove(&ticket).is_some()
     }
@@ -254,6 +262,7 @@ impl Router {
         ttl_ms: i64,
         now_ms: i64,
     ) {
+        self.prune_expired_rejoins(now_ms);
         self.rejoins.insert(
             player,
             RejoinSeat {

@@ -11,10 +11,8 @@
 //! Statements are validated at startup with [`Db::check`] (prepared against the live schema),
 //! which catches SQL errors before any game runs.
 
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls};
 
@@ -22,6 +20,10 @@ pub mod economy;
 pub mod profiles;
 pub mod progress;
 pub mod ranks;
+pub mod social;
+pub mod writer;
+
+pub use writer::{Durability, Write, Writer, start_writer};
 
 /// Connection settings. The password is never logged.
 #[derive(Clone)]
@@ -81,6 +83,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "platform",
         sql: include_str!("../migrations/V002__platform.sql"),
     },
+    Migration {
+        version: 3,
+        name: "writer",
+        sql: include_str!("../migrations/V003__writer.sql"),
+    },
 ];
 
 /// FNV-1a over the SQL text: detects edits to applied migrations.
@@ -100,6 +107,7 @@ fn quote_ident(s: &str) -> String {
 /// A connected client.
 pub struct Db {
     client: Client,
+    cfg: DbConfig,
 }
 
 impl Db {
@@ -111,20 +119,37 @@ impl Db {
             .password(&cfg.password)
             .dbname(&cfg.dbname)
             .application_name("meteus")
-            .connect_timeout(Duration::from_secs(5));
+            .connect_timeout(Duration::from_secs(5))
+            .keepalives_idle(Duration::from_secs(30));
         let (client, connection) = pg.connect(NoTls).await?;
         tokio::spawn(async move {
             if let Err(e) = connection.await {
                 tracing::warn!("database connection ended: {e}");
             }
         });
+        let schema = quote_ident(&cfg.schema);
+        // `CREATE SCHEMA IF NOT EXISTS` needs the CREATE privilege even when the schema is there,
+        // and two processes starting at once can both try to create it.
+        let exists = "SELECT 1 FROM pg_namespace WHERE nspname = $1";
+        if client.query_opt(exists, &[&cfg.schema]).await?.is_none()
+            && let Err(e) = client
+                .batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {schema}"))
+                .await
+            && client.query_opt(exists, &[&cfg.schema]).await?.is_none()
+        {
+            return Err(e.into());
+        }
         client
-            .batch_execute(&format!(
-                "CREATE SCHEMA IF NOT EXISTS {0}; SET search_path TO {0}",
-                quote_ident(&cfg.schema)
-            ))
+            .batch_execute(&format!("SET search_path TO {schema}"))
             .await?;
-        Ok(Db { client })
+        Ok(Db {
+            client,
+            cfg: cfg.clone(),
+        })
+    }
+
+    pub(crate) fn client_mut(&mut self) -> &mut Client {
+        &mut self.client
     }
 
     pub fn client(&self) -> &Client {
@@ -150,6 +175,10 @@ impl Db {
 /// Every statement the game runtime prepares, validated at startup with [`Db::check`].
 pub const RUNTIME_SQL: &[&str] = &[
     profiles::LOGIN_UPSERT_SQL,
+    profiles::PROFILE_SQL,
+    profiles::FIND_PLAYER_SQL,
+    profiles::ENSURE_PLAYER_SQL,
+    profiles::MERGE_SETTINGS_SQL,
     profiles::LOGIN_RANKS_SQL,
     profiles::LOGIN_OWNED_COSMETICS_SQL,
     profiles::LOGIN_EQUIPPED_COSMETICS_SQL,
@@ -169,7 +198,9 @@ pub const RUNTIME_SQL: &[&str] = &[
     profiles::DELETE_COSMETIC_EQUIPPED_SQL,
     economy::ENSURE_WALLET_SQL,
     economy::APPLY_COIN_CHANGE_SQL,
-    economy::INSERT_LEDGER_SQL,
+    economy::PURCHASE_COSMETIC_SQL,
+    economy::EQUIP_OWNED_COSMETIC_SQL,
+    economy::UPSERT_RATING_SQL,
     economy::INSERT_MATCH_SQL,
     economy::INSERT_MATCH_PARTICIPANT_SQL,
     progress::QUEST_ADD_SQL,
@@ -181,26 +212,154 @@ pub const RUNTIME_SQL: &[&str] = &[
     progress::STAT_COUNTER_MIN_SQL,
     progress::STAT_COUNTER_SET_SQL,
     progress::BW_LEVEL_ADD_XP_SQL,
+    progress::LOAD_QUESTS_SQL,
+    progress::LOAD_RATINGS_SQL,
+    progress::LOAD_COUNTERS_SQL,
+    progress::LOAD_PARKOUR_SQL,
+    progress::LOAD_BW_XP_SQL,
+    progress::LOAD_BOARD_NAMES_SQL,
+    social::LOAD_FRIENDS_SQL,
+    social::LOAD_REQUESTS_SQL,
+    social::INSERT_REQUEST_SQL,
+    social::DELETE_REQUEST_SQL,
+    social::DELETE_REQUESTS_BETWEEN_SQL,
+    social::INSERT_FRIEND_SQL,
+    social::DELETE_FRIEND_SQL,
+    social::INSERT_REPORT_SQL,
+    social::OPEN_REPORTS_SQL,
+    social::HANDLE_REPORT_SQL,
 ];
 
-/// Read/write PostgreSQL handle shared by the server runtime: login reads use [`Db`] while
-/// gameplay writes go through the non-blocking [`Writer`].
+/// Read/write PostgreSQL handle shared by the server runtime: login reads use a [`Db`] that is
+/// reconnected when it drops, while gameplay writes go through the non-blocking [`Writer`].
 pub struct DbHandle {
-    db: Db,
+    cfg: DbConfig,
+    reader: tokio::sync::Mutex<Reader>,
     writer: Writer,
+    /// The runtime the handle was made on, for reads started from simulation threads.
+    runtime: tokio::runtime::Handle,
 }
 
-impl DbHandle {
-    pub fn new(db: Db, writer: Writer) -> Self {
-        Self { db, writer }
-    }
+struct Reader {
+    db: Option<Arc<Db>>,
+    failed_at: Option<tokio::time::Instant>,
+}
 
-    pub fn db(&self) -> &Db {
-        &self.db
+/// A database outage must not make every login wait for its own connection timeout.
+const RECONNECT_AFTER: Duration = Duration::from_secs(2);
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
+
+impl DbHandle {
+    /// Must be called inside the tokio runtime.
+    pub fn new(db: Db, writer: Writer) -> Self {
+        Self {
+            cfg: db.cfg.clone(),
+            reader: tokio::sync::Mutex::new(Reader {
+                db: Some(Arc::new(db)),
+                failed_at: None,
+            }),
+            writer,
+            runtime: tokio::runtime::Handle::current(),
+        }
     }
 
     pub fn writer(&self) -> &Writer {
         &self.writer
+    }
+
+    /// Runs a read in the background from a thread outside the async runtime.
+    pub fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.runtime.spawn(work);
+    }
+
+    /// Makes every queued write durable (database, or disk spool during an outage).
+    pub async fn flush(&self) -> Result<Durability, DbError> {
+        self.writer.flush().await
+    }
+
+    /// Clean shutdown: flushes every queued write and stops the writer. See [`Writer::close`].
+    pub async fn close(&self) -> Result<Durability, DbError> {
+        self.writer.close().await
+    }
+
+    /// The open read connection, reconnecting when the server dropped the previous one.
+    pub async fn reader(&self) -> Result<Arc<Db>, DbError> {
+        let mut reader = self.reader.lock().await;
+        if let Some(db) = reader.db.as_ref().filter(|db| !db.is_closed()) {
+            return Ok(db.clone());
+        }
+        if reader.failed_at.is_some_and(|t| t.elapsed() < RECONNECT_AFTER) {
+            return Err(DbError("unreachable".into()));
+        }
+        match Db::connect(&self.cfg).await {
+            Ok(db) => {
+                let db = Arc::new(db);
+                *reader = Reader {
+                    db: Some(db.clone()),
+                    failed_at: None,
+                };
+                Ok(db)
+            }
+            Err(e) => {
+                *reader = Reader {
+                    db: None,
+                    failed_at: Some(tokio::time::Instant::now()),
+                };
+                Err(e)
+            }
+        }
+    }
+
+    /// Runs a read on the shared connection. A connection the server closed meanwhile is replaced
+    /// once, and one that does not answer is given up so the next read opens a new one.
+    pub async fn read<T, F>(&self, query: impl Fn(Arc<Db>) -> F) -> Result<T, DbError>
+    where
+        F: Future<Output = Result<T, DbError>>,
+    {
+        let mut retried = false;
+        loop {
+            let db = self.reader().await?;
+            match tokio::time::timeout(READ_TIMEOUT, query(db.clone())).await {
+                Ok(Ok(v)) => return Ok(v),
+                Ok(Err(e)) => {
+                    // The driver may notice the closed socket a moment after the failed query.
+                    if !db.is_closed() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    if retried || !db.is_closed() {
+                        return Err(e);
+                    }
+                    retried = true;
+                }
+                Err(_) => {
+                    let mut reader = self.reader.lock().await;
+                    if reader.db.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, &db)) {
+                        reader.db = None;
+                    }
+                    return Err(DbError("read timed out".into()));
+                }
+            }
+        }
+    }
+
+    /// Reads every leaderboard row. Runs once at startup, so it may take longer than a login.
+    pub async fn load_boards(&self) -> Result<progress::BoardData, DbError> {
+        progress::load_boards(&*self.reader().await?).await
+    }
+
+    /// Everything a login needs, including writes this process queued moments ago (a player who
+    /// reconnects at once must not get the balance from before their last match).
+    pub async fn load_login(&self, login: &profiles::Login<'_>) -> Result<profiles::LoginData, DbError> {
+        self.reader().await?;
+        let settled = matches!(
+            tokio::time::timeout(READ_TIMEOUT, self.flush()).await,
+            Ok(Ok(Durability::Database))
+        );
+        let mut data = self
+            .read(|db| async move { profiles::load_login(&db, login).await })
+            .await?;
+        data.settled = settled;
+        Ok(data)
     }
 }
 
@@ -341,246 +500,15 @@ impl Value {
     }
 }
 
-/// One queued statement.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Write {
-    pub sql: String,
-    pub args: Vec<Value>,
-}
-
-/// Sends writes to the writer task. Cheap to clone; never blocks.
-#[derive(Clone)]
-pub struct Writer {
-    tx: mpsc::UnboundedSender<Write>,
-}
-
-impl Writer {
-    pub fn write(&self, sql: &str, args: Vec<Value>) {
-        let _ = self.tx.send(Write {
-            sql: sql.to_owned(),
-            args,
-        });
-    }
-}
-
-const BATCH: usize = 256;
-const FLUSH_EVERY: Duration = Duration::from_millis(50);
-const RETRY_EVERY: Duration = Duration::from_secs(5);
-
-/// Starts the writer task. `spool` is where batches wait while the database is down.
-pub fn start_writer(cfg: DbConfig, spool: PathBuf) -> Writer {
-    let (tx, rx) = mpsc::unbounded_channel();
-    tokio::spawn(writer_task(cfg, spool, rx));
-    Writer { tx }
-}
-
-async fn run_batch(db: &mut Db, batch: &[Write]) -> Result<(), DbError> {
-    let tx = db.client.transaction().await?;
-    for w in batch {
-        let args: Vec<&(dyn ToSql + Sync)> = w.args.iter().map(Value::as_sql).collect();
-        tx.execute(w.sql.as_str(), &args).await?;
-    }
-    tx.commit().await?;
-    Ok(())
-}
-
-/// Executes each row individually on an open connection: connection failures leave the remaining
-/// tail to be spooled/replayed, while permanent SQL errors log and drop only the bad row.
-async fn run_one_by_one(db: &mut Db, batch: &[Write]) -> Vec<Write> {
-    let mut keep = Vec::new();
-    for (idx, w) in batch.iter().enumerate() {
-        let args: Vec<&(dyn ToSql + Sync)> = w.args.iter().map(Value::as_sql).collect();
-        if let Err(e) = db.client.execute(w.sql.as_str(), &args).await {
-            if db.is_closed() {
-                keep.extend_from_slice(&batch[idx..]);
-                break;
-            }
-            tracing::error!("dropping permanent failing database write ({e}): {}", w.sql);
-        }
-    }
-    keep
-}
-
-fn spool_replace(path: &Path, batch: &[Write]) -> std::io::Result<()> {
-    let _ = std::fs::remove_file(path);
-    if batch.is_empty() {
-        return Ok(());
-    }
-    spool_append(path, batch)
-}
-
-fn spool_append(path: &Path, batch: &[Write]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
-    for w in batch {
-        let line =
-            serde_json::json!({"sql": w.sql, "args": w.args.iter().map(Value::to_json).collect::<Vec<_>>()});
-        serde_json::to_writer(&mut f, &line).map_err(std::io::Error::other)?;
-        f.write_all(b"\n")?;
-    }
-    f.flush()
-}
-
-fn spool_read(path: &Path) -> Vec<Write> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    text.lines()
-        .filter_map(|l| {
-            let v: serde_json::Value = serde_json::from_str(l).ok()?;
-            let args = v["args"]
-                .as_array()?
-                .iter()
-                .map(Value::from_json)
-                .collect::<Option<Vec<_>>>()?;
-            Some(Write {
-                sql: v["sql"].as_str()?.to_owned(),
-                args,
-            })
-        })
-        .collect()
-}
-
-async fn writer_task(cfg: DbConfig, spool: PathBuf, mut rx: mpsc::UnboundedReceiver<Write>) {
-    let mut db: Option<Db> = None;
-    let mut pending: Vec<Write> = Vec::new();
-    let mut last_attempt: Option<tokio::time::Instant> = None;
-    loop {
-        // Collect a batch: the first write, then whatever arrives within FLUSH_EVERY.
-        let open = if pending.is_empty() && !spool.exists() {
-            match rx.recv().await {
-                Some(w) => {
-                    pending.push(w);
-                    true
-                }
-                None => break,
-            }
-        } else {
-            true
-        };
-        let deadline = tokio::time::Instant::now() + FLUSH_EVERY;
-        let mut closed = !open;
-        while pending.len() < BATCH {
-            match tokio::time::timeout_at(deadline, rx.recv()).await {
-                Ok(Some(w)) => pending.push(w),
-                Ok(None) => {
-                    closed = true;
-                    break;
-                }
-                Err(_) => break,
-            }
-        }
-        if db.as_ref().is_none_or(Db::is_closed) && last_attempt.is_none_or(|t| t.elapsed() >= RETRY_EVERY) {
-            last_attempt = Some(tokio::time::Instant::now());
-            db = match Db::connect(&cfg).await {
-                Ok(d) => Some(d),
-                Err(e) => {
-                    tracing::warn!("database unavailable ({e}); spooling writes");
-                    None
-                }
-            };
-        }
-        let mut ok = false;
-        if let Some(d) = db.as_mut() {
-            // Spooled batches go first, in order.
-            let spooled = spool_read(&spool);
-            let replay = if spooled.is_empty() {
-                Ok(())
-            } else {
-                run_batch(d, &spooled).await
-            };
-            let replay_ok = match replay {
-                Ok(()) => {
-                    if !spooled.is_empty() {
-                        let _ = std::fs::remove_file(&spool);
-                        tracing::info!("replayed {} spooled database writes", spooled.len());
-                    }
-                    true
-                }
-                Err(e) => {
-                    tracing::warn!("spool replay failed ({e}); recovering");
-                    if d.is_closed() {
-                        false
-                    } else {
-                        let keep = run_one_by_one(d, &spooled).await;
-                        let empty = keep.is_empty();
-                        if let Err(err) = spool_replace(&spool, &keep) {
-                            tracing::error!("failed rewriting spool {}: {err}", spool.display());
-                        }
-                        empty
-                    }
-                }
-            };
-            if replay_ok {
-                match run_batch(d, &pending).await {
-                    Ok(()) => ok = true,
-                    Err(e) => {
-                        tracing::warn!("database write failed ({e}); spooling");
-                        if !d.is_closed() {
-                            pending = run_one_by_one(d, &pending).await;
-                            if pending.is_empty() {
-                                ok = true;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        let mut retained = false;
-        if !ok
-            && !pending.is_empty()
-            && let Err(error) = spool_append(&spool, &pending)
-        {
-            retained = true;
-            tracing::error!(
-                "cannot append the database spool {}: {error}; retaining {} writes for retry",
-                spool.display(),
-                pending.len()
-            );
-        }
-        if !retained {
-            pending.clear();
-        }
-        if closed {
-            if retained {
-                tracing::error!("database writer closed with {} unspooled writes", pending.len());
-            }
-            break;
-        }
-        if retained || !ok {
-            tokio::time::sleep(FLUSH_EVERY).await;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::{Path, PathBuf};
 
     fn test_spool_path(test: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/tmp")
             .join(format!("meteus-spool-{test}-{}", std::process::id()))
-    }
-
-    #[test]
-    fn values_survive_the_spool() {
-        let dir = test_spool_path("unit");
-        let _ = std::fs::remove_file(&dir);
-        let w = Write {
-            sql: "INSERT INTO t VALUES ($1, $2, $3)".into(),
-            args: vec![
-                Value::Uuid(uuid::Uuid::from_u128(7)),
-                Value::Text("a\nb".into()),
-                Value::Null,
-            ],
-        };
-        spool_append(&dir, std::slice::from_ref(&w)).unwrap();
-        spool_append(&dir, std::slice::from_ref(&w)).unwrap();
-        assert_eq!(spool_read(&dir), vec![w.clone(), w]);
-        let _ = std::fs::remove_file(&dir);
     }
 
     #[test]
@@ -708,7 +636,7 @@ mod tests {
             schema: format!("meteus_v7_test_{}", std::process::id()),
         };
         let mut db = Db::connect(&cfg).await.unwrap();
-        assert_eq!(migrate(&mut db, MIGRATIONS).await.unwrap(), vec![1, 2]);
+        assert_eq!(migrate(&mut db, MIGRATIONS).await.unwrap(), vec![1, 2, 3]);
         assert!(
             migrate(&mut db, MIGRATIONS).await.unwrap().is_empty(),
             "second run applies nothing"
@@ -782,8 +710,7 @@ mod tests {
 
     #[test]
     fn writer_helpers_queue_bound_statements_and_arguments() {
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let writer = Writer { tx };
+        let (writer, mut rx) = writer::Queued::writer();
         let u = uuid::Uuid::from_u128(7);
         let q = uuid::Uuid::from_u128(8);
 
@@ -839,9 +766,12 @@ mod tests {
         assert_eq!(w.sql, profiles::REVOKE_RANK_SQL);
 
         profiles::write_rules_agreed(&writer, u);
-        profiles::write_block(&writer, u, q);
+        social::write_block(&writer, u, q);
         profiles::write_unblock(&writer, u, q);
         assert_eq!(rx.try_recv().unwrap().sql, profiles::RECORD_RULES_AGREED_SQL);
+        // A block also ends the friendship and the open requests, like `SocialRepository.block`.
+        assert_eq!(rx.try_recv().unwrap().sql, social::DELETE_FRIEND_SQL);
+        assert_eq!(rx.try_recv().unwrap().sql, social::DELETE_REQUESTS_BETWEEN_SQL);
         assert_eq!(rx.try_recv().unwrap().sql, profiles::INSERT_BLOCK_SQL);
         assert_eq!(rx.try_recv().unwrap().sql, profiles::DELETE_BLOCK_SQL);
 
@@ -971,6 +901,18 @@ mod tests {
                 Value::Int(2),
                 Value::Null,
                 Value::Null,
+            ]
+        );
+        // Only the rated player gets a `rating` row.
+        let rating = rx.try_recv().unwrap();
+        assert_eq!(rating.sql, economy::UPSERT_RATING_SQL);
+        assert_eq!(
+            rating.args,
+            vec![
+                Value::Uuid(u),
+                Value::Text("SWORD".into()),
+                Value::Int(1516),
+                Value::Int(1),
             ]
         );
         assert!(rx.try_recv().is_err());

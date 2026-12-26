@@ -35,3 +35,24 @@ async fn login_accepts_vanilla_printable_names_and_rejects_invalid_ones() {
         );
     }
 }
+
+/// A second login with the same account replaces the first one, and the end of the first
+/// connection does not take the new one down with it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_repeated_login_replaces_the_old_session() {
+    let addr: SocketAddr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    common::start(ServerConfig::dev(addr, data, false)).await;
+    let mut old = Client::join(addr, "Again", ProtocolVersion::LATEST)
+        .await
+        .unwrap();
+    old.collect(Duration::from_millis(300)).await.unwrap();
+    let mut new = Client::join(addr, "Again", ProtocolVersion::LATEST)
+        .await
+        .unwrap();
+    new.collect(Duration::from_millis(300)).await.unwrap();
+    drop(old);
+    new.collect(Duration::from_millis(1_000))
+        .await
+        .expect("the new session stays connected");
+}

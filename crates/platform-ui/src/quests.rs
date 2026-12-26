@@ -139,8 +139,8 @@ impl QuestCatalog {
             if q.event != event {
                 continue;
             }
+            // A limit of zero turns challenges off (`QuestRepository.challenge`).
             if q.kind == QuestKind::Challenge
-                && self.daily_challenges > 0
                 && progress.get(&daily_cap_key).map_or(0, |e| e.0) >= self.daily_challenges
             {
                 continue;
@@ -154,7 +154,7 @@ impl QuestCatalog {
             if entry.0 >= q.goal {
                 entry.1 = true;
                 completed.push(q);
-                if q.kind == QuestKind::Challenge && self.daily_challenges > 0 {
+                if q.kind == QuestKind::Challenge {
                     let cap = progress.entry(daily_cap_key.clone()).or_insert((0, false));
                     cap.0 += 1;
                 }
@@ -188,11 +188,39 @@ impl QuestTracker {
         match_id: Option<&str>,
     ) -> Vec<QuestDef> {
         let map = self.progress.entry(player).or_default();
+        // Rows of past days, weeks and matches are never read again.
+        let current = [QuestPeriod::Daily, QuestPeriod::Weekly, QuestPeriod::Game]
+            .map(|p| catalog.period_key(p, now_ms, match_id));
+        map.retain(|(_, period), _| current.contains(period));
         catalog
             .record_event(map, event, delta, now_ms, match_id)
             .into_iter()
             .cloned()
             .collect()
+    }
+
+    /// The stored periods a player's progress is read for at login.
+    pub fn stored_periods(catalog: &QuestCatalog, now_ms: i64) -> Vec<String> {
+        [QuestPeriod::Daily, QuestPeriod::Weekly]
+            .map(|p| catalog.period_key(p, now_ms, None))
+            .to_vec()
+    }
+
+    /// Replaces the daily and weekly progress with `quest_progress` rows. The counts of a match
+    /// the player is still in exist only here and stay.
+    pub fn restore(&mut self, player: Uuid, rows: &[platform_db::progress::QuestRow]) {
+        let map = self.progress.entry(player).or_default();
+        map.retain(|(_, period), _| period.starts_with("game:"));
+        for r in rows {
+            let quest = match r.quest.as_str() {
+                "challenges" => "__daily_challenges",
+                other => other,
+            };
+            map.insert((quest.to_owned(), r.period.clone()), (r.progress, r.completed));
+        }
+        if map.is_empty() {
+            self.progress.remove(&player);
+        }
     }
 
     /// `(progress, completed)` of one quest in `period` (`Quests.open`).

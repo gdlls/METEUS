@@ -78,7 +78,7 @@ pub enum ModerationOutcome<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidDuration;
 
-/// Parses duration tokens (`30s`, `10m`, `2h`, `7d`, `perm`/`permanent`). Returns `Ok(None)` for permanent.
+/// Parses duration tokens (`30s`, `10m`, `7d`, `1d12h`, `perm`/`permanent`). Returns `Ok(None)` for permanent.
 pub fn parse_duration_ms(token: &str) -> Result<Option<i64>, InvalidDuration> {
     let t = token.trim().to_ascii_lowercase();
     if matches!(t.as_str(), "perm" | "permanent" | "forever" | "영구") {
@@ -87,20 +87,29 @@ pub fn parse_duration_ms(token: &str) -> Result<Option<i64>, InvalidDuration> {
     if t.len() < 2 || !t.is_ascii() {
         return Err(InvalidDuration);
     }
-    let (num_str, unit) = t.split_at(t.len() - 1);
-    let n: i64 = num_str.parse().map_err(|_| InvalidDuration)?;
-    if n <= 0 {
-        return Err(InvalidDuration);
+    let mut total = 0i64;
+    let mut rest = t.as_str();
+    while !rest.is_empty() {
+        let digits = rest.find(|c: char| !c.is_ascii_digit()).ok_or(InvalidDuration)?;
+        let n: i64 = rest[..digits].parse().map_err(|_| InvalidDuration)?;
+        if n <= 0 {
+            return Err(InvalidDuration);
+        }
+        let mult_ms: i64 = match &rest[digits..=digits] {
+            "s" => 1_000,
+            "m" => 60_000,
+            "h" => 3_600_000,
+            "d" => 86_400_000,
+            "w" => 7 * 86_400_000,
+            _ => return Err(InvalidDuration),
+        };
+        total = n
+            .checked_mul(mult_ms)
+            .and_then(|ms| total.checked_add(ms))
+            .ok_or(InvalidDuration)?;
+        rest = &rest[digits + 1..];
     }
-    let mult_ms: i64 = match unit {
-        "s" => 1_000,
-        "m" => 60_000,
-        "h" => 3_600_000,
-        "d" => 86_400_000,
-        "w" => 7 * 86_400_000,
-        _ => return Err(InvalidDuration),
-    };
-    n.checked_mul(mult_ms).ok_or(InvalidDuration).map(Some)
+    Ok(Some(total))
 }
 
 /// A missing expiry is permanent. Round positive partial seconds up without addition overflow.
@@ -237,6 +246,14 @@ impl ModerationService {
         }
         self.reports.push_back(report.clone());
         report
+    }
+
+    /// Reports a player filed since `since_ms` (flood guard).
+    pub fn reports_since(&self, reporter: Uuid, since_ms: i64) -> usize {
+        self.reports
+            .iter()
+            .filter(|r| r.reporter == reporter && r.created_at_ms > since_ms)
+            .count()
     }
 
     pub fn recent_reports(&self) -> impl Iterator<Item = &PlayerReport> {

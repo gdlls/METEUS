@@ -154,7 +154,8 @@ async fn the_database_writer_is_flushed() {
     };
     let spool = std::env::temp_dir().join(format!("meteus-ops-spool-{}.jsonl", std::process::id()));
     let _ = std::fs::remove_file(&spool);
-    let check = Db::connect(&db_cfg).await.unwrap();
+    let mut check = Db::connect(&db_cfg).await.unwrap();
+    platform_db::migrate(&mut check, platform_db::MIGRATIONS).await.unwrap();
     check
         .client()
         .batch_execute("CREATE TABLE flushed (n int)")
@@ -169,8 +170,8 @@ async fn the_database_writer_is_flushed() {
             .writer()
             .write("INSERT INTO flushed VALUES ($1)", vec![Value::Int(n)]);
     }
-    let how = flush_writer(&handle, &spool, Duration::from_secs(20)).await;
-    assert_eq!(how, Some("committed"));
+    let how = flush_writer(&handle, Duration::from_secs(20)).await;
+    assert_eq!(how, Some(platform_db::Durability::Database));
     let row = check.client().query_one("SELECT count(*) FROM flushed", &[]);
     assert_eq!(row.await.unwrap().get::<_, i64>(0), 3000);
 
@@ -184,8 +185,8 @@ async fn the_database_writer_is_flushed() {
         platform_db::start_writer(down, spool.clone()),
     );
     handle.writer().write("SELECT 42", Vec::new());
-    let how = flush_writer(&handle, &spool, Duration::from_secs(10)).await;
-    assert_eq!(how, Some("spooled for the next start"));
+    let how = flush_writer(&handle, Duration::from_secs(10)).await;
+    assert_eq!(how, Some(platform_db::Durability::Spooled));
     assert!(std::fs::read_to_string(&spool).unwrap().contains("SELECT 42"));
     let _ = std::fs::remove_file(&spool);
 

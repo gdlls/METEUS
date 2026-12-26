@@ -929,7 +929,9 @@ impl Instance {
     pub fn kick_player(&self, u: Uuid, reason: &mc_text::Component) {
         if let Some(i) = self.index(u) {
             let p = &self.players[i];
-            p.send(&PlayDisconnect(reason.to_nbt(p.carry.version.number())));
+            p.carry
+                .tx
+                .close_with(&PlayDisconnect(reason.to_nbt(p.carry.version.number())));
         }
     }
 

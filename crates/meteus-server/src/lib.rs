@@ -279,29 +279,41 @@ impl Hooks for App {
             let Some(db) = self.sim.services.get::<platform_db::DbHandle>() else {
                 return Ok(());
             };
+            let hub = self.sim.services.get::<SharedHub>();
             let textures = profile.properties.iter().find(|prop| prop.name == "textures");
-            let loaded = match platform_db::profiles::load_login_profile(
-                db.db(),
-                profile.id,
-                &profile.name,
-                textures.map(|prop| prop.value.as_str()),
-                textures.and_then(|prop| prop.signature.as_deref()),
-                addr.ip(),
-            )
-            .await
-            {
-                Ok(loaded) => loaded,
-                Err(error) => {
-                    tracing::warn!(
-                        "login profile load failed for {} ({error}); using in-memory profile",
-                        profile.name
-                    );
-                    return Ok(());
-                }
+            let quest_periods = hub
+                .as_ref()
+                .map(|hub| hub.lock().quest_periods(now_ms()))
+                .unwrap_or_default();
+            let login = platform_db::profiles::Login {
+                uuid: profile.id,
+                name: &profile.name,
+                skin_value: textures.map(|prop| prop.value.as_str()),
+                skin_signature: textures.and_then(|prop| prop.signature.as_deref()),
+                ip: addr.ip(),
+                quest_periods: &quest_periods,
             };
-            let ban = loaded.active_ban.clone();
-            if let Some(hub) = self.sim.services.get::<SharedHub>() {
-                hub.lock().cache_profile(loaded);
+            let mut ban = None;
+            // Read again when the player's previous session changed something meanwhile.
+            for _ in 0..3 {
+                let mark = hub.as_ref().map_or(0, |hub| hub.lock().login_mark(profile.id));
+                let loaded = match db.load_login(&login).await {
+                    Ok(loaded) => loaded,
+                    Err(error) => {
+                        tracing::warn!(
+                            "login profile load failed for {} ({error}); using in-memory profile",
+                            profile.name
+                        );
+                        return Ok(());
+                    }
+                };
+                ban = loaded.profile.active_ban.clone();
+                if hub
+                    .as_ref()
+                    .is_none_or(|hub| hub.lock().cache_login(loaded, mark))
+                {
+                    break;
+                }
             }
             if let Some(ban) = ban.filter(|ban| ban.is_active(now_ms())) {
                 return Err(ban_disconnect_reason(&ban, now_ms()));
@@ -362,8 +374,6 @@ pub struct RunningServer {
     pub control: Arc<ServerControl>,
     /// The accept loop; it ends only when the network front cannot start.
     listener: Option<tokio::task::JoinHandle<std::io::Result<()>>>,
-    /// Where the database writer keeps what it could not write.
-    spool: PathBuf,
 }
 
 /// The database writer's spool file.
@@ -428,6 +438,17 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
     let instances = cfg.instances.clone();
     let hang_after = cfg.hang_after;
     let db = connect_database(cfg).await;
+    let mut boards = None;
+    if let Some(db) = &db {
+        // Results a previous run left in the spool belong on the boards too.
+        if let Err(error) = db.flush().await {
+            tracing::warn!("spool replay before loading the leaderboards failed: {error}");
+        }
+        match db.load_boards().await {
+            Ok(data) => boards = Some(data),
+            Err(error) => tracing::warn!("leaderboards not loaded ({error}); they start empty"),
+        }
+    }
     tokio::task::spawn_blocking(move || {
         let mut services = meteus_sim::Services::default();
         services.insert(Arc::new(ops::MatchBoard::default()));
@@ -445,7 +466,11 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
             let shared =
                 meteus_hub::runtime::build(messages, instances.iter().map(|(name, _)| name.as_str()));
             if let Some(db) = &db {
-                shared.lock().set_db(db.clone());
+                let mut hub = shared.lock();
+                hub.set_db(db.clone());
+                if let Some(boards) = boards {
+                    hub.restore_boards(boards);
+                }
             }
             let shared_disconnect = Arc::clone(&shared);
             services.on_disconnect(move |player| {
@@ -484,7 +509,6 @@ pub async fn start_embedded(mut cfg: ServerConfig) -> std::io::Result<RunningSer
     let sim = boot_sim(&cfg).await?;
     let control = Arc::new(ServerControl::new());
     let net = cfg.net.clone();
-    let spool = spool_path(&cfg);
     let app = Arc::new(App {
         cfg,
         sim: sim.clone(),
@@ -502,7 +526,6 @@ pub async fn start_embedded(mut cfg: ServerConfig) -> std::io::Result<RunningSer
         sim,
         control,
         listener: Some(listener),
-        spool,
     })
 }
 

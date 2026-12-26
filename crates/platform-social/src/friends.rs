@@ -5,6 +5,7 @@
 
 use platform_db::profiles::{Audience, PlayerSettings};
 use platform_db::ranks::Rank;
+use platform_db::social::Relations;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -65,6 +66,74 @@ impl FriendService {
 
     pub fn remember_name(&mut self, uuid: Uuid, name: impl Into<String>) {
         self.known_names.insert(uuid, name.into());
+    }
+
+    /// Replaces what is held for a player with the stored state (login).
+    pub fn restore(&mut self, player: Uuid, relations: &Relations, blocked: &[(Uuid, String)]) {
+        let known = relations
+            .friends
+            .iter()
+            .chain(blocked)
+            .map(|(id, name)| (id, name))
+            .chain(
+                relations
+                    .incoming
+                    .iter()
+                    .chain(&relations.outgoing)
+                    .map(|r| (&r.uuid, &r.name)),
+            );
+        for (&id, name) in known {
+            self.known_names.insert(id, name.clone());
+        }
+        self.forget(player);
+        for &(friend, _) in &relations.friends {
+            self.seed_friends(player, friend);
+        }
+        self.restore_blocks(player, blocked.iter().map(|b| b.0));
+        for r in &relations.incoming {
+            self.requests
+                .entry(player)
+                .or_default()
+                .push((r.uuid, r.created_ms));
+        }
+        for r in &relations.outgoing {
+            self.requests
+                .entry(r.uuid)
+                .or_default()
+                .push((player, r.created_ms));
+        }
+    }
+
+    pub fn restore_blocks(&mut self, player: Uuid, blocked: impl IntoIterator<Item = Uuid>) {
+        let set: HashSet<Uuid> = blocked.into_iter().collect();
+        if set.is_empty() {
+            self.blocks.remove(&player);
+        } else {
+            self.blocks.insert(player, set);
+        }
+    }
+
+    /// Drops the friendships, requests and blocks of a player whose state is stored elsewhere.
+    pub fn forget(&mut self, player: Uuid) {
+        for friend in self.friends.remove(&player).unwrap_or_default() {
+            if let Some(set) = self.friends.get_mut(&friend) {
+                set.remove(&player);
+            }
+        }
+        self.blocks.remove(&player);
+        self.requests.remove(&player);
+        self.requests.retain(|_, inbox| {
+            inbox.retain(|&(id, _)| id != player);
+            !inbox.is_empty()
+        });
+    }
+
+    /// A player known on this network by (case-insensitive) name.
+    pub fn id_by_name(&self, name: &str) -> Option<Uuid> {
+        self.known_names
+            .iter()
+            .find(|(_, known)| known.eq_ignore_ascii_case(name))
+            .map(|(&id, _)| id)
     }
 
     pub fn seed_friends(&mut self, a: Uuid, b: Uuid) {
@@ -171,6 +240,9 @@ impl FriendService {
             return false;
         };
         list.remove(pos);
+        if list.is_empty() {
+            self.requests.remove(&recipient);
+        }
         true
     }
 
@@ -178,8 +250,9 @@ impl FriendService {
         let req_id = match requester {
             Some(id) => self.take_request(recipient, id).then_some(id)?,
             None => {
-                let list = self.requests.get_mut(&recipient)?;
-                list.pop().map(|(id, _)| id)?
+                let newest = self.requests.get(&recipient)?.last()?.0;
+                self.take_request(recipient, newest);
+                newest
             }
         };
         self.seed_friends(recipient, req_id);

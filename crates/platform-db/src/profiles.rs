@@ -1,7 +1,9 @@
 //! Player profiles, settings (`settings` jsonb), active punishments, and expiry-safe
 //! cosmetic ownership checks.
 
+use crate::progress::QuestRow;
 use crate::ranks::{Rank, RankGrant, highest_active};
+use crate::social::Relations;
 use crate::{Db, DbError, Value, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -261,6 +263,28 @@ SELECT p.uuid, p.name, p.nick, p.skin_value, p.skin_signature, p.settings, \
        coalesce((SELECT w.coins FROM wallet w WHERE w.uuid = p.uuid), 0) AS coins \
 FROM upserted p";
 
+/// The same columns as [`LOGIN_UPSERT_SQL`], read only (a player who is not logging in).
+pub const PROFILE_SQL: &str = "\
+SELECT p.uuid, p.name, p.nick, p.skin_value, p.skin_signature, p.settings, \
+       (extract(epoch FROM p.first_seen) * 1000)::bigint AS first_seen_ms, \
+       false AS is_first_join, \
+       (extract(epoch FROM p.rules_agreed_at) * 1000)::bigint AS rules_agreed_at_ms, \
+       coalesce((SELECT w.coins FROM wallet w WHERE w.uuid = p.uuid), 0) AS coins \
+FROM players p WHERE p.uuid = $1";
+
+/// A player by current name or nickname; of several accounts that used a name, the latest.
+pub const FIND_PLAYER_SQL: &str = "\
+SELECT uuid FROM players WHERE lower(name) = lower($1) OR lower(nick) = lower($1) \
+ORDER BY lower(name) = lower($1) DESC, last_seen DESC LIMIT 1";
+
+/// Creates the row other tables reference, for a player whose login could not be recorded.
+pub const ENSURE_PLAYER_SQL: &str = "\
+INSERT INTO players (uuid, name) VALUES ($1, $2) \
+ON CONFLICT (uuid) DO UPDATE SET name = EXCLUDED.name, last_seen = now()";
+
+/// Changes single settings and keeps the stored rest.
+pub const MERGE_SETTINGS_SQL: &str = "UPDATE players SET settings = settings || $2 WHERE uuid = $1";
+
 pub const UPDATE_SETTINGS_SQL: &str = "UPDATE players SET settings = $2 WHERE uuid = $1";
 pub const UPDATE_NICK_SQL: &str = "UPDATE players SET nick = $2 WHERE uuid = $1";
 pub const RECORD_RULES_AGREED_SQL: &str =
@@ -302,17 +326,20 @@ pub const DELETE_COSMETIC_EQUIPPED_SQL: &str = "\
 DELETE FROM cosmetic_equipped WHERE uuid = $1 AND type = $2";
 
 /// Players blocked by a player loaded at login.
-pub const LOGIN_BLOCKS_SQL: &str = "SELECT blocked FROM block WHERE blocker = $1";
+pub const LOGIN_BLOCKS_SQL: &str = "\
+SELECT b.blocked, p.name FROM block b JOIN players p ON p.uuid = b.blocked WHERE b.blocker = $1";
 
-/// Active (`revoked_at IS NULL`, not expired) punishment of `kind` (`ban` or `mute`).
+/// Active (`revoked_at IS NULL`, not expired) punishment of `kind` (`ban` or `mute`), the longest
+/// one when several apply. A ban may also be on the address (`$3`, null to ignore it).
 pub const ACTIVE_PUNISHMENT_SQL: &str = "\
 SELECT id, kind, reason, issued_by, \
        (extract(epoch FROM issued_at) * 1000)::bigint AS issued_at_ms, \
        (extract(epoch FROM expires_at) * 1000)::bigint AS expires_at_ms \
 FROM punishment \
-WHERE uuid = $1 AND kind = $2 AND revoked_at IS NULL \
+WHERE kind = $2 AND revoked_at IS NULL \
+  AND (uuid = $1 OR (kind = 'ban' AND ip = $3::inet)) \
   AND (expires_at IS NULL OR expires_at > now()) \
-ORDER BY issued_at DESC LIMIT 1";
+ORDER BY expires_at DESC NULLS FIRST LIMIT 1";
 
 /// Records a punishment (`ban`, `mute`, `kick`, `warn`) for a player UUID.
 pub const INSERT_PUNISHMENT_SQL: &str = "\
@@ -323,7 +350,8 @@ CASE WHEN $6::bigint IS NULL THEN NULL ELSE to_timestamp($6::bigint::double prec
 /// Revokes every active punishment of `kind` for a player.
 pub const REVOKE_PUNISHMENT_SQL: &str = "\
 UPDATE punishment SET revoked_at = now(), revoked_by = $3, revoke_reason = $4 \
-WHERE uuid = $1 AND kind = $2 AND revoked_at IS NULL";
+WHERE uuid = $1 AND kind = $2 AND revoked_at IS NULL \
+  AND (expires_at IS NULL OR expires_at > now())";
 
 /// Persists a block relationship.
 pub const INSERT_BLOCK_SQL: &str =
@@ -332,20 +360,77 @@ pub const INSERT_BLOCK_SQL: &str =
 /// Removes a block relationship.
 pub const DELETE_BLOCK_SQL: &str = "DELETE FROM block WHERE blocker = $1 AND blocked = $2";
 
-/// Loads (upserting first) the complete live profile: settings, ranks, cosmetics, blocks,
-/// wallet coins, and active ban/mute punishments.
-pub async fn load_login_profile(
+/// Who is logging in, and the quest periods running now.
+pub struct Login<'a> {
+    pub uuid: Uuid,
+    pub name: &'a str,
+    pub skin_value: Option<&'a str>,
+    pub skin_signature: Option<&'a str>,
+    pub ip: std::net::IpAddr,
+    pub quest_periods: &'a [String],
+}
+
+/// Everything read at login besides the leaderboards.
+#[derive(Clone, Debug)]
+pub struct LoginData {
+    pub profile: PlayerProfile,
+    pub relations: Relations,
+    /// Names of the players in `profile.blocked`.
+    pub blocked_names: Vec<(Uuid, String)>,
+    pub quests: Vec<QuestRow>,
+    /// False when writes queued by this process may not have reached the database yet, so the
+    /// hub's memory is newer than this.
+    pub settled: bool,
+}
+
+/// Records the login, then loads the profile (settings, ranks, cosmetics, blocks, wallet coins,
+/// active ban/mute), friends and quest progress.
+pub async fn load_login(db: &Db, login: &Login<'_>) -> Result<LoginData, DbError> {
+    // A dual-stack listener reports IPv4 clients as `::ffff:a.b.c.d`.
+    let ip = login.ip.to_canonical();
+    let params: [&(dyn tokio_postgres::types::ToSql + Sync); 5] = [
+        &login.uuid,
+        &login.name,
+        &login.skin_value,
+        &login.skin_signature,
+        &ip,
+    ];
+    let row = db.client().query_one(LOGIN_UPSERT_SQL, &params).await?;
+    let ((profile, blocked_names), relations, quests) = tokio::try_join!(
+        load_parts(db, &row, Some(ip)),
+        crate::social::load_relations(db, login.uuid),
+        crate::progress::load_quests(db, login.uuid, login.quest_periods),
+    )?;
+    Ok(LoginData {
+        profile,
+        relations,
+        blocked_names,
+        quests,
+        settled: true,
+    })
+}
+
+/// The stored profile of a player by name or nickname, without touching the row (staff commands on
+/// offline players).
+pub async fn load_profile_by_name(db: &Db, name: &str) -> Result<Option<PlayerProfile>, DbError> {
+    let Some(row) = db.client().query_opt(FIND_PLAYER_SQL, &[&name]).await? else {
+        return Ok(None);
+    };
+    let uuid: Uuid = row.get(0);
+    let Some(row) = db.client().query_opt(PROFILE_SQL, &[&uuid]).await? else {
+        return Ok(None);
+    };
+    Ok(Some(load_parts(db, &row, None).await?.0))
+}
+
+/// Completes a profile from its [`LOGIN_UPSERT_SQL`] / [`PROFILE_SQL`] row.
+async fn load_parts(
     db: &Db,
-    uuid: Uuid,
-    name: &str,
-    skin_value: Option<&str>,
-    skin_signature: Option<&str>,
-    ip: std::net::IpAddr,
-) -> Result<PlayerProfile, DbError> {
+    row: &tokio_postgres::Row,
+    ip: Option<std::net::IpAddr>,
+) -> Result<(PlayerProfile, Vec<(Uuid, String)>), DbError> {
     let client = db.client();
-    let params: [&(dyn tokio_postgres::types::ToSql + Sync); 5] =
-        [&uuid, &name, &skin_value, &skin_signature, &ip];
-    let row = client.query_one(LOGIN_UPSERT_SQL, &params).await?;
+    let uuid: Uuid = row.get(0);
     let mut profile = PlayerProfile::new(uuid, row.get::<_, String>(1));
     profile.nick = row.get(2);
     profile.skin_value = row.get(3);
@@ -357,7 +442,17 @@ pub async fn load_login_profile(
     profile.rules_agreed_at_ms = row.get(8);
     profile.coins = row.get(9);
 
-    for r in client.query(LOGIN_RANKS_SQL, &[&uuid]).await? {
+    let params: [&(dyn tokio_postgres::types::ToSql + Sync); 1] = [&uuid];
+    let query = async |sql: &str| client.query(sql, &params).await.map_err(DbError::from);
+    let (ranks, owned, equipped, blocks, ban, mute) = tokio::try_join!(
+        query(LOGIN_RANKS_SQL),
+        query(LOGIN_OWNED_COSMETICS_SQL),
+        query(LOGIN_EQUIPPED_COSMETICS_SQL),
+        query(LOGIN_BLOCKS_SQL),
+        active_punishment(client, uuid, "ban", ip),
+        active_punishment(client, uuid, "mute", None),
+    )?;
+    for r in &ranks {
         let raw: String = r.get(0);
         profile.ranks.push(RankGrant {
             rank: Rank::from_storage(&raw).unwrap_or(Rank::Default),
@@ -366,26 +461,24 @@ pub async fn load_login_profile(
             expires_at_ms: r.get(3),
         });
     }
-    for r in client.query(LOGIN_OWNED_COSMETICS_SQL, &[&uuid]).await? {
-        profile.owned_cosmetics.insert(r.get(0));
-    }
-    for r in client.query(LOGIN_EQUIPPED_COSMETICS_SQL, &[&uuid]).await? {
-        profile.equipped_cosmetics.insert(r.get(0), r.get(1));
-    }
-    for r in client.query(LOGIN_BLOCKS_SQL, &[&uuid]).await? {
-        profile.blocked.insert(r.get(0));
-    }
-    profile.active_ban = active_punishment(client, uuid, "ban").await?;
-    profile.active_mute = active_punishment(client, uuid, "mute").await?;
-    Ok(profile)
+    profile.owned_cosmetics = owned.iter().map(|r| r.get(0)).collect();
+    profile.equipped_cosmetics = equipped.iter().map(|r| (r.get(0), r.get(1))).collect();
+    let blocked_names: Vec<(Uuid, String)> = blocks.iter().map(|r| (r.get(0), r.get(1))).collect();
+    profile.blocked = blocked_names.iter().map(|b| b.0).collect();
+    profile.active_ban = ban;
+    profile.active_mute = mute;
+    Ok((profile, blocked_names))
 }
 
 async fn active_punishment(
     client: &tokio_postgres::Client,
     uuid: Uuid,
     kind: &str,
+    ip: Option<std::net::IpAddr>,
 ) -> Result<Option<ActivePunishment>, DbError> {
-    let row = client.query_opt(ACTIVE_PUNISHMENT_SQL, &[&uuid, &kind]).await?;
+    let row = client
+        .query_opt(ACTIVE_PUNISHMENT_SQL, &[&uuid, &kind, &ip])
+        .await?;
     Ok(row.map(|r| ActivePunishment {
         id: r.get(0),
         kind: r.get(1),
@@ -446,6 +539,20 @@ pub fn write_settings(writer: &Writer, uuid: Uuid, settings: &PlayerSettings) {
     );
 }
 
+/// Queues only the given settings keys (`changed` is a JSON object). For a player whose stored
+/// settings could not be read, so that the rest is not replaced by defaults.
+pub fn write_settings_merge(writer: &Writer, uuid: Uuid, changed: serde_json::Value) {
+    writer.write(MERGE_SETTINGS_SQL, vec![Value::Uuid(uuid), Value::Json(changed)]);
+}
+
+/// Queues the player's row, for a login that could not be recorded.
+pub fn write_player(writer: &Writer, uuid: Uuid, name: &str) {
+    writer.write(
+        ENSURE_PLAYER_SQL,
+        vec![Value::Uuid(uuid), Value::Text(name.to_owned())],
+    );
+}
+
 /// Queues a nickname update on the background writer.
 pub fn write_nick(writer: &Writer, uuid: Uuid, nick: Option<&str>) {
     writer.write(
@@ -482,11 +589,6 @@ pub fn write_rank_revoke(writer: &Writer, uuid: Uuid, rank: Rank) {
         REVOKE_RANK_SQL,
         vec![Value::Uuid(uuid), Value::Text(rank.id().to_owned())],
     );
-}
-
-/// Queues a block insert on the background writer.
-pub fn write_block(writer: &Writer, blocker: Uuid, blocked: Uuid) {
-    writer.write(INSERT_BLOCK_SQL, vec![Value::Uuid(blocker), Value::Uuid(blocked)]);
 }
 
 /// Queues a block delete on the background writer.
