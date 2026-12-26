@@ -280,15 +280,9 @@ fn scenario(unbatched: bool, format: Option<FrameFormat>) -> Run {
     w
 }
 
-#[test]
-fn batched_output_equals_the_unbatched_reference() {
-    // Compression at 64 bytes, so equipment and metadata cross the threshold inside a run.
-    let compressed = FrameFormat {
-        compression: Some((64, 2)),
-    };
-    let mut want = scenario(true, None);
-    // A real queue closes behind a disconnect; the reference channel goes on recording.
-    for (_, v, _, got) in &mut want.clients {
+/// A real queue closes behind a disconnect; the recording channel goes on.
+fn end_at_disconnect(run: &mut Run) {
+    for (_, v, _, got) in &mut run.clients {
         let is_disconnect = |p: &Vec<u8>| {
             split(p, *v, State::Play, Direction::Clientbound).unwrap().0 == K::PlayClientboundDisconnect
         };
@@ -296,6 +290,16 @@ fn batched_output_equals_the_unbatched_reference() {
             got.truncate(at + 1);
         }
     }
+}
+
+#[test]
+fn batched_output_equals_the_unbatched_reference() {
+    // Compression at 64 bytes, so equipment and metadata cross the threshold inside a run.
+    let compressed = FrameFormat {
+        compression: Some((64, 2)),
+    };
+    let mut want = scenario(true, None);
+    end_at_disconnect(&mut want);
     let total: usize = want.clients.iter().map(|c| c.3.len()).sum();
     assert!(total > 200_000, "the scenario must be busy: {total}");
     let mut kinds_seen = HashSet::new();
@@ -322,7 +326,10 @@ fn batched_output_equals_the_unbatched_reference() {
         assert!(kinds_seen.contains(&kind), "not exercised: {kind:?}");
     }
     for format in [None, Some(FrameFormat::default()), Some(compressed)] {
-        let got = scenario(false, format);
+        let mut got = scenario(false, format);
+        if format.is_none() {
+            end_at_disconnect(&mut got);
+        }
         assert_eq!(want.clients.len(), got.clients.len());
         for (a, b) in want.clients.iter().zip(&got.clients) {
             let kinds = |s: &[Vec<u8>]| -> Vec<K> {
