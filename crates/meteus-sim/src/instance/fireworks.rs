@@ -246,8 +246,8 @@ impl Instance {
             self.projectiles[k].pos = std::array::from_fn(|axis| p.pos[axis] + offset[axis]);
             self.projectiles[k].vel = p.living.velocity;
             let vel = p.living.velocity;
-            if boosted && !p.living.hurt_marked {
-                self.notify_guard_velocity(i, vel);
+            if boosted {
+                self.guard.rocket_boost(player, vel);
             }
         }
         let p = &mut self.projectiles[k];

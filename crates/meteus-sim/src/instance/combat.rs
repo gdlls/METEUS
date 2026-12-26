@@ -1865,6 +1865,13 @@ impl Instance {
         p.living.force_health_resend();
         p.load_timer = 60;
         p.using = None;
+        if v >= ProtocolVersion::V768 {
+            // The client starts over with a new player that holds no keys and does not
+            // sprint, and only reports what differs from that.
+            p.sprinting = false;
+            p.client_sprinting = false;
+            p.sneaking = false;
+        }
         p.send(&Respawn {
             spawn,
             data_to_keep: 0,

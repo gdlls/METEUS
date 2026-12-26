@@ -6,7 +6,7 @@
 //! velocity the server gives a player goes through `Instance::set_velocity`, so the guard's
 //! movement prediction knows it (no "exempt" calls as with Grim).
 
-use mc_data::blocks::BlockTable;
+use mc_data::blocks::{BlockState, BlockTable};
 use mc_proto::ProtocolVersion;
 use mc_world::chunk::World;
 use uuid::Uuid;
@@ -19,6 +19,7 @@ pub enum Verdict {
 }
 
 /// Full player movement snapshot passed to [`Guard::movement_ctx`].
+#[derive(Clone, Copy)]
 pub struct MoveContext<'a> {
     pub player: Uuid,
     pub version: ProtocolVersion,
@@ -28,13 +29,20 @@ pub struct MoveContext<'a> {
     pub pitch: f32,
     pub on_ground: bool,
     pub was_on_ground: bool,
+    /// What the client last reported (`START_SPRINTING`/`STOP_SPRINTING`). After a sprint hit
+    /// the server stops counting the player as sprinting while the client may run on.
     pub sprinting: bool,
     pub sneaking: bool,
     pub flying: bool,
     pub may_fly: bool,
     pub gliding: bool,
     pub game_mode: u8,
+    /// Using an item that slows the client down (spears do not).
     pub using_item: bool,
+    /// `Attributes.SNEAKING_SPEED` (0.3, more with Swift Sneak).
+    pub sneaking_speed: f64,
+    /// Mobs close enough to push the player.
+    pub nearby_mobs: usize,
     pub move_speed: f64,
     pub jump_boost_amp: Option<u8>,
     pub speed_amp: Option<u8>,
@@ -119,6 +127,27 @@ pub trait Guard: Send {
     /// The server set the player's velocity (knockback, launch pads, explosions).
     fn velocity(&mut self, _player: Uuid, _velocity: [f64; 3], _transaction: Option<i32>) {}
 
+    /// An explosion packet adds `delta` to the client's own velocity; the server's own value
+    /// becomes `velocity`.
+    fn impulse(&mut self, player: Uuid, _delta: [f64; 3], velocity: [f64; 3], transaction: Option<i32>) {
+        self.velocity(player, velocity, transaction);
+    }
+
+    /// A rocket attached to a gliding player ticked and gave it `velocity`. The client
+    /// simulates its copy of the rocket itself, so nothing is sent.
+    fn rocket_boost(&mut self, player: Uuid, velocity: [f64; 3]) {
+        self.velocity(player, velocity, None);
+    }
+
+    /// The client attacked something (whether or not the server accepts the attack).
+    fn attack_sent(&mut self, _player: Uuid) {}
+
+    /// The client switched its flight on or off; `accepted` is the server's decision.
+    fn client_flight(&mut self, _player: Uuid, _flying: bool, _accepted: bool) {}
+
+    /// A block changed. Players learn about it at the end of the running tick.
+    fn block_changed(&mut self, _pos: mc_types::BlockPos, _old: BlockState, _new: BlockState) {}
+
     /// Server initiated a teleport to `pos` with `teleport_id`.
     fn on_teleport(&mut self, _player: Uuid, _pos: [f64; 3], _teleport_id: i32) {}
 
@@ -132,6 +161,9 @@ pub trait Guard: Send {
     fn wants_transactions(&self) -> bool {
         false
     }
+
+    /// The end-of-tick transaction `id` was sent to every player.
+    fn transactions_sent(&mut self, _id: i32, _now_nanos: u64) {}
 
     /// The client answered transaction `id`.
     fn transaction(&mut self, _player: Uuid, _id: i32) {}

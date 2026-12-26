@@ -881,15 +881,15 @@ impl Instance {
                     Vec::new()
                 },
             });
-            // Hurt victims are already `hurt_marked`; `track` sends and reports that final
-            // velocity, so manual reporting here would duplicate it.
-            if hit.contains_key(&o.uuid()) && !o.living.hurt_marked {
-                guard_hits.push((o.uuid(), o.living.velocity));
+            // The client adds this to its own velocity right away. A hurt victim also gets
+            // its final velocity from `track` later, which then replaces the sum.
+            if let Some(v) = hit.get(&o.uuid()) {
+                guard_hits.push((o.uuid(), *v));
             }
         }
-        for (u, vel) in guard_hits {
+        for (u, delta) in guard_hits {
             if let Some(idx) = self.index(u) {
-                self.notify_guard_velocity(idx, vel);
+                self.notify_guard_impulse(idx, delta);
             }
         }
     }
