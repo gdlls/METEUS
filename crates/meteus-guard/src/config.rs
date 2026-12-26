@@ -57,6 +57,9 @@ pub struct GuardConfig {
     pub noslow_decay: f64,
     pub noslow_alert: AlertRule,
 
+    // GroundSpoof (claiming to stand in the air)
+    pub ground_alert: AlertRule,
+
     // BadPackets
     pub badpackets_alert: AlertRule,
     pub max_packets_per_sec: usize,
@@ -114,6 +117,10 @@ impl GuardConfig {
             noslow_decay: 0.05,
             noslow_alert: AlertRule {
                 threshold: 5.0,
+                interval: 5.0,
+            },
+            ground_alert: AlertRule {
+                threshold: 3.0,
                 interval: 5.0,
             },
             badpackets_alert: AlertRule {
