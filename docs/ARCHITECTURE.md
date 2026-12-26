@@ -4,8 +4,8 @@
 
 METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaBackwards + Grim + WorldEdit 구성을 **단일 Rust 바이너리(`meteus`)** 하나로 통합한 마인크래프트 네트워크다.
 
-- **전투·물리·엔진 기준**: 내부 표준 `Minecraft 1.21.11`(프로토콜 `774`, 데이터 버전 `4671`). 틱 순서(`ServerLevel`), Paper 넉백·채굴 벽시계 진행·상호작용·유체·폭발·엔드 밖 엔더 드래곤 AI를 1:1 이식.
-- **클라이언트 호환 (`765..=774`)**: `mc-proto`가 연결별 프로토콜 버전을 기억해 직접 인코딩/디코딩하고, `mc-data::via`가 9단계 ViaBackwards NBT 매핑(`data/via/viabackwards/mappings-*.nbt`)으로 블록 상태·아이템·엔티티·사운드·파티클을 대체 변환한다(`1.20.3/1.20.4` ~ `1.21.11`).
+- **전투·물리·엔진 기준**: 내부 id·데이터 표준은 `Minecraft 26.4.1`(프로토콜 `779`), 전투·물리 규칙은 `1.21.11`에서 이식한 그대로이고 월드 파일은 1.21.11(데이터 버전 `4671`) 이름을 쓴다. 틱 순서(`ServerLevel`), Paper 넉백·채굴 벽시계 진행·상호작용·유체·폭발·엔드 밖 엔더 드래곤 AI를 1:1 이식.
+- **클라이언트 호환 (`765..=779`)**: `mc-proto`가 연결별 프로토콜 버전을 기억해 직접 인코딩/디코딩하고, `mc-data::via`가 13단계 ViaBackwards NBT 매핑(`data/via/viabackwards/mappings-*.nbt`)으로 블록 상태·아이템·엔티티·사운드·파티클을 대체 변환한다(`1.20.3/1.20.4` ~ `26.4.1`).
 - **단일 프로세스 통합**:
   - 접속 수락·Mojang 인증·AES-CFB8 다중 연결 암호화·libdeflate 압축(`meteus-net`)과 전역 허브(`meteus-hub`) 및 게임 월드 인스턴스(`meteus-sim`)가 같은 프로세스에서 동작한다.
   - 서버 이동은 프록시 재연결 없이 프로세스 내부 `Attached -> Detaching -> Attaching` 상태 기계와 `ClientMirror` 초기화로 처리하며, 전역 엔티티 ID와 차원 키 교대 전송을 사용한다.
@@ -20,8 +20,8 @@ METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaB
 | 계층 | 크레이트 | 역할 |
 |---|---|---|
 | L0 | `mc-types`, `mc-nbt` | 좌표·AABB·Identifier·Java LCG 난수·`Mth` 사인표·반복형 NBT 코덱/SNBT |
-| L1 | `mc-data`, `mc-text` | 1.21.11 추출 표·엔티티/블록/아이템/인챈트·ViaBackwards(`765..=773`) 체인 매퍼 / Text Component·MiniMessage TOML·PlayerHead·버전별 인코딩 |
-| L2 | `mc-proto`, `mc-world`, `meteus-runtime` | `765..=774` 패킷 코덱·프레임·AES-CFB8·libdeflate / 섹션·팔레트·CoW 템플릿·조명 계산·Slime v13/Anvil/Schem v3 / EDF 스케줄러·워치독·메트릭 스냅샷 |
+| L1 | `mc-data`, `mc-text` | 26.4.1 기준 표·엔티티/블록/아이템/인챈트·26.x 데이터팩 형식 변환·ViaBackwards(`765..=778`) 체인 매퍼 / Text Component·MiniMessage TOML·PlayerHead·버전별 인코딩 |
+| L2 | `mc-proto`, `mc-world`, `meteus-runtime` | `765..=779` 패킷 코덱·프레임·AES-CFB8·libdeflate / 섹션·팔레트·CoW 템플릿·조명 계산·Slime v13/Anvil/Schem v3 / EDF 스케줄러·워치독·메트릭 스냅샷 |
 | L3 | `meteus-net`, `vanilla-combat`, `vanilla-loot` | TCP 리스너·Mojang 인증·세션 송수신함·방송 프레임 캐시 / 근접·원거리·폭발 계산 / 루트 테이블 |
 | L4 | `meteus-sim` | 인스턴스·월드·세대형 엔티티 저장소·청크 추적기·쌍별 가시성·인벤토리/메뉴·스코어보드/보스바/탭·`ClientMirror`·`SimProfile`·훅 레지스트리·충돌·이동 물리(`physics`)·안티치트 이음매(`Guard`) |
 | L5 | `meteus-guard`, `platform-db`, `vanilla-*` | Grim 대체 예측/전투/패킷 안티치트(`LogOnly`/`Enforce`) / PostgreSQL 풀·마이그레이션·지갑·스풀 / 바닐라 규칙 크레이트 |
@@ -29,7 +29,7 @@ METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaB
 | L7 | `meteus-hub` | 전역 접속자·위치 상태 기계·라우팅·리조인 좌석·전역 대결/랭크전 대기열 액터 |
 | L8 | `game-*` | `game-lobby`, `game-pvp`, `game-bedwars`, `game-skywars`, `game-bridge`, `game-buildbattle`, `game-tntrun`, `game-build`(WorldEdit + `/map save`) |
 | L9 | `meteus-server` | 실행 바이너리 `meteus` (`--profile`, `--guard`, `content check`, 드레인, 콘텐츠 검증, 상시 지표) |
-| 보조 | `meteus-testkit` (L4), `xtask` (L10) | 10종 프로토콜 테스트 봇 클라이언트 / `check`·`check-deps`·`scan-maps`·`gen`·`corpus`·`map-info`·`chunk-oracle` |
+| 보조 | `meteus-testkit` (L4), `xtask` (L10) | 15종 프로토콜 테스트 봇 클라이언트 / `check`·`check-deps`·`scan-maps`·`gen`·`corpus`·`map-info`·`chunk-oracle` |
 
 ---
 

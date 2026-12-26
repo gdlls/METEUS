@@ -1762,6 +1762,8 @@ impl LootTables {
     /// and functions need (tags, enchantments, item components, smelting recipes).
     pub fn load(data_dir: &Path) -> Result<Self, LootError> {
         let base = mc_data::reference_dir(data_dir);
+        let predicates =
+            mc_data::datapack::Predicates::load(data_dir).map_err(|e| LootError(e.to_string()))?;
         let root = base.join("data/minecraft/loot_table");
         let item_tags = load_tags(&base.join("data/minecraft/tags/item"))?;
         let enchant_order = load_tags_ordered(&base.join("data/minecraft/tags/enchantment"))?;
@@ -1802,8 +1804,9 @@ impl LootTables {
                 );
                 let text =
                     std::fs::read_to_string(&p).map_err(|e| LootError(format!("{}: {e}", p.display())))?;
-                let v: Value =
+                let mut v: Value =
                     serde_json::from_str(&text).map_err(|e| LootError(format!("{}: {e}", p.display())))?;
+                predicates.loot_table(&mut v);
                 t.tables.insert(id, LootTable::parse(&v));
             }
         }

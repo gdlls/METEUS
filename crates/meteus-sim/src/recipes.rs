@@ -248,7 +248,14 @@ impl Recipes {
                     r.cooking.entry(kind).or_default().push(Cooking {
                         ingredient: ingredient(&j["ingredient"]),
                         result: res,
-                        time: j["cookingtime"].as_i64().unwrap_or(200) as i32,
+                        // Since 26.3 the file holds the furnace time; blast furnaces and
+                        // smokers (`#block/fast_cooking`) take half of it.
+                        time: j["cookingtime"].as_i64().unwrap_or(200) as i32
+                            / if matches!(kind, CookKind::Blasting | CookKind::Smoking) {
+                                2
+                            } else {
+                                1
+                            },
                         experience: j["experience"].as_f64().unwrap_or(0.0) as f32,
                     });
                 }
@@ -300,6 +307,9 @@ impl Recipes {
             ("#minecraft:wooden_doors", t),
             ("#minecraft:boats", t * 6),
             ("#minecraft:wool", t / 2),
+            ("#minecraft:wool_stairs", t / 2),
+            ("#minecraft:wool_slabs", t / 4),
+            ("#minecraft:cushions", t / 4),
             ("#minecraft:wooden_buttons", t / 2),
             ("minecraft:stick", t / 2),
             ("#minecraft:saplings", t / 2),

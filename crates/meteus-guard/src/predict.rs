@@ -1,4 +1,4 @@
-//! Vanilla 1.20.3-1.21.11 client movement prediction with transaction-confirmed server state.
+//! Vanilla 1.20.3-26.4.1 client movement prediction with transaction-confirmed server state.
 //!
 //! One position packet is one client tick. The predictor replays that tick from every state
 //! the client can legitimately be in and measures how far the closest replay ends from the
@@ -641,6 +641,23 @@ fn fall_on_bounce(block: &str) -> Option<f64> {
     } else {
         None
     }
+}
+
+/// 26.2 reworked how beds and slime blocks return speed ("slightly more bouncy" beds); the
+/// exact factors are not published. A 26.2+ client that rises from one of them is accepted up
+/// to the speed it fell with, as long as its horizontal speed is explained.
+fn new_bounce(sc: &mut Scene<'_>, state: &PlayerPredictState, d: [f64; 3]) -> bool {
+    if sc.ctx.version < ProtocolVersion::V776 {
+        return false;
+    }
+    let below = on_pos(sc, sc.ctx.from, true, 0.2_f32 as f64);
+    if fall_on_bounce(sc.name(below)).is_none() {
+        return false;
+    }
+    state.hyps().any(|h| {
+        let fall = h.vel[1].max(0.0) / 0.66 + 0.1;
+        (-GRAVITY..=fall).contains(&d[1]) && (d[0] - h.vel[0]).hypot(d[2] - h.vel[2]) <= 0.1
+    })
 }
 
 struct MoveState {
@@ -2076,13 +2093,17 @@ fn unexplained<'a>(
         return boxes;
     }
 
+    let mut sc = Scene::new(*ctx, &[], false, boxes);
+    if new_bounce(&mut sc, state, d) {
+        free(best, state, &after_flight(d)[1..]);
+        return sc.into_buffer();
+    }
     let owed = state
         .pending_velocities
         .iter()
         .rev()
         .find(|p| p.confirmed)
         .map_or(0, |p| p.seq);
-    let mut sc = Scene::new(*ctx, &[], false, boxes);
     if hyps.iter().all(|h| h.applied < owed) && best.offset > 0.05 {
         let mut without = Best::new(state);
         let ignored = Wide {
@@ -2444,6 +2465,34 @@ mod tests {
         let surface2 = surface_props(&mut sc, sneaking.was_on_ground);
         let st2 = apply(&mut sc, bb, [0.0, -0.6, 0.0], &surface2);
         assert_eq!(st2.entity_delta[1], 0.0, "sneaking suppresses the bounce");
+    }
+
+    #[test]
+    fn higher_bed_bounce_is_accepted_from_26_2_clients_only() {
+        let b = table();
+        let mut w = flat_world();
+        let bed = b.state("minecraft:red_bed", &[]).unwrap();
+        w.set_block(0, 64, 0, bed, b);
+        // Landed with -0.8: 1.21.11 bounces with 0.66 of it, 26.2 with a little more.
+        let after = |f: f64| (0.8 * f - GRAVITY) * VERTICAL_DRAG;
+        let from = [0.5, 64.5625, 0.5];
+        let offset = |version, rise: f64| {
+            let mut c = make_ctx(&w, from, [0.5, from[1] + rise, 0.5], false);
+            c.version = version;
+            c.on_ground = false;
+            predict_step(&mut state([0.0, after(0.66), 0.0], 0), &c).offset
+        };
+        assert!(offset(ProtocolVersion::V774, after(0.75)) > 0.01);
+        assert_eq!(offset(ProtocolVersion::V776, after(0.75)), 0.0);
+        assert_eq!(
+            offset(ProtocolVersion::V779, after(0.66)),
+            0.0,
+            "the old factor still fits"
+        );
+        assert!(
+            offset(ProtocolVersion::V779, 1.2) > 0.1,
+            "not higher than the fall"
+        );
     }
 
     #[test]

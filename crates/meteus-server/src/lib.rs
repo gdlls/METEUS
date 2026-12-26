@@ -260,7 +260,7 @@ impl Hooks for App {
         let shown =
             mc_proto::ProtocolVersion::from_number(protocol).unwrap_or(mc_proto::ProtocolVersion::LATEST);
         serde_json::json!({
-            "version": { "name": "METEUS 1.20.4-1.21.11", "protocol": shown.number() },
+            "version": { "name": "METEUS 1.20.4-26.4.1", "protocol": shown.number() },
             "players": { "max": self.cfg.max_players, "online": self.sim.online() },
             "description": { "text": self.cfg.motd },
             "enforcesSecureChat": false

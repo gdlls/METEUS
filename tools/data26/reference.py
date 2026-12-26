@@ -306,6 +306,8 @@ def build(args, versions, base, out):
 
     for d in PACK_DIRS + ["tags/" + t for t in PACK_TAGS]:
         for k, j in tree(os.path.join(pack, d)).items():
+            if k.startswith("brewing/"):
+                continue  # recipe/brewing: the brewing stand has its own table
             write(os.path.join(out, "data/minecraft", d, k + ".json"), sort_keys(j) if d != "loot_table" else j)
     write(os.path.join(out, "data/minecraft/timeline/day.json"), read(os.path.join(pack, "timeline/day.json")))
 

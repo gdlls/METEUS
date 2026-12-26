@@ -5,6 +5,7 @@
 //! committed Rust code; the API here stays the same.
 
 pub mod blocks;
+pub mod datapack;
 pub mod items;
 pub mod via;
 
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 /// Protocol of the server's own ids (26.4.1). Every block state, item, entity and registry id
 /// inside the server is an id of this version.
+/// `meteus-server/build.rs` repeats this number.
 pub const REFERENCE_PROTOCOL: i32 = 779;
 
 /// Folder of the data that exists for the reference version only (`vanilla-26.4.1`).

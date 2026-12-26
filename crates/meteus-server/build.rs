@@ -6,6 +6,8 @@ use std::time::UNIX_EPOCH;
 
 const MAGIC: &[u8; 4] = b"MPAK";
 const VERSION: u32 = 1;
+/// `mc_data::REFERENCE_PROTOCOL`, whose item report the server loads.
+const REFERENCE_PROTOCOL: &str = "779";
 
 struct Entry {
     rel_path: String,
@@ -20,6 +22,18 @@ fn fnv1a_update(mut hash: u64, bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     hash
+}
+
+/// Data the server never reads at run time: Via's upgrade tables, the packet reports (compiled
+/// into `mc-proto`) and the item reports of client versions other than the reference.
+fn build_time_only(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    match parts[..] {
+        ["data", "via", "viaversion", name] => name != "LICENSE",
+        ["data", "versions", _, "packets.json"] => true,
+        ["data", "versions", protocol, "items.json"] => protocol != REFERENCE_PROTOCOL,
+        _ => false,
+    }
 }
 
 fn collect_dir(
@@ -38,6 +52,9 @@ fn collect_dir(
         }
         let path = entry.path();
         let rel = format!("{prefix}/{name_str}");
+        if build_time_only(&rel) {
+            continue;
+        }
         let meta = entry.metadata()?;
         if meta.is_dir() {
             collect_dir(&path, &rel, entries, dirs)?;
