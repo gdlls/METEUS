@@ -1827,7 +1827,10 @@ mod tests {
         assert!(matchflow::is_ghost(&inst, late) && matchflow::wants_again(&inst, late));
         assert!(!matchflow::wants_again(&inst, a));
         run_until(&mut inst, TntMatchState::Waiting, 300);
-        inst.tick();
+        leave(&mut inst, a);
+        for _ in 0..21 {
+            inst.tick();
+        }
         let g = inst.resource::<TntRunGame>().unwrap();
         assert!(g.alive.contains(&late));
     }

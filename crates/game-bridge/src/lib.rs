@@ -2398,6 +2398,7 @@ mod tests {
             assert!(!kit.is_unlocked(Rank::Default, 14) && kit.is_unlocked(Rank::Default, 15));
             g.chosen_kit.insert(a, "frost".into());
             g.start_now(inst);
+            g.finish_reset_now();
         });
         let ball = inst.item_table().get("minecraft:ice_ball").unwrap();
         let held = |inst: &Instance| {
@@ -2468,7 +2469,7 @@ mod tests {
             let at = game(inst).cages[k].unwrap().center_block();
             inst.block_table().block_of(inst.block(at)).name.clone()
         };
-        assert_eq!(floor(&inst, 0), "minecraft:air");
+        assert_eq!(floor(&inst, 0), "minecraft:packed_ice_bricks", "the first cage");
         score_goal(&mut inst, a, 0, 1);
         assert_eq!(floor(&inst, 0), "minecraft:packed_ice_bricks");
         assert_ne!(floor(&inst, 1), "minecraft:packed_ice_bricks");
