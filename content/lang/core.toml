@@ -68,7 +68,7 @@
 "cosmetic.menu.price-reduced" = "<gray>가격: <gold><price> 코인</gold> <dark_gray>(정가 <full>, 랭크 할인 <discount>%)"
 "cosmetic.menu.rank" = "<gray>필요 랭크: <rank>"
 "cosmetic.menu.name.equipped" = "<green>[장착 중] <white><name>"
-"cosmetic.menu.name.owned" = "<aqua>[보유중] <white><name>"
+"cosmetic.menu.name.owned" = "<aqua>[보유 중] <white><name>"
 "cosmetic.menu.name.buy" = "<yellow><name>"
 "cosmetic.menu.name.locked" = "<red><name>"
 "cosmetic.menu.state.equipped" = "<yellow>클릭하여 장착 해제"

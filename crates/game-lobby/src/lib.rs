@@ -2528,7 +2528,7 @@ mod tests {
         let Some(Comp::ItemName(label)) = items[slot].get(CompKind::ItemName) else {
             panic!("cosmetic entry item name");
         };
-        assert!(label.plain().contains("보유중"), "{}", label.plain());
+        assert!(label.plain().contains("보유 중"), "{}", label.plain());
         assert!(!matches!(
             items[slot].get(CompKind::GlintOverride),
             Some(Comp::GlintOverride(true))
