@@ -387,7 +387,12 @@ pub fn load_arena(content_dir: &Path, arena_id: &str) -> Result<BuildBattleGame,
 
 pub fn install(reg: &mut Registry) {
     matchflow::install(reg);
-    reg.hooks.join.on(|inst, ev| admit(inst, ev.player));
+    reg.hooks.join.on(|inst, ev| {
+        if let Some(messages) = inst.resource::<BuildBattleGame>().map(|g| g.messages.clone()) {
+            mg::show_list_name(inst, &messages, ev.player);
+        }
+        admit(inst, ev.player);
+    });
     reg.hooks.leave.on(on_leave);
     reg.hooks.player_move.on(on_player_move);
     reg.hooks.block_place.on(on_block_place);
@@ -2014,6 +2019,61 @@ mod tests {
         inst.tick();
     }
 
+    /// The sidebar in each phase, inside the frame every sidebar has.
+    #[test]
+    fn golden_sidebars() {
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let game = load_arena(&content, "duo1").unwrap();
+        let tpl = sim_ctx().maps.template("lobby2").unwrap();
+        let s = bare_setup();
+        let mut inst = Instance::new(sim_ctx(), "buildbattle-team", tpl, ([0.5, 70.0, 0.5], 0.0), &s);
+        inst.insert_resource(game);
+        let p = Uuid::from_u128(1);
+        attach(&mut inst, p, "Hero");
+        let mut board = |change: fn(&mut BuildBattleGame, Uuid)| {
+            inst.resource_scope(|inst, g: &mut BuildBattleGame| {
+                change(g, p);
+                refresh_board(inst, g, p);
+                let lines = g.boards.written(p);
+                println!("{}\n", lines.join("\n"));
+                lines
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            board(|_, _| {}),
+            [
+                "빌드 배틀",
+                "<white> ",
+                "<white>모드 : <yellow>듀오",
+                "<white>인원 : <green>1<gray>/24명",
+                "<white>최소 인원 : <yellow>4",
+                "<white> ",
+                "<gray>오늘 <dark_gray>빌드 배틀 듀오",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+        assert_eq!(
+            board(|g, _| {
+                g.state = BbMatchState::Build;
+                g.timer = 125;
+            }),
+            [
+                "빌드 배틀",
+                "<white> ",
+                "<white>모드 : <yellow>듀오",
+                "<white>주제 : ",
+                "<white>남은 시간 : <green>2:05",
+                "<white>인원 : <green>1<gray>/24명",
+                "<white> ",
+                "<gray>오늘 <dark_gray>빌드 배틀 듀오",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+    }
+
     #[test]
     fn loads_15_buildbattle_arenas_themes_and_options() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/buildbattle");
@@ -3143,7 +3203,7 @@ mod tests {
             );
             assert!(mc_text::layout::width(r) <= platform_ui::display::SIDEBAR_WIDTH);
         }
-        assert!(rows[5].plain().starts_with("7. | last"), "{}", rows[5].plain());
-        assert!(rows[2].plain().starts_with("2."), "{}", rows[2].plain());
+        assert!(rows[5].plain().starts_with("7 | last"), "{}", rows[5].plain());
+        assert!(rows[2].plain().starts_with("2 |"), "{}", rows[2].plain());
     }
 }

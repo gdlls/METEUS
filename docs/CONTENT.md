@@ -77,4 +77,7 @@
 
 공유 번들의 `prefix`·`brand`·`tag.*`는 접두사와 색 정의이며, 모듈 번들은 `<prefix>`·`<brand>`·`tag.*`로 참조한다. `meteus content check`가 같은 로더로 번들을 검사하므로 키 중복과 잘못된 색 값은 검사에서 드러난다. 코드에서 참조하는 키가 번들에 있는지는 테스트(`crates/platform-ui/tests/lang_keys.rs`)가 모든 크레이트의 소스를 읽어 확인한다. 폴더에 없는 문구는 실행 파일에 내장된 번들에서 가져오고, 키 자체가 화면에 나오는 일은 없다.
 
-로비 화면의 모양은 `core.toml`의 `sidebar.*`·`tab.*`·`npc.*`(NPC 위 글: 이름·인원·클릭 안내)와 `proxy.toml`의 `motd.*`에서 한 번에 바꾼다.
+화면의 모양은 `theme.toml` 하나에서 바꾼다. 게임 이름의 색(`theme.*`), 사이드바 틀(`sidebar.*`·`board.info`), 탭(`tab.*`), NPC 위 글(`npc.*`), 순위 홀로그램(`table.*`·`top.*`), 입장·퇴장 알림(`join.announce`·`leave.announce`), 서버 목록(`motd.*`)이 모두 거기에 있다.
+
+- `address`: 접속 주소. 사이드바·탭·환영 문구·차단 화면과 호스트 라우팅(`pvp.<address>` → PvP 로비)이 모두 이 값을 쓴다. 예전 주소의 `pvp.meteus.xgs.kr`·`pvp.meteus.kr`도 계속 PvP 로비로 간다.
+- `motd.banner`: `on`이면 1.21.9 이상 클라이언트에 `content/motd/motd-textures.json`의 그림 배너(33×2 머리 66개, 원본 `264x16.png`)를, 그보다 낮은 버전에는 `motd.line1`·`motd.line2` 글을 보낸다. `off`이면 모두에게 글을 보낸다. 서버 아이콘은 `content/motd/server-icon.png`이다.

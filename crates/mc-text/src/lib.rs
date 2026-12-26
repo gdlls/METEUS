@@ -162,7 +162,6 @@ pub enum Content {
     /// Player head inline object component (`1.21.9+`, `>= 773`), with text fallback on `< 773`.
     PlayerHead {
         name: Option<String>,
-        uuid: Option<[i32; 4]>,
         /// The `textures` profile property (base64), unsigned.
         texture: Option<String>,
         hat: bool,
@@ -208,7 +207,6 @@ impl Component {
         Self {
             content: Content::PlayerHead {
                 name: Some(name.into()),
-                uuid: None,
                 texture: None,
                 hat,
                 fallback: fallback.into(),
@@ -223,7 +221,6 @@ impl Component {
         Self {
             content: Content::PlayerHead {
                 name: None,
-                uuid: None,
                 texture: Some(texture.into()),
                 hat: true,
                 fallback: String::new(),
@@ -322,7 +319,6 @@ impl Component {
             }
             Content::PlayerHead {
                 name,
-                uuid,
                 texture,
                 hat,
                 fallback,
@@ -333,9 +329,6 @@ impl Component {
                     let mut player = Compound::new();
                     if let Some(n) = name {
                         player.insert("name", n.as_str());
-                    }
-                    if let Some(id) = uuid {
-                        player.insert("id", Tag::IntArray(id.to_vec()));
                     }
                     if let Some(value) = texture {
                         let mut property = Compound::new();

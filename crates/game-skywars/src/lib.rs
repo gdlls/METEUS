@@ -731,6 +731,13 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
 // ---- joining and leaving --------------------------------------------------------------------------
 
 fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+    if let Some(messages) = inst
+        .resource::<SkyWarsGame>()
+        .filter(|g| g.map.team_size == 1)
+        .map(|g| g.messages.clone())
+    {
+        mg::show_list_name(inst, &messages, ev.player);
+    }
     admit(inst, ev.player);
 }
 
@@ -2175,6 +2182,71 @@ mod tests {
         inst
     }
 
+    /// The sidebar in each phase, inside the frame every sidebar has.
+    #[test]
+    fn golden_sidebars() {
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let game = load_map(&content, "mushroom").unwrap();
+        let tpl = sim_ctx().maps.template("lobby2").unwrap();
+        let s = Setup {
+            profile: SimProfile::arena(),
+            install,
+            init: |_| {},
+            guard: || Box::new(meteus_sim::guard::NoGuard),
+        };
+        let mut inst = Instance::new(sim_ctx(), "skywars", tpl, ([0.5, 70.0, 0.5], 0.0), &s);
+        inst.insert_resource(game);
+        let p = Uuid::from_u128(1);
+        attach(&mut inst, p, "Hero");
+        let mut board = |change: fn(&mut SkyWarsGame, Uuid)| {
+            inst.resource_scope(|inst, g: &mut SkyWarsGame| {
+                change(g, p);
+                refresh_board(inst, g, p);
+                let lines = g.boards.written(p);
+                println!("{}\n", lines.join("\n"));
+                lines
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            board(|_, _| {}),
+            [
+                "스카이워즈",
+                "<white> ",
+                "<white>맵 : <yellow>Mushroom",
+                "<white>인원 : <green>1<gray>/12명",
+                "",
+                "<gray>인원을 기다리는 중...",
+                "",
+                "<white>모드 : <yellow>솔로",
+                "<white> ",
+                "<gray>오늘 <dark_gray>스카이워즈",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+        assert_eq!(
+            board(|g, p| {
+                g.state = SwMatchState::Playing;
+                g.elapsed_s = 65;
+                g.kills.insert(p, 2);
+            }),
+            [
+                "스카이워즈",
+                "<white> ",
+                "<white>남은 플레이어 : <green>1명",
+                "<white>경과 시간 : <green>1:05",
+                "",
+                "<white>처치 : <yellow>2",
+                "<white>맵 : <yellow>Mushroom",
+                "<white> ",
+                "<gray>오늘 <dark_gray>스카이워즈",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+    }
+
     #[test]
     fn equipped_glass_builds_the_cage_once_its_level_is_reached() {
         use meteus_hub::HubService;
@@ -3071,7 +3143,7 @@ mod tests {
         );
         assert_eq!(text[1..4], ["스카이워즈", "승리 » W4PL", "최다 처치"]);
         let names = ["W4PL", "iIl", "terry_taner", "uteus"];
-        let places = ["1.", "2.", "2.", "4."];
+        let places = ["1 |", "2 |", "2 |", "4 |"];
         assert_eq!(table.len(), 4, "the best three and the viewer");
         for ((row, name), place) in text[5..9].iter().zip(names).zip(places) {
             assert!(row.starts_with(place) && row.contains(name), "{row}");

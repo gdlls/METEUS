@@ -620,6 +620,73 @@ mod tests {
     use meteus_runtime::Runnable;
 
     #[test]
+    fn golden_npc_texts_and_leaderboards() {
+        use mc_text::layout::marked;
+        let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
+        let players = ["Hero", "LongestName_1234"].map(|n| attach(&mut inst, n));
+        let ctx = context(&inst).clone();
+        for (kind, name, from, to, line) in [
+            (PvpNpcKind::FieldFight, "난투장", "#55FF55", "#C2FFC2", "<green>5"),
+            (PvpNpcKind::Ranked, "랭크전", "#FFAA00", "#FF5500", "<gold>5"),
+            (PvpNpcKind::Pot, "POT", "#FF55FF", "#FFC2FF", "<light_purple>5"),
+            (PvpNpcKind::Underwater, "수중전", "#3399FF", "#55FFFF", "<aqua>5"),
+            (PvpNpcKind::Ffa, "연습장", "#55FFFF", "#C2FFFF", "<aqua>5"),
+            (PvpNpcKind::Stats, "내 전적", "#FFF4C2", "#FFA21A", ""),
+        ] {
+            let title = kind.title(&ctx.messages);
+            assert_eq!(title.plain(), name);
+            let look = marked(&title);
+            assert!(look.starts_with(&format!("<{from}*>")), "{look}");
+            let last = name.chars().last().unwrap();
+            assert!(look.ends_with(&format!("<{to}*>{last}")), "{look}");
+            let below = match line {
+                "" => "<gold>▶ <gray>클릭하여 전적 확인".to_owned(),
+                count => format!("<white>온라인: {count}"),
+            };
+            assert_eq!(marked(&kind.subtitle_component(5)), below);
+        }
+
+        for (player, kills) in players.into_iter().zip([1200, 7]) {
+            ctx.game.lock().stats.entry(player).or_default().kills = kills;
+        }
+        let board = |id: &str| {
+            let st = inst.resource::<PvpLobbyState>().unwrap();
+            let lb = st.leaderboards.iter().find(|lb| lb.id == id).unwrap();
+            let lines = build_leaderboard_lines(&inst, lb, 0);
+            let look: Vec<String> = lines.iter().map(marked).collect();
+            println!(
+                "{}\n",
+                lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+            );
+            assert_eq!(look.len(), LINE_COUNT);
+            (lines, look)
+        };
+        let (lines, look) = board("kills");
+        assert_eq!(lines[0].plain(), "⚔ 킬 수 리더보드 ⚔");
+        assert_eq!(lines[1].plain(), "1일 1달 1년 전체");
+        assert!(look[1].ends_with("<yellow*>전체"), "{}", look[1]);
+        assert_eq!(look[2], "<dark_gray>────────────");
+        assert!(
+            look[3].contains("<gold>1") && look[3].contains("<yellow>1200킬"),
+            "{}",
+            look[3]
+        );
+        assert!(
+            look[4].contains("<gray>2") && look[4].contains("<yellow>7킬"),
+            "{}",
+            look[4]
+        );
+        let stops = |l: &Component| mc_text::layout::stops(l, '|');
+        assert_eq!(stops(&lines[3]), stops(&lines[4]));
+        assert_eq!(stops(&lines[3]).len(), 2);
+        assert_eq!(look[13], look[2]);
+        assert_eq!(look[14], "<gray>클릭하여 분류 변경");
+        let (lines, look) = board("overall_rating");
+        assert_eq!(lines[3].plain(), "아직 기록이 없습니다.");
+        assert_eq!(look[14], "<gray>실시간 자동 갱신");
+    }
+
+    #[test]
     fn the_six_npcs_wear_the_six_skins_in_order_and_old_clients_forget_their_entries() {
         let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
         let viewer = attach(&mut inst, "VisViewer");

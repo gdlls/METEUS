@@ -4,7 +4,7 @@
     {
       "id": "bridge",
       "name": "브릿지",
-      "description": "누구나 아는 기본 브릿지 키트!",
+      "description": "누구나 아는 기본 브릿지 킷!",
       "icon": "GOLDEN_APPLE",
       "unlock": {
         "type": "free"

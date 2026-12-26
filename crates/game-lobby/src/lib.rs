@@ -3588,9 +3588,9 @@ mod tests {
         for _ in 0..BOARDS_TICKS {
             inst.tick();
         }
-        assert!(lines(&inst, "npc:225").starts_with("솔로\n플레이 중 1명\n"));
+        assert_eq!(lines(&inst, "npc:225:line"), "온라인: 1");
         assert!(
-            lines(&inst, "board:Sww").contains("1. | Lobbyist | 1승"),
+            lines(&inst, "board:Sww").contains("1 | Lobbyist | 1승"),
             "{}",
             lines(&inst, "board:Sww")
         );

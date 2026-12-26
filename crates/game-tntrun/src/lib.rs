@@ -240,6 +240,9 @@ pub fn install(reg: &mut Registry) {
 }
 
 fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+    if let Some(messages) = inst.resource::<TntRunGame>().map(|g| g.messages.clone()) {
+        mg::show_list_name(inst, &messages, ev.player);
+    }
     admit(inst, ev.player);
 }
 
@@ -1198,6 +1201,65 @@ mod tests {
         inst.tick();
     }
 
+    /// The sidebar in each phase, inside the frame every sidebar has.
+    #[test]
+    fn golden_sidebars() {
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let game = load_first_arena(&content).unwrap();
+        let tpl = sim_ctx().maps.template("lobby2").unwrap();
+        let s = Setup {
+            profile: SimProfile::arcade(),
+            install,
+            init: |_| {},
+            guard: || Box::new(meteus_sim::guard::NoGuard),
+        };
+        let mut inst = Instance::new(sim_ctx(), "tntrun", tpl, ([0.5, 70.0, 0.5], 0.0), &s);
+        inst.insert_resource(game);
+        let p = Uuid::from_u128(1);
+        attach(&mut inst, p, "Hero");
+        let mut board = |change: fn(&mut TntRunGame, Uuid)| {
+            inst.resource_scope(|inst, g: &mut TntRunGame| {
+                change(g, p);
+                refresh_board(inst, g, p);
+                let lines = g.boards.written(p);
+                println!("{}\n", lines.join("\n"));
+                lines
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            board(|_, _| {}),
+            [
+                "TNT 런",
+                "<white> ",
+                "<white>맵 : <yellow>TNT 런 1",
+                "<white>인원 : <green>1<gray>/16명",
+                "<gray>인원을 기다리는 중...",
+                "<white> ",
+                "<gray>오늘 <dark_gray>TNT 런",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+        assert_eq!(
+            board(|g, _| {
+                g.state = TntMatchState::Playing;
+                g.seconds = 65;
+            }),
+            [
+                "TNT 런",
+                "<white> ",
+                "<white>맵 : <yellow>TNT 런 1",
+                "<white>남은 플레이어 : <green>1명",
+                "<white>경과 시간 : <green>1:05",
+                "<white> ",
+                "<gray>오늘 <dark_gray>TNT 런",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+    }
+
     #[test]
     fn loads_all_3_tntrun_arenas() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/tntrun");
@@ -1860,7 +1922,7 @@ mod tests {
             lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
         );
         assert_eq!(text[1..3], ["TNT 런", "승리 » iIl"]);
-        let rows = [("1.", "1:23"), ("2.", "1:20"), ("2.", "1:20"), ("4.", "0:05")];
+        let rows = [("1 |", "1:23"), ("2 |", "1:20"), ("2 |", "1:20"), ("4 |", "0:05")];
         assert_eq!(table.len(), 4);
         for (row, (place, time)) in text[4..8].iter().zip(rows) {
             assert!(row.starts_with(place) && row.ends_with(time), "{row}");

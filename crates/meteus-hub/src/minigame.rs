@@ -13,6 +13,7 @@ use crate::sound;
 use mc_nbt::{Compound, Tag};
 use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_proto::packets::inventory::ClickType;
+use mc_text::layout::marked;
 use mc_text::minimessage::Placeholder;
 use mc_text::{Component, Named};
 use meteus_sim::hooks as hk;
@@ -21,7 +22,7 @@ use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Firewor
 use platform_db::economy::{CoinChange, CounterOp, MatchParticipant, MatchRecord};
 use platform_db::ranks::Rank;
 use platform_ui::chat::format_chat_line;
-use platform_ui::display::{BoardView, TabListView, framed};
+use platform_ui::display::{BoardView, TabListView, framed, ranked_name};
 use platform_ui::lang::Messages;
 use platform_ui::table::{self, Row};
 use std::collections::HashMap;
@@ -322,9 +323,32 @@ impl Boards {
         self.views.get(&player).and_then(|(board, _)| board.shown())
     }
 
+    /// The title and the lines a player sees, written out with their looks and without the day,
+    /// for tests.
+    pub fn written(&self, player: Uuid) -> Vec<String> {
+        let Some((title, lines)) = self.shown(player) else {
+            return Vec::new();
+        };
+        let today = platform_ui::display::seoul_date_string(now_ms());
+        std::iter::once(title.plain())
+            .chain(lines.iter().map(|l| marked(l).replace(&today, "오늘")))
+            .collect()
+    }
+
     /// The client's copy is cleared by its mirror when it changes instance.
     pub fn forget(&mut self, player: Uuid) {
         self.views.remove(&player);
+    }
+}
+
+/// The player's rank in front of their name in the tab list, for games without teams: the colour of
+/// a team would be gone under it.
+pub fn show_list_name(inst: &mut Instance, messages: &Messages, player: Uuid) {
+    let rank = inst
+        .service::<SharedHub>()
+        .map_or(Rank::Default, |h| h.lock().rank(player));
+    if let Some(name) = inst.player_name(player).map(str::to_owned) {
+        inst.set_player_list_name(player, Some(ranked_name(messages, rank, &name)));
     }
 }
 

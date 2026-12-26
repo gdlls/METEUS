@@ -1861,6 +1861,81 @@ mod tests {
         inst.tick();
     }
 
+    /// The sidebar in each phase, inside the frame every sidebar has.
+    #[test]
+    fn golden_sidebars() {
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let game = load_arena(&content, "boo").unwrap();
+        let tpl = sim_ctx().maps.template("lobby2").unwrap();
+        let s = Setup {
+            profile: SimProfile::arena(),
+            install,
+            init: |_| {},
+            guard: || Box::new(meteus_sim::guard::NoGuard),
+        };
+        let mut inst = Instance::new(sim_ctx(), "bridge-2v2", tpl, ([0.5, 70.0, 0.5], 0.0), &s);
+        inst.insert_resource(game);
+        let p = Uuid::from_u128(1);
+        attach(&mut inst, p, "Hero");
+        let mut board = |change: fn(&mut BridgeGame, Uuid)| {
+            inst.resource_scope(|inst, g: &mut BridgeGame| {
+                change(g, p);
+                refresh_board(inst, g, p);
+                let lines = g.boards.written(p);
+                println!("{}\n", lines.join("\n"));
+                lines
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            board(|g, _| {
+                g.state = BridgeMatchState::Starting;
+                g.timer = 9;
+            }),
+            [
+                "더 브릿지",
+                "<white> ",
+                "<white>시작까지 : <green>9초",
+                "",
+                "<white>인원 : <green>1<gray>/2명",
+                "<white>최소 인원 : <yellow>2",
+                "",
+                "<white>맵 : <yellow>Big",
+                "<white>모드 : <yellow>1v1<white> <gray>(5점 선승)",
+                "<white> ",
+                "<gray>오늘 <dark_gray>더 브릿지 2v2",
+                "<gray>meteus.ggm.kr",
+                "<white> ",
+            ]
+        );
+        assert_eq!(
+            board(|g, p| {
+                g.state = BridgeMatchState::Playing;
+                g.timer = 125;
+                g.points[0] = 2;
+                g.kills.insert(p, 4);
+            }),
+            [
+                "더 브릿지",
+                "<white> ",
+                "<white>남은 시간 : <green>2:05",
+                "<white>팀 :",
+                "<red>빨강<white> <gray>(<white>0<gray>)<white*>  <green>●●<gray>●●●",
+                "<blue>파랑<white> <gray>(<white>0<gray>)<white*>  <gray>●●●●●",
+                "",
+                "<white>처치 : <yellow>4",
+                "<white>사망 : <yellow>0",
+                "<white>득점 : <yellow>0",
+                "",
+                "<white>모드 : <yellow>1v1<white> <gray>(5점 선승)",
+                "<white>블록 초기화 : <green>10라운드<white> <gray>후",
+                "<white> ",
+                "<gray>오늘 <dark_gray>더 브릿지 2v2",
+                "<gray>meteus.ggm.kr",
+            ]
+        );
+    }
+
     #[test]
     fn loads_all_12_bridge_arenas_and_10_kits() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/bridge");

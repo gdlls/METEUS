@@ -4,9 +4,11 @@ use crate::content::{ArenaDef, BedWarsContent};
 use crate::state::{BedWarsGame, BwMatchState, MenuKind};
 use crate::tests::{attach, sim_ctx, test_hub, test_instance, test_instance_with_services, void_template};
 use crate::*;
+use mc_text::layout::marked;
 use meteus_runtime::Runnable;
 use meteus_sim::InMsg;
 use meteus_sim::item::CompKind;
+use platform_ui::display::{SIDEBAR_LINES, fit_sidebar, framed};
 use std::sync::Arc;
 
 fn content() -> &'static BedWarsContent {
@@ -839,22 +841,19 @@ fn eight_teams_fit_the_sidebar_and_the_result_lines_up() {
     start_with(&mut inst, &[(a, 0), (b, 1)]);
     let m = crate::lang::messages(&inst).unwrap();
     assert_eq!(game(&inst).teams.len(), 8);
-    let full = crate::board::framed(
-        &m,
-        &mg::board_header(&inst, &m),
-        crate::board::playing(&m, game(&inst), a),
-    );
-    assert!(
-        full.len() > platform_ui::display::SIDEBAR_LINES,
-        "blank lines have to go"
-    );
-    let shown = platform_ui::display::fit_sidebar(&full);
-    println!(
-        "{}",
-        shown.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
-    );
-    assert_eq!(shown.len(), platform_ui::display::SIDEBAR_LINES);
-    assert_eq!(shown[14].plain(), "meteus.ggm.kr");
+    let full = framed(&m, "bw-solo", 0, crate::board::playing(&m, game(&inst), a));
+    assert!(full.len() > SIDEBAR_LINES, "blank lines have to go");
+    let shown: Vec<String> = fit_sidebar(&full).iter().map(marked).collect();
+    println!("{}", shown.join("\n"));
+    assert_eq!(shown.len(), SIDEBAR_LINES);
+    assert_eq!(shown[0], "<white> ");
+    assert_eq!(shown[13], "<gray>1970.01.01 <dark_gray>배드워즈");
+    assert_eq!(shown[14], "<gray>meteus.ggm.kr");
+
+    crate::board::update_arena(&mut inst);
+    let boards = inst.resource::<mg::Boards>().unwrap().written(b);
+    assert_eq!(boards[0], "배드워즈");
+    assert_eq!(boards.len(), 1 + SIDEBAR_LINES);
 
     game_mut(&mut inst).players.get_mut(&a).unwrap().final_kills = 11;
     let color = game(&inst).teams[0].def.color;

@@ -78,7 +78,7 @@ fn names_carry_their_rank() {
     assert_eq!(marked(&ranked_name(&m, Rank::Default, "W4PL")), "<gray>W4PL");
     let admin = marked(&ranked_name(&m, Rank::Admin, "W4PL"));
     assert!(
-        admin.starts_with("<#3DB8FF*>A") && admin.ends_with("<white>W4PL"),
+        admin.starts_with("<#3DB8FF*>A") && admin.ends_with("<white> W4PL"),
         "{admin}"
     );
 }
