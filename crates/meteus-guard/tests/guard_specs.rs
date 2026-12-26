@@ -1160,3 +1160,109 @@ fn sprinting_on_after_a_sprint_hit_is_not_set_back() {
     assert_eq!(inst.position(attacker), Some(pos));
     assert!(inst.health(target).unwrap() < 20.0, "the hit landed");
 }
+
+/// Sitting on a cushion, looking around, getting up and walking on raises nothing; the seat is
+/// no way to move about unseen either.
+#[test]
+fn a_cushion_neither_raises_alerts_nor_hides_movement() {
+    use mc_proto::packets::play::PlayerInput;
+    let ctx = sim_ctx();
+    let tpl = ctx.maps.template("lobby2").unwrap();
+    let mut setup = Setup::dev();
+    setup.guard = setup_guard(GuardMode::Enforce);
+    let mut inst = Instance::new(ctx, "guard-seat", tpl, ([0.5, 65.0, 0.5], 0.0), &setup);
+    let stone = ctx.maps.blocks.state("minecraft:stone", &[]).unwrap();
+    for x in -8..=8 {
+        for z in -8..=8 {
+            inst.place(BlockPos::new(x, 64, z), stone);
+            for y in 65..=68 {
+                inst.place(BlockPos::new(x, y, z), mc_data::blocks::BlockState::AIR);
+            }
+        }
+    }
+    let (u, _, mut rx) = attach_live(&mut inst, "Sitter");
+    let send = |inst: &mut Instance, body: Vec<u8>| {
+        inst.push_input(InMsg::Packet { player: u, body });
+        inst.drain();
+    };
+    /// Answers the newest teleport like a client; whether there was one.
+    fn settle(inst: &mut Instance, u: Uuid, rx: &mut UnboundedReceiver<OutMsg>) -> bool {
+        let mut last = None;
+        while let Ok(msg) = rx.try_recv() {
+            let OutMsg::Body(b) = msg else { continue };
+            match split(&b, ProtocolVersion::LATEST, State::Play, Direction::Clientbound) {
+                Ok((K::PlayClientboundPlayerPosition, r)) => {
+                    last = decode::<PlayerPosition>(r, ProtocolVersion::LATEST)
+                        .ok()
+                        .map(|p| p.teleport_id);
+                }
+                Ok((K::PlayClientboundPing, r)) => {
+                    let id = decode::<PlayPing>(r, ProtocolVersion::LATEST).unwrap().0;
+                    let body = encode_pkt(&PlayPong(id));
+                    inst.push_input(InMsg::Packet { player: u, body });
+                }
+                _ => {}
+            }
+        }
+        if let Some(id) = last {
+            let body = accept(inst, u, id);
+            inst.push_input(InMsg::Packet { player: u, body });
+        }
+        inst.drain();
+        last.is_some()
+    }
+    settle(&mut inst, u, &mut rx);
+    send(&mut inst, encode_pkt(&PlayerLoaded));
+    let step = |pos: [f64; 3]| {
+        encode_pkt(&MovePlayerPos(MovePlayer {
+            pos: Some(pos),
+            rot: None,
+            on_ground: true,
+            horizontal_collision: false,
+        }))
+    };
+
+    let seat = inst.place_cushion([1.5, 65.0, 1.5], "red", true).unwrap();
+    assert!(inst.sit_down(u, seat));
+    for n in 0..60 {
+        // A cheat that reports positions from the seat goes nowhere.
+        send(&mut inst, step([0.5 + f64::from(n), 65.0, 0.5]));
+        inst.tick();
+        settle(&mut inst, u, &mut rx);
+        assert_eq!(inst.seat_of(u), Some(seat));
+    }
+    let shift = PlayerInput {
+        flags: PlayerInput::SHIFT,
+    };
+    send(&mut inst, encode_pkt(&shift));
+    send(&mut inst, encode_pkt(&PlayerInput { flags: 0 }));
+    assert_eq!(inst.seat_of(u), None);
+    inst.tick();
+    assert!(settle(&mut inst, u, &mut rx), "the server says where they stand");
+    let up = inst.position(u).unwrap();
+    assert!((up[0] - 1.5).hypot(up[2] - 1.5) < 2.0, "{up:?}");
+
+    // They stand, then take a few vanilla steps, in real time: pings are answered here.
+    for _ in 0..5 {
+        send(&mut inst, step(up));
+        inst.tick();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The forward key.
+    send(&mut inst, encode_pkt(&PlayerInput { flags: 1 }));
+    let (mut z, mut speed) = (up[2], 0.0);
+    for _ in 0..8 {
+        speed = speed * 0.6 * 0.91 + 0.1 * 0.98;
+        z += speed;
+        send(&mut inst, step([up[0], up[1], z]));
+        inst.tick();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let alerts = inst.drain_guard_alerts();
+        let why: Vec<_> = alerts.iter().map(|a| (&a.check, &a.verbose)).collect();
+        assert!(
+            !settle(&mut inst, u, &mut rx) && why.is_empty(),
+            "set back at {z}: {why:?}"
+        );
+    }
+    assert_eq!(inst.position(u), Some([up[0], up[1], z]));
+}

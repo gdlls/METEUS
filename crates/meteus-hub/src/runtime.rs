@@ -230,7 +230,6 @@ fn global(inst: &mut Instance, p: Uuid, command: &str) {
 }
 
 pub fn install(r: &mut Registry) {
-    crate::decor::install(r);
     r.hooks.join.add(Priority::Lowest, false, |inst, ev| {
         if let Some(h) = inst.service::<SharedHub>()
             && let Some(name) = inst.player_name(ev.player)
@@ -359,6 +358,7 @@ pub fn install(r: &mut Registry) {
         r.commands.executes(node, handler);
     }
     crate::cosmetics::install(r);
+    crate::decor::install(r);
     crate::rank_command::install(r);
     crate::ranking::install(r);
     crate::social::install(r);

@@ -20,6 +20,7 @@
 |---|---|
 | `content/maps/*.slime` | Slime v13 월드 템플릿 241개(1.21.11, 데이터 버전 4671). `manifest.json`·`converted.json`은 변환 기록 |
 | `content/lobby/lobby.json` | 메인 로비 `lobby2`: 스폰·런치패드·더블점프·NPC 7개(모두 `npcLookAt` 지점을 본다)·홀로그램 6개 |
+| `content/lobby/decor.json` | 모든 로비의 장식: 맵별 쿠션(4개 묶음, 앉을 수 있고 부서지지 않음)과 달마다 날리는 계절 파티클 |
 | `content/pvp/pvp.json` | `game-pvp`가 시작할 때 읽는다: 로비·연습장 월드와 스폰, POT 낙사 높이, 전투 태그 초, 규칙 동의 게이트(`rules.enabled`). 없는 항목은 코드 기본값을 쓴다 |
 | `content/cosmetics.json` | 통합 치장품 275종 |
 | `content/inventory.json` | 임포트 도구가 남긴 원본 맵·메뉴 목록 — 런타임이 읽지 않는다(`cargo xtask scan-maps`가 제외) |
@@ -30,8 +31,8 @@
 | `content/bedwars/` | `lobby.json` + `data/`(`config.yml`, `Arenas/*.yml` 32개, `shop.yml`, `upgrades2.yml`, `levels.yml`, `rewards.yml`) |
 | `content/skywars/` | `skywars.json`, `lobby.json`, `maps/*.json`(8개), `loot/*.json`(6개), `kits/*.json`(10개) |
 | `content/bridge/` | `bridge.json`, `lobby.json`, `kits.json`, `arenas/*.json`(12개) |
-| `content/buildbattle/` | `buildbattle.json`, `lobby.json`, `themes.json`, `options.json`, `arenas/*.json`(15개) |
-| `content/tntrun/` | `tntrun.json`, `lobby.json`, `arenas/*.json`(3개) |
+| `content/buildbattle/` | `buildbattle.json`, `lobby.json`, `themes.json`, `options.json`(새 블록 메뉴 = `palette`), `arenas/*.json`(15개) |
+| `content/tntrun/` | `tntrun.json`(황금 민들레 = `pickup`), `lobby.json`, `arenas/*.json`(3개) |
 | `content/lang/*.toml` | 문구 번들 10개 — 3장 |
 
 ### 런타임이 읽지 않는 파일
@@ -43,6 +44,18 @@
 | `content/bedwars/data/sounds.yml` | v7이 읽지 않는다 — 이벤트 사운드 미구현(`docs/DEFECTS.md` D111) |
 | `content/bedwars/unfinished-arenas/` | 미완성 아레나 보관용. 로더는 `data/Arenas`만 읽는다 |
 | `content/pvp/pvp.json`, `content/inventory.json` | 위 표 참조 |
+
+### 26.2~26.4 신규 요소 수치
+
+| 게임 | 파일 | 항목 |
+|---|---|---|
+| 베드워즈 | `bedwars/data/shop.yml` | `shop-specials.ice-ball`, `shop-specials.brittle-ice`, 상점 `ice-ball`·`brittle-ice`; 함정은 `upgrades2.yml`의 `base-trap-5` |
+| 스카이워즈 | `skywars/skywars.json` | `frost`(얼음 공·살얼음), `frostEvent`(한파) |
+| 더 브릿지 | `bridge/bridge.json` | `frost`, `goalEffect`(득점 연출) |
+| TNT 런 | `tntrun/tntrun.json` | `pickup` |
+| 빌드배틀 | `buildbattle/options.json`, `buildbattle.json` | `palette`, `cushionsPerPlot` |
+
+구버전 클라이언트에는 ViaBackwards 대체 블록·아이템으로 보이고, 아이템 이름은 `data/vanilla-26.4.1/names_ko.json`의 한국어 이름이 붙는다.
 
 ---
 
