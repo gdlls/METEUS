@@ -81,25 +81,67 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Package terrain only. No account data, dropped entities or mutable runtime files are copied.
-pub fn bake_pvp(root: &Path, args: &[String]) -> Result<()> {
-    let [schem, dir] = args else {
-        anyhow::bail!("usage: cargo xtask bake-pvp <POT.schem> <uhc dir>");
-    };
-    let data = root.join("data");
-    let table = BlockTable::load(&data)?;
-    let vd = VersionData::load(&data, mc_data::REFERENCE_PROTOCOL)?;
-    let biomes = vd.synced("minecraft:worldgen/biome").context("biomes")?;
-    let names: Vec<_> = biomes.entries.iter().map(|(name, _)| name.clone()).collect();
-    let biome_of = |name: &str| biomes.index_of(name).map(|i| i as u16);
-    let plains = biome_of("minecraft:plains").context("plains")?;
-    let save = |template: Template| -> Result<()> {
+/// What the map bakes share: the block table and the biomes of the reference version.
+struct Bake {
+    table: BlockTable,
+    biomes: mc_data::SyncedRegistry,
+    names: Vec<String>,
+    plains: u16,
+}
+
+impl Bake {
+    fn load(root: &Path) -> Result<Self> {
+        let data = root.join("data");
+        let vd = VersionData::load(&data, mc_data::REFERENCE_PROTOCOL)?;
+        let biomes = vd.synced("minecraft:worldgen/biome").context("biomes")?.clone();
+        Ok(Self {
+            table: BlockTable::load(&data)?,
+            names: biomes.entries.iter().map(|(name, _)| name.clone()).collect(),
+            plains: biomes.index_of("minecraft:plains").context("plains")? as u16,
+            biomes,
+        })
+    }
+
+    /// The schematic as the PvP lobby and POT generators place it: centred on x/z, from y 64 up.
+    fn schematic(&self, name: &str, file: &Path) -> Result<Template> {
+        let mut sc = mc_world::schem::read(&std::fs::read(file)?)?;
+        // 1.21.9 distinguished iron and copper chains. Preserve axis and waterlogging.
+        for state in &mut sc.palette {
+            if state.name == "minecraft:chain" {
+                state.name = "minecraft:iron_chain".into();
+            }
+        }
+        for state in &sc.palette {
+            if self.table.state(&state.name, &state.properties).is_none() {
+                println!("unknown state: {state:?}");
+            }
+        }
+        let origin = [-(sc.width as i32 / 2), 64, -(sc.length as i32 / 2)];
+        println!(
+            "{name} · {}x{}x{} at {origin:?} · {} block entities",
+            sc.width,
+            sc.height,
+            sc.length,
+            sc.block_entities.len()
+        );
+        Ok(Template::from_schematic(
+            name,
+            &sc,
+            origin,
+            Dimension::OVERWORLD,
+            &self.table,
+            self.plains,
+        ))
+    }
+
+    /// Packages terrain only. No account data, dropped entities or mutable runtime files.
+    fn save(&self, root: &Path, template: Template) -> Result<()> {
         anyhow::ensure!(
             template.unknown_blocks == 0,
             "{} unknown blocks",
             template.unknown_blocks
         );
-        let mut world = template.instantiate().to_slime(&table, &names, 4671);
+        let mut world = template.instantiate().to_slime(&self.table, &self.names, 4671);
         for chunk in &mut world.chunks {
             chunk.entities.clear();
         }
@@ -113,27 +155,80 @@ pub fn bake_pvp(root: &Path, args: &[String]) -> Result<()> {
         );
         std::fs::write(path, bytes)?;
         Ok(())
+    }
+}
+
+/// `bake-schem <map name> <file.schem> [--compare]`: a schematic as a content map. `--compare`
+/// writes nothing and counts the blocks in which the packaged map differs.
+pub fn bake_schem(root: &Path, args: &[String]) -> Result<()> {
+    let (Some(name), Some(file)) = (args.first(), args.get(1)) else {
+        anyhow::bail!("usage: cargo xtask bake-schem <map name> <file.schem> [--compare]");
     };
-    let mut sc = mc_world::schem::read(&std::fs::read(schem)?)?;
-    // 1.21.9 distinguished iron and copper chains. Preserve axis and waterlogging.
-    for state in &mut sc.palette {
-        if state.name == "minecraft:chain" {
-            state.name = "minecraft:iron_chain".into();
+    let bake = Bake::load(root)?;
+    let fresh = bake.schematic(name, Path::new(file))?;
+    if !args.iter().any(|a| a == "--compare") {
+        return bake.save(root, fresh);
+    }
+    let raw = mc_world::slime::read(&std::fs::read(
+        root.join("content/maps").join(format!("{name}.slime")),
+    )?)?;
+    let biome_of = |n: &str| bake.biomes.index_of(n).map(|i| i as u16);
+    let old = Template::from_raw(
+        name,
+        &raw.chunks,
+        Dimension::OVERWORLD,
+        &bake.table,
+        &biome_of,
+        bake.plains,
+    )?
+    .instantiate();
+    let new = fresh.instantiate();
+    let mut chunks: Vec<_> = old.chunks.keys().chain(new.chunks.keys()).copied().collect();
+    chunks.sort_by_key(|p| (p.x, p.z));
+    chunks.dedup();
+    let (mut same, mut differ) = (0u64, 0u64);
+    for cp in chunks {
+        for y in -64..320 {
+            for i in 0..256 {
+                let (x, z) = (cp.x * 16 + (i & 15), cp.z * 16 + (i >> 4));
+                let (a, b) = (old.block(x, y, z), new.block(x, y, z));
+                if a != b {
+                    differ += 1;
+                    if differ <= 10 {
+                        println!(
+                            "{x} {y} {z}: {} -> {}",
+                            bake.table.state_name(a),
+                            bake.table.state_name(b)
+                        );
+                    }
+                } else if a != mc_data::blocks::BlockState::AIR {
+                    same += 1;
+                }
+            }
         }
     }
-    let origin = [-(sc.width as i32 / 2), 64, -(sc.length as i32 / 2)];
-    save(Template::from_schematic(
-        "POT",
-        &sc,
-        origin,
-        Dimension::OVERWORLD,
-        &table,
-        plains,
-    ))?;
+    println!("{name}: {same} blocks agree, {differ} differ");
+    Ok(())
+}
+
+pub fn bake_pvp(root: &Path, args: &[String]) -> Result<()> {
+    let [schem, dir] = args else {
+        anyhow::bail!("usage: cargo xtask bake-pvp <POT.schem> <uhc dir>");
+    };
+    let bake = Bake::load(root)?;
+    bake.save(root, bake.schematic("POT", Path::new(schem))?)?;
     let mut raw = mc_world::anvil::read_dimension(Path::new(dir))?;
     raw.retain(|c| c.status.as_deref() == Some("minecraft:full"));
     anyhow::ensure!(!raw.is_empty(), "no full UHC chunks");
-    let template = Template::from_raw("uhc_world", &raw, Dimension::OVERWORLD, &table, &biome_of, plains)?;
+    let biome_of = |n: &str| bake.biomes.index_of(n).map(|i| i as u16);
+    let template = Template::from_raw(
+        "uhc_world",
+        &raw,
+        Dimension::OVERWORLD,
+        &bake.table,
+        &biome_of,
+        bake.plains,
+    )?;
     drop(raw);
-    save(template)
+    bake.save(root, template)
 }

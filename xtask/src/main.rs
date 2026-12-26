@@ -53,11 +53,12 @@ fn main() -> Result<()> {
         "gen" => codegen::run(&root())?,
         "corpus" => corpus::run(&args[1..])?,
         "bake-pvp" => map_info::bake_pvp(&root(), &args[1..])?,
+        "bake-schem" => map_info::bake_schem(&root(), &args[1..])?,
         "map-info" => map_info::run(&root(), &args[1..])?,
         "chunk-oracle" => chunk_oracle::run(&root(), &args[1..])?,
         _ => {
             println!(
-                "usage: cargo xtask <check | check-deps | gen | bake-pvp <POT.schem> <uhc dir> | corpus [dir] | scan-maps [--uhc <dimension dir>]>"
+                "usage: cargo xtask <check | check-deps | gen | bake-schem <map> <file.schem> [--compare] | bake-pvp <POT.schem> <uhc dir> | corpus [dir] | scan-maps [--uhc <dimension dir>]>"
             );
         }
     }
