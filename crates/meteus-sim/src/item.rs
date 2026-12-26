@@ -515,8 +515,10 @@ impl ItemProtocol {
                     .collect()
             })
         };
-        let (trim_materials, trim_patterns) =
-            (synced("minecraft:trim_material"), synced("minecraft:trim_pattern"));
+        let (trim_materials, trim_patterns) = (
+            synced("minecraft:trim_material"),
+            synced("minecraft:trim_pattern"),
+        );
         let enchantments = match d.synced("minecraft:enchantment") {
             Some(r) => r
                 .entries

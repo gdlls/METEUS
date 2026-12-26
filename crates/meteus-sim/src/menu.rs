@@ -368,6 +368,9 @@ pub struct Menu {
     quickcraft_slots: Vec<usize>,
     /// Clicks are applied (false = a GUI whose clicks the game handles; Paper DENY).
     pub interactive: bool,
+    /// An editor's own copy of what the player's slots show: clicks move stacks between it,
+    /// `boxed` and the cursor, and never reach the real inventory.
+    pub view: Option<Inventory>,
     /// The protocol has `set_cursor_item` (cursor changes do not bump the state id).
     cursor_packet: bool,
 }
@@ -416,6 +419,7 @@ impl Menu {
             quickcraft_type: -1,
             quickcraft_slots: Vec::new(),
             interactive: true,
+            view: None,
             cursor_packet,
         }
     }
@@ -1299,6 +1303,11 @@ impl Menu {
         if self.suppress {
             return;
         }
+        if let Some(view) = self.view.take() {
+            self.broadcast_changes(&view, ip, out);
+            self.view = Some(view);
+            return;
+        }
         for i in 0..self.slot_count() {
             // Almost every slot on almost every tick: unchanged, nothing to clone.
             if let Remote::Stack(r) = &self.remote[i]
@@ -1346,6 +1355,12 @@ impl Menu {
     /// `transferState`: what the client saw of the player's own slots through a menu that closes.
     /// An item gained there and lost before the next comparison would stay in the client otherwise.
     pub fn transfer_state(&mut self, closed: &Menu) {
+        if closed.view.is_some() {
+            // The client's own slots still hold the editor's stacks.
+            self.remote.fill(Remote::Unknown);
+            self.remote_carried = Remote::Unknown;
+            return;
+        }
         for i in 0..self.slot_count() {
             let at = self.at(i);
             if matches!(at, At::Inv(_))
@@ -1358,6 +1373,11 @@ impl Menu {
 
     /// `sendAllDataToRemote` / `broadcastFullState`.
     pub fn full_state(&mut self, inv: &Inventory, out: &mut Vec<Sync>) {
+        if let Some(view) = self.view.take() {
+            self.full_state(&view, out);
+            self.view = Some(view);
+            return;
+        }
         let items: Vec<ItemStack> = (0..self.slot_count()).map(|i| self.get(inv, i).clone()).collect();
         for (r, s) in self.remote.iter_mut().zip(&items) {
             *r = Remote::Stack(s.clone());
@@ -1383,6 +1403,22 @@ impl Menu {
     /// Paper's `handleContainerClick` around `doClick`.
     pub fn handle_click(&mut self, cx: &mut ClickCx<'_>, c: &ContainerClick) {
         if c.container_id != self.id {
+            return;
+        }
+        if let Some(mut view) = self.view.take() {
+            let mut discarded = Vec::new();
+            self.handle_click(
+                &mut ClickCx {
+                    inv: &mut view,
+                    items: cx.items,
+                    ip: cx.ip,
+                    creative: false,
+                    drops: &mut discarded,
+                    out: cx.out,
+                },
+                c,
+            );
+            self.view = Some(view);
             return;
         }
         let n = self.slot_count() as i16;
@@ -1418,6 +1454,9 @@ impl Menu {
     }
 
     pub(crate) fn peek_transient(&self) -> Vec<ItemStack> {
+        if self.view.is_some() {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         if !self.carried.is_empty() {
             out.push(self.carried.clone());
@@ -1465,6 +1504,9 @@ impl Menu {
     /// `AbstractContainerMenu.removed` (+ `InventoryMenu` returning the crafting grid):
     /// everything held goes back into the inventory; returns what did not fit.
     pub fn removed(&mut self, inv: &mut Inventory, t: &ItemTable) -> Vec<ItemStack> {
+        if self.view.is_some() {
+            return Vec::new();
+        }
         let mut drops = Vec::new();
         let mut back = vec![std::mem::take(&mut self.carried)];
         back.extend(self.grid.iter_mut().map(std::mem::take));
