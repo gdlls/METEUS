@@ -107,7 +107,7 @@ macro_rules! value_packet {
 }
 pub(crate) use value_packet;
 
-/// Custom payload (plugin message): channel + raw bytes (max 1 MiB serverbound, vanilla).
+/// Custom payload (plugin message): channel + raw bytes (vanilla `DiscardedPayload` limits).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CustomPayload {
     pub channel: String,
@@ -115,14 +115,17 @@ pub struct CustomPayload {
 }
 
 impl CustomPayload {
+    pub const MAX_SERVERBOUND: usize = 32767;
+    pub const MAX_CLIENTBOUND: usize = 1 << 20;
+
     pub(crate) fn write_body(&self, out: &mut Vec<u8>) {
         out.put_string(&self.channel);
         out.extend_from_slice(&self.data);
     }
-    pub(crate) fn read_body(r: &mut Reader<'_>) -> Result<Self> {
+    pub(crate) fn read_body(r: &mut Reader<'_>, max: usize) -> Result<Self> {
         let channel = r.identifier()?;
         let data = r.rest();
-        if data.len() > 1 << 20 {
+        if data.len() > max {
             return Err(ProtoError::Invalid(format!(
                 "custom payload of {} bytes",
                 data.len()
@@ -206,6 +209,7 @@ pub fn round_trip(kind: PacketKind, v: ProtocolVersion, payload: &[u8]) -> Optio
         PlayerLoaded,
         PlayClientInformation,
         PlayCustomPayloadIn,
+        PlayerAbilitiesIn,
         PlayerInfoUpdate,
         PlayerInfoRemove,
         AddEntity,

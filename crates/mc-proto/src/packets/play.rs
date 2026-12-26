@@ -821,7 +821,7 @@ impl Packet for PlayCustomPayloadIn {
         Ok(())
     }
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self(CustomPayload::read_body(r)?))
+        Ok(Self(CustomPayload::read_body(r, CustomPayload::MAX_SERVERBOUND)?))
     }
 }
 
@@ -1777,7 +1777,48 @@ mod tests {
             let mut r = Reader::new(&buf);
             let decoded = Explode::read(&mut r, v).unwrap();
             assert_eq!(decoded.sound, -1);
+            assert_eq!(decoded.sound_name, "minecraft:custom.boom");
             assert!(r.rest().is_empty(), "trailing bytes on {v:?}");
+        }
+    }
+
+    #[test]
+    fn explode_sound_is_a_name_on_v765_and_a_holder_after() {
+        let p = Explode {
+            center: [1.0, 2.0, 3.0],
+            radius: 4.0,
+            blocks: vec![[1, -1, 0]],
+            block_count: 1,
+            knockback: Some([0.5, 0.25, -0.5]),
+            interaction: 2,
+            small_particle: 5,
+            large_particle: 6,
+            particle: 6,
+            sound: 546,
+            sound_name: "minecraft:entity.generic.explode".into(),
+            block_particles: Vec::new(),
+        };
+        for v in ProtocolVersion::ALL {
+            let mut out = Vec::new();
+            p.write(&mut out, v).unwrap();
+            let mut sound = Vec::new();
+            if v == V765 {
+                // ViaVersion v1_20_3to1_20_5 EXPLODE: `read(STRING)`, `read(OPTIONAL_FLOAT)`.
+                sound.put_string("minecraft:entity.generic.explode");
+                sound.put_bool(false);
+            } else {
+                sound.put_varint(547);
+            }
+            if v >= V773 {
+                sound.put_varint(0); // block particles
+            }
+            assert!(out.ends_with(&sound), "{v:?}");
+            let mut r = Reader::new(&out);
+            let back = Explode::read(&mut r, v).unwrap();
+            assert_eq!(r.remaining(), 0, "{v:?}");
+            let mut again = Vec::new();
+            back.write(&mut again, v).unwrap();
+            assert_eq!(again, out, "{v:?}");
         }
     }
 
@@ -2213,7 +2254,33 @@ pub struct Explode {
     /// `minecraft:sound_event` id in this protocol (`Holder`: id + 1 on the wire; -1 = an
     /// inline sound event was read).
     pub sound: i32,
+    /// Sound event name. 1.20.3/1.20.4 have no holder here: the client gets the name itself
+    /// (`SoundEvent.writeToNetwork`). Newer protocols use it only for inline events.
+    pub sound_name: String,
     pub block_particles: Vec<BlockParticle>,
+}
+
+impl Explode {
+    fn write_sound(&self, out: &mut Vec<u8>, v: ProtocolVersion) {
+        if v >= V766 {
+            out.put_varint(self.sound + 1);
+        }
+        if v < V766 || self.sound < 0 {
+            out.put_string(&self.sound_name);
+            out.put_bool(false); // no fixed range
+        }
+    }
+
+    fn read_sound(&mut self, r: &mut Reader<'_>, v: ProtocolVersion) -> Result<()> {
+        self.sound = if v >= V766 { r.varint()? - 1 } else { -1 };
+        if self.sound < 0 {
+            self.sound_name = r.identifier()?;
+            if r.bool()? {
+                r.f32()?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Packet for Explode {
@@ -2237,7 +2304,7 @@ impl Packet for Explode {
             out.put_varint(self.interaction);
             out.put_varint(self.small_particle);
             out.put_varint(self.large_particle);
-            out.put_varint(self.sound + 1);
+            self.write_sound(out, v);
             return Ok(());
         }
         if v >= V773 {
@@ -2251,7 +2318,7 @@ impl Packet for Explode {
             }
         }
         out.put_varint(self.particle);
-        out.put_varint(self.sound + 1);
+        self.write_sound(out, v);
         if v >= V773 {
             out.put_varint(self.block_particles.len() as i32);
             for b in &self.block_particles {
@@ -2276,6 +2343,7 @@ impl Packet for Explode {
             large_particle: 0,
             particle: 0,
             sound: 0,
+            sound_name: String::new(),
             block_particles: Vec::new(),
         };
         if v <= V767 {
@@ -2292,13 +2360,7 @@ impl Packet for Explode {
             p.interaction = r.varint()?;
             p.small_particle = r.varint()?;
             p.large_particle = r.varint()?;
-            p.sound = r.varint()? - 1;
-            if p.sound < 0 {
-                r.identifier()?;
-                if r.bool()? {
-                    r.f32()?;
-                }
-            }
+            p.read_sound(r, v)?;
             p.block_count = p.blocks.len() as i32;
             return Ok(p);
         }
@@ -2310,13 +2372,7 @@ impl Packet for Explode {
             p.knockback = Some([r.f64()?, r.f64()?, r.f64()?]);
         }
         p.particle = r.varint()?;
-        p.sound = r.varint()? - 1;
-        if p.sound < 0 {
-            r.identifier()?;
-            if r.bool()? {
-                r.f32()?;
-            }
-        }
+        p.read_sound(r, v)?;
         if v >= V773 {
             let n = r.varint()?;
             if !(0..=256).contains(&n) {

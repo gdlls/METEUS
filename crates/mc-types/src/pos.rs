@@ -1,3 +1,5 @@
+use std::hash::{Hash, Hasher};
+
 /// A block position in world coordinates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct BlockPos {
@@ -35,10 +37,17 @@ impl BlockPos {
 }
 
 /// A chunk column position.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct ChunkPos {
     pub x: i32,
     pub z: i32,
+}
+
+/// Hashed as one word: chunk maps are looked up for every block access.
+impl Hash for ChunkPos {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_i64(self.pack());
+    }
 }
 
 impl ChunkPos {

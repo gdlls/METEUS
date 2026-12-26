@@ -1,5 +1,5 @@
 //! MiniMessage parser converting Kyori-style markup (`<red>`, `<#FFB908>`, `<bold>`,
-//! `<gradient:#A:#B>`, `<click:...>`, `<hover:...>`, custom colour aliases, and safe
+//! `<gradient:#A:#B>`, `<rainbow>`, `<click:...>`, `<hover:...>`, custom colour aliases, and safe
 //! unparsed/component placeholders) into [`Component`].
 
 use crate::{ClickEvent, Color, Component, Named, Style};
@@ -106,9 +106,17 @@ struct Frame {
 #[derive(Clone, Debug)]
 enum FrameKind {
     Style(Style),
-    Gradient {
-        stops: Vec<Color>,
-        collected: Vec<Component>,
+    Gradient { stops: Paint, collected: Vec<Component> },
+}
+
+/// Per-character colouring of a buffered frame.
+#[derive(Clone, Debug)]
+enum Paint {
+    Stops(Vec<Color>),
+    /// `<rainbow>`, `<rainbow:!>`, `<rainbow:phase>`: one turn around the hue circle.
+    Rainbow {
+        phase: f32,
+        reversed: bool,
     },
 }
 
@@ -140,8 +148,10 @@ fn find_tag_end(s: &str, from: usize) -> Option<usize> {
 fn current_style(stack: &[Frame]) -> Style {
     let mut out = Style::default();
     for f in stack {
-        if let FrameKind::Style(s) = &f.kind {
-            merge_style(&mut out, s);
+        match &f.kind {
+            FrameKind::Style(s) => merge_style(&mut out, s),
+            // The gradient replaces a colour set outside it, but not one set inside.
+            FrameKind::Gradient { .. } => out.color = None,
         }
     }
     out
@@ -239,7 +249,8 @@ fn try_apply_tag(
 
     // Closing tag `</...>`
     if let Some(close) = tag.strip_prefix('/') {
-        let close_norm = canonical_tag_name(close);
+        // `</!italic>` closes `<!italic>`, whose frame is kept under the plain name.
+        let close_norm = canonical_tag_name(close.strip_prefix('!').unwrap_or(close));
         if let Some(idx) = stack.iter().rposition(|f| f.tag == close_norm || f.tag == close) {
             push_text(preceding_lit, stack, parts);
             while stack.len() > idx {
@@ -303,7 +314,35 @@ fn try_apply_tag(
             stack.push(Frame {
                 tag: "gradient".into(),
                 kind: FrameKind::Gradient {
-                    stops,
+                    stops: Paint::Stops(stops),
+                    collected: Vec::new(),
+                },
+            });
+            return Some(true);
+        }
+    }
+
+    // Rainbow `<rainbow>`, `<rainbow:!2>`
+    if lower == "rainbow" || lower.starts_with("rainbow:") {
+        let arg = lower.strip_prefix("rainbow:").unwrap_or("");
+        let (reversed, phase) = match arg.strip_prefix('!') {
+            Some(p) => (true, p),
+            None => (false, arg),
+        };
+        let phase = if phase.is_empty() {
+            Some(0)
+        } else {
+            phase.parse::<i32>().ok()
+        };
+        if let Some(phase) = phase {
+            push_text(preceding_lit, stack, parts);
+            stack.push(Frame {
+                tag: "rainbow".into(),
+                kind: FrameKind::Gradient {
+                    stops: Paint::Rainbow {
+                        phase: phase as f32 / 10.0,
+                        reversed,
+                    },
                     collected: Vec::new(),
                 },
             });
@@ -445,7 +484,20 @@ fn parse_decoration(tag: &str) -> Option<(String, Style)> {
 fn unquote(s: &str) -> String {
     let t = s.trim();
     if (t.starts_with('\'') && t.ends_with('\'') || t.starts_with('"') && t.ends_with('"')) && t.len() >= 2 {
-        t[1..t.len() - 1].to_owned()
+        // Like Kyori's `unquoteAndEscape`: `\\` and the escaped quote lose their backslash.
+        let quote = t.chars().next();
+        let mut out = String::with_capacity(t.len());
+        let mut chars = t[1..t.len() - 1].chars().peekable();
+        while let Some(c) = chars.next() {
+            match chars.peek() {
+                Some(&n) if c == '\\' && (n == '\\' || Some(n) == quote) => {
+                    out.push(n);
+                    chars.next();
+                }
+                _ => out.push(c),
+            }
+        }
+        out
     } else {
         t.to_owned()
     }
@@ -504,7 +556,25 @@ fn flatten_for_gradient(mut comp: Component, out: &mut Vec<Component>) {
     }
 }
 
-fn apply_gradient(stops: &[Color], collected: Vec<Component>) -> Vec<Component> {
+/// Kyori `TextColor.color(HSVLike)` at full saturation and value.
+fn hue_color(hue: f32) -> Color {
+    let h = hue * 6.0;
+    let i = h.floor();
+    let f = h - i;
+    let (q, t) = (1.0 - f, 1.0 - (1.0 - f));
+    let (r, g, b) = match i as i32 {
+        0 => (1.0, t, 0.0),
+        1 => (q, 1.0, 0.0),
+        2 => (0.0, 1.0, t),
+        3 => (0.0, q, 1.0),
+        4 => (t, 0.0, 1.0),
+        _ => (1.0, 0.0, q),
+    };
+    let c = |x: f32| (x * 255.0) as u32;
+    Color::Rgb((c(r) << 16) | (c(g) << 8) | c(b))
+}
+
+fn apply_gradient(paint: &Paint, collected: Vec<Component>) -> Vec<Component> {
     let mut flat = Vec::with_capacity(collected.len());
     for comp in collected {
         flatten_for_gradient(comp, &mut flat);
@@ -516,13 +586,24 @@ fn apply_gradient(stops: &[Color], collected: Vec<Component>) -> Vec<Component> 
             crate::Content::Translatable { .. } | crate::Content::PlayerHead { .. } => 1,
         })
         .sum();
-    if total_chars == 0 || stops.is_empty() {
+    if total_chars == 0 {
         return flat;
     }
     let mut out = Vec::new();
     let mut idx = 0usize;
-    let segs = stops.len() - 1;
     let sample = |char_idx: usize| -> Color {
+        let stops = match paint {
+            Paint::Stops(stops) => stops,
+            Paint::Rainbow { phase, reversed } => {
+                let i = if *reversed {
+                    total_chars - 1 - char_idx
+                } else {
+                    char_idx
+                };
+                return hue_color((i as f32 / total_chars as f32 + phase).rem_euclid(1.0));
+            }
+        };
+        let segs = stops.len() - 1;
         if total_chars <= 1 || segs == 0 {
             return stops[0];
         }
@@ -539,7 +620,7 @@ fn apply_gradient(stops: &[Color], collected: Vec<Component>) -> Vec<Component> 
         if let crate::Content::Text(s) = &comp.content {
             for ch in s.chars() {
                 let mut st = comp.style.clone();
-                st.color = Some(sample(idx));
+                st.color = st.color.or_else(|| Some(sample(idx)));
                 out.push(Component {
                     content: crate::Content::Text(ch.to_string()),
                     style: st,
@@ -548,7 +629,7 @@ fn apply_gradient(stops: &[Color], collected: Vec<Component>) -> Vec<Component> 
                 idx += 1;
             }
         } else {
-            comp.style.color = Some(sample(idx));
+            comp.style.color = comp.style.color.or_else(|| Some(sample(idx)));
             out.push(comp);
             idx += 1;
         }
@@ -639,5 +720,103 @@ mod tests {
         assert_eq!(nested.plain(), "Hi AB");
         assert_eq!(nested.extra[3].style.bold, Some(true));
         assert_eq!(nested.extra[4].style.color, Some(Color::Rgb(0x0000FF)));
+    }
+
+    #[test]
+    fn colours_inside_a_gradient_win_and_outer_ones_do_not() {
+        let c = parse("<green><gradient:#FF0000:#0000FF>A<yellow>B</yellow>C</gradient>D");
+        let colors: Vec<_> = c.extra.iter().map(|e| e.style.color).collect();
+        assert_eq!(
+            colors,
+            [
+                Some(Color::Rgb(0xFF0000)),
+                Some(Color::Named(Named::Yellow)),
+                Some(Color::Rgb(0x0000FF)),
+                Some(Color::Named(Named::Green)),
+            ]
+        );
+    }
+
+    #[test]
+    fn rainbow_walks_the_hue_circle() {
+        let rgb = |s: &str| -> Vec<u32> {
+            let c = parse(s);
+            assert_eq!(c.plain(), "abcdef");
+            c.extra
+                .iter()
+                .map(|e| match e.style.color {
+                    Some(Color::Rgb(v)) => v,
+                    other => panic!("{other:?}"),
+                })
+                .collect()
+        };
+        let hues = [0xFF0000, 0xFFFF00, 0x00FF00, 0x00FFFF, 0x0000FF, 0xFF00FF];
+        let near = |a: &[u32], b: &[u32]| {
+            a.iter()
+                .zip(b)
+                .all(|(a, b)| (0..3).all(|k| ((a >> (8 * k)) & 255).abs_diff((b >> (8 * k)) & 255) <= 1))
+        };
+        assert!(near(&rgb("<rainbow>abcdef</rainbow>"), &hues));
+        let mut back = hues;
+        back.reverse();
+        assert!(near(&rgb("<rainbow:!>abcdef"), &back));
+        assert_eq!(parse("<rainbow:x>a").plain(), "<rainbow:x>a");
+    }
+
+    #[test]
+    fn negated_decorations_close_and_quoted_arguments_unescape() {
+        let c = parse("<italic><!italic>a</!italic>b");
+        assert_eq!(c.extra[0].style.italic, Some(false));
+        assert_eq!(c.extra[1].style.italic, Some(true));
+        let c = parse(r"<hover:show_text:'It\'s \\<red>x'>y</hover>");
+        let Some(crate::HoverEvent::ShowText(t)) = &c.style.hover else {
+            panic!("no hover");
+        };
+        assert_eq!(t.plain(), "It's <red>x");
+    }
+
+    #[test]
+    fn arbitrary_input_never_panics() {
+        let words = [
+            "<",
+            ">",
+            "</",
+            "\\",
+            "'",
+            "\"",
+            ":",
+            "red",
+            "gradient:#FF0000:#0000FF",
+            "rainbow",
+            "hover:show_text:'",
+            "click:run_command:",
+            "!",
+            "#",
+            "가",
+            "😀",
+            "bold",
+            "reset",
+            "br",
+            "\n",
+            " ",
+            "color:",
+            "x",
+        ];
+        let mut seed = 1u64;
+        for _ in 0..20_000 {
+            let mut s = String::new();
+            loop {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                if seed.is_multiple_of(17) {
+                    break;
+                }
+                s.push_str(words[(seed >> 8) as usize % words.len()]);
+            }
+            for p in [765, 774] {
+                parse(&s).to_nbt(p);
+            }
+        }
     }
 }

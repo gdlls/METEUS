@@ -848,17 +848,15 @@ impl Instance {
                     .unwrap_or(0)
             };
             let (sm, lg) = (particle(e.small_particle), particle(e.large_particle));
-            let sound_id = ids
-                .sounds
-                .get(e.sound)
-                .or_else(|| {
-                    (e.sound == "minecraft:entity.wind_charge.wind_burst")
-                        .then(|| ids.sounds.get("minecraft:entity.generic.wind_burst"))
-                        .flatten()
-                })
-                .or_else(|| ids.sounds.get("minecraft:entity.generic.explode"))
-                .copied()
-                .unwrap_or(0);
+            // 1.20.4 gets the sound by name, so it must be the name that version knows.
+            let sound_name = match e.sound {
+                "minecraft:entity.wind_charge.wind_burst" if v <= ProtocolVersion::V765 => {
+                    "minecraft:entity.generic.wind_burst"
+                }
+                name if ids.sounds.contains_key(name) => name,
+                _ => "minecraft:entity.generic.explode",
+            };
+            let sound_id = ids.sounds.get(sound_name).copied().unwrap_or(0);
             o.send(&Explode {
                 center: e.center,
                 radius: e.radius,
@@ -874,6 +872,7 @@ impl Instance {
                 large_particle: lg,
                 particle: if small { sm } else { lg },
                 sound: sound_id,
+                sound_name: sound_name.to_owned(),
                 block_particles: if e.emit_block_particles {
                     vec![
                         BlockParticle {

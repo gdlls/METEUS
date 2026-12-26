@@ -185,7 +185,8 @@ pub struct SuggestQuery<'a, H> {
     pub remaining: &'a str,
 }
 
-/// Completion answer: `start..start+length` of the request text is replaced by a match.
+/// Completion answer: `start..start+length` (UTF-16 units) of the request text is replaced by
+/// a match.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Suggestions {
     pub start: usize,
@@ -234,6 +235,11 @@ fn allowed_unquoted(c: char) -> bool {
 
 fn allowed_number(c: char) -> bool {
     c.is_ascii_digit() || matches!(c, '.' | '-')
+}
+
+/// Clients index the request text in UTF-16 units (Java string positions), not bytes.
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
 }
 
 /// `com.mojang.brigadier.StringReader` over a byte cursor.
@@ -825,7 +831,7 @@ impl<H: Copy> CommandTree<H> {
         }
         if found.is_empty() {
             return Suggestions {
-                start: cursor,
+                start: utf16_len(text),
                 length: 0,
                 matches: Vec::new(),
             };
@@ -845,8 +851,8 @@ impl<H: Copy> CommandTree<H> {
         matches.sort_by_key(|m| m.to_lowercase());
         matches.dedup();
         Suggestions {
-            start: lo,
-            length: cursor - lo,
+            start: utf16_len(&text[..lo]),
+            length: utf16_len(&text[lo..cursor]),
             matches,
         }
     }
@@ -1003,6 +1009,20 @@ mod tests {
             (s.start, s.length, s.matches),
             (11, 1, vec!["Bill".to_owned(), "Bob".to_owned()])
         );
+    }
+
+    #[test]
+    fn suggestion_range_counts_utf16_units() {
+        let t = tree();
+        let bob = |q: SuggestQuery<'_, H>| {
+            let off = q.remaining.rfind(' ').map_or(0, |i| i + 1);
+            (off, vec!["Bob".to_owned()])
+        };
+        // "/msg 안녕 😀 B": the last word starts at UTF-16 index 11 (byte 17).
+        let s = t.suggest("/msg 안녕 😀 B", 0, bob);
+        assert_eq!((s.start, s.length, s.matches), (11, 1, vec!["Bob".to_owned()]));
+        let s = t.suggest("/msg 안녕 😀 B", 0, |_| (0, vec![]));
+        assert_eq!((s.start, s.length), (12, 0));
     }
 
     #[test]

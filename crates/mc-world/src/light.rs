@@ -13,7 +13,7 @@
 //! Chunks next to the map that are not stored are treated as empty void chunks (sky 15),
 //! as they are in the Java server.
 
-use crate::chunk::{LightArray, Template};
+use crate::chunk::{Chunk, LightArray, Template};
 use crate::palette::Container;
 use mc_data::blocks::{BlockState, BlockTable};
 use mc_types::ChunkPos;
@@ -162,21 +162,37 @@ impl LightTable {
     }
 }
 
-/// Dense per-chunk light storage during computation.
-struct Col {
-    sky: Vec<[u8; 2048]>,
-    block: Vec<[u8; 2048]>,
-    /// Template chunk (`None` = virtual void chunk next to the map).
-    present: bool,
+const NO_COLUMN: u32 = u32::MAX;
+
+/// Light of all chunk columns while it is computed: the template's chunks and the ring of
+/// virtual void chunks around them, addressed by index so that no step hashes a position.
+struct Grid<'a> {
+    lt: &'a LightTable,
+    /// By state id: `light_block`, plus [`SHAPED`] when the state has occlusion face shapes.
+    kinds: Vec<u8>,
+    /// Template chunk per column (`None` = virtual void chunk next to the map).
+    chunks: Vec<Option<&'a Chunk>>,
+    /// Neighbouring columns: north, south, west, east (`DIRS[2..]`).
+    around: Vec<[u32; 4]>,
+    /// Light sections per column: from `min_section - 1`, count = sections + 2.
+    lsec: usize,
+    /// Nibbles of column `c`, light section `s` at `c * lsec + s`.
+    light: Vec<[u8; 2048]>,
+    /// Cells whose level still has to spread, by level.
+    queue: [Vec<Cell>; 16],
 }
 
-struct Grid<'a> {
-    t: &'a Template,
-    lt: &'a LightTable,
-    cols: HashMap<ChunkPos, Col>,
-    /// Light sections: from min_section - 1, count = sections + 2.
-    lsec: usize,
-    min_light_y: i32,
+const SHAPED: u8 = 0x80;
+
+/// A block in a [`Grid`]; `y` counts from the lowest light section.
+#[derive(Clone, Copy)]
+struct Cell {
+    col: u32,
+    y: u16,
+    /// `z << 4 | x`.
+    xz: u8,
+    /// Directions not to spread to (bit = index in [`DIRS`]).
+    skip: u8,
 }
 
 fn nib_get(a: &[u8; 2048], i: usize) -> u8 {
@@ -189,274 +205,271 @@ fn nib_set(a: &mut [u8; 2048], i: usize, v: u8) {
 }
 
 impl Grid<'_> {
-    fn state(&self, x: i32, y: i32, z: i32) -> u16 {
-        let Some(c) = self.t.chunks.get(&ChunkPos::new(x >> 4, z >> 4)) else {
+    fn state(&self, col: u32, y: u16, xz: u8) -> u16 {
+        let Some(c) = self.chunks[col as usize] else {
             return 0;
         };
-        let si = (y >> 4) - self.t.dim.min_section;
-        if si < 0 || si as usize >= c.sections.len() {
-            return 0;
-        }
-        c.sections[si as usize]
-            .blocks
-            .get((((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize)
-    }
-
-    fn slot(&self, x: i32, y: i32, z: i32) -> Option<(ChunkPos, usize, usize)> {
-        let ly = y - self.min_light_y;
-        if ly < 0 || ly >= self.lsec as i32 * 16 {
-            return None;
-        }
-        let pos = ChunkPos::new(x >> 4, z >> 4);
-        if !self.cols.contains_key(&pos) {
-            return None;
-        }
-        Some((
-            pos,
-            (ly >> 4) as usize,
-            (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize,
-        ))
-    }
-
-    fn get(&self, sky: bool, x: i32, y: i32, z: i32) -> Option<u8> {
-        let (p, s, i) = self.slot(x, y, z)?;
-        let c = &self.cols[&p];
-        Some(nib_get(if sky { &c.sky[s] } else { &c.block[s] }, i))
-    }
-
-    fn set(&mut self, sky: bool, x: i32, y: i32, z: i32, v: u8) {
-        if let Some((p, s, i)) = self.slot(x, y, z) {
-            let c = self.cols.get_mut(&p).unwrap();
-            nib_set(if sky { &mut c.sky[s] } else { &mut c.block[s] }, i, v);
+        // Section 0 of the chunk is light section 1.
+        match (y as usize >> 4).checked_sub(1).and_then(|s| c.sections.get(s)) {
+            Some(s) => s.blocks.get(((y as usize & 15) << 8) | xz as usize),
+            None => 0,
         }
     }
 
-    /// Breadth-first increase from queued (x, y, z, level, excluded direction) entries.
-    fn propagate(&mut self, sky: bool, mut queue: Vec<(i32, i32, i32, u8, u8)>) {
-        let mut head = 0;
-        while head < queue.len() {
-            let (x, y, z, level, skip) = queue[head];
-            head += 1;
-            let from_state = self.state(x, y, z);
-            for (d, (dx, dy, dz)) in DIRS.iter().enumerate() {
-                if skip & (1 << d) != 0 {
-                    continue;
+    fn slot(&self, col: u32, y: u16, xz: u8) -> (usize, usize) {
+        (
+            col as usize * self.lsec + (y as usize >> 4),
+            ((y as usize & 15) << 8) | xz as usize,
+        )
+    }
+
+    fn get(&self, col: u32, y: u16, xz: u8) -> u8 {
+        let (s, i) = self.slot(col, y, xz);
+        nib_get(&self.light[s], i)
+    }
+
+    fn set(&mut self, col: u32, y: u16, xz: u8, v: u8) {
+        let (s, i) = self.slot(col, y, xz);
+        nib_set(&mut self.light[s], i, v);
+    }
+
+    /// The cell next to (`col`, `y`, `xz`) in direction `d`, if it is inside the grid.
+    fn step(&self, col: u32, y: u16, xz: u8, d: usize) -> Option<(u32, u16, u8)> {
+        let side = |edge: bool, inside: u8, across: u8| {
+            if !edge {
+                return Some((col, y, inside));
+            }
+            let c = self.around[col as usize][d - 2];
+            (c != NO_COLUMN).then_some((c, y, across))
+        };
+        match d {
+            0 => (y > 0).then(|| (col, y - 1, xz)),
+            1 => ((y as usize + 1) < self.lsec * 16).then_some((col, y + 1, xz)),
+            2 => side(xz < 16, xz.wrapping_sub(16), xz | 0xF0),
+            3 => side(xz >= 0xF0, xz.wrapping_add(16), xz & 0x0F),
+            4 => side(xz & 15 == 0, xz.wrapping_sub(1), xz | 0x0F),
+            _ => side(xz & 15 == 15, xz.wrapping_add(1), xz & 0xF0),
+        }
+    }
+
+    /// Whether the faces between two states keep light from passing in direction `d`.
+    fn sealed(&self, from: u16, to: u16, d: usize) -> bool {
+        let shaped = |s: u16| self.kinds[s as usize] & SHAPED != 0;
+        let (a, b) = (shaped(from), shaped(to));
+        if !a && !b {
+            return false;
+        }
+        let empty = Face::Empty;
+        let from_face = a.then(|| self.lt.face(from, d)).flatten().unwrap_or(&empty);
+        let to_face = b
+            .then(|| self.lt.face(to, opposite(d)))
+            .flatten()
+            .unwrap_or(&empty);
+        (a && occludes(&empty, from_face)) || (b && occludes(from_face, to_face))
+    }
+
+    /// Spreads the queued cells. Levels only fall on the way, so going from the brightest
+    /// down settles every cell the first time it is taken.
+    fn propagate(&mut self) {
+        for level in (2..16u8).rev() {
+            while let Some(cell) = self.queue[level as usize].pop() {
+                let Cell { col, y, xz, skip } = cell;
+                if self.get(col, y, xz) != level {
+                    continue; // raised after it was queued
                 }
-                let (nx, ny, nz) = (x + dx, y + dy, z + dz);
-                let Some(cur) = self.get(sky, nx, ny, nz) else {
-                    continue;
-                };
-                if cur as i32 >= level as i32 - 1 {
-                    continue;
-                }
-                let to = self.state(nx, ny, nz);
-                let from_face = self.lt.face(from_state, d);
-                if let Some(f) = from_face
-                    && occludes(&Face::Empty, f)
-                {
-                    continue;
-                }
-                if let Some(cull) = self.lt.face(to, opposite(d)) {
-                    let empty = Face::Empty;
-                    if occludes(from_face.unwrap_or(&empty), cull) {
+                let from = self.state(col, y, xz);
+                for d in 0..DIRS.len() {
+                    if skip & (1 << d) != 0 {
                         continue;
                     }
-                }
-                let target = level as i32 - (self.lt.opacity[to as usize] as i32).max(1);
-                if target <= cur as i32 {
-                    continue;
-                }
-                self.set(sky, nx, ny, nz, target as u8);
-                if target > 1 {
-                    queue.push((nx, ny, nz, target as u8, 1 << opposite(d)));
+                    let Some((ncol, ny, nxz)) = self.step(col, y, xz, d) else {
+                        continue;
+                    };
+                    let cur = self.get(ncol, ny, nxz);
+                    if cur >= level - 1 {
+                        continue;
+                    }
+                    let to = self.state(ncol, ny, nxz);
+                    let opacity = self.kinds[to as usize] & !SHAPED;
+                    let target = level.saturating_sub(opacity.max(1));
+                    if target <= cur || self.sealed(from, to, d) {
+                        continue;
+                    }
+                    self.set(ncol, ny, nxz, target);
+                    self.queue[target as usize].push(Cell {
+                        col: ncol,
+                        y: ny,
+                        xz: nxz,
+                        skip: 1 << opposite(d),
+                    });
                 }
             }
         }
+        self.queue[1].clear();
     }
 }
 
 /// Computes sky and block light for every chunk of `t` and stores it in the chunks.
 pub fn light_template(t: &mut Template, lt: &LightTable) {
     let lsec = t.dim.sections + 2;
-    let min_light_y = (t.dim.min_section - 1) * 16;
-    let mut cols: HashMap<ChunkPos, Col> = HashMap::new();
-    let full = [0xFFu8; 2048];
-    for &p in t.chunks.keys() {
-        cols.insert(
-            p,
-            Col {
-                sky: vec![[0u8; 2048]; lsec],
-                block: vec![[0u8; 2048]; lsec],
-                present: true,
-            },
-        );
-    }
+    let mut positions: Vec<ChunkPos> = t.chunks.keys().copied().collect();
+    let present = positions.len();
+    let mut index: HashMap<ChunkPos, u32> = positions.iter().copied().zip(0..).collect();
     // Virtual void ring.
-    let present: Vec<ChunkPos> = t.chunks.keys().copied().collect();
-    for p in present {
+    for i in 0..present {
+        let p = positions[i];
         for dx in -1..=1 {
             for dz in -1..=1 {
                 let q = ChunkPos::new(p.x + dx, p.z + dz);
-                cols.entry(q).or_insert_with(|| Col {
-                    sky: vec![full; lsec],
-                    block: vec![[0u8; 2048]; lsec],
-                    present: false,
+                index.entry(q).or_insert_with(|| {
+                    positions.push(q);
+                    positions.len() as u32 - 1
                 });
             }
         }
     }
     let mut g = Grid {
-        t,
         lt,
-        cols,
+        kinds: (0..lt.opacity.len())
+            .map(|s| {
+                let shaped = lt.faces.contains_key(&(s as u16));
+                lt.opacity[s].min(15) | if shaped { SHAPED } else { 0 }
+            })
+            .collect(),
+        chunks: positions.iter().map(|p| t.chunks.get(p).map(|c| &**c)).collect(),
+        around: positions
+            .iter()
+            .map(|p| {
+                std::array::from_fn(|k| {
+                    let (dx, _, dz) = DIRS[k + 2];
+                    let q = ChunkPos::new(p.x.wrapping_add(dx), p.z.wrapping_add(dz));
+                    index.get(&q).copied().unwrap_or(NO_COLUMN)
+                })
+            })
+            .collect(),
         lsec,
-        min_light_y,
+        light: vec![[0u8; 2048]; positions.len() * lsec],
+        queue: Default::default(),
     };
 
     // --- Sky light ---
-    // First fully lit light section per chunk (everything above the highest non-empty
-    // section). Void-ring chunks are lit from the bottom.
-    let chunk_list: Vec<ChunkPos> = g.t.chunks.keys().copied().collect();
-    let mut first_full: HashMap<ChunkPos, usize> = g.cols.keys().map(|p| (*p, 0usize)).collect();
-    let mut highest_of: HashMap<ChunkPos, i32> = HashMap::new();
-    for &p in &chunk_list {
-        let c = &g.t.chunks[&p];
-        let highest = c
-            .sections
-            .iter()
-            .rposition(|s| !(s.non_air == 0 && matches!(s.blocks, Container::Single(_))))
-            .map(|i| i as i32 + g.t.dim.min_section);
-        let ff = match highest {
-            Some(h) => {
-                highest_of.insert(p, h);
-                (h + 1 - (g.t.dim.min_section - 1)) as usize
+    // Straight down through light_block == 0, starting with full sections above the highest
+    // non-empty one. `lit_to` is the lowest y of each block column that this reached; void
+    // chunks are lit to the bottom.
+    let full = [0xFFu8; 2048];
+    let mut lit_to = vec![0u16; positions.len() * 256];
+    for col in 0..positions.len() {
+        let highest = g.chunks[col].and_then(|c| {
+            c.sections
+                .iter()
+                .rposition(|s| !(s.non_air == 0 && matches!(s.blocks, Container::Single(_))))
+        });
+        // Section `h` of the chunk is light section `h + 1`.
+        let first_full = highest.map_or(0, |h| h + 2);
+        g.light[col * lsec + first_full..(col + 1) * lsec].fill(full);
+        for xz in 0..=255u8 {
+            let mut above = 0u16; // air above the highest section
+            let mut y = first_full as u16 * 16;
+            while y > 0 {
+                let cur = g.state(col as u32, y - 1, xz);
+                if g.sealed(above, cur, 0) {
+                    break;
+                }
+                let opacity = g.kinds[cur as usize] & !SHAPED;
+                if opacity > 0 {
+                    // A translucent cap (leaves, water, ice, cobweb) stops the lossless column
+                    // but still receives `15 - max(1, opacity)` and spreads from there.
+                    let level = 15 - opacity;
+                    if level > 0 {
+                        g.set(col as u32, y - 1, xz, level);
+                        g.queue[level as usize].push(Cell {
+                            col: col as u32,
+                            y: y - 1,
+                            xz,
+                            skip: 1 << 1,
+                        });
+                    }
+                    break;
+                }
+                y -= 1;
+                g.set(col as u32, y, xz, 15);
+                above = cur;
             }
-            None => 0,
-        };
-        first_full.insert(p, ff);
-        let col = g.cols.get_mut(&p).unwrap();
-        for s in ff..lsec {
-            col.sky[s] = full;
+            lit_to[col * 256 + xz as usize] = y;
         }
     }
-    let mut queue = Vec::new();
-    // Fully lit sections spread sideways into neighbours that are not fully lit there.
-    for (&p, &ff) in &first_full {
-        for (d, (dx, _, dz)) in DIRS.iter().enumerate().skip(2) {
-            let q = ChunkPos::new(p.x + dx, p.z + dz);
-            let Some(&qff) = first_full.get(&q) else { continue };
-            for s in ff..qff.min(lsec) {
-                let y0 = min_light_y + s as i32 * 16;
-                for y in y0..y0 + 16 {
-                    for i in 0..16 {
-                        let (x, z) = match d {
-                            2 => (p.x * 16 + i, p.z * 16),
-                            3 => (p.x * 16 + i, p.z * 16 + 15),
-                            4 => (p.x * 16, p.z * 16 + i),
-                            _ => (p.x * 16 + 15, p.z * 16 + i),
-                        };
-                        queue.push((x, y, z, 15u8, !(1u8 << d) & 0x3F));
-                    }
+    // A lit cell can only brighten a neighbouring column below the point that column is lit to.
+    for col in 0..positions.len() as u32 {
+        for xz in 0..=255u8 {
+            let from = lit_to[col as usize * 256 + xz as usize];
+            for d in 2..DIRS.len() {
+                let Some((ncol, _, nxz)) = g.step(col, 0, xz, d) else {
+                    continue;
+                };
+                for y in from..lit_to[ncol as usize * 256 + nxz as usize] {
+                    g.queue[15].push(Cell {
+                        col,
+                        y,
+                        xz,
+                        skip: !(1u8 << d),
+                    });
                 }
             }
         }
     }
-    // Column pass straight down through light_block == 0.
-    for (&p, &h) in &highest_of {
-        let top_y = h * 16 + 15;
-        for lz in 0..16 {
-            for lx in 0..16 {
-                let (x, z) = (p.x * 16 + lx, p.z * 16 + lz);
-                let mut above = 0u16; // air above the highest section
-                let mut y = top_y;
-                while y >= min_light_y {
-                    let cur = g.state(x, y, z);
-                    let from_face = lt.face(above, 0);
-                    if let Some(f) = from_face
-                        && occludes(&Face::Empty, f)
-                    {
-                        break;
-                    }
-                    if let Some(cull) = lt.face(cur, 1) {
-                        let empty = Face::Empty;
-                        if occludes(from_face.unwrap_or(&empty), cull) {
-                            break;
-                        }
-                    }
-                    let opacity = lt.opacity[cur as usize];
-                    if opacity > 0 {
-                        // A translucent cap (leaves, water, ice, cobweb) stops the lossless column
-                        // but still receives `15 - max(1, opacity)` and spreads from there.
-                        let level = 15u8.saturating_sub(opacity.max(1));
-                        if level > 0 {
-                            g.set(true, x, y, z, level);
-                            queue.push((x, y, z, level, 1 << 1));
-                        }
-                        break;
-                    }
-                    g.set(true, x, y, z, 15);
-                    queue.push((x, y, z, 15, 1 << 1)); // everything but up
-                    above = cur;
-                    y -= 1;
-                }
-            }
-        }
-    }
-    g.propagate(true, queue);
+    g.propagate();
+    let sky = std::mem::replace(&mut g.light, vec![[0u8; 2048]; positions.len() * lsec]);
 
     // --- Block light ---
-    let mut queue = Vec::new();
-    for &p in &chunk_list {
-        let c = &g.t.chunks[&p];
+    for col in 0..present {
+        let Some(c) = g.chunks[col] else { continue };
         for (si, s) in c.sections.iter().enumerate() {
-            let pal: Vec<u16> = match &s.blocks {
-                Container::Single(v) => vec![*v],
-                Container::Packed { palette, .. } => palette.clone(),
+            let glows = |v: u16| lt.emission[v as usize] > 0;
+            let any = match &s.blocks {
+                Container::Single(v) => glows(*v),
+                Container::Packed { palette, .. } => palette.iter().any(|&v| glows(v)),
             };
-            if !pal.iter().any(|&v| lt.emission[v as usize] > 0) {
+            if !any {
                 continue;
             }
-            let y0 = (g.t.dim.min_section + si as i32) * 16;
-            for i in 0..4096 {
-                let st = s.blocks.get(i);
-                let e = lt.emission[st as usize];
+            for i in 0..4096usize {
+                let e = lt.emission[s.blocks.get(i) as usize];
                 if e > 0 {
-                    let (x, y, z) = (
-                        p.x * 16 + (i & 15) as i32,
-                        y0 + (i >> 8) as i32,
-                        p.z * 16 + ((i >> 4) & 15) as i32,
-                    );
-                    g.set(false, x, y, z, e);
-                    queue.push((x, y, z, e, 0));
+                    let y = ((si + 1) * 16 + (i >> 8)) as u16;
+                    g.set(col as u32, y, i as u8, e);
+                    g.queue[e as usize].push(Cell {
+                        col: col as u32,
+                        y,
+                        xz: i as u8,
+                        skip: 0,
+                    });
                 }
             }
         }
     }
-    g.propagate(false, queue);
+    g.propagate();
+    let block = g.light;
 
     // Store into the template chunks. All-dark and all-bright sections (most of them) share
     // one array each.
     let zero: LightArray = Arc::new([0u8; 2048]);
-    let bright: LightArray = Arc::new([0xFFu8; 2048]);
-    let share = |a: [u8; 2048]| -> Option<LightArray> {
-        Some(if a.iter().all(|&b| b == 0) {
+    let bright: LightArray = Arc::new(full);
+    let share = |a: &[u8; 2048]| -> Option<LightArray> {
+        Some(if *a == [0u8; 2048] {
             zero.clone()
-        } else if a.iter().all(|&b| b == 0xFF) {
+        } else if *a == full {
             bright.clone()
         } else {
-            Arc::new(a)
+            Arc::new(*a)
         })
     };
-    let cols = std::mem::take(&mut g.cols);
     let chunks = Arc::make_mut(&mut t.chunks);
-    for (p, c) in cols {
-        if !c.present {
-            continue;
-        }
-        if let Some(ch) = chunks.get_mut(&p) {
+    for (col, p) in positions[..present].iter().enumerate() {
+        if let Some(ch) = chunks.get_mut(p) {
             let ch = Arc::make_mut(ch);
-            ch.sky_light = c.sky.into_iter().map(share).collect();
-            ch.block_light = c.block.into_iter().map(share).collect();
+            let sections = col * lsec..(col + 1) * lsec;
+            ch.sky_light = sky[sections.clone()].iter().map(share).collect();
+            ch.block_light = block[sections].iter().map(share).collect();
         }
     }
 }
@@ -464,7 +477,7 @@ pub fn light_template(t: &mut Template, lt: &LightTable) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chunk::{Chunk, Dimension, Section};
+    use crate::chunk::{Dimension, Section};
 
     #[test]
     fn face_coverage() {

@@ -1,7 +1,7 @@
 //! Chunk sections, heightmaps and light as sent to clients, per protocol.
 
 use crate::chunk::{Chunk, Dimension, LightArray};
-use crate::palette::{Container, ceil_log2, pack_into};
+use crate::palette::{Container, ceil_log2, pack_into, packed_index};
 use mc_data::blocks::{BlockState, BlockTable};
 
 /// Minimal wire writers (kept here so the world layer does not depend on `mc-proto`).
@@ -98,7 +98,7 @@ fn write_container(out: &mut Vec<u8>, c: &Container, count: usize, blocks: bool,
                         out.put_i64(*l as i64);
                     }
                 } else {
-                    let idx: Vec<u16> = (0..count).map(|i| raw_index(*bits, data, i)).collect();
+                    let idx: Vec<u16> = (0..count).map(|i| packed_index(*bits, data, i) as u16).collect();
                     let packed = pack_into(&idx, wire_bits);
                     data_len(out, packed.len());
                     packed.iter().for_each(|l| out.put_i64(*l as i64));
@@ -111,12 +111,6 @@ fn write_container(out: &mut Vec<u8>, c: &Container, count: usize, blocks: bool,
             }
         }
     }
-}
-
-fn raw_index(bits: u8, data: &[u64], i: usize) -> u16 {
-    let b = bits as usize;
-    let per = 64 / b;
-    ((data[i / per] >> ((i % per) * b)) & ((1u64 << b) - 1)) as u16
 }
 
 /// The section bytes of a chunk packet.
@@ -142,52 +136,69 @@ pub fn heightmaps(
     table: &BlockTable,
     is_leaves: &dyn Fn(BlockState) -> bool,
 ) -> Vec<(i32, Vec<i64>)> {
-    let mut ws = [0u16; 256];
-    let mut mb = [0u16; 256];
-    let mut mbnl = [0u16; 256];
-    for (si, s) in chunk.sections.iter().enumerate().rev() {
+    // Bit k of a state's class: it ends the scan of height map k (world surface, motion
+    // blocking, motion blocking without leaves).
+    let class = |v: u16| -> u8 {
+        let st = BlockState(v);
+        let info = table.info(st);
+        if info.is_air {
+            0
+        } else if !(info.blocks_motion || info.fluid.is_some()) {
+            1
+        } else if is_leaves(st) {
+            3
+        } else {
+            7
+        }
+    };
+    let mut maps = [[0u16; 256]; 3];
+    // Maps each column still needs.
+    let mut missing = [7u8; 256];
+    let mut columns = 256;
+    let mut classes: Vec<u8> = Vec::new();
+    'scan: for (si, s) in chunk.sections.iter().enumerate().rev() {
         if s.non_air == 0 && matches!(s.blocks, Container::Single(_)) {
             continue;
         }
+        classes.clear();
+        match &s.blocks {
+            Container::Single(v) => classes.push(class(*v)),
+            Container::Packed { palette, .. } => classes.extend(palette.iter().map(|&v| class(v))),
+        }
         for ly in (0..16).rev() {
             let h = (si * 16 + ly + 1) as u16;
-            for xz in 0..256 {
-                if ws[xz] != 0 && mb[xz] != 0 && mbnl[xz] != 0 {
+            for (xz, need) in missing.iter_mut().enumerate() {
+                if *need == 0 {
                     continue;
                 }
-                let st = BlockState(s.blocks.get((ly << 8) | xz));
-                let info = table.info(st);
-                if info.is_air {
+                let at = match &s.blocks {
+                    Container::Single(_) => 0,
+                    Container::Packed { bits, data, .. } => packed_index(*bits, data, (ly << 8) | xz),
+                };
+                let found = classes[at] & *need;
+                if found == 0 {
                     continue;
                 }
-                if ws[xz] == 0 {
-                    ws[xz] = h;
+                for (k, map) in maps.iter_mut().enumerate() {
+                    if found & (1 << k) != 0 {
+                        map[xz] = h;
+                    }
                 }
-                let blocking = info.blocks_motion || info.fluid.is_some();
-                if blocking && mb[xz] == 0 {
-                    mb[xz] = h;
-                }
-                if blocking && mbnl[xz] == 0 && !is_leaves(st) {
-                    mbnl[xz] = h;
-                }
+                *need &= !found;
+                columns -= (*need == 0) as usize;
+            }
+            if columns == 0 {
+                break 'scan;
             }
         }
     }
     let bits = ceil_log2(dim.height() as usize + 1);
     // Index order: x + z * 16, like vanilla Heightmap.
-    let pack = |hm: &[u16; 256]| -> Vec<i64> {
-        let mut v = [0u16; 256];
-        for z in 0..16 {
-            for x in 0..16 {
-                v[x + z * 16] = hm[(z << 4) | x];
-            }
-        }
-        pack_into(&v, bits).into_iter().map(|l| l as i64).collect()
-    };
+    let pack = |hm: &[u16; 256]| -> Vec<i64> { pack_into(hm, bits).into_iter().map(|l| l as i64).collect() };
     vec![
-        (WORLD_SURFACE, pack(&ws)),
-        (MOTION_BLOCKING, pack(&mb)),
-        (MOTION_BLOCKING_NO_LEAVES, pack(&mbnl)),
+        (WORLD_SURFACE, pack(&maps[0])),
+        (MOTION_BLOCKING, pack(&maps[1])),
+        (MOTION_BLOCKING_NO_LEAVES, pack(&maps[2])),
     ]
 }
 
@@ -211,7 +222,7 @@ pub fn light(chunk: &Chunk) -> LightOut {
             let word = i / 64;
             let bit = 1i64 << (i % 64);
             match a {
-                Some(a) if a.iter().all(|&b| b == 0) => empty[word] |= bit,
+                Some(a) if **a == [0u8; 2048] => empty[word] |= bit,
                 Some(a) => {
                     mask[word] |= bit;
                     data.push(a.clone());

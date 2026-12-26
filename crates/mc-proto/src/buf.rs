@@ -225,7 +225,17 @@ impl<'a> Reader<'a> {
 
     /// Network NBT (1.20.2+: unnamed root). `None` for an empty tag.
     pub fn nbt(&mut self) -> Result<Option<Tag>> {
-        let (tag, used) = mc_nbt::read_unnamed(&self.buf[self.pos..], Limits::NETWORK)?;
+        self.nbt_limited(Limits::NETWORK)
+    }
+
+    /// Network NBT only the server sends (vanilla "trusted" codecs): no heap quota, the size
+    /// is bounded by the packet.
+    pub fn nbt_trusted(&mut self) -> Result<Option<Tag>> {
+        self.nbt_limited(Limits::DISK)
+    }
+
+    fn nbt_limited(&mut self, limits: Limits) -> Result<Option<Tag>> {
+        let (tag, used) = mc_nbt::read_unnamed(&self.buf[self.pos..], limits)?;
         self.pos += used;
         Ok(tag)
     }

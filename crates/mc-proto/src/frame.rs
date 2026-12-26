@@ -231,4 +231,49 @@ mod tests {
         d.extend(&[0xff, 0xff, 0xff, 0x01]);
         assert!(d.next_frame().is_err());
     }
+
+    #[test]
+    fn hostile_streams_never_panic_or_exceed_the_limits() {
+        let mut seed = 0xD1B5_4A32_D192_ED03u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut c = Compression::new(64, 2);
+        let mut valid = Vec::new();
+        c.encode(&[5; 40], &mut valid);
+        c.encode(&[6; 900], &mut valid);
+        for _ in 0..5000 {
+            let mut stream = valid.clone();
+            for _ in 0..next() % 4 {
+                let at = next() as usize % stream.len();
+                stream[at] = next() as u8;
+            }
+            let mut d = FrameDecoder::default();
+            'stream: for part in stream.chunks(1 + next() as usize % 64) {
+                d.extend(part);
+                loop {
+                    match d.next_frame() {
+                        Ok(Some(f)) => {
+                            assert!(f.len() <= MAX_FRAME);
+                            if let Ok(body) = c.decode(f) {
+                                assert!(body.len() <= MAX_UNCOMPRESSED);
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(_) => break 'stream,
+                    }
+                }
+            }
+        }
+        // Uncompressed lengths outside 0 and threshold..=8 MiB are refused before allocating.
+        for claimed in [-1, 1, 63, MAX_UNCOMPRESSED as i32 + 1, i32::MAX] {
+            let mut f = Vec::new();
+            f.put_varint(claimed);
+            f.extend_from_slice(&[0x78, 0x9C, 3, 0]);
+            assert!(c.decode(&f).is_err(), "{claimed}");
+        }
+    }
 }
