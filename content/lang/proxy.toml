@@ -149,6 +149,7 @@
 "party.result.closed" = "<error>공개 파티가 아닙니다. 초대가 필요합니다."
 "party.result.wrong_password" = "<error>비밀번호가 틀렸습니다."
 "rejoin.sending" = "<info>진행 중이던 게임으로 돌아갑니다."
+"rejoin.offer" = "<gray>진행 중인 게임이 있습니다. <click:run_command:'/rejoin'><hover:show_text:'<gray>하던 게임으로 돌아가기'><green><bold>[돌아가기]</bold></green></hover></click>"
 "rejoin.none" = "<error>돌아갈 수 있는 게임이 없습니다."
 "report.self" = "<error>자기 자신은 신고할 수 없습니다."
 "report.too-many" = "<error>신고가 너무 잦습니다. 잠시 후 다시 시도하세요."

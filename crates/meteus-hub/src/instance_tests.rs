@@ -122,6 +122,36 @@ fn sounds_respect_the_sound_effects_setting() {
 }
 
 /// Staff in the lobby ban and kick players who are in a game on another instance.
+/// Whether a packet with this text was sent.
+fn reads(rx: &mut UnboundedReceiver<OutMsg>, text: &str) -> bool {
+    let mut found = false;
+    while let Ok(msg) = rx.try_recv() {
+        if let OutMsg::Body(body) = msg {
+            found |= body.windows(text.len()).any(|w| w == text.as_bytes());
+        }
+    }
+    found
+}
+
+#[test]
+fn who_dropped_out_of_a_match_is_offered_the_way_back() {
+    let world = World::new(&["lobby-1", "bw-ship"]);
+    let mut lobby = world.instance("lobby-1");
+    let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let seat = |player, ttl| {
+        let mut h = world.hub.lock();
+        h.router.set_rejoin(player, "bw-ship", "배드워즈", ttl, now_ms());
+    };
+    seat(a, 60_000);
+    let mut dropped = world.join(&mut lobby, a, "Dropped");
+    lobby.tick();
+    assert!(reads(&mut dropped, "[돌아가기]"));
+    seat(b, 0);
+    let mut late = world.join(&mut lobby, b, "Late");
+    lobby.tick();
+    assert!(!reads(&mut late, "[돌아가기]"), "that match no longer waits");
+}
+
 #[test]
 fn a_games_own_chat_has_no_wait_between_lines() {
     let world = World::new(&["game-1"]);

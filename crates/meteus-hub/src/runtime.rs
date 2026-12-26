@@ -92,6 +92,12 @@ impl HubService {
         if arrived {
             self.notify_friends(id, "friend.joined");
         }
+        // Back in a lobby while their match goes on: nobody guesses that there is a command.
+        self.router.prune_expired_rejoins(now);
+        let elsewhere = self.router.rejoin_target(id).is_some_and(|seat| seat != instance);
+        if elsewhere && instance.contains("lobby") {
+            self.notify(id, self.messages.get("rejoin.offer", &[]));
+        }
     }
 
     pub fn rank(&self, p: Uuid) -> Rank {

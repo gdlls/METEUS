@@ -63,6 +63,7 @@ pub(crate) const USED_LANG_KEYS: &[&str] = &[
     "cmd-join-success",
     "cmd-rejoin-allowed",
     "cmd-rejoin-player-reconnected",
+    "cmd-rejoin-player-left",
     "cmd-start-no-perm",
     "format-chat-global",
     "format-chat-spectator",
@@ -661,6 +662,7 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let mut stopped = false;
     let mut left_match = false;
     let mut reserve = None;
+    let name = inst.player_name(player).unwrap_or_default().to_owned();
     inst.resource_scope(|inst, g: &mut BedWarsGame| g.npcs.forget(inst, player));
     if let Some(g) = inst.resource_mut::<BedWarsGame>() {
         g.everyone.remove(&player);
@@ -709,6 +711,10 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     }
     if stopped {
         announce_stopped(inst);
+    }
+    if reserve.is_some() {
+        // Their team still stands, so the others wonder where they are.
+        tell_all(inst, "cmd-rejoin-player-left", &[("player", &name)]);
     }
     if left_match {
         check_match_winner(inst);
