@@ -395,7 +395,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, g: &PvpNetwork, p: U
                 panel.display(
                     slot,
                     if won { "lime_dye" } else { "red_dye" },
-                    h.name(other),
+                    &g.name(h, other),
                     &[
                         format!("{} · {} : {}", m.kit, m.score[0], m.score[1]),
                         platform_ui::display::seoul_date_string(m.at),

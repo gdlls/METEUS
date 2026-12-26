@@ -739,11 +739,7 @@ impl PvpArenaState {
         let layout = self.custom_layouts.get(&player).and_then(|m| m.get(&kit.id));
         kit.apply(inst, player, layout);
         self.selected_kits.insert(player, kit.id.clone());
-        crate::network::context(inst)
-            .game
-            .lock()
-            .selected
-            .insert(player, kit.id.clone());
+        crate::network::context(inst).game.lock().select(player, &kit.id);
         self.challenges.clear_player(player);
         self.kit_bar(inst, player);
         true

@@ -12,6 +12,7 @@ use meteus_hub::{
 use meteus_sim::hooks::{LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
 use parking_lot::Mutex;
+use platform_db::economy::CounterOp;
 use platform_ui::lang::Messages;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -99,6 +100,8 @@ struct Transfer {
     plan: Plan,
     members: Vec<Uuid>,
     sent: HashSet<Uuid>,
+    /// Members who disconnected or left the PvP hubs while the match was being set up.
+    quitters: HashSet<Uuid>,
 }
 
 #[derive(Clone, Debug)]
@@ -132,7 +135,13 @@ pub struct PvpNetwork {
     duels: Vec<Invitation<DuelSettings>>,
     versus: Vec<Invitation<PartyRequest>>,
     dodge_until: HashMap<Uuid, i64>,
-    last_calibration: Option<i64>,
+    pub(crate) last_calibration: Option<i64>,
+    pub(crate) kill_log: crate::store::KillLog,
+    /// Last known names, so boards and history can show players who are offline.
+    pub(crate) names: HashMap<Uuid, String>,
+    pub(crate) writer: Option<platform_db::Writer>,
+    /// The rules gate is on: players who have not agreed cannot be pulled into a match.
+    pub(crate) rules_required: bool,
 }
 
 #[derive(Clone)]
@@ -147,6 +156,17 @@ pub fn register(services: &mut meteus_sim::Services) {
     services.insert(Arc::new(Mutex::new(PvpNetwork::default())));
 }
 
+/// [`register`] with the ratings, statistics and layouts of the previous run.
+pub fn register_with(
+    services: &mut meteus_sim::Services,
+    data: platform_db::pvp::PvpData,
+    writer: platform_db::Writer,
+) {
+    let mut game = PvpNetwork::default();
+    game.restore(data, writer, now_ms());
+    services.insert(Arc::new(Mutex::new(game)));
+}
+
 pub fn context(inst: &Instance) -> Context {
     inst.resource::<Context>().expect("PvP context").clone()
 }
@@ -157,23 +177,15 @@ pub(crate) fn init(inst: &mut Instance) {
     let hub = shared.unwrap_or_else(|| {
         static MESSAGES: OnceLock<Arc<Messages>> = OnceLock::new();
         let msgs = MESSAGES.get_or_init(|| {
-            let dir = std::env::var("METEUS_CONTENT")
-                .ok()
-                .map(|p| std::path::PathBuf::from(p).join("lang"))
-                .filter(|p| p.is_dir())
-                .or_else(|| {
-                    let direct = std::path::PathBuf::from("content/lang");
-                    direct.is_dir().then_some(direct)
-                })
-                .unwrap_or_else(|| {
-                    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")
-                });
-            Arc::new(Messages::load_dir(&dir).expect("PvP language"))
+            Arc::new(Messages::load_dir(&crate::content::dir().join("lang")).expect("PvP language"))
         });
         Arc::new(Mutex::new(HubService::new(msgs.clone())))
     });
     let messages = hub.lock().messages.clone();
     let game = inst.service::<Mutex<PvpNetwork>>().unwrap_or_default();
+    if !local && crate::content::get().rules.enabled {
+        game.lock().rules_required = true;
+    }
     inst.insert_resource(Context {
         hub,
         game,
@@ -185,6 +197,9 @@ pub(crate) fn init(inst: &mut Instance) {
 }
 
 pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'static str> {
+    if crate::lobby::needs_rules(inst, p) {
+        return Some("먼저 서버 규칙에 동의해 주세요. (/동의)");
+    }
     if crate::arena::tag_time(inst, p) > 0 {
         return Some("전투 중에는 이 작업을 할 수 없습니다.");
     }
@@ -243,6 +258,17 @@ impl PvpNetwork {
             && !self.busy.contains(&p)
             && !self.reserved(p)
             && !self.ranked.queue.contains(p)
+            && (!self.rules_required || h.profile(p).is_some_and(|prof| prof.rules_agreed_at_ms.is_some()))
+    }
+
+    /// A display name that also works for players who have not joined since the last restart.
+    pub fn name(&self, h: &HubService, p: Uuid) -> String {
+        h.profile(p)
+            .map(|prof| prof.name.as_str())
+            .filter(|n| !n.is_empty())
+            .or_else(|| self.names.get(&p).map(String::as_str))
+            .unwrap_or_else(|| h.name(p))
+            .to_owned()
     }
 
     pub fn can_duel(&self, h: &HubService, a: Uuid, b: Uuid) -> bool {
@@ -458,6 +484,7 @@ impl PvpNetwork {
             plan,
             members,
             sent: HashSet::new(),
+            quitters: HashSet::new(),
         });
         Ok("경기장으로 이동합니다.")
     }
@@ -465,8 +492,14 @@ impl PvpNetwork {
     pub fn record(&mut self, victim: Uuid, killer: Option<Uuid>) {
         let now = now_ms();
         self.stats.entry(victim).or_default().record(false, now);
+        self.save_stats(victim);
         if let Some(k) = killer {
-            self.stats.entry(k).or_default().record(true, now);
+            let stats = self.stats.entry(k).or_default();
+            stats.record(true, now);
+            let streak = stats.streak;
+            self.kill_log.add(k, now, streak);
+            self.save_stats(k);
+            self.save_kill(k, victim, now, streak);
         }
     }
 }
@@ -484,9 +517,21 @@ fn maybe_run_daily_calibration(g: &mut PvpNetwork, now: i64) {
         return;
     }
     if g.last_calibration.is_some() {
+        let before: HashMap<(Uuid, String), i32> = g
+            .ranked
+            .profiles
+            .iter()
+            .flat_map(|(&p, kits)| kits.iter().map(move |(k, r)| ((p, k.clone()), r.tier_state)))
+            .collect();
         g.ranked.run_daily_calibration(now);
+        for ((p, kit), state) in before {
+            if g.ranked.kit_rating(p, &kit).tier_state != state {
+                g.save_rating(p, &kit);
+            }
+        }
     }
     g.last_calibration = Some(day);
+    g.save_calibration();
 }
 
 fn poll(inst: &mut Instance) {
@@ -503,10 +548,21 @@ fn poll(inst: &mut Instance) {
             for &p in &players {
                 if !st.available(p) || st.in_result(p) {
                     g.busy.insert(p);
-                    g.ranked.queue.remove(p);
+                    if g.ranked.queue.remove(p) {
+                        h.tell(p, "다른 경기에 참가하여 랭크전 대기가 취소되었습니다.");
+                    }
                 } else {
                     g.busy.remove(&p);
                 }
+            }
+            if !g.ranked.queue.is_empty() {
+                let snapshot = h.snapshot.read();
+                g.ranked.queue.retain(|p| {
+                    snapshot
+                        .players
+                        .get(&p)
+                        .is_some_and(|who| matches!(who.instance.as_str(), "pvp_lobby" | "pvp_ffa"))
+                });
             }
             if g.ranked.queue.len() > 1 {
                 while let Some((a, b)) = {
@@ -554,7 +610,8 @@ fn poll(inst: &mut Instance) {
                         .players
                         .get(&p)
                         .is_none_or(|who| !matches!(who.instance.as_str(), "pvp_lobby" | "pvp_ffa"))
-                        || g.busy.contains(&p);
+                        || g.busy.contains(&p)
+                        || transfer.quitters.contains(&p);
                     (p, bad)
                 })
                 .collect();
@@ -635,6 +692,13 @@ struct MatchMeta<'a> {
     /// `[(elo_before, elo_after)]` for winner then loser; `None` when unranked.
     elo: [Option<(i32, i32)>; 2],
     abnormal: bool,
+    winner_streak: i64,
+}
+
+/// `match_record.mode` as `content/leaderboards.json` names the PvP boards (`pvp:sword`).
+/// The ranked `POT` kit is the `DPOT` board.
+fn board_mode(kit: &str) -> String {
+    format!("pvp:{}", kit_for_ranked(kit).to_ascii_lowercase())
 }
 
 fn build_match_record(meta: MatchMeta<'_>) -> platform_db::economy::MatchRecord {
@@ -647,12 +711,26 @@ fn build_match_record(meta: MatchMeta<'_>) -> platform_db::economy::MatchRecord 
             elo_after: elo.map(|(_, after)| after),
             won,
             coins: 0,
-            counters: Vec::new(),
+            counters: if won {
+                let add = |stat: &str| ("pvp".to_owned(), stat.to_owned(), CounterOp::Add, 1);
+                vec![
+                    add("kills"),
+                    add("duel_wins"),
+                    (
+                        "pvp".into(),
+                        "best_streak".into(),
+                        CounterOp::Max,
+                        meta.winner_streak,
+                    ),
+                ]
+            } else {
+                Vec::new()
+            },
         }
     };
     platform_db::economy::MatchRecord {
         match_id: meta.match_id,
-        mode: meta.kit.to_owned(),
+        mode: board_mode(meta.kit),
         map: None,
         server: meta.server.to_owned(),
         started_at_ms: meta.started_at_ms,
@@ -709,7 +787,8 @@ pub(crate) fn complete(
         a = f.settings.target_wins;
     }
     game.record(loser, Some(winner));
-    game.history.push(MatchRecord {
+    let winner_streak = game.stats.get(&winner).map_or(1, |s| s.streak as i64);
+    game.push_history(MatchRecord {
         winner,
         loser,
         kit: kit.clone(),
@@ -735,6 +814,7 @@ pub(crate) fn complete(
             loser,
             elo: [None, None],
             abnormal: false,
+            winner_streak,
         });
         drop(game);
         ctx.hub.lock().record_match(&record);
@@ -762,6 +842,9 @@ pub(crate) fn complete(
         let (w, l) = game.ranked.record_match(winner, loser, &kit, a, b, now);
         [w, l]
     };
+    for p in [winner, loser] {
+        game.save_rating(p, &kit);
+    }
     let elo = [
         Some((before[0].rating.round() as i32, after[0].rating.round() as i32)),
         Some((before[1].rating.round() as i32, after[1].rating.round() as i32)),
@@ -780,6 +863,7 @@ pub(crate) fn complete(
         loser,
         elo,
         abnormal,
+        winner_streak,
     });
     drop(game);
     ctx.hub.lock().record_match(&record);
@@ -825,10 +909,22 @@ pub(crate) fn install(r: &mut Registry) {
                 .lock()
                 .attach(p, inst.player_name(p).unwrap_or_default(), inst.name());
         }
+        // The rules gate stands in the PvP lobby; whoever arrives elsewhere first goes through it.
+        if ctx.game.lock().rules_required && inst.name() != "pvp_lobby" {
+            let mut h = ctx.hub.lock();
+            if h.profile(p).is_some_and(|prof| prof.rules_agreed_at_ms.is_none()) {
+                h.tell(p, "먼저 서버 규칙에 동의해 주세요. (/동의)");
+                drop(h);
+                inst.transfer(p, "pvp_lobby");
+            }
+        }
         let mut g = ctx.game.lock();
         g.busy.remove(&p);
         let now = now_ms();
         g.stats.entry(p).or_default().rollover(now);
+        if let Some(name) = inst.player_name(p) {
+            g.names.insert(p, name.to_owned());
+        }
         if let Some(state) = inst.resource_mut::<PvpArenaState>() {
             if let Some(layouts) = g.layouts.get(&p) {
                 state.custom_layouts.insert(p, layouts.clone());
@@ -852,13 +948,18 @@ pub(crate) fn install(r: &mut Registry) {
         let p = ev.player;
         let mut g = ctx.game.lock();
         g.busy.remove(&p);
-        g.ranked.queue.remove(p);
+        // Moving between the lobby and the practice hub keeps the queue; `poll` drops players who
+        // turned up anywhere else.
         if ev.reason == LeaveReason::Disconnect {
+            g.ranked.queue.remove(p);
             g.duels.retain(|r| r.sender != p && r.target != p);
             g.versus.retain(|r| r.sender != p && r.target != p);
             for transfer in &mut g.transfers {
                 if transfer.members.contains(&p) {
                     transfer.expires = 0;
+                    // The hub snapshot is updated later on this thread; `poll` may run on
+                    // another instance before that and would miss who dodged.
+                    transfer.quitters.insert(p);
                 }
             }
             drop(g);
@@ -925,9 +1026,10 @@ mod tests {
             loser,
             elo: [Some((1500, 1516)), Some((1500, 1484))],
             abnormal: false,
+            winner_streak: 4,
         });
         assert_eq!(record.match_id, match_id);
-        assert_eq!(record.mode, "SWORD");
+        assert_eq!(record.mode, "pvp:sword");
         assert_eq!(record.map, None);
         assert_eq!(record.server, "pvp_ffa");
         assert_eq!(record.started_at_ms, 1_000);
@@ -939,6 +1041,17 @@ mod tests {
         let w = &record.participants[0];
         assert_eq!((w.uuid, w.placement, w.won), (winner, 1, true));
         assert_eq!((w.elo_before, w.elo_after), (Some(1500), Some(1516)));
+        assert!(
+            w.counters
+                .contains(&("pvp".into(), "best_streak".into(), CounterOp::Max, 4))
+                && w.counters
+                    .contains(&("pvp".into(), "duel_wins".into(), CounterOp::Add, 1))
+        );
+        assert_eq!(
+            board_mode("POT"),
+            "pvp:dpot",
+            "the ranked POT kit has the DPOT board"
+        );
         let l = &record.participants[1];
         assert_eq!((l.uuid, l.placement, l.won), (loser, 2, false));
         assert_eq!((l.elo_before, l.elo_after), (Some(1500), Some(1484)));
@@ -957,6 +1070,7 @@ mod tests {
             loser,
             elo: [None, None],
             abnormal: false,
+            winner_streak: 1,
         });
         assert!(
             unranked

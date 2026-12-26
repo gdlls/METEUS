@@ -69,7 +69,13 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     let mut b = Client::join(srv.addr, "StageA2", ProtocolVersion::V765)
         .await
         .unwrap();
-    let spawn_a = b.expect::<AddEntity>(T).await.unwrap();
+    // The lobby's NPCs and holograms (ids from 100000) spawn first.
+    let spawn_a = loop {
+        let spawn = b.expect::<AddEntity>(T).await.unwrap();
+        if spawn.id < 100_000 {
+            break spawn;
+        }
+    };
     assert_eq!(spawn_a.id, a.entity_id);
     a.collect(Duration::from_millis(250)).await.unwrap();
 
@@ -97,6 +103,10 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
         a.command(cmd).await.unwrap();
         let r = a.expect::<Respawn>(T).await.unwrap();
         assert_eq!(r.spawn.dimension, expected_dim, "after `{cmd}`");
+        if cmd == "server pvp_lobby" {
+            // Without agreeing, every other PvP instance sends the player back to this lobby.
+            a.command("동의").await.unwrap();
+        }
     }
 
     // Drain mode rejects new logins cleanly (preserving existing players).

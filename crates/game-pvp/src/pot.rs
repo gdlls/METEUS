@@ -96,9 +96,10 @@ pub fn install_pot_hooks(r: &mut Registry) {
     arena::install::<PotState>(r);
     arena::protect(r);
     r.hooks.tick.on(|inst, _| {
+        let void_y = crate::content::get().void_y;
         inst.resource_scope(|inst, st: &mut PotState| {
             for p in inst.players() {
-                if inst.is_alive(p) && inst.position(p).is_some_and(|pos| pos[1] < VOID_Y) {
+                if inst.is_alive(p) && inst.position(p).is_some_and(|pos| pos[1] < void_y) {
                     st.defeat(inst, p, None);
                     st.enter(inst, p);
                 }

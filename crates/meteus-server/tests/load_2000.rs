@@ -117,6 +117,12 @@ async fn load_2000_realistic_mix() {
                     failed.fetch_add(1, Ordering::Relaxed);
                     return;
                 };
+                if target.starts_with("pvp_") && target != "pvp_lobby" {
+                    // The rules gate would send every bot back to the PvP lobby.
+                    let _ = client.command("server pvp_lobby").await;
+                    let _ = client.collect(Duration::from_millis(500)).await;
+                    let _ = client.command("동의").await;
+                }
                 if target != "lobby-1" && client.command(&format!("server {target}")).await.is_err() {
                     failed.fetch_add(1, Ordering::Relaxed);
                     return;

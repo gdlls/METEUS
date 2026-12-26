@@ -238,6 +238,7 @@ async fn pvp_ten_protocols_ui_and_underwater_matrix() {
     peer.command("pvp").await.unwrap();
     let _ = peer.expect::<Respawn>(T).await.unwrap();
     peer.collect(Duration::from_millis(200)).await.unwrap();
+    peer.command("동의").await.unwrap();
 
     for v in ProtocolVersion::ALL {
         let name = format!("PvpMat{}", v.number());
@@ -248,6 +249,9 @@ async fn pvp_ten_protocols_ui_and_underwater_matrix() {
 
         c.command("pvp").await.unwrap();
         let r_lobby = c.expect::<Respawn>(T).await.unwrap();
+        // The rules gate opens its menu on every first visit; the lobby works after `/동의`.
+        c.expect::<OpenScreen>(T).await.unwrap();
+        c.command("동의").await.unwrap();
         c.collect(Duration::from_millis(200)).await.unwrap();
 
         for cmd in ["menu", "requestsettings"] {

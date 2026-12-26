@@ -1,10 +1,11 @@
 //! Common lifecycle for the three open arenas (`pvp_uhc`, `pvp_pot`, `pvp_underwater`).
-use crate::uhc::{COMBAT_TAG_TICKS, CombatTagMap};
+use crate::uhc::CombatTagMap;
 use mc_text::Component;
 use mc_text::minimessage::parse as mini;
 use meteus_sim::hooks::{LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
 use meteus_sim::profile::SimProfile;
+use platform_db::economy::CounterOp;
 use std::collections::HashSet;
 use uuid::Uuid;
 
@@ -62,7 +63,17 @@ pub trait Arena: Send + 'static {
             }
         }
         self.record(victim, killer);
-        crate::network::context(inst).game.lock().record(victim, killer);
+        let ctx = crate::network::context(inst);
+        let streak = {
+            let mut game = ctx.game.lock();
+            game.record(victim, killer);
+            killer.and_then(|k| game.stats.get(&k)).map(|s| s.streak as i64)
+        };
+        if let (Some(k), Some(streak)) = (killer, streak) {
+            let mut hub = ctx.hub.lock();
+            hub.stat_counter(k, "pvp", "kills", CounterOp::Add, 1);
+            hub.stat_counter(k, "pvp", "best_streak", CounterOp::Max, streak);
+        }
         let name = inst.player_name(victim).unwrap_or("플레이어").to_owned();
         let line = if let Some(k) = killer {
             self.equip(inst, k);
@@ -110,8 +121,9 @@ pub fn install<T: Arena>(r: &mut Registry) {
             && attacker != ev.victim
         {
             let tick = inst.ticks();
+            let tag_ticks = crate::content::get().combat_tag_seconds * 20;
             if let Some(st) = inst.resource_mut::<T>() {
-                st.tags().tag(ev.victim, attacker, tick, COMBAT_TAG_TICKS);
+                st.tags().tag(ev.victim, attacker, tick, tag_ticks);
             }
             if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
                 hud.active.insert(ev.victim);

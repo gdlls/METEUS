@@ -156,16 +156,16 @@ pub(super) fn act(inst: &mut Instance, p: Uuid, page: Page, action: Action) {
                 }
                 inst.resource_scope(|inst, st: &mut PvpArenaState| st.select_kit(inst, p, &id));
             } else if inst.name() == "pvp_pot" && matches!(id.as_str(), "NPOT" | "DPOT") {
-                ctx.game.lock().selected.insert(p, id.clone());
+                ctx.game.lock().select(p, &id);
                 inst.resource_scope(|inst, st: &mut crate::pot::PotState| {
                     st.selected_kit.insert(p, id.clone());
                     st.give_pot_kit(inst, p);
                 });
             } else if id == "NPOT" {
-                ctx.game.lock().selected.insert(p, id);
+                ctx.game.lock().select(p, &id);
                 inst.transfer(p, "pvp_pot");
             } else {
-                ctx.game.lock().selected.insert(p, id);
+                ctx.game.lock().select(p, &id);
                 inst.transfer(p, "pvp_ffa");
             }
         }
@@ -229,14 +229,10 @@ pub(super) fn act(inst: &mut Instance, p: Uuid, page: Page, action: Action) {
         (Page::Editor(e), Action::Save) => {
             let map = e.layout();
             {
-                let mut g = ctx.game.lock();
-                if g.invalid_layouts.contains(&p) {
+                let vanilla = (e.kit == "VANILLA").then_some(e.changes);
+                if !ctx.game.lock().save_layout(p, &e.kit, map.clone(), vanilla) {
                     inst.send_message(p, &ctx.messages.get_in("pvp", "kit.corrupt", &[]));
                     return;
-                }
-                g.layouts.entry(p).or_default().insert(e.kit.clone(), map.clone());
-                if e.kit == "VANILLA" {
-                    g.vanilla.insert(p, e.changes);
                 }
             }
             inst.resource_scope(|inst, st: &mut PvpArenaState| {

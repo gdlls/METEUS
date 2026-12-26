@@ -407,6 +407,15 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
     let instances = cfg.instances.clone();
     let hang_after = cfg.hang_after;
     let db = connect_database(cfg).await;
+    // Ratings, statistics and layouts are only written when the stored ones could be read;
+    // otherwise fresh defaults would overwrite them.
+    let pvp_data = match &db {
+        Some(db) => platform_db::pvp::load(db.db())
+            .await
+            .inspect_err(|e| tracing::error!("PvP data could not be loaded ({e}); PvP runs in-memory"))
+            .ok(),
+        None => None,
+    };
     tokio::task::spawn_blocking(move || {
         let mut services = meteus_sim::Services::default();
         if let Some(db) = &db {
@@ -431,7 +440,12 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
             services.insert(shared);
             services.install(meteus_hub::runtime::install);
             if has_pvp_instances {
-                game_pvp::network::register(&mut services);
+                match (pvp_data, &db) {
+                    (Some(data), Some(db)) => {
+                        game_pvp::network::register_with(&mut services, data, db.writer().clone());
+                    }
+                    _ => game_pvp::network::register(&mut services),
+                }
             }
         }
         meteus_sim::Sim::start_with_services(&data_dir, &content, threads, instances, hang_after, services)

@@ -265,6 +265,7 @@ pub const UPDATE_SETTINGS_SQL: &str = "UPDATE players SET settings = $2 WHERE uu
 pub const UPDATE_NICK_SQL: &str = "UPDATE players SET nick = $2 WHERE uuid = $1";
 pub const RECORD_RULES_AGREED_SQL: &str =
     "UPDATE players SET rules_agreed_at = COALESCE(rules_agreed_at, now()) WHERE uuid = $1";
+pub const CLEAR_RULES_AGREED_SQL: &str = "UPDATE players SET rules_agreed_at = NULL WHERE uuid = $1";
 pub const UPSERT_RANK_SQL: &str = "\
 INSERT INTO player_rank (uuid, rank, source, granted_by, expires_at) \
 VALUES ($1, $2, $3, $4, CASE WHEN $5::bigint IS NULL THEN NULL ELSE to_timestamp($5::double precision / 1000.0) END) \
@@ -460,6 +461,11 @@ pub fn write_nick(writer: &Writer, uuid: Uuid, nick: Option<&str>) {
 /// Queues the rules-agreed timestamp update on the background writer.
 pub fn write_rules_agreed(writer: &Writer, uuid: Uuid) {
     writer.write(RECORD_RULES_AGREED_SQL, vec![Value::Uuid(uuid)]);
+}
+
+/// Queues the removal of the rules agreement (`/rules reset`).
+pub fn write_rules_cleared(writer: &Writer, uuid: Uuid) {
+    writer.write(CLEAR_RULES_AGREED_SQL, vec![Value::Uuid(uuid)]);
 }
 
 /// Queues a rank grant on the background writer.

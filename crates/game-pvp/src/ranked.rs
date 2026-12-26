@@ -995,6 +995,12 @@ impl AntiAbuseTracker {
         cfg.pair_multiplier(prior)
     }
 
+    /// Puts back a match of the current pair window after a restart.
+    pub fn restore_pair(&mut self, a: Uuid, b: Uuid, at_ms: i64) {
+        let key = if a <= b { (a, b) } else { (b, a) };
+        self.pair_history.entry(key).or_default().push_back(at_ms);
+    }
+
     /// `RankedService.recordMatch`'s abuse check: a match shorter than the per-round minimum, or
     /// a loss without a single hit landed inside the no-damage window. `loser_hits < 0` means the
     /// session is unavailable and never flags the second case.
@@ -1055,6 +1061,10 @@ impl RankedQueue {
         let len = self.entries.len();
         self.entries.retain(|e| e.player != player);
         self.entries.len() != len
+    }
+
+    pub fn retain(&mut self, keep: impl Fn(Uuid) -> bool) {
+        self.entries.retain(|e| keep(e.player));
     }
 
     pub fn contains(&self, p: Uuid) -> bool {

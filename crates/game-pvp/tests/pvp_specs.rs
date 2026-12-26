@@ -1566,6 +1566,26 @@ fn lobby_npc_leaderboard_and_locator_specs() {
     let mut inst = Instance::new(&local_ctx, "pvp_lobby", tpl, (HUB_SPAWN, HUB_YAW), &setup);
 
     let (p, mut rx_p) = attach_with_rx(&mut inst, "LobbyVisitor");
+    // The rules gate is on: before agreeing neither boards nor NPCs react.
+    let stats_npc = inst
+        .resource::<PvpLobbyState>()
+        .unwrap()
+        .npc_entity_id(PvpNpcKind::Stats)
+        .unwrap();
+    let mut early = meteus_sim::hooks::EntityInteract {
+        player: p,
+        entity_id: stats_npc,
+        attack: false,
+        hand: 0,
+        cancelled: false,
+    };
+    inst.fire(&mut early);
+    assert!(matches!(
+        inst.resource::<MenuState>().unwrap().page(p),
+        Some(Page::Rules)
+    ));
+    game_pvp::lobby::accept_rules(&mut inst, p);
+    inst.tick();
     let lobby = inst.resource::<PvpLobbyState>().unwrap();
     assert_eq!(lobby.npcs.all().len(), 6);
     let uw_eid = lobby.npc_entity_id(PvpNpcKind::Underwater).unwrap();

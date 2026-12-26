@@ -21,6 +21,7 @@ use tokio_postgres::{Client, NoTls};
 pub mod economy;
 pub mod profiles;
 pub mod progress;
+pub mod pvp;
 pub mod ranks;
 
 /// Connection settings. The password is never logged.
@@ -80,6 +81,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 2,
         name: "platform",
         sql: include_str!("../migrations/V002__platform.sql"),
+    },
+    Migration {
+        version: 10,
+        name: "pvp_state",
+        sql: include_str!("../migrations/V010__pvp_state.sql"),
     },
 ];
 
@@ -160,6 +166,7 @@ pub const RUNTIME_SQL: &[&str] = &[
     profiles::UPDATE_SETTINGS_SQL,
     profiles::UPDATE_NICK_SQL,
     profiles::RECORD_RULES_AGREED_SQL,
+    profiles::CLEAR_RULES_AGREED_SQL,
     profiles::UPSERT_RANK_SQL,
     profiles::REVOKE_RANK_SQL,
     profiles::INSERT_BLOCK_SQL,
@@ -181,6 +188,22 @@ pub const RUNTIME_SQL: &[&str] = &[
     progress::STAT_COUNTER_MIN_SQL,
     progress::STAT_COUNTER_SET_SQL,
     progress::BW_LEVEL_ADD_XP_SQL,
+    pvp::LOAD_GLICKO_SQL,
+    pvp::LOAD_PLAYERS_SQL,
+    pvp::LOAD_LAYOUTS_SQL,
+    pvp::LOAD_VANILLA_SQL,
+    pvp::PRUNE_KILLS_SQL,
+    pvp::LOAD_KILLS_SQL,
+    pvp::LOAD_HISTORY_SQL,
+    pvp::LOAD_STATE_SQL,
+    pvp::LOAD_NAMES_SQL,
+    pvp::UPSERT_GLICKO_SQL,
+    pvp::UPSERT_STATS_SQL,
+    pvp::UPSERT_SELECTED_KIT_SQL,
+    pvp::INSERT_KILL_SQL,
+    pvp::UPSERT_LAYOUT_SQL,
+    pvp::UPSERT_VANILLA_SQL,
+    pvp::UPSERT_STATE_SQL,
 ];
 
 /// Read/write PostgreSQL handle shared by the server runtime: login reads use [`Db`] while
@@ -708,7 +731,8 @@ mod tests {
             schema: format!("meteus_v7_test_{}", std::process::id()),
         };
         let mut db = Db::connect(&cfg).await.unwrap();
-        assert_eq!(migrate(&mut db, MIGRATIONS).await.unwrap(), vec![1, 2]);
+        let versions: Vec<i32> = MIGRATIONS.iter().map(|m| m.version).collect();
+        assert_eq!(migrate(&mut db, MIGRATIONS).await.unwrap(), versions);
         assert!(
             migrate(&mut db, MIGRATIONS).await.unwrap().is_empty(),
             "second run applies nothing"
@@ -748,6 +772,118 @@ mod tests {
             .batch_execute(&format!("DROP SCHEMA {} CASCADE", quote_ident(&cfg.schema)))
             .await
             .unwrap();
+    }
+
+    /// PvP rows survive a restart: everything written through the writer comes back from `load`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pvp_state_round_trips_through_postgres() {
+        let Ok(spec) = std::env::var("METEUS_TEST_DB") else {
+            return;
+        };
+        let parts: Vec<&str> = spec.split(':').collect();
+        let cfg = DbConfig {
+            host: parts[0].into(),
+            port: parts[1].parse().unwrap(),
+            user: parts[2].into(),
+            password: std::env::var("METEUS_TEST_DB_PASSWORD").unwrap_or_default(),
+            dbname: parts[3].into(),
+            schema: format!("meteus_v7_pvp_{}", std::process::id()),
+        };
+        let mut db = Db::connect(&cfg).await.unwrap();
+        migrate(&mut db, MIGRATIONS).await.unwrap();
+        let pvp_sql: Vec<&str> = RUNTIME_SQL
+            .iter()
+            .copied()
+            .filter(|s| s.contains("pvp_") || s.contains("custom_kit") || s.contains("rules_agreed_at"))
+            .collect();
+        assert!(pvp_sql.len() >= 16);
+        db.check(&pvp_sql).await.unwrap();
+        let (a, b) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
+        for (u, n) in [(a, "Alpha"), (b, "Beta")] {
+            db.client()
+                .execute("INSERT INTO players (uuid, name) VALUES ($1, $2)", &[&u, &n])
+                .await
+                .unwrap();
+        }
+        let spool = test_spool_path("pvp-postgres");
+        let writer = start_writer(cfg.clone(), spool.clone());
+        let row = pvp::GlickoRow {
+            uuid: a,
+            kit: "SWORD".into(),
+            rating: 1612.25,
+            rd: 88.5,
+            volatility: 0.0601,
+            wins: 9,
+            losses: 3,
+            streak: 2,
+            best_streak: 5,
+            last_played_ms: 1_700_000_000_123,
+            tier_state: 2,
+            peak_tier: 3,
+            peak_rating: 1650.0,
+        };
+        pvp::write_glicko(&writer, &row, 5);
+        pvp::write_stats(&writer, a, serde_json::json!({"kills": 4}));
+        pvp::write_selected_kit(&writer, a, "AXE");
+        pvp::write_layout(&writer, a, "SWORD", serde_json::json!({"0": 1}));
+        pvp::write_vanilla(&writer, a, serde_json::json!({"3": {"item": "minecraft:mace"}}));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        let kill = uuid::Uuid::from_u128(77);
+        pvp::write_kill(&writer, kill, now, a, b, 3);
+        // A replayed spool line must not count twice; a kill past the longest board is pruned.
+        pvp::write_kill(&writer, kill, now, a, b, 3);
+        pvp::write_kill(
+            &writer,
+            uuid::Uuid::from_u128(78),
+            now - 400 * 86_400_000,
+            a,
+            b,
+            9,
+        );
+        economy::write_match(
+            &writer,
+            &economy::MatchRecord {
+                match_id: uuid::Uuid::from_u128(5),
+                mode: "pvp:sword".into(),
+                map: None,
+                server: "pvp_ffa".into(),
+                started_at_ms: now - 1_000,
+                ended_at_ms: now,
+                data: serde_json::json!({"winner": a.to_string(), "loser": b.to_string()}),
+                participants: Vec::new(),
+            },
+        );
+        pvp::write_state(&writer, "calibration", serde_json::json!({"day": 7}));
+        let mut data = pvp::PvpData::default();
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            data = pvp::load(&db).await.unwrap();
+            if !data.state.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(data.glicko, vec![row]);
+        assert_eq!(
+            data.players,
+            vec![(a, serde_json::json!({"kills": 4}), Some("AXE".into()))]
+        );
+        assert_eq!(
+            data.layouts,
+            vec![(a, "SWORD".into(), serde_json::json!({"0": 1}))]
+        );
+        assert_eq!(data.vanilla.len(), 1);
+        assert_eq!(data.kills, vec![(a, now.div_euclid(3_600_000), 1, 3)]);
+        assert_eq!(data.history.len(), 1);
+        assert!((data.history[0].ended_at_ms - now).abs() <= 1);
+        assert_eq!(data.names.get(&a).map(String::as_str), Some("Alpha"));
+        db.client()
+            .batch_execute(&format!("DROP SCHEMA {} CASCADE", quote_ident(&cfg.schema)))
+            .await
+            .unwrap();
+        let _ = std::fs::remove_file(spool);
     }
 
     #[test]
