@@ -463,21 +463,38 @@ mod tests {
 
     #[test]
     fn sitting_ignores_positions_and_sneaking_gets_up_on_every_client() {
-        for v in [ProtocolVersion::V765, ProtocolVersion::V768, ProtocolVersion::V779] {
+        for v in [
+            ProtocolVersion::V765,
+            ProtocolVersion::V768,
+            ProtocolVersion::V779,
+        ] {
             let mut inst = instance();
             let (u, mut rx) = attach_as(&mut inst, "Sitter", [0.5, 70.0, 3.5], 2, v);
             let (_w, mut other) = attach_as(&mut inst, "Watcher", [2.5, 70.0, 3.5], 2, v);
             let id = inst.place_cushion([0.5, 70.0, 2.5], "red", true).unwrap();
-            assert!(inst.place_cushion([0.5, 70.0, 2.5], "blue", true).is_none(), "taken");
+            assert!(
+                inst.place_cushion([0.5, 70.0, 2.5], "blue", true).is_none(),
+                "taken"
+            );
             inst.tick();
             let seen = kinds(&mut rx, v);
             let shown = seen.iter().filter(|k| **k == K::PlayClientboundAddEntity).count();
-            assert_eq!(shown, if native(v) { 2 } else { 3 }, "{v:?}: player and cushion (two parts for old ones)");
+            assert_eq!(
+                shown,
+                if native(v) { 2 } else { 3 },
+                "{v:?}: player and cushion (two parts for old ones)"
+            );
             assert!(inst.click_cushion(0, id, false));
             assert_eq!(inst.seat_of(u), Some(id));
             inst.tick();
-            assert!(kinds(&mut rx, v).contains(&K::PlayClientboundSetPassengers), "{v:?}");
-            assert!(kinds(&mut other, v).contains(&K::PlayClientboundSetPassengers), "{v:?}");
+            assert!(
+                kinds(&mut rx, v).contains(&K::PlayClientboundSetPassengers),
+                "{v:?}"
+            );
+            assert!(
+                kinds(&mut other, v).contains(&K::PlayClientboundSetPassengers),
+                "{v:?}"
+            );
             // A client that says it moves away stays where it sits.
             let fly = MovePlayerPosRot(MovePlayer {
                 pos: Some([5.0, 80.0, 5.0]),
@@ -501,9 +518,15 @@ mod tests {
                 },
             );
             assert_eq!(inst.seat_of(u), None, "{v:?}: sneaking gets up");
-            assert!(inst.players[0].pending_teleport.is_some(), "back to ordinary movement by a teleport");
+            assert!(
+                inst.players[0].pending_teleport.is_some(),
+                "back to ordinary movement by a teleport"
+            );
             assert_eq!(inst.players[0].sneaking, v >= ProtocolVersion::V768);
-            assert!(kinds(&mut other, v).contains(&K::PlayClientboundSetPassengers), "{v:?}: told");
+            assert!(
+                kinds(&mut other, v).contains(&K::PlayClientboundSetPassengers),
+                "{v:?}: told"
+            );
         }
     }
 
@@ -520,7 +543,11 @@ mod tests {
         assert!(inst.use_cushion(0, 0, at, 1));
         assert_eq!(inst.players[0].inventory.items[0].count, 1);
         let c = inst.cushions().next().unwrap();
-        assert_eq!((c.pos, DYES[c.color]), ([0.5, 70.5, 1.5], "lime"), "on top of the slab");
+        assert_eq!(
+            (c.pos, DYES[c.color]),
+            ([0.5, 70.5, 1.5], "lime"),
+            "on top of the slab"
+        );
         let id = c.id;
         inst.sit_down(u, id);
         inst.set_block(at, BlockState::AIR);

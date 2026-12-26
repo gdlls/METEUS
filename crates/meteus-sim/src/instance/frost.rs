@@ -81,7 +81,12 @@ impl Instance {
             let s = crate::living::equipped(&p.inventory, *slot);
             slot.is_some_and(|n| (36..40).contains(&n))
                 && !s.is_empty()
-                && self.globals.items.info(s.item).name.starts_with("minecraft:leather_")
+                && self
+                    .globals
+                    .items
+                    .info(s.item)
+                    .name
+                    .starts_with("minecraft:leather_")
         })
     }
 
@@ -230,9 +235,7 @@ impl Instance {
         if !self.is_brittle(s) {
             return;
         }
-        if !self.frost.keep_cracking
-            && !(0..self.players.len()).any(|i| self.standing_on(i) == Some(pos))
-        {
+        if !self.frost.keep_cracking && !(0..self.players.len()).any(|i| self.standing_on(i) == Some(pos)) {
             return;
         }
         let center = [pos.x, pos.y, pos.z].map(|c| f64::from(c) + 0.5);
@@ -309,17 +312,30 @@ mod tests {
 
     #[test]
     fn freezing_slows_in_steps_thaws_and_hurts_only_when_fully_frozen() {
-        for v in [ProtocolVersion::V765, ProtocolVersion::V774, ProtocolVersion::V779] {
+        for v in [
+            ProtocolVersion::V765,
+            ProtocolVersion::V774,
+            ProtocolVersion::V779,
+        ] {
             let mut inst = instance();
             let (u, mut rx) = attach_as(&mut inst, "Cold", [0.5, 70.0, 0.5], 0, v);
             inst.players[0].may_fly = true;
-            let full = inst.players[0].living.attrs.value(inst.globals.attrs.movement_speed);
+            let full = inst.players[0]
+                .living
+                .attrs
+                .value(inst.globals.attrs.movement_speed);
             inst.add_effect(u, "minecraft:freezing", 0, 60);
             for _ in 0..58 {
                 inst.tick();
             }
-            let slowed = inst.players[0].living.attrs.value(inst.globals.attrs.movement_speed);
-            assert!((slowed / full - 0.8).abs() < 1e-3, "{v:?}: two of five steps: {slowed}");
+            let slowed = inst.players[0]
+                .living
+                .attrs
+                .value(inst.globals.attrs.movement_speed);
+            assert!(
+                (slowed / full - 0.8).abs() < 1e-3,
+                "{v:?}: two of five steps: {slowed}"
+            );
             assert_eq!(inst.players[0].living.health, 20.0, "{v:?}");
             assert!(
                 (inst.unfrosted_speed(0, slowed).unwrap() - full).abs() < 1e-9,
@@ -329,9 +345,16 @@ mod tests {
                 inst.tick();
             }
             assert_eq!(inst.frozen_ticks(u), 0, "{v:?}: thawed");
-            let after = inst.players[0].living.attrs.value(inst.globals.attrs.movement_speed);
+            let after = inst.players[0]
+                .living
+                .attrs
+                .value(inst.globals.attrs.movement_speed);
             assert_eq!(after, full, "{v:?}");
-            assert_eq!(frost_seen(&mut rx, v), [28, 56, 28, 0], "{v:?}: told in steps, back to none");
+            assert_eq!(
+                frost_seen(&mut rx, v),
+                [28, 56, 28, 0],
+                "{v:?}: told in steps, back to none"
+            );
         }
         let mut inst = instance();
         let (u, _rx) = attach_as(&mut inst, "Ice", [0.5, 70.0, 0.5], 0, ProtocolVersion::V779);

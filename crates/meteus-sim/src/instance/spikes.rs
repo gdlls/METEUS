@@ -72,7 +72,10 @@ impl Instance {
                 let thickness = self.spike_thickness(pos, &st.name, tip, !cx.sneaking);
                 st.set("thickness", thickness);
                 if st.has("attached") {
-                    st.set("attached", self.spike_at(off(pos, tip.opposite()), &st.name, tip).is_none());
+                    st.set(
+                        "attached",
+                        self.spike_at(off(pos, tip.opposite()), &st.name, tip).is_none(),
+                    );
                 }
                 return true;
             }
@@ -104,7 +107,10 @@ impl Instance {
     /// `spawnFallingStalactite`: the whole column below comes down.
     pub(super) fn drop_spike(&mut self, pos: BlockPos) {
         let st = self.st(self.block_at(pos));
-        if !self.is_spike(self.block_at(pos)) || tip_dir(&st) != Some(Dir::Down) || self.spike_survives(&st, pos) {
+        if !self.is_spike(self.block_at(pos))
+            || tip_dir(&st) != Some(Dir::Down)
+            || self.spike_survives(&st, pos)
+        {
             return;
         }
         let mut column = vec![];
@@ -251,7 +257,11 @@ mod tests {
             assert_eq!(st.get("thickness"), Some("tip"));
             put(&mut inst, name, BlockPos::new(0, 79, 0), Dir::Down, -90.0).unwrap();
             let upper = inst.st(inst.block_at(BlockPos::new(0, 79, 0)));
-            assert_eq!(upper.get("thickness"), Some("frustum"), "{name}: the column thickens");
+            assert_eq!(
+                upper.get("thickness"),
+                Some("frustum"),
+                "{name}: the column thickens"
+            );
             // Nothing holds one in the open air.
             assert!(put(&mut inst, name, BlockPos::new(5, 75, 5), Dir::North, 0.0).is_none());
             let (_u, _rx) = attach(&mut inst, "Below", [0.5, 70.0, 0.5], 0);
