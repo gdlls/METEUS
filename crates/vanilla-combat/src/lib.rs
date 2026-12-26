@@ -223,13 +223,17 @@ impl CombatData {
         let entity_tags = tags_of("minecraft:entity_type", &names("minecraft:entity_type"));
         let item_tags = tags_of("minecraft:item", &names("minecraft:item"));
         let mut enchantments = HashMap::new();
+        let predicates =
+            mc_data::datapack::Predicates::load(data_dir).map_err(|e| CombatError(e.to_string()))?;
         let dir = base.join("data/minecraft/enchantment");
         for e in std::fs::read_dir(&dir).map_err(|e| CombatError(format!("{}: {e}", dir.display())))? {
             let path = e.map_err(|e| CombatError(e.to_string()))?.path();
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            let def = EnchantDef::parse(&read(&path)?, &attrs)?;
+            let mut def = read(&path)?;
+            predicates.enchantment(&mut def);
+            let def = EnchantDef::parse(&def, &attrs)?;
             enchantments.insert(format!("minecraft:{stem}"), def);
         }
         Ok(Self {

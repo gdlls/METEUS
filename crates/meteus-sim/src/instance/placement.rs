@@ -1208,7 +1208,7 @@ impl Instance {
             let bname = self.maps.blocks.block_of(below).name.as_str();
             return self.in_tag(below, "minecraft:nylium")
                 || bname == "minecraft:soul_soil"
-                || self.in_tag(below, "minecraft:dirt")
+                || self.in_tag(below, "minecraft:substrate_overworld")
                 || bname == "minecraft:farmland";
         }
         if has("SeaPickleBlock") {
@@ -1217,8 +1217,8 @@ impl Instance {
         if has("SmallDripleafBlock") {
             let bname = self.maps.blocks.block_of(below).name.as_str();
             let wet = self.water_source_at(pos) || self.water_source_at(off(pos, Dir::Up));
-            return self.in_tag(below, "minecraft:small_dripleaf_placeable")
-                || (wet && (self.in_tag(below, "minecraft:dirt") || bname == "minecraft:farmland"));
+            return self.in_tag(below, "minecraft:supports_small_dripleaf")
+                || (wet && (self.in_tag(below, "minecraft:substrate_overworld") || bname == "minecraft:farmland"));
         }
         if has("CropBlock") || has("StemBlock") || has("AttachedStemBlock") {
             return self.maps.blocks.block_of(below).name == "minecraft:farmland";
@@ -1228,7 +1228,7 @@ impl Instance {
             if n.name == st.name {
                 return true;
             }
-            if !(self.in_tag(below, "minecraft:dirt") || self.in_tag(below, "minecraft:sand")) {
+            if !(self.in_tag(below, "minecraft:substrate_overworld") || self.in_tag(below, "minecraft:sand")) {
                 return false;
             }
             let bp = off(pos, Dir::Down);
@@ -1250,10 +1250,10 @@ impl Instance {
                 && !self.maps.blocks.info(self.block_at(off(pos, Dir::Up))).liquid;
         }
         if has("MushroomBlock") {
-            return self.in_tag(below, "minecraft:mushroom_grow_block") || self.sturdy(below, Dir::Up);
+            return self.in_tag(below, "minecraft:overrides_mushroom_light_requirement") || self.sturdy(below, Dir::Up);
         }
         if has("DryVegetationBlock") || st.name == "minecraft:dead_bush" {
-            return self.in_tag(below, "minecraft:dry_vegetation_may_place_on");
+            return self.in_tag(below, "minecraft:supports_dry_vegetation");
         }
         if has("BaseCoralPlantTypeBlock") || has("BaseCoralFanBlock") || has("BaseCoralPlantBlock") {
             return self.sturdy(below, Dir::Up);
@@ -1264,7 +1264,7 @@ impl Instance {
                 || self.maps.blocks.block_of(below).name == "minecraft:ice";
         }
         if has("VegetationBlock") || has("BushBlock") {
-            return self.in_tag(below, "minecraft:dirt")
+            return self.in_tag(below, "minecraft:substrate_overworld")
                 || self.maps.blocks.block_of(below).name == "minecraft:farmland";
         }
         if has("VineBlock") {

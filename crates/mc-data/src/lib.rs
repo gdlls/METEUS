@@ -5,6 +5,7 @@
 //! committed Rust code; the API here stays the same.
 
 pub mod blocks;
+pub mod datapack;
 pub mod items;
 pub mod via;
 
