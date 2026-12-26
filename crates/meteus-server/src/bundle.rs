@@ -318,10 +318,7 @@ mod tests {
         // Started from the executable's directory, a new version still refreshes `data/`.
         let next = encode_test_bundle(&[("data/vanilla-26.4.1/a.json", b"new")]);
         ensure_runtime_assets(&next, &root, Some(&root)).unwrap();
-        assert_eq!(
-            fs::read(root.join("data/vanilla-26.4.1/a.json")).unwrap(),
-            b"new"
-        );
+        assert_eq!(fs::read(root.join("data/vanilla-26.4.1/a.json")).unwrap(), b"new");
         let _ = fs::remove_dir_all(&root);
     }
 
