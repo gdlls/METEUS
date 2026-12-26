@@ -1164,8 +1164,16 @@ impl Instance {
     pub fn build_region(&mut self, build: impl FnOnce(&mut dyn FnMut(BlockPos, BlockState))) {
         let mut dirty = HashSet::new();
         build(&mut |p, s| {
+            let old = self.world.block(p.x, p.y, p.z);
             if self.world.set_block(p.x, p.y, p.z, s, &self.maps.blocks) {
                 dirty.insert(ChunkPos::new(p.x >> 4, p.z >> 4));
+                // No neighbour update removes them here: the next container placed on this
+                // spot would otherwise hold what the last arena left in it.
+                if self.maps.blocks.block_of(old).block_entity.is_some() {
+                    self.block_entities.remove(&p);
+                    self.sign_editors.remove(&p);
+                    self.world.remove_block_entity(p.x, p.y, p.z);
+                }
             }
         });
         for cp in dirty {
@@ -1180,6 +1188,10 @@ impl Instance {
     /// Restores every modified chunk in this instance back to its template `Arc<Chunk>` and
     /// queues chunk re-sends for viewing players. Returns the number of chunks reset.
     pub fn reset_sections_to_template(&mut self) -> usize {
+        // Container contents live beside the chunks: a looted chest whose chunk was never
+        // edited has to refill too, and nobody may keep a menu of the old contents.
+        self.close_block_menus();
+        self.block_entities.clear();
         self.world_ticks = ticks::WorldTicks::default();
         self.sign_editors.clear();
         let mut reset_cps: HashSet<ChunkPos> = HashSet::new();
@@ -1205,8 +1217,6 @@ impl Instance {
         if reset_cps.is_empty() {
             return 0;
         }
-        self.block_entities
-            .retain(|pos, _| !reset_cps.contains(&ChunkPos::new(pos.x >> 4, pos.z >> 4)));
         self.block_changes
             .retain(|pos| !reset_cps.contains(&ChunkPos::new(pos.x >> 4, pos.z >> 4)));
         for &cp in &reset_cps {
@@ -1821,15 +1831,15 @@ impl Instance {
 
     /// Removes a player and tells everyone else.
     fn remove(&mut self, uuid: Uuid, reason: LeaveReason) -> Option<Player> {
+        // Paper `PlayerList.remove` closes the menus before the quit event: what the cursor,
+        // the crafting grid or a workstation held is in the inventory the hooks see.
+        self.close_all_menus(uuid);
         self.index(uuid)?;
         self.fire(&mut hk::PlayerLeave { player: uuid, reason });
         self.clear_sign_editor(uuid);
         self.guard.player_left(uuid);
-        let i = self.index(uuid)?;
-        // An open container menu closes (viewer counts, items held on the cursor).
-        if let Some(id) = self.players[i].open_menu.as_ref().map(|m| m.id) {
-            self.close_menu(i, id);
-        }
+        // A hook may have opened another one.
+        self.close_all_menus(uuid);
         let i = self.index(uuid)?;
         let dig = self.players[i].dig;
         if dig.destroying
@@ -1913,6 +1923,23 @@ impl Instance {
         let Ok((kind, r)) = split(body, v, State::Play, Direction::Serverbound) else {
             return;
         };
+        // Paper `isImmobile`: the dead cannot touch blocks, items or menus until they respawn.
+        if self.players[i].living.dead
+            && matches!(
+                kind,
+                K::PlayServerboundPlayerAction
+                    | K::PlayServerboundUseItemOn
+                    | K::PlayServerboundUseItem
+                    | K::PlayServerboundSignUpdate
+                    | K::PlayServerboundContainerClick
+                    | K::PlayServerboundContainerButtonClick
+                    | K::PlayServerboundRenameItem
+                    | K::PlayServerboundSetCarriedItem
+                    | K::PlayServerboundSetCreativeModeSlot
+            )
+        {
+            return;
+        }
         match kind {
             K::PlayServerboundAcceptTeleportation => {
                 if let Ok(a) = decode::<AcceptTeleportation>(r, v) {
@@ -2315,7 +2342,9 @@ impl Instance {
                     // this packet before firing the interaction event and calling Item.use.
                     // Using the last movement rotation makes buckets/projectiles act on a
                     // stale ray when that movement was delayed or rejected.
-                    if u.yaw.is_finite() && u.pitch.is_finite() {
+                    // Clients before 1.21 (protocol 767) do not send it: their last movement
+                    // rotation stands.
+                    if v >= ProtocolVersion::V767 && u.yaw.is_finite() && u.pitch.is_finite() {
                         p.yaw = wrap_degrees(u.yaw);
                         p.pitch = wrap_degrees(u.pitch).clamp(-90.0, 90.0);
                     }
@@ -2330,6 +2359,7 @@ impl Instance {
                     self.fire(&mut ev);
                     if !ev.cancelled
                         && let Some(i) = self.index(uuid)
+                        && self.players[i].game_mode != 3
                         && !self.use_bucket(i, u.hand)
                         && let Some(i) = self.index(uuid)
                         && !self.use_boost_rocket(i, u.hand)
@@ -2337,6 +2367,9 @@ impl Instance {
                         && !self.use_fishing_rod(i, u.hand)
                         && let Some(i) = self.index(uuid)
                         && !self.throw_item(i, u.hand)
+                        && let Some(i) = self.index(uuid)
+                        && !self.equip_from_hand(i, u.hand)
+                        && let Some(i) = self.index(uuid)
                     {
                         self.start_using(i, u.hand);
                     }
@@ -2575,6 +2608,14 @@ impl Instance {
         }
     }
 
+    /// `WorldBorder.isWithinBounds(BlockPos)`.
+    fn in_world_border(&self, pos: BlockPos) -> bool {
+        self.world_border.is_none_or(|(x, z, size)| {
+            let r = size / 2.0;
+            (x - r..x + r).contains(&(pos.x as f64)) && (z - r..z + r).contains(&(pos.z as f64))
+        })
+    }
+
     /// `isWithinBlockInteractionRange(pos, 1.0)`: eye to block box within reach + 1.
     fn within_reach(&self, i: usize, pos: BlockPos) -> bool {
         let p = &self.players[i];
@@ -2720,6 +2761,10 @@ impl Instance {
                     self.send_block(i, pos);
                     return;
                 }
+                if !self.in_world_border(pos) {
+                    self.send_block(i, pos); // `Level.mayInteract`
+                    return;
+                }
                 if self.players[i].game_mode == 1 {
                     self.destroy_and_ack(i, pos);
                     return;
@@ -2774,7 +2819,10 @@ impl Instance {
                     if !self.maps.blocks.info(state).is_air {
                         let f = self.destroy_progress(i, state) * (elapsed + 1) as f32;
                         if f >= 0.7 {
+                            // Forget the position: a bare STOP for a block put back here
+                            // later must not count the time since this dig started.
                             self.players[i].dig.destroying = false;
+                            self.players[i].dig.pos = None;
                             self.destroy_block_progress(i, pos, -1);
                             self.destroy_and_ack(i, pos);
                             return;
@@ -2814,7 +2862,11 @@ impl Instance {
                 if self.maps.blocks.info(state).is_air {
                     self.players[i].dig.delayed = None;
                 } else if self.increment_progress(i, state, pos, start, tick) >= 1.0 {
-                    self.players[i].dig.delayed = None;
+                    let d = &mut self.players[i].dig;
+                    d.delayed = None;
+                    if !d.destroying && d.pos == Some(pos) {
+                        d.pos = None;
+                    }
                     self.destroy_block(i, pos);
                 }
             } else if d.destroying
@@ -2888,6 +2940,11 @@ impl Instance {
         }
         // `Block.playerDestroy`: loot with the tool as it was before it took damage, and
         // with the block entity as it was before the block went (shulker contents).
+        let creative_box = (self.players[i].game_mode == 1
+            && ev.drop_items
+            && self.is_class(state, "ShulkerBoxBlock")
+            && self.shulker_contents(pos).is_some())
+        .then(|| self.block_drops(pos, state, Some(&held), true, None));
         let drops = if self.players[i].game_mode != 1
             && ev.drop_items
             && self.maps.mining.has_correct_tool(&held, state, &self.maps.blocks)
@@ -2897,6 +2954,10 @@ impl Instance {
             None
         };
         self.set_block(pos, self.legacy_block(self.fluid_of(state)));
+        // `ShulkerBoxBlock.playerWillDestroy`: a filled box drops in creative as well.
+        for s in creative_box.into_iter().flatten() {
+            self.pop_resource(pos, s);
+        }
         if let Some(drops) = drops {
             for s in drops {
                 self.pop_resource(pos, s);
@@ -2968,7 +3029,8 @@ impl Instance {
             self.send_block(i, pos);
             return;
         }
-        if u.cursor.iter().any(|c| (*c as f64 - 0.5).abs() >= 1.000_000_1) {
+        // Written so that NaN fails too.
+        if !u.cursor.iter().all(|c| (*c as f64 - 0.5).abs() < 1.000_000_1) {
             return;
         }
         let face = u.face.clamp(0, 5) as usize;
@@ -2998,14 +3060,20 @@ impl Instance {
             self.send_block(i, rel);
             return;
         }
-        if self.use_sign(i, u.hand, pos) {
+        if !self.in_world_border(pos) {
+            // `Level.mayInteract`: nothing outside the border reacts.
+        } else if self.use_sign(i, u.hand, pos) {
             // A sign opened its text editor.
         } else if self.use_container(i, u.hand, pos) {
             // A container or crafting table opened its menu.
+        } else if self.players[i].game_mode == 3 {
+            // Spectators only open menus.
         } else if self.use_openable(i, u.hand, pos) {
             // A door, trapdoor or fence gate opened or closed.
         } else if self.use_explosive_block(i, u.hand, pos) {
             // The block used the click (TNT lit, anchor charged or exploded).
+        } else if self.restricted(i) {
+            // `ItemStack.useOn`: no item works on blocks without `mayBuild`.
         } else if self.use_fire_item(i, u.hand, pos, u.face) {
             // Flint and steel or a fire charge lit the face.
         } else if self.use_end_crystal(i, u.hand, pos) {
@@ -3089,22 +3157,25 @@ impl Instance {
         let Some(state) = self.resolve(&st) else {
             return;
         };
-        // `Level.isUnobstructed`: no player (except spectators) inside the new collision shape.
+        // `Level.isUnobstructed`: nothing that blocks building (living entities except
+        // spectators, TNT, crystals) inside the new collision shape. Paper lets the placer
+        // build through players hidden from them.
         let blocks = &self.maps.blocks;
         let shape = &blocks.shapes[blocks.info(state).collision as usize];
-        for o in &self.players {
-            if o.game_mode == 3 || shape.is_empty() {
-                continue;
-            }
-            let h = o.height();
-            let pb = [
-                o.pos[0] - 0.3,
-                o.pos[1],
-                o.pos[2] - 0.3,
-                o.pos[0] + 0.3,
-                o.pos[1] + h,
-                o.pos[2] + 0.3,
-            ];
+        let me = self.players[i].uuid();
+        let bodies = self
+            .players
+            .iter()
+            .filter(|o| o.game_mode != 3 && !o.hidden_from.contains(&me))
+            .map(|o| physics::entity_box(o.pos, 0.6, o.height()))
+            .chain(self.mobs.iter().filter(|m| !m.removed).map(|m| m.bounding_box()))
+            .chain(
+                self.explosives
+                    .iter()
+                    .filter(|e| !e.removed)
+                    .map(|e| e.bounding_box()),
+            );
+        for pb in bodies {
             let hit = shape.iter().any(|b| {
                 let bb = [
                     target.x as f64 + b[0],
@@ -3274,6 +3345,13 @@ impl Instance {
         {
             return;
         }
+        // `stillValid`, checked again at the click: the block may have gone, been reset or
+        // been left behind since the last tick.
+        if !self.menu_still_valid(i) {
+            self.players[i].send(&ContainerCloseOut(c.container_id));
+            self.close_menu(i, c.container_id);
+            return;
+        }
         let deny = ev.cancelled;
         let g = self.globals.clone();
         let p = &mut self.players[i];
@@ -3302,7 +3380,8 @@ impl Instance {
         menu.handle_click(&mut cx, c);
         menu.interactive = interactive;
         Self::send_syncs(&g, p, out);
-        self.drop_items(i, drops);
+        // The container is written back and the workstation charged before the drop hooks
+        // run: a hook that closes the menu would leave the taken items in the block too.
         if self.players[i]
             .open_menu
             .as_ref()
@@ -3310,6 +3389,19 @@ impl Instance {
         {
             self.container_menu_changed(i);
             self.station_after_click(i);
+        }
+        if let Some(i) = self.index(uuid) {
+            self.drop_items(i, drops);
+        }
+    }
+
+    /// Closes the open container and empties the inventory menu's cursor and crafting grid.
+    fn close_all_menus(&mut self, uuid: Uuid) {
+        let open = self.menu_id(uuid);
+        for id in open.into_iter().chain([0]) {
+            if let Some(i) = self.index(uuid) {
+                self.close_menu(i, id);
+            }
         }
     }
 
@@ -3354,7 +3446,11 @@ impl Instance {
         }
         let v = self.players[i].carry.version;
         let ip = &g.ids[&v].items;
-        let Decoded::Known(cs) = &c.item else { return };
+        let Decoded::Known(cs) = &c.item else {
+            // Components are not taken from clients: show what the slot really holds.
+            self.force_held_slot(i);
+            return;
+        };
         let Some(stack) = ip.decode_plain(cs) else {
             // `decode_plain` now rejects out-of-range counts as well, so the resync that used
             // to happen below has to move here. An unknown item id stays a no-op.
@@ -4131,6 +4227,7 @@ impl Runnable for Instance {
         self.tick_lightning();
         self.tick_furnaces();
         self.check_open_containers();
+        self.check_sign_editors();
         let uuids: Vec<Uuid> = self.players.iter().map(|p| p.uuid()).collect();
         for uuid in uuids {
             if let Some(i) = self.index(uuid) {

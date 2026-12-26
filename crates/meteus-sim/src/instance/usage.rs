@@ -142,6 +142,50 @@ impl Instance {
         true
     }
 
+    /// `Equippable.swapWithEquipmentSlot`: a right click puts armor on, or trades it with the
+    /// piece worn. Returns true if the held item is one that is worn this way.
+    pub(super) fn equip_from_hand(&mut self, i: usize, hand: i32) -> bool {
+        let g = self.globals.clone();
+        let p = &self.players[i];
+        let slot = hand_slot(p, hand);
+        let held = p.inventory.items[slot].clone();
+        if held.is_empty() || p.living.dead || p.game_mode == 3 {
+            return false;
+        }
+        let Some(sound) = g.uses.swappable.get(&held.item) else {
+            return false;
+        };
+        let Some(armor) = g.items.info(held.item).equip.and_then(|e| e.armor_index()) else {
+            return false;
+        };
+        let creative = p.game_mode == 1;
+        let worn = p.inventory.items[36 + armor].clone();
+        let bound = crate::mining::enchantment_level(&worn, "minecraft:binding_curse") > 0;
+        if (bound && !creative) || held.same_item_same_components(&worn) {
+            self.force_held_slot(i);
+            return true;
+        }
+        let pos = p.pos;
+        let inv = &mut self.players[i].inventory;
+        inv.items[36 + armor] = if creative {
+            held.copy_with_count(1)
+        } else {
+            inv.items[slot].split(1)
+        };
+        let mut left = ItemStack::EMPTY;
+        if held.count <= 1 {
+            if !worn.is_empty() {
+                inv.items[slot] = worn;
+            }
+        } else if !worn.is_empty() {
+            left = worn;
+            inv.add(&mut left, &g.items);
+        }
+        self.play_sound(pos, sound, 7, 1.0, 1.0);
+        self.drop_items(i, vec![left]);
+        true
+    }
+
     /// `releaseUsingItem`: a drawn bow shoots.
     pub(super) fn release_using(&mut self, i: usize) {
         if let Some(u) = self.players[i].using.clone()
@@ -713,5 +757,267 @@ impl Instance {
         if let Some(i) = self.index(u) {
             self.players[i].living.invulnerable_time = ticks;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::containers::test_support;
+    use super::*;
+    use mc_data::blocks::BlockState;
+    use mc_proto::packets::Packet;
+    use mc_proto::packets::inventory::*;
+    use mc_types::BlockPos;
+
+    fn item(inst: &Instance, name: &str, n: i32) -> ItemStack {
+        ItemStack::new(inst.globals.items.get(name).unwrap(), n)
+    }
+
+    fn state(inst: &Instance, name: &str, props: &[(&str, &str)]) -> BlockState {
+        let props: Vec<(String, String)> = props.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
+        inst.maps.blocks.state(name, &props).unwrap()
+    }
+
+    fn send(inst: &mut Instance, u: Uuid, p: &impl Packet) {
+        let body = mc_proto::packets::encode_to_vec(p, mc_proto::ProtocolVersion::V774).unwrap();
+        inst.handle_packet(u, &body);
+    }
+
+    fn use_on(pos: BlockPos, cursor: [f32; 3]) -> UseItemOn {
+        UseItemOn {
+            hand: 0,
+            pos,
+            face: 1,
+            cursor,
+            inside: false,
+            world_border_hit: false,
+            sequence: 1,
+        }
+    }
+
+    fn action(action: DigAction, pos: BlockPos) -> PlayerActionIn {
+        PlayerActionIn {
+            action,
+            pos,
+            face: 1,
+            sequence: 1,
+        }
+    }
+
+    const USE: UseItem = UseItem {
+        hand: 0,
+        sequence: 1,
+        yaw: 0.0,
+        pitch: 0.0,
+    };
+
+    #[test]
+    fn right_click_wears_and_swaps_armor() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        let iron = item(&inst, "iron_chestplate", 1);
+        let elytra = item(&inst, "elytra", 1);
+        inst.players[0].inventory.items[0] = iron.clone();
+        send(&mut inst, u, &USE);
+        let inv = &inst.players[0].inventory;
+        assert!(inv.items[0].is_empty());
+        assert_eq!(inv.items[38], iron);
+        inst.players[0].inventory.items[0] = elytra.clone();
+        send(&mut inst, u, &USE);
+        assert_eq!(inst.players[0].inventory.items[0], iron);
+        assert_eq!(inst.players[0].inventory.items[38], elytra);
+        // Curse of Binding holds; heads are not swappable.
+        let bound = iron
+            .clone()
+            .with(Comp::Enchantments(vec![("minecraft:binding_curse".into(), 1)]));
+        inst.players[0].inventory.items[38] = bound.clone();
+        send(&mut inst, u, &USE);
+        assert_eq!(inst.players[0].inventory.items[38], bound);
+        assert_eq!(inst.players[0].inventory.items[0], iron);
+        let head = item(&inst, "zombie_head", 1);
+        inst.players[0].inventory.items[0] = head.clone();
+        send(&mut inst, u, &USE);
+        assert_eq!(inst.players[0].inventory.items[0], head);
+        assert!(inst.players[0].inventory.items[39].is_empty());
+    }
+
+    #[test]
+    fn old_clients_keep_their_movement_rotation_when_using_an_item() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        for (v, want) in [
+            (mc_proto::ProtocolVersion::V765, (90.0, 30.0)),
+            (mc_proto::ProtocolVersion::V766, (90.0, 30.0)),
+            (mc_proto::ProtocolVersion::V767, (10.0, 20.0)),
+        ] {
+            inst.players[0].carry.version = v;
+            (inst.players[0].yaw, inst.players[0].pitch) = (90.0, 30.0);
+            let body = mc_proto::packets::encode_to_vec(
+                &UseItem {
+                    yaw: 10.0,
+                    pitch: 20.0,
+                    ..USE
+                },
+                v,
+            )
+            .unwrap();
+            inst.handle_packet(u, &body);
+            assert_eq!(inst.rotation(u), Some(want), "{v:?}");
+        }
+    }
+
+    #[test]
+    fn the_dead_cannot_open_chests_drop_items_or_wear_armor() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        let pos = BlockPos::new(2, 70, 0);
+        let chest = state(&inst, "minecraft:chest", &[]);
+        inst.set_block(pos, chest);
+        inst.players[0].inventory.items[0] = item(&inst, "iron_chestplate", 1);
+        inst.players[0].living.dead = true;
+        send(&mut inst, u, &use_on(pos, [0.5; 3]));
+        assert!(inst.players[0].open_menu.is_none());
+        send(&mut inst, u, &USE);
+        send(&mut inst, u, &action(DigAction::DropAll, pos));
+        assert_eq!(inst.players[0].inventory.items[0].count, 1);
+        assert!(inst.items.is_empty());
+        inst.players[0].living.dead = false;
+        send(&mut inst, u, &use_on(pos, [0.5; 3]));
+        assert!(inst.players[0].open_menu.is_some());
+    }
+
+    #[test]
+    fn spectators_and_adventure_players_do_not_use_items_on_the_world() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 3);
+        let pos = BlockPos::new(2, 70, 0);
+        let tnt = state(&inst, "minecraft:tnt", &[]);
+        let stone = state(&inst, "minecraft:stone", &[]);
+        inst.set_block(pos, tnt);
+        inst.players[0].inventory.items[0] = item(&inst, "flint_and_steel", 1);
+        send(&mut inst, u, &use_on(pos, [0.5, 1.0, 0.5]));
+        assert_eq!(inst.block_at(pos), tnt);
+        assert!(inst.explosives.is_empty());
+        inst.players[0].inventory.items[0] = item(&inst, "snowball", 4);
+        send(&mut inst, u, &USE);
+        assert!(inst.projectiles.is_empty());
+        inst.set_block(pos, stone);
+        inst.players[0].inventory.items[0] = item(&inst, "flint_and_steel", 1);
+        for (mode, lit) in [(3, false), (2, false), (0, true)] {
+            inst.players[0].game_mode = mode;
+            send(&mut inst, u, &use_on(pos, [0.5, 1.0, 0.5]));
+            assert_eq!(
+                inst.block_at(BlockPos::new(2, 71, 0)).0 != 0,
+                lit,
+                "game mode {mode}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bare_stop_does_not_break_a_block_put_back_where_one_was_dug() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        inst.players[0].on_ground = true;
+        let pos = BlockPos::new(2, 70, 0);
+        let dirt = state(&inst, "minecraft:dirt", &[]);
+        inst.set_block(pos, dirt);
+        send(&mut inst, u, &action(DigAction::StartDestroy, pos));
+        inst.ticks += 20;
+        send(&mut inst, u, &action(DigAction::StopDestroy, pos));
+        assert!(inst.block_at(pos).0 == 0);
+        inst.set_block(pos, dirt);
+        inst.ticks += 200;
+        send(&mut inst, u, &action(DigAction::StopDestroy, pos));
+        assert_eq!(inst.block_at(pos), dirt);
+    }
+
+    #[test]
+    fn placing_checks_cursor_border_and_bodies() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        let floor = BlockPos::new(3, 69, 0);
+        let above = BlockPos::new(3, 70, 0);
+        let stone = state(&inst, "minecraft:stone", &[]);
+        inst.set_block(floor, stone);
+        inst.players[0].inventory.items[0] = item(&inst, "stone", 64);
+        let place = |inst: &mut Instance, cursor: [f32; 3]| {
+            send(inst, u, &use_on(floor, cursor));
+            let placed = inst.block_at(above) == stone;
+            inst.set_block(above, BlockState::AIR);
+            placed
+        };
+        let top = [0.5, 1.0, 0.5];
+        assert!(place(&mut inst, top));
+        assert!(!place(&mut inst, [f32::NAN, 1.0, 0.5]));
+        inst.set_world_border(0.0, 0.0, 6.0);
+        assert!(!place(&mut inst, top));
+        send(&mut inst, u, &action(DigAction::StartDestroy, floor));
+        assert!(!inst.players[0].dig.destroying);
+        inst.set_world_border(0.0, 0.0, 8.0);
+        assert!(place(&mut inst, top));
+        // A visible player is in the way, a hidden one is not.
+        let (other, _rx2) = test_support::attach(&mut inst, "B", [3.5, 70.0, 0.5], 0);
+        assert!(!place(&mut inst, top));
+        inst.set_visible(u, other, false);
+        assert!(place(&mut inst, top));
+        inst.remove(other, crate::hooks::LeaveReason::Disconnect);
+        inst.spawn_static_mob([3.5, 70.0, 0.5], "minecraft:creeper", 0.6, 1.7, 20.0);
+        assert!(!place(&mut inst, top));
+        assert_eq!(inst.players[0].inventory.items[0].count, 61);
+    }
+
+    #[test]
+    fn filled_shulker_boxes_drop_in_creative_and_waterlogged_blocks_leave_water() {
+        let mut inst = test_support::instance();
+        let (_u, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 1);
+        let pos = BlockPos::new(2, 70, 0);
+        let shulker = state(&inst, "minecraft:shulker_box", &[("facing", "up")]);
+        inst.set_block(pos, shulker);
+        assert!(inst.destroy_block(0, pos));
+        assert!(inst.items.is_empty(), "an empty box is gone in creative");
+        inst.set_block(pos, shulker);
+        let gold = item(&inst, "gold_ingot", 7);
+        inst.set_container_items(pos, vec![gold.clone()]);
+        assert!(inst.destroy_block(0, pos));
+        assert_eq!(inst.items.len(), 1);
+        assert_eq!(
+            inst.items[0].stack.get(CompKind::Container),
+            Some(&Comp::Container(vec![(0, gold)]))
+        );
+
+        let wall = BlockPos::new(4, 70, 0);
+        let ladder_at = BlockPos::new(3, 70, 0);
+        let stone = state(&inst, "minecraft:stone", &[]);
+        let ladder = state(
+            &inst,
+            "minecraft:ladder",
+            &[("facing", "west"), ("waterlogged", "true")],
+        );
+        inst.set_block(wall, stone);
+        inst.set_block(ladder_at, ladder);
+        inst.set_block(wall, BlockState::AIR);
+        assert_eq!(
+            inst.block_at(ladder_at),
+            state(&inst, "minecraft:water", &[("level", "0")])
+        );
+    }
+
+    #[test]
+    fn a_sign_editor_who_walks_away_frees_the_sign() {
+        let mut inst = test_support::instance();
+        let (_a, _rx) = test_support::attach(&mut inst, "A", [0.5, 70.0, 0.5], 0);
+        let (b, _rx2) = test_support::attach(&mut inst, "B", [0.5, 70.0, 0.5], 0);
+        let pos = BlockPos::new(2, 70, 0);
+        let sign = state(&inst, "minecraft:oak_sign", &[]);
+        inst.set_block(pos, sign);
+        assert!(inst.use_sign(0, 0, pos));
+        inst.check_sign_editors();
+        inst.use_sign(1, 0, pos);
+        assert_ne!(inst.sign_editors[&pos].0, b);
+        inst.players[0].pos[0] += 40.0;
+        inst.check_sign_editors();
+        inst.use_sign(1, 0, pos);
+        assert_eq!(inst.sign_editors[&pos].0, b);
     }
 }

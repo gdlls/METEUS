@@ -280,7 +280,12 @@ impl Instance {
         let g = self.globals.clone();
         let p = &self.players[i];
         let Some(m) = p.open_menu.as_ref() else { return };
-        if m.id != container || m.kind != MenuKind::Enchantment || !(0..3).contains(&button) {
+        if m.id != container
+            || m.kind != MenuKind::Enchantment
+            || !(0..3).contains(&button)
+            || p.game_mode == 3
+            || !self.menu_still_valid(i)
+        {
             return;
         }
         let creative = p.game_mode == 1;
@@ -361,7 +366,7 @@ impl Instance {
         let Some(m) = self.players[i].open_menu.as_mut() else {
             return;
         };
-        if m.kind != MenuKind::Anvil {
+        if m.kind != MenuKind::Anvil || m.station.name.as_deref() == Some(clean.as_str()) {
             return;
         }
         m.station.name = Some(clean);
@@ -513,7 +518,7 @@ impl Instance {
             cost = DENIED;
         }
         if let Some(m) = self.players[i].open_menu.as_mut() {
-            m.boxed[2] = result;
+            m.boxed[2] = result.without_defaults(&g.items);
             m.data[0] = cost;
             m.station.repair_count = repair_count;
             m.station.only_renaming = only_renaming;
@@ -600,7 +605,7 @@ impl Instance {
             .filter_map(|(k, l)| e.def(&k).filter(|d| !d.curse).map(|d| d.min_cost(l)))
             .sum();
         if let Some(m) = self.players[i].open_menu.as_mut() {
-            m.boxed[2] = result;
+            m.boxed[2] = result.without_defaults(&g.items);
             m.station.grind_xp = xp;
             m.station.pickup_ok = true;
         }

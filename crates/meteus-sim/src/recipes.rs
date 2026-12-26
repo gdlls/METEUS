@@ -503,7 +503,9 @@ impl Recipes {
                 };
                 let left = (max - dmg(stacks[0])) + (max - dmg(stacks[1])) + max * 5 / 100;
                 let mut out = ItemStack::new(stacks[0].item, 1);
-                out.set(Comp::Damage((max - left).max(0)));
+                if max > left {
+                    out.set(Comp::Damage(max - left));
+                }
                 // Only curses carry over.
                 let curses: Vec<(String, i32)> = stacks
                     .iter()

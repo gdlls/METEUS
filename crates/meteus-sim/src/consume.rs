@@ -107,6 +107,8 @@ pub struct UseTable {
     pub piercing_weapons: HashMap<ItemId, PiercingWeapon>,
     pub kinetic_weapons: HashMap<ItemId, KineticWeapon>,
     pub min_attack_charge: HashMap<ItemId, f32>,
+    /// Items a right click puts on (`equippable` with `swappable`), with their equip sound.
+    pub swappable: HashMap<ItemId, String>,
 }
 
 impl UseTable {
@@ -175,6 +177,17 @@ impl UseTable {
                         saturation: f["saturation"].as_f64().unwrap_or(0.0) as f32,
                         can_always_eat: f["can_always_eat"].as_bool().unwrap_or(false),
                     },
+                );
+            }
+            if let Some(e) = c.get("minecraft:equippable")
+                && e["swappable"].as_bool().unwrap_or(true)
+            {
+                t.swappable.insert(
+                    id,
+                    e["equip_sound"]
+                        .as_str()
+                        .unwrap_or("minecraft:item.armor.equip_generic")
+                        .to_owned(),
                 );
             }
             if let Some(r) = c.get("minecraft:use_remainder")

@@ -183,7 +183,12 @@ impl Instance {
         }
         if name == "minecraft:crafting_table" {
             if !spectator {
-                self.open_menu(i, MenuKind::Crafting, MenuSource::None, "container.crafting");
+                self.open_menu(
+                    i,
+                    MenuKind::Crafting,
+                    MenuSource::Station(pos),
+                    "container.crafting",
+                );
             }
             return true;
         }
@@ -201,6 +206,10 @@ impl Instance {
             return true;
         }
         let Some(kind) = self.be_kind(s) else { return false };
+        // `RandomizableContainerBlockEntity.createMenu`: spectators cannot roll the loot.
+        if spectator && self.container_at(pos).is_some_and(|be| be.loot.is_some()) {
+            return true;
+        }
         match kind {
             BeKind::Chest => {
                 let halves = self.chest_halves(pos);
@@ -294,8 +303,11 @@ impl Instance {
                     items.extend(be.items.iter().cloned());
                 }
             }
-            for &pos in list.clone().iter() {
-                self.viewer_changed(pos, viewer, true);
+            // `ContainerOpenersCounter`: spectators look without moving the lid.
+            if self.players[i].game_mode != 3 {
+                for &pos in list {
+                    self.viewer_changed(pos, viewer, true);
+                }
             }
         } else if source == MenuSource::Ender {
             items = self.players[i].carry.ender.clone();
@@ -510,6 +522,8 @@ impl Instance {
         be.loot = None;
         items.resize(be.items.len(), ItemStack::EMPTY);
         be.items = items;
+        // A viewer's next click would write the old contents back.
+        self.refresh_viewers(&[pos], None);
         true
     }
 
@@ -1024,36 +1038,62 @@ impl Instance {
     /// `stillValid`: menus of blocks close when the player is too far or the block changed.
     pub(super) fn check_open_containers(&mut self) {
         for k in 0..self.players.len() {
-            let Some((src, expected)) = self.players[k]
-                .open_menu
-                .as_ref()
-                .map(|m| (m.source.clone(), m.expected_block.clone()))
-            else {
+            if !self.menu_still_valid(k) {
+                let id = self.players[k].open_menu.as_ref().map(|m| m.id).unwrap_or(0);
+                self.players[k].send(&ContainerCloseOut(id));
+                self.close_menu(k, id);
+            }
+        }
+    }
+
+    /// `AbstractContainerMenu.stillValid` of the open menu: its block is there, still has its
+    /// contents, and is near enough. Menus without a block are always valid.
+    pub(super) fn menu_still_valid(&self, k: usize) -> bool {
+        let Some(m) = self.players[k].open_menu.as_ref() else {
+            return true;
+        };
+        let pos = match &m.source {
+            MenuSource::Blocks(l) => {
+                if l.iter().any(|p| !self.block_entities.contains_key(p)) {
+                    return false;
+                }
+                l.first().copied()
+            }
+            MenuSource::Station(p) => Some(*p),
+            MenuSource::Ender => self.players[k].ender_at,
+            MenuSource::None => None,
+        };
+        let Some(pos) = pos else { return true };
+        let changed = m.expected_block.as_deref().is_some_and(|want| {
+            !self.menu_block_valid(pos, want)
+                || matches!(&m.source, MenuSource::Blocks(l)
+                    if l.iter().any(|p| !self.menu_block_valid(*p, want)))
+        });
+        !changed && self.near_block(k, pos)
+    }
+
+    /// `isWithinBlockInteractionRange(pos, 4.0)`.
+    pub(super) fn near_block(&self, k: usize, pos: BlockPos) -> bool {
+        let p = &self.players[k];
+        let range = p.living.attrs.value(self.globals.attrs.block_interaction_range) + 4.0;
+        let eye = [p.pos[0], p.pos[1] + 1.62, p.pos[2]];
+        let d2: f64 = (0..3)
+            .map(|a| {
+                let lo = [pos.x, pos.y, pos.z][a] as f64;
+                (eye[a] - eye[a].clamp(lo, lo + 1.0)).powi(2)
+            })
+            .sum();
+        d2 <= range * range
+    }
+
+    /// Closes every menu that shows a block's contents (the world is about to be reset).
+    pub(super) fn close_block_menus(&mut self) {
+        for k in 0..self.players.len() {
+            let Some(m) = self.players.get(k).and_then(|p| p.open_menu.as_ref()) else {
                 continue;
             };
-            let pos = match &src {
-                MenuSource::Blocks(l) => l.first().copied(),
-                MenuSource::Station(p) => Some(*p),
-                MenuSource::Ender => self.players[k].ender_at,
-                MenuSource::None => None,
-            };
-            let Some(pos) = pos else { continue };
-            let changed = expected.is_some_and(|want| {
-                !self.menu_block_valid(pos, &want)
-                    || matches!(&src, MenuSource::Blocks(l)
-                        if l.iter().any(|p| !self.menu_block_valid(*p, &want)))
-            });
-            let p = &self.players[k];
-            let range = p.living.attrs.value(self.globals.attrs.block_interaction_range) + 4.0;
-            let eye = [p.pos[0], p.pos[1] + 1.62, p.pos[2]];
-            let d2: f64 = (0..3)
-                .map(|a| {
-                    let lo = [pos.x, pos.y, pos.z][a] as f64;
-                    (eye[a] - eye[a].clamp(lo, lo + 1.0)).powi(2)
-                })
-                .sum();
-            if changed || d2 > range * range {
-                let id = self.players[k].open_menu.as_ref().map(|m| m.id).unwrap_or(0);
+            if m.source != MenuSource::None {
+                let id = m.id;
                 self.players[k].send(&ContainerCloseOut(id));
                 self.close_menu(k, id);
             }
@@ -1594,5 +1634,261 @@ mod tests {
                 seed: 42,
             })
         );
+    }
+
+    use mc_proto::packets::inventory::{ClickType, ClientStack, ContainerClick, Decoded};
+
+    fn put(inst: &mut Instance, pos: BlockPos, name: &str) {
+        let s = inst.maps.blocks.state(name, &[]).unwrap();
+        assert!(inst.set_block(pos, s), "{name}");
+    }
+
+    fn item(inst: &Instance, name: &str, n: i32) -> ItemStack {
+        ItemStack::new(inst.globals.items.get(name).unwrap(), n)
+    }
+
+    fn click(inst: &mut Instance, u: Uuid, slot: i16, button: i8, click: ClickType) {
+        let i = inst.index(u).unwrap();
+        let p = &inst.players[i];
+        let menu = p.open_menu.as_ref().unwrap_or(&p.inv_menu);
+        let c = ContainerClick {
+            container_id: menu.id,
+            state_id: menu.state_id(),
+            slot,
+            button,
+            click,
+            changed: Decoded::Known(vec![]),
+            carried: Decoded::Known(ClientStack::Empty),
+        };
+        inst.container_click(i, &c);
+    }
+
+    /// Items of one kind in inventories, menus and on the ground (containers not counted).
+    fn held(inst: &Instance, name: &str) -> i32 {
+        let id = inst.globals.items.get(name).unwrap();
+        let mut n = 0;
+        for p in &inst.players {
+            let mut all: Vec<ItemStack> = p.inventory.items.clone();
+            all.extend(p.inv_menu.peek_transient());
+            all.extend(p.open_menu.iter().flat_map(|m| m.peek_transient()));
+            n += all.iter().filter(|s| s.item == id).map(|s| s.count).sum::<i32>();
+        }
+        n + inst
+            .items
+            .iter()
+            .filter(|e| !e.removed && e.stack.item == id)
+            .map(|e| e.stack.count)
+            .sum::<i32>()
+    }
+
+    #[test]
+    fn a_drop_hook_that_closes_the_chest_does_not_duplicate_the_thrown_stack() {
+        let mut inst = test_support::instance();
+        let mut reg = crate::hooks::Registry::default();
+        reg.hooks.item_drop.on(|inst, ev| {
+            let i = inst.index(ev.player).unwrap();
+            if let Some(id) = inst.menu_id(ev.player) {
+                inst.close_menu(i, id);
+            }
+        });
+        inst.registry = std::sync::Arc::new(reg);
+        let pos = BlockPos::new(2, 70, 2);
+        put(&mut inst, pos, "minecraft:chest");
+        let diamonds = item(&inst, "diamond", 5);
+        inst.set_container_items(pos, vec![diamonds]);
+        let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 0);
+        assert!(inst.use_container(0, 0, pos));
+        click(&mut inst, u, 0, 1, ClickType::Throw);
+        assert!(inst.players[0].open_menu.is_none());
+        assert_eq!(held(&inst, "diamond"), 5);
+        assert!(inst.block_entities[&pos].items[0].is_empty());
+    }
+
+    #[test]
+    fn refilled_reset_and_rebuilt_containers_do_not_leak_old_contents() {
+        let mut inst = test_support::instance();
+        let pos = BlockPos::new(2, 70, 2);
+        put(&mut inst, pos, "minecraft:chest");
+        let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 0);
+        // Refill under a viewer: the next click must not write the old contents back.
+        assert!(inst.use_container(0, 0, pos));
+        let gold = item(&inst, "gold_ingot", 7);
+        inst.set_container_items(pos, vec![gold]);
+        click(&mut inst, u, 0, 0, ClickType::QuickMove);
+        assert_eq!(held(&inst, "gold_ingot"), 7);
+        assert!(inst.block_entities[&pos].items.iter().all(ItemStack::is_empty));
+
+        // Contents gone while the menu is still open (before the tick's check): no items.
+        let gold = item(&inst, "gold_ingot", 7);
+        inst.set_container_items(pos, vec![gold]);
+        inst.block_entities.clear();
+        click(&mut inst, u, 0, 0, ClickType::QuickMove);
+        assert_eq!(held(&inst, "gold_ingot"), 7);
+        assert!(inst.players[0].open_menu.is_none());
+
+        // An arena rebuilt over a used chest: a new chest there starts empty.
+        let gold = item(&inst, "gold_ingot", 7);
+        inst.set_container_items(pos, vec![gold]);
+        inst.build_region(|place| place(pos, BlockState::AIR));
+        put(&mut inst, pos, "minecraft:chest");
+        assert!(inst.use_container(0, 0, pos));
+        assert!(inst.players[0].open_menu.as_ref().unwrap().boxed[0].is_empty());
+
+        // A map reset closes the menu and forgets the contents even with no edited chunk.
+        inst.template = std::sync::Arc::new(mc_world::chunk::Template {
+            name: "used".into(),
+            dim: inst.template.dim,
+            chunks: std::sync::Arc::new(inst.world.chunks.clone()),
+            void_biome: 0,
+            unknown_blocks: 0,
+        });
+        let gold = item(&inst, "gold_ingot", 7);
+        inst.set_container_items(pos, vec![gold]);
+        inst.reset_sections_to_template();
+        assert!(inst.players[0].open_menu.is_none());
+        assert!(inst.block_entities.is_empty());
+    }
+
+    #[test]
+    fn crafting_table_menu_closes_with_its_block_and_returns_the_grid() {
+        let mut inst = test_support::instance();
+        let pos = BlockPos::new(2, 70, 2);
+        put(&mut inst, pos, "minecraft:crafting_table");
+        let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 0);
+        assert!(inst.use_container(0, 0, pos));
+        inst.players[0].inventory.items[0] = item(&inst, "diamond", 3);
+        click(&mut inst, u, 37, 0, ClickType::Pickup);
+        click(&mut inst, u, 1, 1, ClickType::Pickup);
+        assert!(inst.players[0].inventory.items[0].is_empty());
+        inst.check_open_containers();
+        assert!(inst.players[0].open_menu.is_some());
+        inst.set_block(pos, BlockState::AIR);
+        inst.check_open_containers();
+        assert!(inst.players[0].open_menu.is_none());
+        assert_eq!(inst.players[0].inventory.items[0].count, 3);
+    }
+
+    #[test]
+    fn leaving_with_items_on_the_cursor_and_grid_puts_them_back_before_the_leave_hook() {
+        #[derive(Default)]
+        struct Seen(i32);
+        let mut inst = test_support::instance();
+        inst.insert_resource(Seen::default());
+        let mut reg = crate::hooks::Registry::default();
+        reg.hooks.leave.on(|inst, ev| {
+            let n = inst
+                .inventory(ev.player)
+                .unwrap()
+                .items
+                .iter()
+                .map(|s| s.count)
+                .sum();
+            inst.resource_mut::<Seen>().unwrap().0 = n;
+        });
+        inst.registry = std::sync::Arc::new(reg);
+        let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 0);
+        inst.players[0].inventory.items[0] = item(&inst, "diamond", 3);
+        click(&mut inst, u, 36, 0, ClickType::Pickup);
+        click(&mut inst, u, 1, 1, ClickType::Pickup);
+        let p = inst.remove(u, crate::hooks::LeaveReason::Disconnect).unwrap();
+        assert_eq!(inst.resource::<Seen>().unwrap().0, 3);
+        assert_eq!(p.inventory.items[0].count, 3);
+    }
+
+    #[test]
+    fn spectators_open_chests_without_moving_the_lid_and_cannot_take() {
+        let mut inst = test_support::instance();
+        let pos = BlockPos::new(2, 70, 2);
+        put(&mut inst, pos, "minecraft:chest");
+        let diamonds = item(&inst, "diamond", 5);
+        inst.set_container_items(pos, vec![diamonds]);
+        let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 3);
+        assert!(inst.use_container(0, 0, pos));
+        assert!(inst.players[0].open_menu.is_some());
+        assert!(inst.block_entities[&pos].viewers.is_empty());
+        click(&mut inst, u, 0, 0, ClickType::QuickMove);
+        assert_eq!(held(&inst, "diamond"), 0);
+    }
+
+    /// Two players click at random in one shared container (and their inventories): nothing
+    /// appears, nothing is lost, and both see the same contents.
+    #[test]
+    fn two_viewers_clicking_at_random_conserve_items() {
+        let mut rng = mc_types::JavaRandom::new(11);
+        for (name, slots) in [
+            ("minecraft:chest", 63),
+            ("minecraft:barrel", 63),
+            ("minecraft:shulker_box", 63),
+            ("minecraft:furnace", 39),
+            ("minecraft:ender_chest", 63),
+            ("minecraft:anvil", 39),
+            ("minecraft:grindstone", 39),
+            ("minecraft:smithing_table", 40),
+        ] {
+            let mut inst = test_support::instance();
+            let pos = BlockPos::new(2, 70, 2);
+            put(&mut inst, pos, name);
+            let (a, mut ra) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], 0);
+            let (b, mut rb) = test_support::attach(&mut inst, "B", [2.5, 71.0, 2.5], 0);
+            for k in 0..2 {
+                for (at, (what, n)) in [
+                    ("cobblestone", 64),
+                    ("ender_pearl", 9),
+                    ("cobblestone", 20),
+                    ("apple", 3),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    inst.players[k].inventory.items[at] = item(&inst, what, n);
+                }
+            }
+            let total = |inst: &Instance, what: &str| {
+                let id = inst.globals.items.get(what).unwrap();
+                let stored: i32 = inst
+                    .block_entities
+                    .values()
+                    .flat_map(|b| &b.items)
+                    .chain(inst.players.iter().flat_map(|p| &p.carry.ender))
+                    .filter(|s| s.item == id)
+                    .map(|s| s.count)
+                    .sum();
+                stored + held(inst, what)
+            };
+            for step in 0..4000 {
+                let k = rng.next_int_bounded(2) as usize;
+                if inst.players[k].open_menu.is_none() {
+                    assert!(inst.use_container(k, 0, pos), "{name}");
+                } else if rng.next_int_bounded(60) == 0 {
+                    let id = inst.players[k].open_menu.as_ref().unwrap().id;
+                    inst.close_menu(k, id);
+                }
+                let (button, kind) = match rng.next_int_bounded(9) {
+                    0..=2 => (rng.next_int_bounded(2), ClickType::Pickup),
+                    3 | 4 => (0, ClickType::QuickMove),
+                    5 => (rng.next_int_bounded(9), ClickType::Swap),
+                    6 => (40, ClickType::Swap),
+                    7 => (rng.next_int_bounded(6), ClickType::QuickCraft),
+                    _ => (0, ClickType::PickupAll),
+                };
+                let slot = rng.next_int_bounded(slots) as i16;
+                click(&mut inst, [a, b][k], slot, button as i8, kind);
+                for what in [("cobblestone", 168), ("ender_pearl", 18), ("apple", 6)] {
+                    assert_eq!(total(&inst, what.0), what.1, "{name} step {step} {kind:?} {slot}");
+                }
+                let shown: Vec<_> = inst
+                    .players
+                    .iter()
+                    .filter_map(|p| p.open_menu.as_ref())
+                    .filter(|m| matches!(m.source, MenuSource::Blocks(_)))
+                    .map(|m| &m.boxed)
+                    .collect();
+                if let [x, y] = shown[..] {
+                    assert_eq!(x, y);
+                }
+                while ra.try_recv().is_ok() {}
+                while rb.try_recv().is_ok() {}
+            }
+        }
     }
 }

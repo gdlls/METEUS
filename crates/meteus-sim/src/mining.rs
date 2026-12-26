@@ -147,26 +147,26 @@ impl MiningData {
         }
     }
 
-    /// `ItemStack.getDestroySpeed` (`Tool.getMiningSpeed`): the first matching rule
-    /// decides, and a rule without a speed falls back to the tool's default.
+    /// `ItemStack.getDestroySpeed` (`Tool.getMiningSpeed`): the first matching rule that
+    /// has a speed decides; rules without one (`incorrect_for_*_tool`) are passed over.
     pub fn tool_speed(&self, held: &ItemStack, state: BlockState, t: &BlockTable) -> f32 {
         let Some(tool) = self.tool(held) else { return 1.0 };
         let b = t.info(state).block;
         tool.rules
             .iter()
-            .find(|r| r.blocks.contains(b))
+            .find(|r| r.speed.is_some() && r.blocks.contains(b))
             .and_then(|r| r.speed)
             .unwrap_or(tool.default_speed)
     }
 
     /// `ItemStack.isCorrectToolForDrops` (`Tool.isCorrectForDrops`): the first matching
-    /// rule decides (`correct_for_drops` defaults to false).
+    /// rule that states `correct_for_drops` decides.
     pub fn correct_for_drops(&self, held: &ItemStack, state: BlockState, t: &BlockTable) -> bool {
         let Some(tool) = self.tool(held) else { return false };
         let b = t.info(state).block;
         tool.rules
             .iter()
-            .find(|r| r.blocks.contains(b))
+            .find(|r| r.correct_for_drops.is_some() && r.blocks.contains(b))
             .and_then(|r| r.correct_for_drops)
             .unwrap_or(false)
     }
@@ -189,7 +189,12 @@ impl MiningData {
             speed *= 1.0 + (amp + 1).max(0) as f32 * 0.2;
         }
         if let Some(amp) = m.fatigue_amp {
-            speed *= 0.3_f32.powi((amp + 1).clamp(1, 4));
+            speed *= match amp {
+                i32::MIN..=0 => 0.3,
+                1 => 0.09,
+                2 => 0.0027,
+                _ => 8.1E-4,
+            };
         }
         if m.eye_in_water {
             // submerged_mining_speed: base 0.2, Aqua Affinity adds 4 per level (multiplied total).
@@ -258,11 +263,23 @@ mod tests {
         assert_eq!(m.tool_speed(&shears, wool, &blocks), 5.0);
         let sword = ItemStack::new(items.get("diamond_sword").unwrap(), 1);
         assert!(!m.tool(&sword).unwrap().can_destroy_blocks_in_creative);
-        // The first matching rule wins: iron on obsidian matches `incorrect_for_iron_tool`
-        // (no speed, not correct) instead of falling through to `mineable/pickaxe`.
+        // Iron on obsidian: `incorrect_for_iron_tool` denies the drops but has no speed, so
+        // the speed comes from `mineable/pickaxe` (41.65 s in vanilla, not the hand's 250 s).
         let obsidian = blocks.state("minecraft:obsidian", &[]).unwrap();
         let iron_pick = ItemStack::new(items.get("iron_pickaxe").unwrap(), 1);
-        assert_eq!(m.tool_speed(&iron_pick, obsidian, &blocks), 1.0);
+        assert_eq!(m.tool_speed(&iron_pick, obsidian, &blocks), 6.0);
+        assert_eq!(
+            (1.0 / m.destroy_progress(miner(&iron_pick), obsidian, &blocks)).ceil(),
+            834.0
+        );
+        // Mining Fatigue: 0.3, 0.09, 0.0027, then 0.00081.
+        for (amp, factor) in [(0, 0.3f32), (1, 0.09), (2, 0.0027), (3, 8.1E-4), (9, 8.1E-4)] {
+            let tired = Miner {
+                fatigue_amp: Some(amp),
+                ..miner(&pick)
+            };
+            assert!((m.destroy_speed(tired, stone, &blocks) - 8.0 * factor).abs() < 1e-6);
+        }
         assert!(!m.correct_for_drops(&iron_pick, obsidian, &blocks));
         assert_eq!(m.tool_speed(&iron_pick, stone, &blocks), 6.0);
         assert!(m.correct_for_drops(&iron_pick, stone, &blocks));
