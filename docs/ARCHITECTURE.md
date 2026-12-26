@@ -45,7 +45,7 @@ METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaB
 
 ## 4. 게임 및 플랫폼 모듈 요약 (`crates/game-*`, `crates/platform-*`)
 
-- **플랫폼**: 5종 등급(`DEFAULT`·`YOUTUBER`·`MODERATOR`·`ADMIN`·`OWNER`, 레거시 유료 등급 기본 권한 호환·친구/파티 무제한)·만료 실시간 정리, 치장 14종 256종(28칸 페이지네이션), 리더보드, 코스/무한 파쿠르, 퀘스트, TOML 다국어 번역, 단일 `/discord`(`discord.gg/HgA3KrC4Z`), DEV 전용 `/server`.
+- **플랫폼**: 5종 등급(`DEFAULT`·`YOUTUBER`·`MODERATOR`·`ADMIN`·`OWNER`, 레거시 유료 등급 기본 권한 호환·친구/파티 무제한)·만료 실시간 정리, 치장 14종 256종(28칸 페이지네이션), 리더보드, 코스/무한 파쿠르, 퀘스트, TOML 다국어 번역, 단일 `/discord`(`discord.gg/HgA3KrC4Z`), 운영진 전용 `/server`.
 - **`game-lobby`**: `lobby2` 허브, 마네킹 NPC, 홀로그램, 핫바 선택기, 런치패드·더블점프.
 - **`game-pvp`**: 로비(`pvp_lobby`, 6종 NPC·리더보드·런치패드·규칙 게이트)·`pvp_uhc`(500×500 보더·10분 섹션 템플릿 리셋·위치 표시줄·결정 9 차단 및 TNT+`redstone_block` 점화 유지)·`pvp_pot`(위치 표시줄)·`pvp_underwater`(공용 수중전 50³ 물/배리어·빈 병 회수·삼지창 픽업·토템 효과 복구)·`pvp_ffa`(15초/동일킷 연습장)·격리 칸 대결·`SWORD`/`AXE`/`UHC`/`POT` Glicko-2 랭크전·파티 배틀(RANDOM/VERSUS/LEAGUE)·모루/45칸 머리 요청 입력·확인·소셜/듀얼/팀전/킷 편집 메뉴·15줄 PvP HUD·관전·15종 킷 + VANILLA 커스텀 에디터·`MACE` 격리 칸 셜커 복원·`CREEPER` TNT/크리퍼 즉시 점화.
 - **`game-bedwars`**: 32개 아레나 5그룹, 하이픽셀 생성기·포지 I~IV·6~50분 타임라인·서든데스 드래곤, 화염구/드래곤 설치 블록 파괴(27광선 폭발 보호), 팝업 타워/다리 알/침대 벌레/드림 디펜더, GenSplit/스펀지/AntiDrop/팀 선택/나침반, 300초 리조인, `bedwars:1v1`·`bedwars:solo` 레이팅 분리.

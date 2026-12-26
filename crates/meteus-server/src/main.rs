@@ -168,7 +168,7 @@ fn main() -> std::io::Result<()> {
         None => cfg = cfg.without_guard(),
     }
     cfg.db = meteus_server::db_config_from_env();
-    cfg.skins = Some(meteus_server::skins::SkinConfig::default());
+    cfg.skins = meteus_server::skins::SkinConfig::from_env();
 
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let result = rt.block_on(async { operate(start_embedded(cfg).await?, ops).await });

@@ -34,6 +34,26 @@ impl Default for SkinConfig {
     }
 }
 
+impl SkinConfig {
+    /// `METEUS_SKINS`: `off` looks nothing up, a base address stands in for all of Mojang's
+    /// services, and without it those are asked.
+    pub fn from_env() -> Option<Self> {
+        let base = std::env::var("METEUS_SKINS").unwrap_or_default();
+        let base = base.trim().trim_end_matches('/');
+        if base.eq_ignore_ascii_case("off") {
+            return None;
+        }
+        let mut cfg = Self::default();
+        if !base.is_empty() {
+            cfg.api = SkinApi {
+                lookup: vec![format!("{base}/users/profiles/minecraft/")],
+                profile: format!("{base}/session/minecraft/profile/"),
+            };
+        }
+        Some(cfg)
+    }
+}
+
 const MAX_RETRY: Duration = Duration::from_secs(3600);
 /// Names in the file at most; those of the NPCs stay, of the others the newest.
 const MAX_STORED: usize = 1000;

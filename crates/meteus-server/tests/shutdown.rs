@@ -213,6 +213,7 @@ mod process {
     /// Starts the executable on a port of its own choice, which its log tells.
     fn spawn(stdin: Stdio) -> Server {
         let mut child = Command::new(env!("CARGO_BIN_EXE_meteus"))
+            .env("METEUS_SKINS", "off")
             .args(["--offline", "--drain-grace", "5", "--metrics-interval", "1"])
             .args(["--bind", "127.0.0.1:0", "--data"])
             .arg(data_dir())
