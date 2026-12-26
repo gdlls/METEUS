@@ -36,7 +36,7 @@ use platform_ui::cosmetics::CosmeticCatalog;
 use platform_ui::lang::Messages;
 use queue::MatchQueueService;
 use routing::{InstanceRole, Router};
-use snapshot::{HubSnapshot, OnlinePlayer, OnlineSnapshot};
+use snapshot::{HubSnapshot, OnlinePlayer};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -325,11 +325,11 @@ impl HubService {
             .get(&player)
             .is_some_and(|p| p.rank != rank)
         {
-            let mut next = (*self.snapshot.read()).clone();
-            if let Some(p) = next.players.get_mut(&player) {
-                p.rank = rank;
-            }
-            self.snapshot.publish(next);
+            self.snapshot.update(|s| {
+                if let Some(p) = s.players.get_mut(&player) {
+                    p.rank = rank;
+                }
+            });
         }
     }
 
@@ -635,23 +635,14 @@ impl HubService {
         self.last_known_rank.insert(uuid, rank);
         self.profiles.insert(uuid, profile);
 
-        let mut next = (*self.snapshot.read()).clone();
-        if let Some(previous) = next.players.get(&uuid) {
-            next.by_name_lower.remove(&previous.name.to_ascii_lowercase());
-        }
-        next.players.insert(
+        let player = OnlinePlayer {
             uuid,
-            OnlinePlayer {
-                uuid,
-                name: name.clone(),
-                instance: instance.into(),
-                role: role.as_str().to_owned(),
-                rank,
-            },
-        );
-        next.by_name_lower.insert(name.to_ascii_lowercase(), uuid);
-        recompute_instance_counts(&mut next);
-        self.snapshot.publish(next);
+            name,
+            instance: instance.into(),
+            role: role.as_str().to_owned(),
+            rank,
+        };
+        self.snapshot.update(|s| s.insert(player));
     }
 
     pub fn remove_online_player_from(&mut self, uuid: Uuid, instance: &str) {
@@ -689,12 +680,7 @@ impl HubService {
         self.leave_party(uuid);
         self.parties.remove_player(uuid, &|_| Rank::Default);
 
-        let mut next = (*self.snapshot.read()).clone();
-        if let Some(removed) = next.players.remove(&uuid) {
-            next.by_name_lower.remove(&removed.name.to_ascii_lowercase());
-            recompute_instance_counts(&mut next);
-            self.snapshot.publish(next);
-        }
+        self.snapshot.update(|s| s.remove(uuid));
         if was_online {
             self.mark_offline(uuid);
         }
@@ -815,13 +801,13 @@ impl HubService {
             });
         }
         if !updates.is_empty() {
-            let mut next = (*self.snapshot.read()).clone();
-            for u in &updates {
-                if let Some(p) = next.players.get_mut(&u.player) {
-                    p.rank = u.new_rank;
+            self.snapshot.update(|s| {
+                for u in &updates {
+                    if let Some(p) = s.players.get_mut(&u.player) {
+                        p.rank = u.new_rank;
+                    }
                 }
-            }
-            self.snapshot.publish(next);
+            });
         }
         updates
     }
@@ -900,13 +886,6 @@ impl HubService {
             }
             _ => GlobalCommandOutput::NotGlobal,
         }
-    }
-}
-
-fn recompute_instance_counts(snap: &mut OnlineSnapshot) {
-    snap.instance_counts.clear();
-    for p in snap.players.values() {
-        *snap.instance_counts.entry(p.instance.clone()).or_insert(0) += 1;
     }
 }
 

@@ -43,6 +43,28 @@ impl OnlineSnapshot {
             .and_then(|u| self.players.get(u))
     }
 
+    /// Adds a player, or replaces what is known of them.
+    pub fn insert(&mut self, player: OnlinePlayer) {
+        self.remove(player.uuid);
+        self.by_name_lower
+            .insert(player.name.to_ascii_lowercase(), player.uuid);
+        *self.instance_counts.entry(player.instance.clone()).or_default() += 1;
+        self.players.insert(player.uuid, player);
+    }
+
+    pub fn remove(&mut self, uuid: Uuid) {
+        let Some(old) = self.players.remove(&uuid) else {
+            return;
+        };
+        self.by_name_lower.remove(&old.name.to_ascii_lowercase());
+        if let Some(count) = self.instance_counts.get_mut(&old.instance) {
+            *count -= 1;
+            if *count == 0 {
+                self.instance_counts.remove(&old.instance);
+            }
+        }
+    }
+
     pub fn count_role(&self, role: &str) -> usize {
         self.players.values().filter(|p| p.role == role).count()
     }
@@ -63,7 +85,9 @@ impl HubSnapshot {
         self.inner.read().clone()
     }
 
-    pub fn publish(&self, snap: OnlineSnapshot) {
-        *self.inner.write() = Arc::new(snap);
+    /// Changes the snapshot. It is copied only while a reader still holds the current one, so
+    /// that thousands of joins do not each copy everybody who is online.
+    pub fn update<R>(&self, change: impl FnOnce(&mut OnlineSnapshot) -> R) -> R {
+        change(Arc::make_mut(&mut self.inner.write()))
     }
 }

@@ -341,7 +341,7 @@ pub struct HudState {
     boards: HashMap<Uuid, BoardView>,
     suppressed_actionbar_until: HashMap<Uuid, u64>,
     last_tab_online: HashMap<Uuid, usize>,
-    known_teams: HashMap<Uuid, HashMap<Uuid, KnownTeam>>,
+    known_teams: HashMap<Uuid, HashMap<Uuid, Arc<KnownTeam>>>,
     /// The current tag of each player.
     tags: HashMap<Uuid, Arc<NameTag>>,
 }
@@ -397,7 +397,7 @@ fn selected_kit_suffix(inst: &Instance, player: Uuid) -> Option<Component> {
 /// The rank tag of a player as the viewers get it.
 struct NameTag {
     name: String,
-    known: KnownTeam,
+    known: Arc<KnownTeam>,
 }
 
 /// Recomputes the player's tab name and tag, and sends the tag to everyone who has another one.
@@ -417,15 +417,19 @@ fn sync_nametag_and_list(inst: &mut Instance, target: Uuid) {
 
     let tag = Arc::new(NameTag {
         name: target_name,
-        known: KnownTeam {
+        known: Arc::new(KnownTeam {
             team_id: rank_team_id(rank, target),
             prefix: rank_tag(&messages, rank),
             suffix,
             color: named_color_for_rank(rank) as i32,
-        },
+        }),
     });
     if let Some(s) = inst.resource_mut::<HudState>() {
-        s.tags.insert(target, tag.clone());
+        // Whoever came since the last change got the tag when they joined.
+        let shown = s.tags.insert(target, tag.clone());
+        if shown.is_some_and(|old| old.name == tag.name && old.known == tag.known) {
+            return;
+        }
     }
     for viewer in inst.players() {
         show_nametag(inst, viewer, target, &tag);
@@ -442,7 +446,9 @@ fn show_nametag(inst: &mut Instance, viewer: Uuid, target: Uuid, tag: &NameTag) 
     }
     let previous = known.insert(target, tag.known.clone());
     let team_id = &tag.known.team_id;
-    let stale_team = previous.map(|old| old.team_id).filter(|old| old != team_id);
+    let stale_team = previous
+        .map(|old| old.team_id.clone())
+        .filter(|old| old != team_id);
     if let Some(mut hud) = inst.hud(viewer) {
         if let Some(old) = stale_team {
             hud.team_leave(&old, vec![tag.name.clone()]);
@@ -681,6 +687,9 @@ fn render_player(inst: &mut Instance, player: Uuid) {
     sync_tab_header_footer(inst, player);
 }
 
+/// With more players than this in PvP nobody is told who comes and goes.
+const ANNOUNCED_CROWD: usize = 100;
+
 /// `+ RANK name` to everyone in PvP when someone comes to it and `- RANK name` when they are gone
 /// (`ConnectionListener`); not on the way from one arena to another, and not between players who
 /// blocked each other.
@@ -712,6 +721,11 @@ fn announce_presence(inst: &Instance) {
         stays
     });
     drop(game);
+    // In a crowd the lines would push everything else out of the chat, and cost a message for
+    // every pair of players.
+    if here.len() > ANNOUNCED_CROWD {
+        return;
+    }
     for (who, key, name) in news {
         let line = ctx.messages.get(key, &[("who", Placeholder::Component(name))]);
         for &viewer in &here {
@@ -777,16 +791,19 @@ pub(crate) fn install(r: &mut Registry) {
         {
             announce_presence(inst);
         }
-        if !inst.ticks().is_multiple_of(10) || inst.resource::<crate::network::Context>().is_none() {
+        if inst.resource::<crate::network::Context>().is_none() {
             return;
         }
-        let players = inst.players();
-        let sync_tags = inst.ticks().is_multiple_of(40);
-        for p in players {
-            if sync_tags {
+        // A tenth of the players each tick: hundreds at once made every tenth tick a long one.
+        let now = inst.ticks();
+        for (i, p) in inst.players().into_iter().enumerate() {
+            let turn = now + i as u64;
+            if turn.is_multiple_of(40) {
                 sync_nametag_and_list(inst, p);
             }
-            render_player(inst, p);
+            if turn.is_multiple_of(10) {
+                render_player(inst, p);
+            }
         }
     });
 }
@@ -1082,14 +1099,16 @@ mod tests {
         );
 
         // A changed payload (e.g. kit suffix in `pvp_ffa`) is sent once.
-        inst.resource_mut::<HudState>()
+        let known = inst
+            .resource_mut::<HudState>()
             .unwrap()
             .known_teams
             .get_mut(&viewer)
             .unwrap()
             .get_mut(&target)
-            .unwrap()
-            .suffix = Component::text(" | SWORD");
+            .unwrap();
+        Arc::make_mut(known).suffix = Component::text(" | SWORD");
+        inst.resource_mut::<HudState>().unwrap().tags.remove(&target);
         sync_nametag_and_list(&mut inst, target);
         let pkts = drain_packets(&mut rx);
         let teams: Vec<SetPlayerTeam> = decode_packets(&pkts);
