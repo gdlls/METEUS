@@ -854,7 +854,7 @@ fn eight_teams_fit_the_sidebar_and_the_result_lines_up() {
         shown.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
     );
     assert_eq!(shown.len(), platform_ui::display::SIDEBAR_LINES);
-    assert_eq!(shown[14].plain(), "meteus.xgs.kr");
+    assert_eq!(shown[14].plain(), "meteus.ggm.kr");
 
     game_mut(&mut inst).players.get_mut(&a).unwrap().final_kills = 11;
     let color = game(&inst).teams[0].def.color;

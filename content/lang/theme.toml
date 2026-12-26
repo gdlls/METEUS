@@ -10,65 +10,76 @@
 "tag.dark" = "dark_gray"
 "tag.accent" = "#FFB908"
 
-# Names: `theme.x` is the tag <x>.
+# The one address players connect to: every text and the host routing (`pvp.<address>`) use it.
+"address" = "meteus.ggm.kr"
+
+# Names: `theme.x` is the tag <x>. A title fades from its colour to a pale one.
 "prefix" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <dark>»</dark>"
 "brand" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"
-"theme.site" = "<yellow><bold>meteus.xgs.kr</bold></yellow>"
+"theme.site" = "<gray><address>"
 "theme.dot" = "<dark_gray>·</dark_gray>"
+"theme.bar" = "<dark_gray>|</dark_gray>"
 "theme.arrow" = "<dark_gray>»</dark_gray>"
-"theme.bedwars" = "<gradient:#FF5555:#FFB908><bold>배드워즈</bold></gradient>"
-"theme.skywars" = "<gradient:#55FFFF:#5599FF><bold>스카이워즈</bold></gradient>"
-"theme.bridge" = "<gradient:#5555FF:#FF5555><bold>더 브릿지</bold></gradient>"
-"theme.tntrun" = "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>"
-"theme.buildbattle" = "<gradient:#FFFF55:#55FF55><bold>빌드 배틀</bold></gradient>"
+"theme.bedwars" = "<gradient:#FF5555:#FFC2C2><bold>배드워즈</bold></gradient>"
+"theme.skywars" = "<gradient:#55FFFF:#C2FFFF><bold>스카이워즈</bold></gradient>"
+"theme.bridge" = "<gradient:#5588FF:#C2D6FF><bold>더 브릿지</bold></gradient>"
+"theme.tntrun" = "<gradient:#FFAA00:#FF5500><bold>TNT 런</bold></gradient>"
+"theme.buildbattle" = "<gradient:#55FF55:#C2FFC2><bold>빌드 배틀</bold></gradient>"
+"theme.pvp" = "<gradient:#FF55FF:#FFC2FF><bold>PvP</bold></gradient>"
+"theme.mainlobby" = "<gradient:#FFEB84:#FFB908><bold>메인 로비</bold></gradient>"
+"theme.cosmetics" = "<gradient:#FF55FF:#FFC2FF><bold>치장</bold></gradient>"
+"theme.quests" = "<gradient:#FFEB84:#FFB908><bold>퀘스트 & 도전</bold></gradient>"
+"theme.endless" = "<gradient:#55FF55:#C2FFC2><bold>무한 파쿠르</bold></gradient>"
 
-# Server list, tab list and the sidebar of the main lobby.
-"motd.line1" = "<brand> <muted>PvP 중심 통합 게임 네트워크"
-"motd.line2" = "<white>배드워즈 · 스카이워즈 · PvP · 더 브릿지 · 빌드 배틀 · TNT 런"
+# Server list. Clients from 1.21.9 on show the picture of `content/motd`; "off" shows everyone the
+# two lines of text. The lines are centered by the server.
+"motd.banner" = "on"
+"motd.line1" = "<brand> <bar> <gray>GAME NETWORK</gray> <dark_gray>[<gray>1.20.4+</gray>]</dark_gray>"
+"motd.line2" = "<bedwars> <bar> <skywars> <bar> <bridge> <bar> <buildbattle> <bar> <tntrun> <bar> <pvp>"
+
+# Tab list; <place> is "GAME NETWORK" in the main lobby and the name of the game elsewhere.
+"tab.network" = "GAME NETWORK"
 "tab.header" = """
 
-<brand>
-<white>PvP 중심 통합 게임 네트워크
+<brand> <bar> <gray><place>
 """
 "tab.footer" = """
 
-<value><bold><online></bold></value><muted>명 접속 중 <dark>·</dark> <white><server>
-<site> <dark>|</dark> <white>/menu <dark>|</dark> <white>/party
+<gray>접속자 <arrow> <white><online></white>
+<gradient:#FFEB84:#FFB908><address></gradient>
 """
+
+# Sidebars. Every one is: a blank line, its own lines (`이름 : 값`), a blank line, `board.info`,
+# the address and a blank line. PvP shows its TPS in place of `board.info`.
+"board.info" = "<gray><date> <dark_gray><server>"
 "sidebar.title" = "<brand>"
-"sidebar.header" = "<muted><date> <dark><server>"
-"sidebar.rank" = "<white>랭크: <rank>"
-"sidebar.coins" = "<white>코인: <value><coins>"
-"sidebar.online" = "<white>접속자: <value><online>명"
-"sidebar.footer" = "<site>"
+"sidebar.rank" = "<gray>랭크: <rank>"
+"sidebar.coins" = "<white>코인 : <gold><coins>"
+"sidebar.online" = "<white>접속자 : <green><online>명"
 
-# The lines above the NPCs of every lobby; <name> is the title in its lobby.json.
+# Above the NPCs of every lobby: <name> is the title in its lobby.json, shown large, and under it
+# the players of its game or what a click does. <count> has the colour of the title.
 "npc.title" = "<name>"
-"npc.count" = "<gray>플레이 중 <value><count></value>명"
-"npc.join" = "<yellow>클릭하여 입장"
-"npc.open" = "<yellow>클릭하여 열기"
-"npc.back" = "<yellow>클릭하여 이동"
+"npc.count" = "<white>온라인: <count>"
+"npc.join" = "<gold>▶ <gray>클릭하여 입장"
+"npc.open" = "<gold>▶ <gray>클릭하여 열기"
+"npc.back" = "<gold>▶ <gray>클릭하여 이동"
 
-# Sidebars of the game lobbies and matches: the first and the last line.
-"board.header" = "<muted><date> <dark><server>"
-"board.footer" = "<site>"
+# Someone comes and goes; <who> is their name with their rank.
+"join.announce" = "<green>+ <who>"
+"leave.announce" = "<red>- <who>"
 
-# PvP: sidebar titles, the last sidebar line and the tab list.
+# PvP: sidebar and NPC titles and the tab list.
 "pvp.title.uhc" = "<gradient:#55FF55:#C2FFC2><bold>난투장"
 "pvp.title.pot" = "<gradient:#FF55FF:#FFC2FF><bold>POT"
 "pvp.title.underwater" = "<gradient:#3399FF:#55FFFF><bold>수중전"
 "pvp.title.ffa" = "<gradient:#55FFFF:#C2FFFF><bold>연습장"
+"pvp.title.ranked" = "<gradient:#FFAA00:#FF5500><bold>랭크전"
 "pvp.title.duel" = "<aqua><bold>듀얼"
 "pvp.title.battle" = "<aqua><bold>팀전"
-"pvp.site" = "meteus.kr"
 "pvp.tab.header" = """
 
-<brand> <dark_gray>|</dark_gray> <gray>PVP NETWORK
-"""
-"pvp.tab.footer" = """
-
-<gray>접속자 <arrow> <white><online></white>
-<gradient:#FFEB84:#FFB908>meteus.kr</gradient>
+<brand> <bar> <gray>PVP NETWORK
 """
 
 # The number of a countdown; the last three seconds have their own colours.
@@ -78,16 +89,22 @@
 "countdown.1" = "<red><bold><seconds>"
 
 # Tables (rankings, results): the cells of a row. Places 1 to 3 have their own colours.
-"table.place" = "<gray><place>."
-"table.place.1" = "<gold><place>."
-"table.place.2" = "<#D8D8D8><place>."
-"table.place.3" = "<#CD7F32><place>."
+"table.place" = "<dark_gray><place>"
+"table.place.1" = "<gold><place>"
+"table.place.2" = "<gray><place>"
+"table.place.3" = "<yellow><place>"
 "table.name" = "<white><name>"
-"table.name.mine" = "<yellow><name>"
-"table.value" = "<green><value>"
+"table.name.mine" = "<green><name>"
+"table.value" = "<yellow><value>"
+"table.rating" = "<aqua><value>"
 "table.none" = "<dark_gray>-"
 "table.divider" = "<dark_gray>|"
 "table.empty" = "<gray>아직 기록이 없습니다."
+
+# Leaderboard holograms: the line above and below the ranking, and the last line.
+"top.rule" = "<dark_gray>────────────"
+"top.note" = "<gray>실시간 자동 갱신"
+"top.switch" = "<gray>클릭하여 분류 변경"
 
 # The box around the results of a match in chat; <fill> is as many spaces as fit on a line.
 "result.rule" = "<dark_gray><st><fill>"

@@ -18,8 +18,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
-const HOLOGRAM_TEXT_SCALE: f32 = 1.0;
-
 #[derive(Debug, Default)]
 pub(crate) struct ViewerVisuals {
     /// The NPCs on screen and the skin each was shown with.
@@ -146,7 +144,7 @@ impl LobbyVisuals {
                         viewer_state.holograms.insert(holo.entity_id, holo.text.clone());
                     }
                     None => {
-                        if spawn_text_display(inst, viewer, version, holo.entity_id, holo.pos, &holo.text) {
+                        if spawn_text_display(inst, viewer, version, holo) {
                             viewer_state.holograms.insert(holo.entity_id, holo.text.clone());
                         }
                     }
@@ -186,14 +184,8 @@ impl LobbyVisuals {
     }
 }
 
-fn spawn_text_display(
-    inst: &Instance,
-    viewer: Uuid,
-    v: ProtocolVersion,
-    entity_id: i32,
-    pos: [f64; 3],
-    text: &Component,
-) -> bool {
+fn spawn_text_display(inst: &Instance, viewer: Uuid, v: ProtocolVersion, holo: &RenderedHologram) -> bool {
+    let entity_id = holo.entity_id;
     let Some(entity_type) = inst.entity_type_id_for(viewer, "minecraft:text_display") else {
         return false;
     };
@@ -204,7 +196,7 @@ fn spawn_text_display(
             id: entity_id,
             uuid,
             entity_type,
-            pos,
+            pos: holo.pos,
             velocity: [0.0; 3],
             pitch: 0,
             yaw: 0,
@@ -216,14 +208,14 @@ fn spawn_text_display(
         DataEntry {
             index: 12,
             serializer: entity_data::vector3(v),
-            value: DataValue::Vector3([HOLOGRAM_TEXT_SCALE; 3]),
+            value: DataValue::Vector3([holo.scale; 3]),
         },
         DataEntry {
             index: 15,
             serializer: 0,
             value: DataValue::Byte(3), // Billboard = CENTER
         },
-        text_entry(v, text),
+        text_entry(v, &holo.text),
         DataEntry {
             index: 24,
             serializer: 1,

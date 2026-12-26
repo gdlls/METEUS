@@ -131,6 +131,8 @@ pub struct PvpNetwork {
     pub selected: HashMap<Uuid, String>,
     pub history: Vec<MatchRecord>,
     pub busy: HashSet<Uuid>,
+    /// Everyone in the PvP arenas and how their name is shown ([`crate::hud`]).
+    pub(crate) present: HashMap<Uuid, mc_text::Component>,
     reserved: HashSet<Uuid>,
     transfers: Vec<Transfer>,
     duels: Vec<Invitation<DuelSettings>>,

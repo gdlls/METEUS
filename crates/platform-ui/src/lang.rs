@@ -94,6 +94,11 @@ impl Messages {
             colors,
             shared: HashMap::new(),
         };
+        // First: the other names are written with it.
+        if let Some(address) = shared.get("address") {
+            ctx.shared
+                .insert("address".into(), Placeholder::Text(address.clone()));
+        }
         if let Some(prefix_raw) = shared.get("prefix") {
             let prefix_comp = ctx.parse(prefix_raw, &[]);
             ctx.shared
@@ -114,6 +119,11 @@ impl Messages {
         }
 
         Ok(Self { shared, bundles, ctx })
+    }
+
+    /// What players type to connect, such as `play.example.com`.
+    pub fn address(&self) -> &str {
+        self.raw("address").unwrap_or_default()
     }
 
     pub fn shared_count(&self) -> usize {

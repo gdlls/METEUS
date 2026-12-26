@@ -11,7 +11,7 @@ use meteus_hub::routing::InstanceRole;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::instance::Instance;
 use platform_db::profiles::Audience;
-use platform_ui::npc::{NpcAction, label_lines};
+use platform_ui::npc::{self, NpcAction};
 use uuid::Uuid;
 
 pub struct GameMode {
@@ -38,7 +38,7 @@ pub struct GameDef {
 pub const GAMES: &[GameDef] = &[
     GameDef {
         id: "pvp",
-        title: "<red><bold>PvP</bold></red>",
+        title: "<pvp>",
         icon: "diamond_sword",
         hub: "pvp_lobby",
         prefix: "pvp",
@@ -46,7 +46,7 @@ pub const GAMES: &[GameDef] = &[
     },
     GameDef {
         id: "bedwars",
-        title: "<gold><bold>배드워즈</bold></gold>",
+        title: "<bedwars>",
         icon: "red_bed",
         hub: "bwlobby",
         prefix: "bw",
@@ -54,7 +54,7 @@ pub const GAMES: &[GameDef] = &[
     },
     GameDef {
         id: "skywars",
-        title: "<aqua><bold>스카이워즈</bold></aqua>",
+        title: "<skywars>",
         icon: "ender_eye",
         hub: "skywars-lobby",
         prefix: "skywars",
@@ -65,7 +65,7 @@ pub const GAMES: &[GameDef] = &[
     },
     GameDef {
         id: "bridge",
-        title: "<blue><bold>더 브릿지</bold></blue>",
+        title: "<bridge>",
         icon: "blue_terracotta",
         hub: "bridge-lobby",
         prefix: "bridge",
@@ -77,7 +77,7 @@ pub const GAMES: &[GameDef] = &[
     },
     GameDef {
         id: "tntrun",
-        title: "<red><bold>TNT 런</bold></red>",
+        title: "<tntrun>",
         icon: "tnt",
         hub: "tntrun-lobby",
         prefix: "tntrun",
@@ -85,7 +85,7 @@ pub const GAMES: &[GameDef] = &[
     },
     GameDef {
         id: "buildbattle",
-        title: "<yellow><bold>빌드 배틀</bold></yellow>",
+        title: "<buildbattle>",
         icon: "crafting_table",
         hub: "buildbattle-lobby",
         prefix: "buildbattle",
@@ -179,13 +179,7 @@ fn mode_players(inst: &Instance, game: &GameDef, mode: &str) -> usize {
     }
 }
 
-/// Everyone on the network.
-pub fn online(inst: &Instance) -> usize {
-    inst.service::<SharedHub>()
-        .map_or(0, |h| h.lock().snapshot.read().total_online())
-        .max(inst.players().len())
-        .max(1)
-}
+pub use mg::online;
 
 // ---- menus --------------------------------------------------------------------------------------------
 
@@ -449,7 +443,7 @@ pub fn show_board(
 ) {
     let line = |key: &str, args: &[(&str, Placeholder)]| state.messages.get_in(game, key, args);
     let stat = |name: &str| mg::stat(inst, player, game, name);
-    let mut lines = vec![mg::board_header(inst, &state.messages), Component::text("")];
+    let mut lines = Vec::new();
     if game == "skywars" || game == "bridge" {
         let xp = stat("xp");
         let level = if game == "skywars" {
@@ -472,35 +466,41 @@ pub fn show_board(
     }
     let coins = platform_ui::cosmetics::format_coins(coins);
     lines.push(line("board.coins", &[("coins", text(coins))]));
-    lines.push(Component::text(""));
-    lines.push(line("board.footer", &[]));
     let title = if state.messages.has_in(game, "board.title") {
         line("board.title", &[])
     } else {
         state.messages.parse(find(game).map_or("", |g| g.title), &[])
     };
-    boards.show(inst, player, &title, &lines);
+    boards.show(inst, &state.messages, player, &title, lines);
 }
 
+/// A text of a lobby: its id, where its lower edge is, the text and its scale.
+pub type LobbyText = (String, [f64; 3], Component, f32);
+
 /// What stands above each NPC, with the players of the game it leads to.
-pub fn npc_lines(inst: &Instance, state: &LobbyState) -> Vec<(String, [f64; 3], Vec<String>)> {
-    state
-        .npcs
-        .all()
-        .iter()
-        .map(|npc| {
-            let count = match &npc.action {
-                NpcAction::Game { game, mode } => find(game).map(|g| match mode {
-                    Some(m) => mode_players(inst, g, m),
-                    None => players(inst, g),
-                }),
-                _ => None,
-            };
-            let lines = label_lines(&state.messages, &npc.title, &npc.action, count);
-            let top = [npc.x, npc.y + 2.1 + 0.3 * lines.len() as f64, npc.z];
-            (format!("npc:{}", npc.id), top, lines)
-        })
-        .collect()
+pub fn npc_texts(inst: &Instance, state: &LobbyState) -> Vec<LobbyText> {
+    let mut texts = Vec::new();
+    for spec in state.npcs.all() {
+        let count = match &spec.action {
+            NpcAction::Game { game, mode } => find(game).map(|g| match mode {
+                Some(m) => mode_players(inst, g, m),
+                None => players(inst, g),
+            }),
+            _ => None,
+        };
+        let (title, line) = npc::label(&state.messages, &spec.title, &spec.action, count);
+        let at = |height: f64| [spec.x, spec.y + height, spec.z];
+        texts.extend([
+            (
+                format!("npc:{}", spec.id),
+                at(npc::TITLE_HEIGHT),
+                title,
+                npc::TITLE_SCALE,
+            ),
+            (format!("npc:{}:line", spec.id), at(npc::LINE_HEIGHT), line, 1.0),
+        ]);
+    }
+    texts
 }
 
 /// The top ten of each of the lobby's boards, as hologram lines.

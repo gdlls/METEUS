@@ -512,6 +512,9 @@ fn inherit_missing(child: &mut Style, parent: &Style) {
     if child.color.is_none() {
         child.color = parent.color;
     }
+    if child.shadow.is_none() {
+        child.shadow = parent.shadow;
+    }
     if child.bold.is_none() {
         child.bold = parent.bold;
     }

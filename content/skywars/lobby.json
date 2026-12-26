@@ -6,7 +6,7 @@
       "x": 286.5,
       "y": 77.0,
       "z": 305.5,
-      "title": "<aqua><bold>솔로</bold></aqua>",
+      "title": "<gradient:#55FFFF:#C2FFFF><bold>솔로</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "solo"
@@ -17,7 +17,7 @@
       "x": 299.5,
       "y": 77.0,
       "z": 305.5,
-      "title": "<aqua><bold>팀 (2인)</bold></aqua>",
+      "title": "<gradient:#55FFFF:#C2FFFF><bold>팀 (2인)</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "team"
@@ -28,7 +28,7 @@
       "x": 283.5,
       "y": 73.0,
       "z": 291.5,
-      "title": "<light_purple><bold>치장품</bold></light_purple>",
+      "title": "<cosmetics>",
       "action": {
         "type": "cosmetics"
       }
@@ -38,7 +38,7 @@
       "x": 300.5,
       "y": 73.0,
       "z": 292.5,
-      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "title": "<mainlobby>",
       "action": {
         "type": "lobby"
       }
@@ -51,7 +51,7 @@
       "x": 301.711,
       "y": 77.25,
       "z": 275.335,
-      "title": "<aqua><bold>최다 처치</bold></aqua>"
+      "title": "<gradient:#FF5555:#FFAA00><bold>⚔ 최다 처치 ⚔</bold></gradient>"
     },
     {
       "id": "Swl",
@@ -59,7 +59,7 @@
       "x": 301.615,
       "y": 77.25,
       "z": 282.003,
-      "title": "<aqua><bold>최고 레벨 플레이어</bold></aqua>"
+      "title": "<gradient:#00FFFF:#55FF55><bold>🛡 최고 레벨 🛡</bold></gradient>"
     },
     {
       "id": "Sww",
@@ -67,7 +67,7 @@
       "x": 302.137,
       "y": 77.25,
       "z": 288.734,
-      "title": "<aqua><bold>최다 승리</bold></aqua>"
+      "title": "<gradient:#FFAA00:#FF5500><bold>👑 최다 승리 👑</bold></gradient>"
     }
   ]
 }

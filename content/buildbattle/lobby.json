@@ -6,7 +6,7 @@
       "x": 6.5,
       "y": 78.0,
       "z": -20.5,
-      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "title": "<mainlobby>",
       "action": {
         "type": "lobby"
       }
@@ -16,7 +16,7 @@
       "x": 2.5,
       "y": 78.0,
       "z": -19.5,
-      "title": "<yellow><bold>솔로</bold></yellow>",
+      "title": "<gradient:#55FF55:#C2FFC2><bold>솔로</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "solo"
@@ -27,7 +27,7 @@
       "x": -5.5,
       "y": 78.0,
       "z": -20.5,
-      "title": "<yellow><bold>건축 맞히기</bold></yellow>",
+      "title": "<gradient:#55FF55:#C2FFC2><bold>건축 맞히기</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "gtb"
@@ -38,7 +38,7 @@
       "x": -1.5,
       "y": 78.0,
       "z": -19.5,
-      "title": "<yellow><bold>듀오</bold></yellow>",
+      "title": "<gradient:#55FF55:#C2FFC2><bold>듀오</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "team"
@@ -52,7 +52,7 @@
       "x": -9.512,
       "y": 82.356,
       "z": -25.318,
-      "title": "<aqua><bold>최다 승리</bold></aqua>"
+      "title": "<gradient:#FFAA00:#FF5500><bold>👑 최다 승리 👑</bold></gradient>"
     }
   ]
 }

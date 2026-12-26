@@ -44,6 +44,7 @@ fn collect(from: &Component, outer: &Style, lines: &mut Vec<Component>) {
 fn inherit(own: &Style, outer: &Style) -> Style {
     Style {
         color: own.color.or(outer.color),
+        shadow: own.shadow.or(outer.shadow),
         bold: own.bold.or(outer.bold),
         italic: own.italic.or(outer.italic),
         underlined: own.underlined.or(outer.underlined),

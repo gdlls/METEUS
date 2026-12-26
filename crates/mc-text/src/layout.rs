@@ -44,6 +44,7 @@ fn half_str(s: &str, bold: bool) -> u32 {
 fn inherit(style: &Style, parent: &Style) -> Style {
     Style {
         color: style.color.or(parent.color),
+        shadow: style.shadow.or(parent.shadow),
         bold: style.bold.or(parent.bold),
         italic: style.italic.or(parent.italic),
         underlined: style.underlined.or(parent.underlined),
@@ -110,6 +111,29 @@ pub fn split_lines(c: &Component) -> Vec<Component> {
         }
     }
     lines
+}
+
+/// The text with its looks written out, for comparing in tests and logs: `<yellow>12<gray*>/16`,
+/// where `*` is bold. Neighbours that look the same are one run.
+pub fn marked(c: &Component) -> String {
+    let mut flat = Vec::new();
+    parts(c, &Style::default(), &mut flat);
+    let mut out = String::new();
+    let mut last = String::new();
+    for part in flat {
+        let color = part
+            .style
+            .color
+            .map_or("white".to_owned(), crate::Color::serialize);
+        let bold = if part.style.bold == Some(true) { "*" } else { "" };
+        let look = format!("<{color}{bold}>");
+        if look != last {
+            out.push_str(&look);
+            last = look;
+        }
+        out.push_str(&part.plain());
+    }
+    out
 }
 
 /// Whether the component has a line break anywhere.

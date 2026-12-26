@@ -3,11 +3,10 @@
 
 <brand> <dark>»</dark> <white><player></white><gray>님, 환영합니다!
 <gray>로비의 NPC나 <yellow>게임 선택</yellow>으로 게임을 고르세요.
-<gray>메뉴 <white>/menu</white> <dark>·</dark> 명령어 <white>/help</white> <dark>·</dark> <aqua>meteus.xgs.kr
+<gray>메뉴 <white>/menu</white> <dark>·</dark> 명령어 <white>/help</white> <dark>·</dark> <site>
 """
 "join.title" = "<brand>"
 "join.subtitle" = "<white><player></white><gray>님, 환영합니다!"
-"join.announce" = "<dark_green><bold>+</bold></dark_green> <prefix> <namecolor><player></namecolor><gray>님이 로비에 입장했습니다."
 "item.menu" = "<aqua>메뉴 <gray>(우클릭)"
 "item.menu.lore" = "<gray>우클릭하여 메뉴를 엽니다."
 "item.games" = "<yellow>게임 선택 <gray>(우클릭)"

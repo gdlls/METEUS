@@ -97,9 +97,7 @@ impl Rank {
     pub fn name_color(self) -> &'static str {
         match self {
             Rank::Default => "<gray>",
-            Rank::Youtuber => "<red>",
-            Rank::Moderator => "<dark_green>",
-            Rank::Admin | Rank::Owner => "<dark_red>",
+            Rank::Youtuber | Rank::Moderator | Rank::Admin | Rank::Owner => "<white>",
         }
     }
 

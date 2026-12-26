@@ -268,9 +268,10 @@ pub fn install_uhc_hooks(r: &mut Registry) {
             ev.cancelled = true;
             // Fires for every refused movement packet: the action bar, not a chat line each.
             if let Some(mut hud) = inst.hud(ev.player) {
-                hud.action_bar(&Component::text(
-                    "월드 경계(500x500)와 높이 제한(Y=202) 밖으로 나갈 수 없습니다.",
-                ));
+                hud.action_bar(
+                    &Component::text("월드 경계(500x500)와 높이 제한(Y=202) 밖으로 나갈 수 없습니다.")
+                        .color(mc_text::Named::Red),
+                );
             }
         }
     });

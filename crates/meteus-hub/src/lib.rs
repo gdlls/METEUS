@@ -147,7 +147,7 @@ pub struct HubService {
 impl HubService {
     pub fn new(messages: Arc<Messages>) -> Self {
         Self {
-            router: Router::new(),
+            router: Router::new(messages.address()),
             snapshot: HubSnapshot::new(),
             queues: MatchQueueService::new(),
             parties: PartyService::new(),
@@ -954,12 +954,16 @@ mod tests {
         });
 
         // Forced host strips port & trailing dot cleanly (D08).
+        // The address of the language files, and those the network had before.
+        for host in ["PVP.METEUS.GGM.KR:25565.", "pvp.meteus.xgs.kr", "pvp.meteus.kr"] {
+            assert_eq!(
+                hub.router.initial_role_for_host(host),
+                InstanceRole::Pvp,
+                "{host}"
+            );
+        }
         assert_eq!(
-            hub.router.initial_role_for_host("PVP.METEUS.XGS.KR:25565."),
-            InstanceRole::Pvp
-        );
-        assert_eq!(
-            hub.router.initial_role_for_host("meteus.xgs.kr"),
+            hub.router.initial_role_for_host("meteus.ggm.kr"),
             InstanceRole::Lobby
         );
 
@@ -1082,7 +1086,7 @@ mod tests {
         }
 
         // Stale, Draining, and self-instance rejoin checks + BedWars instance roles + queue/duel fixes.
-        let mut router = routing::Router::new();
+        let mut router = routing::Router::default();
         router.register_instance(InstanceMeta {
             id: "bw-1".into(),
             role: InstanceRole::Bedwars,

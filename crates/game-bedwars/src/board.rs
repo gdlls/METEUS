@@ -5,19 +5,16 @@ use crate::lang::messages;
 use crate::state::{BedWarsGame, BwMatchState};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
+use meteus_hub::minigame::Boards;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::instance::Instance;
-use platform_ui::display::{BoardView, format_commas};
+use platform_ui::display::format_commas;
 use platform_ui::lang::Messages;
-use std::collections::HashMap;
 use uuid::Uuid;
-
-#[derive(Default)]
-struct Boards(HashMap<Uuid, BoardView>);
 
 pub(crate) fn forget(inst: &mut Instance, player: Uuid) {
     if let Some(b) = inst.resource_mut::<Boards>() {
-        b.0.remove(&player);
+        b.forget(player);
     }
 }
 
@@ -29,31 +26,14 @@ fn msg(m: &Messages, key: &str, args: &[(&str, String)]) -> Component {
     m.get_in("bedwars", key, &args)
 }
 
-/// The body of a sidebar between the header and the footer.
-pub(crate) fn framed(m: &Messages, header: &Component, body: Vec<Component>) -> Vec<Component> {
-    let mut lines = vec![header.clone(), Component::empty()];
-    lines.extend(body);
-    lines.push(Component::empty());
-    lines.push(msg(m, "board.footer", &[]));
-    lines
-}
-
 fn show(inst: &mut Instance, m: &Messages, all: Vec<(Uuid, Vec<Component>)>) {
     let title = m.get_in("bedwars", "board.title", &[]);
-    let header = meteus_hub::minigame::board_header(inst, m);
     if inst.resource::<Boards>().is_none() {
         inst.insert_resource(Boards::default());
     }
     inst.resource_scope(|inst, boards: &mut Boards| {
         for (u, body) in all {
-            let lines = framed(m, &header, body);
-            if let Some(mut hud) = inst.hud(u) {
-                boards
-                    .0
-                    .entry(u)
-                    .or_insert_with(|| BoardView::new("bedwars"))
-                    .update_custom(&mut hud, &title, &lines);
-            }
+            boards.show(inst, m, u, &title, body);
         }
     });
 }

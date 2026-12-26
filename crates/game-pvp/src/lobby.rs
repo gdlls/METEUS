@@ -15,6 +15,7 @@ use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
 use meteus_sim::profile::SimProfile;
 use platform_ui::hologram::HologramRegistry;
+use platform_ui::lang::Messages;
 use platform_ui::npc::{NpcAction, NpcRegistry, NpcSpec};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -151,14 +152,24 @@ impl PvpNpcKind {
         }
     }
 
-    pub fn title_component(self) -> Component {
+    /// The large title over its head.
+    pub fn title(self, messages: &Messages) -> Component {
+        let key = match self {
+            Self::FieldFight => "pvp.title.uhc",
+            Self::Ranked => "pvp.title.ranked",
+            Self::Pot => "pvp.title.pot",
+            Self::Underwater => "pvp.title.underwater",
+            Self::Ffa => "pvp.title.ffa",
+            Self::Stats => return visible_gradient("내 전적", 0xFFF4C2, 0xFFA21A).bold(true),
+        };
+        messages.get(key, &[])
+    }
+
+    fn name(self) -> &'static str {
         match self {
-            Self::FieldFight => Component::text("난투장").color(Named::Green).bold(true),
-            Self::Ranked => Component::text("랭크전").color(Named::Gold).bold(true),
-            Self::Pot => Component::text("POT").color(Named::LightPurple).bold(true),
-            Self::Underwater => Component::text("수중전").color(Named::Aqua).bold(true),
-            Self::Ffa => Component::text("연습장").color(Named::Aqua).bold(true),
-            Self::Stats => visible_gradient("내 전적", 0xFFF4C2, 0xFFA21A),
+            Self::Pot => "POT",
+            Self::Stats => "내 전적",
+            other => other.id(),
         }
     }
 
@@ -223,7 +234,7 @@ impl PvpNpcKind {
             z: pos[2],
             yaw,
             pitch: 0.0,
-            title: self.title_component().plain(),
+            title: self.name().to_owned(),
             action,
         }
     }
@@ -391,7 +402,7 @@ impl Default for PvpLobbyState {
                 format!("pvp_npc_{}", kind.id()),
                 "pvp_lobby",
                 [pos[0], pos[1] + 2.35, pos[2]],
-                vec![kind.title_component().plain()],
+                vec![kind.name().to_owned()],
                 false,
             );
         }

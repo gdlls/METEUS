@@ -258,6 +258,11 @@ impl Sidebar {
         }
     }
 
+    /// The title and the lines the client has, or `None` while there is no sidebar.
+    pub fn shown(&self) -> Option<(&Component, &[Component])> {
+        self.title.as_ref().map(|title| (title, self.lines.as_slice()))
+    }
+
     fn owner(i: usize) -> String {
         format!("#line{i:02}")
     }

@@ -1420,7 +1420,7 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
     let blank = || Component::text("");
     let text = |s: String| Placeholder::Text(s);
     let map = g.msg("board.map", &[("map", text(g.map.display_name.clone()))]);
-    let mut lines = vec![mg::board_header(inst, &g.messages), blank()];
+    let mut lines = Vec::new();
     match g.state {
         SwMatchState::Waiting | SwMatchState::Starting => {
             lines.push(map);
@@ -1465,10 +1465,8 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
             lines.push(map);
         }
     }
-    lines.push(blank());
-    lines.push(g.msg("board.footer", &[]));
     let title = g.msg("board.title", &[]);
-    g.boards.show(inst, player, &title, &lines);
+    g.boards.show(inst, &g.messages, player, &title, lines);
 }
 
 /// Hearts under the names (SkyWarsReloaded's `showHealth`), sent only when they changed.

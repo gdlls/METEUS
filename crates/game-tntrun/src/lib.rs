@@ -758,14 +758,9 @@ fn pregame_second(inst: &mut Instance, g: &mut TntRunGame) {
 
 /// `TntBoard`.
 fn refresh_board(inst: &mut Instance, g: &mut TntRunGame, player: Uuid) {
-    let blank = || Component::text("");
     let num = |n: usize| Placeholder::Text(n.to_string());
     let seconds = || Placeholder::Text(g.timer.to_string());
-    let mut lines = vec![
-        mg::board_header(inst, &g.messages),
-        blank(),
-        g.msg("board.map", &[("map", Placeholder::Text(g.arena.name.clone()))]),
-    ];
+    let mut lines = vec![g.msg("board.map", &[("map", Placeholder::Text(g.arena.name.clone()))])];
     match g.state {
         TntMatchState::Waiting | TntMatchState::Starting => {
             lines.push(g.msg(
@@ -787,10 +782,8 @@ fn refresh_board(inst: &mut Instance, g: &mut TntRunGame, player: Uuid) {
             }
         }
     }
-    lines.push(blank());
-    lines.push(g.msg("board.footer", &[]));
     let title = g.msg("board.title", &[]);
-    g.boards.show(inst, player, &title, &lines);
+    g.boards.show(inst, &g.messages, player, &title, lines);
 }
 
 fn enter_pregame(inst: &mut Instance) {

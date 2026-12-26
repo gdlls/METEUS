@@ -41,6 +41,13 @@ impl Row {
         self
     }
 
+    /// A rating, in its own colour.
+    pub fn rating(mut self, messages: &Messages, value: impl ToString) -> Self {
+        self.values
+            .push(messages.get("table.rating", &[("value", Placeholder::text(value))]));
+        self
+    }
+
     pub fn mine(mut self, mine: bool) -> Self {
         self.mine = mine;
         self
@@ -100,18 +107,23 @@ pub fn pairs(rows: Vec<(Component, Component)>) -> Vec<Component> {
     columns(&rows, &[Align::Left, Align::Left], GAP, &Component::empty())
 }
 
-/// The lines of a leaderboard hologram: the title, a blank line and always `slots` rows, or one
-/// line that says that there are none yet.
+/// Lines of a leaderboard hologram besides its rows.
+pub const HOLOGRAM_FRAME: usize = 4;
+
+/// The lines of a leaderboard hologram: the title, a rule, always `slots` rows (or one line that
+/// says that there are none yet), a rule and a note.
 pub fn hologram(messages: &Messages, title: Component, mut rows: Vec<Row>, slots: usize) -> Vec<Component> {
-    let mut lines = vec![title, Component::empty()];
+    let mut lines = vec![title, messages.get("top.rule", &[])];
     if rows.is_empty() {
         lines.push(messages.get("table.empty", &[]));
         lines.resize(2 + slots, Component::empty());
-        return lines;
+    } else {
+        let next = rows.len() + 1;
+        rows.extend((next..=slots).map(|n| Row::new(n, "")));
+        lines.extend(ranking(messages, &rows[..slots.min(rows.len())], CHAT_WIDTH));
     }
-    let next = rows.len() + 1;
-    rows.extend((next..=slots).map(|n| Row::new(n, "")));
-    lines.extend(ranking(messages, &rows[..slots.min(rows.len())], CHAT_WIDTH));
+    lines.push(messages.get("top.rule", &[]));
+    lines.push(messages.get("top.note", &[]));
     lines
 }
 
@@ -180,15 +192,15 @@ mod tests {
     fn a_hologram_has_straight_columns_and_equal_lines() {
         let m = messages();
         let lines = hologram(&m, Component::text("최다 처치"), rows(&m), 10);
-        assert_eq!(lines.len(), 12);
-        for l in &lines[2..] {
+        assert_eq!(lines.len(), 10 + HOLOGRAM_FRAME);
+        for l in &lines[2..12] {
             assert_eq!(stops(l), stops(&lines[2]), "{:?}", l.plain());
             assert_eq!(stops(l).len(), 3);
             assert_eq!(width(l), width(&lines[2]));
         }
         let empty = hologram(&m, Component::text("최다 처치"), Vec::new(), 10);
         assert_eq!(empty[2].plain(), "아직 기록이 없습니다.");
-        assert_eq!(empty.len(), 12);
+        assert_eq!(empty.len(), 10 + HOLOGRAM_FRAME);
     }
 
     #[test]
@@ -223,13 +235,15 @@ mod tests {
             .collect();
         assert_eq!(text, GOLDEN);
     }
-    const GOLDEN: [&str; 7] = [
+    const GOLDEN: [&str; 9] = [
         "최다 처치",
-        "",
-        "1. | terry_taner         | 12,345킬 | 4데스",
-        "2. | W4PL                   |    999킬 | 5데스",
-        "2. | iIl                       |    999킬 | 5데스",
-        "4. | WWWWWWWWWWWWWWWW |       1킬 | 1데스",
-        "5. | -                       |         - |     -",
+        "────────────",
+        "1 | terry_taner         | 12,345킬 | 4데스",
+        "2 | W4PL                   |    999킬 | 5데스",
+        "2 | iIl                       |    999킬 | 5데스",
+        "4 | WWWWWWWWWWWWWWWW |       1킬 | 1데스",
+        "5 | -                       |         - |     -",
+        "────────────",
+        "실시간 자동 갱신",
     ];
 }

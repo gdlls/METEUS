@@ -10,7 +10,8 @@ use mc_proto::packets::play::{
     AddEntity, DataEntry, DataValue, PlayerInfoEntry, PlayerInfoRemove, PlayerInfoUpdate, RemoveEntities,
     RotateHead, SetEntityData, info_action,
 };
-use mc_text::Component;
+use mc_text::minimessage::Placeholder;
+use mc_text::{Color, Component};
 use meteus_sim::instance::Instance;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -73,25 +74,37 @@ impl NpcSpec {
     }
 }
 
-/// The MiniMessage lines over an NPC: its name, the players of the game it leads to, and what a
-/// click does. Their look is `npc.*` in `content/lang/core.toml`, for every lobby.
-pub fn label_lines(
+/// Above an NPC's feet: the large title and the line between it and the head.
+pub const TITLE_HEIGHT: f64 = 2.5;
+pub const TITLE_SCALE: f32 = 2.4;
+pub const LINE_HEIGHT: f64 = 2.12;
+
+/// The two texts over an NPC: its title, and under it the players of the game it leads to or what
+/// a click does. Their look is `npc.*` in `content/lang/theme.toml`, for every lobby.
+pub fn label(
     messages: &Messages,
     title: &str,
     action: &NpcAction,
     count: Option<usize>,
-) -> Vec<String> {
-    let raw = |key: &str| messages.raw(key).unwrap_or_default();
-    let click = match action {
-        NpcAction::Game { .. } | NpcAction::Command { .. } => "npc.join",
-        NpcAction::Menu { .. } => "npc.open",
-        NpcAction::Lobby => "npc.back",
+) -> (Component, Component) {
+    let title = messages.parse(title, &[]);
+    let line = match (count, action) {
+        (Some(n), _) => {
+            let mut count = Component::text(n.to_string());
+            count.style.color = first_color(&title);
+            messages.get("npc.count", &[("count", Placeholder::Component(count))])
+        }
+        (None, NpcAction::Game { .. } | NpcAction::Command { .. }) => messages.get("npc.join", &[]),
+        (None, NpcAction::Menu { .. }) => messages.get("npc.open", &[]),
+        (None, NpcAction::Lobby) => messages.get("npc.back", &[]),
     };
-    let mut lines = vec![raw("npc.title").replace("<name>", title)];
-    lines.extend(count.map(|n| raw("npc.count").replace("<count>", &n.to_string())));
-    lines.push(raw(click).to_owned());
-    lines.retain(|line| !line.is_empty());
-    lines
+    let title = messages.get("npc.title", &[("name", Placeholder::Component(title))]);
+    (title, line)
+}
+
+/// The colour a text starts with.
+fn first_color(c: &Component) -> Option<Color> {
+    c.style.color.or_else(|| c.extra.iter().find_map(first_color))
 }
 
 /// The yaw at which someone at `from` (x, z) looks at `to`.

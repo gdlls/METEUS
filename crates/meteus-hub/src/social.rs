@@ -104,7 +104,7 @@ impl HubService {
                     }
                     FriendRequestResult::AcceptedMutual => {
                         self.store_friendship(p, q);
-                        self.tell(q, format!("{name} 님과 친구가 되었습니다."));
+                        self.tell(q, format!("{name}님과 친구가 되었습니다."));
                         Ok("친구가 되었습니다.")
                     }
                     FriendRequestResult::SelfTarget => Err("자신에게 친구 요청을 보낼 수 없습니다."),
@@ -126,7 +126,7 @@ impl HubService {
                         .accept_request(p, Some(q))
                         .ok_or("받은 친구 요청이 없습니다.")?;
                     self.store_friendship(p, q);
-                    self.tell(q, format!("{name} 님과 친구가 되었습니다."));
+                    self.tell(q, format!("{name}님과 친구가 되었습니다."));
                     Ok("친구 요청을 수락했습니다.")
                 } else if self.friends.deny_request(p, q) {
                     if let Some(db) = self.stored_change(p) {
@@ -239,7 +239,7 @@ impl HubService {
                 .map_err(party_error)?;
                 let members = self.parties.party_of(p).map(|g| g.members.clone());
                 for member in members.into_iter().flatten().filter(|&m| m != p) {
-                    self.tell(member, format!("{name} 님이 파티에 참가했습니다."));
+                    self.tell(member, format!("{name}님이 파티에 참가했습니다."));
                 }
                 Ok("파티에 참가했습니다.")
             }
@@ -287,7 +287,7 @@ impl HubService {
                 let members = self.parties.party_of(q).map(|g| g.members.clone());
                 let leader = self.name(q).to_owned();
                 for member in members.into_iter().flatten().filter(|&m| m != p && m != q) {
-                    self.tell(member, format!("{leader} 님이 파티장이 되었습니다."));
+                    self.tell(member, format!("{leader}님이 파티장이 되었습니다."));
                 }
                 self.tell(q, "파티장이 되었습니다.");
                 Ok("파티장을 위임했습니다.")

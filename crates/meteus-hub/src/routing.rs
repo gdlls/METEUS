@@ -1,4 +1,4 @@
-//! Instance registry, fill-order capacity routing, forced hosts (`pvp.meteus.xgs.kr`),
+//! Instance registry, fill-order capacity routing, forced hosts (`pvp.<address>`),
 //! TTL seat reservations (for party follow), and 300s rejoin seats.
 
 use std::collections::HashMap;
@@ -88,6 +88,9 @@ pub struct RejoinSeat {
     pub expires_at_ms: i64,
 }
 
+/// Addresses the network had before the one in `content/lang/theme.toml`.
+const OLD_ADDRESSES: [&str; 2] = ["meteus.xgs.kr", "meteus.kr"];
+
 #[derive(Debug)]
 pub struct Router {
     instances: HashMap<String, InstanceMeta>,
@@ -99,11 +102,10 @@ pub struct Router {
 
 impl Default for Router {
     fn default() -> Self {
-        let mut forced_hosts = HashMap::new();
-        forced_hosts.insert("pvp.meteus.xgs.kr".to_owned(), InstanceRole::Pvp);
+        let forced_hosts = OLD_ADDRESSES.map(|old| (format!("pvp.{old}"), InstanceRole::Pvp));
         Self {
             instances: HashMap::new(),
-            forced_hosts,
+            forced_hosts: forced_hosts.into(),
             reservations: HashMap::new(),
             next_ticket: 1,
             rejoins: HashMap::new(),
@@ -112,8 +114,15 @@ impl Default for Router {
 }
 
 impl Router {
-    pub fn new() -> Self {
-        Self::default()
+    /// `address` is where players connect to: `pvp.<address>` leads to PvP. The same names of the
+    /// earlier addresses keep working.
+    pub fn new(address: &str) -> Self {
+        let mut router = Self::default();
+        if !address.is_empty() {
+            let host = format!("pvp.{}", address.to_ascii_lowercase());
+            router.forced_hosts.insert(host, InstanceRole::Pvp);
+        }
+        router
     }
 
     pub fn register_instance(&mut self, meta: InstanceMeta) {
@@ -144,7 +153,7 @@ impl Router {
         self.instances.values()
     }
 
-    /// Resolves initial role from handshake hostname (supports `pvp.meteus.xgs.kr:25565.`).
+    /// Resolves initial role from handshake hostname (`pvp.<address>:25565.` works too).
     pub fn initial_role_for_host(&self, host: &str) -> InstanceRole {
         let clean = host
             .trim()

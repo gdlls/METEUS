@@ -15,6 +15,8 @@ pub mod minimessage;
 const SNAKE_CASE_EVENTS: i32 = 770;
 /// First protocol with 1.21.9+ `object` player head text components.
 const PLAYER_HEAD_OBJECT: i32 = 773;
+/// First protocol with a shadow colour in the style (1.21.4).
+const SHADOW_COLOR: i32 = 769;
 
 /// The 16 legacy colours, in `ChatFormatting` order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -130,6 +132,8 @@ pub enum HoverEvent {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
     pub color: Option<Color>,
+    /// ARGB of the text shadow; clients before 1.21.4 keep the usual one.
+    pub shadow: Option<u32>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub underlined: Option<bool>,
@@ -159,6 +163,8 @@ pub enum Content {
     PlayerHead {
         name: Option<String>,
         uuid: Option<[i32; 4]>,
+        /// The `textures` profile property (base64), unsigned.
+        texture: Option<String>,
         hat: bool,
         fallback: String,
     },
@@ -203,6 +209,7 @@ impl Component {
             content: Content::PlayerHead {
                 name: Some(name.into()),
                 uuid: None,
+                texture: None,
                 hat,
                 fallback: fallback.into(),
             },
@@ -211,8 +218,27 @@ impl Component {
         }
     }
 
+    /// A head that shows a skin texture without a player behind it (nothing on `< 773`).
+    pub fn textured_head(texture: impl Into<String>) -> Self {
+        Self {
+            content: Content::PlayerHead {
+                name: None,
+                uuid: None,
+                texture: Some(texture.into()),
+                hat: true,
+                fallback: String::new(),
+            },
+            style: Style::default(),
+            extra: Vec::new(),
+        }
+    }
+
     pub fn color(mut self, c: impl Into<Color>) -> Self {
         self.style.color = Some(c.into());
+        self
+    }
+    pub fn shadow(mut self, argb: u32) -> Self {
+        self.style.shadow = Some(argb);
         self
     }
     pub fn bold(mut self, b: bool) -> Self {
@@ -297,6 +323,7 @@ impl Component {
             Content::PlayerHead {
                 name,
                 uuid,
+                texture,
                 hat,
                 fallback,
             } => {
@@ -310,6 +337,14 @@ impl Component {
                     if let Some(id) = uuid {
                         player.insert("id", Tag::IntArray(id.to_vec()));
                     }
+                    if let Some(value) = texture {
+                        let mut property = Compound::new();
+                        property.insert("name", "textures");
+                        property.insert("value", value.as_str());
+                        let mut properties = List::new();
+                        properties.push(Tag::Compound(property));
+                        player.insert("properties", properties);
+                    }
                     c.insert("player", player);
                     c.insert("hat", *hat as i8);
                 } else {
@@ -320,6 +355,9 @@ impl Component {
         let s = &self.style;
         if let Some(col) = s.color {
             c.insert("color", col.serialize());
+        }
+        if let Some(argb) = s.shadow.filter(|_| protocol >= SHADOW_COLOR) {
+            c.insert("shadow_color", argb as i32);
         }
         for (k, v) in [
             ("bold", s.bold),
@@ -543,6 +581,22 @@ mod tests {
             legacy.contains("[Notch]") && !legacy.contains("object"),
             "{legacy}"
         );
+    }
+
+    #[test]
+    fn a_textured_head_and_shadow_only_go_to_clients_that_know_them() {
+        let head = Component::text("")
+            .shadow(0xFFFF_FFFF)
+            .append(Component::textured_head("e30="));
+        assert_eq!(
+            head.to_json(773),
+            r#"{"text":"","shadow_color":-1,"extra":[{"type":"object","object":"player","player":{"properties":[{"name":"textures","value":"e30="}]},"hat":true}]}"#
+        );
+        assert_eq!(
+            head.to_json(772),
+            r#"{"text":"","shadow_color":-1,"extra":[{"text":""}]}"#
+        );
+        assert_eq!(head.to_json(768), r#"{"text":"","extra":[{"text":""}]}"#);
     }
 
     #[test]

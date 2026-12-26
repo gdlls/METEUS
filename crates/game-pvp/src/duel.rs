@@ -597,16 +597,24 @@ pub fn show_countdown(inst: &mut Instance, p: Uuid, ticks: u64) {
     );
 }
 
-fn result_title(inst: &mut Instance, p: Uuid, won: Option<bool>, subtitle: String, last: bool) {
-    let (text, color) = match won {
-        Some(true) => ("승리!", Named::Green),
-        Some(false) => ("패배", Named::Red),
-        None => ("무승부", Named::Gray),
+/// The title at the end of a round or of the whole match (`last`), with its sound.
+fn result_title(
+    inst: &mut Instance,
+    p: Uuid,
+    won: Option<bool>,
+    title: &str,
+    subtitle: Component,
+    last: bool,
+) {
+    let color = match won {
+        Some(true) => Named::Green,
+        Some(false) => Named::Red,
+        None => Named::Gray,
     };
     if let Some(mut hud) = inst.hud(p) {
         hud.title(
-            &Component::text(text).color(color).bold(true),
-            &Component::text(subtitle).color(Named::Gray),
+            &Component::text(title).color(color).bold(true),
+            &subtitle,
             if last { (4, 50, 6) } else { (0, 24, 8) },
         );
     }
@@ -628,16 +636,22 @@ fn protect_result(inst: &mut Instance, u: Uuid) {
     inst.clear_player_effects(u);
 }
 
-fn boxing_score(inst: &mut Instance, a: Uuid, b: Uuid, mine: i32, theirs: i32) {
+/// The hits of both sides in a boxing match; `label` is `나` or `우리팀`.
+fn boxing_bar(label: &str, own: i32, other: i32) -> Component {
+    let lead = match own - other {
+        0 => "<gray>0</gray>".to_owned(),
+        n if n > 0 => format!("<green>+{n}</green>"),
+        n => format!("<red>{n}</red>"),
+    };
+    mc_text::minimessage::parse(&format!(
+        "<yellow><bold>{label}:</bold> <green>{own}</green></yellow> <gray>|</gray> <gold><bold>상대:</bold> <red>{other}</red></gold> <gray>({lead})</gray> <dark_gray>[<aqua>목표: {BOXING_HIT_LIMIT}</aqua>]</dark_gray>"
+    ))
+}
+
+fn boxing_score(inst: &mut Instance, label: &str, a: Uuid, b: Uuid, mine: i32, theirs: i32) {
     for (p, own, other) in [(a, mine, theirs), (b, theirs, mine)] {
         if let Some(mut hud) = inst.hud(p) {
-            hud.action_bar(
-                &Component::text(format!(
-                    "{own} · {other}  ({:+})  목표 {BOXING_HIT_LIMIT}타",
-                    own - other
-                ))
-                .color(Named::Yellow),
-            );
+            hud.action_bar(&boxing_bar(label, own, other));
         }
     }
 }
@@ -719,7 +733,8 @@ impl PvpArenaState {
     fn kit_bar(&self, inst: &mut Instance, p: Uuid) {
         if let Some(mut hud) = inst.hud(p) {
             hud.action_bar(
-                &Component::text(format!("현재 킷 · {}", self.active_kit(p).display_name)).color(Named::Aqua),
+                &Component::text(format!("선택된 킷: {}", self.active_kit(p).display_name))
+                    .color(crate::hud::kit_color(&self.active_kit(p).id)),
             );
         }
     }
@@ -965,12 +980,25 @@ impl PvpArenaState {
                 inst.send_message(p, &message);
             }
             if !abort && !(last && f.ranked) {
-                let subtitle = if last {
-                    format!("상대 · {name}")
-                } else {
-                    format!("{mine} : {theirs}  ·  {}선승", f.settings.target_wins)
+                let (title, subtitle) = match (last, won) {
+                    (true, true) => ("승리", (name, " 처치".to_owned())),
+                    (true, false) => ("패배", (name, "에게 패배".to_owned())),
+                    (false, _) => (
+                        if won {
+                            "라운드 승리"
+                        } else {
+                            "라운드 패배"
+                        },
+                        (
+                            format!("{mine} : {theirs}"),
+                            format!(" · {}선승", f.settings.target_wins),
+                        ),
+                    ),
                 };
-                result_title(inst, p, Some(won), subtitle, last);
+                let subtitle = Component::text(subtitle.0)
+                    .color(Named::White)
+                    .append(Component::text(subtitle.1).color(Named::Gray));
+                result_title(inst, p, Some(won), title, subtitle, last);
             }
             if let Some(ci) = f.cell_index {
                 self.cells[ci].rescue(inst, p, usize::from(p == f.p2));
@@ -1031,7 +1059,8 @@ impl PvpArenaState {
         for (i, (p, mine, theirs)) in score.into_iter().enumerate() {
             protect_result(inst, p);
             inst.send_message(p, &Component::text("무승부 · 라운드를 다시 진행합니다."));
-            result_title(inst, p, None, format!("{mine} : {theirs}"), false);
+            let score = Component::text(format!("{mine} : {theirs}")).color(Named::White);
+            result_title(inst, p, None, "무승부", score, false);
             if let Some(ci) = f.cell_index {
                 self.cells[ci].rescue(inst, p, i);
             }
@@ -1140,7 +1169,7 @@ impl PvpArenaState {
                 (f.p2_round_hits, f.p1_round_hits)
             };
             if boxing {
-                boxing_score(inst, a, v, mine, theirs);
+                boxing_score(inst, "나", a, v, mine, theirs);
                 if mine >= BOXING_HIT_LIMIT {
                     self.end_round_or_match(inst, v);
                 }

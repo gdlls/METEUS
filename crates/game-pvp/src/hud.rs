@@ -10,8 +10,8 @@ use meteus_hub::runtime::now_ms;
 use meteus_sim::hooks::Registry;
 use meteus_sim::instance::Instance;
 use platform_db::ranks::Rank;
-use platform_ui::display::BoardView;
-use std::collections::HashMap;
+use platform_ui::display::{BoardView, named_color_for_rank, rank_tag, ranked_name};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -35,25 +35,35 @@ fn escape_mm(s: &str) -> String {
     s.replace('\\', "\\\\").replace('<', "\\<")
 }
 
-pub fn tier_badge_component(view: &TierView) -> Component {
-    let color = match view.tier {
-        Tier::Ht1 | Tier::Lt1 => "gold",
-        Tier::Ht2 | Tier::Lt2 => "yellow",
-        Tier::Ht3 | Tier::Lt3 => "aqua",
-        Tier::Ht4 | Tier::Lt4 => "green",
-        Tier::Ht5 => "gray",
-        Tier::Lt5 | Tier::Unranked => "dark_gray",
-    };
-    let bold = matches!(
-        view.tier,
-        Tier::Ht1 | Tier::Lt1 | Tier::Ht2 | Tier::Ht3 | Tier::Ht4
-    );
-    let label = escape_mm(&view.label());
-    if bold {
-        mini(&format!("<{color}><bold>{label}</bold></{color}>"))
-    } else {
-        mini(&format!("<{color}>{label}</{color}>"))
+/// The colour and weight a tier has wherever it is shown (`Tier.uiPrefix`): light enough to be read
+/// on a dark ground.
+fn tier_look(tier: Tier) -> (Named, bool) {
+    match tier {
+        Tier::Unranked | Tier::Lt5 => (Named::Gray, false),
+        Tier::Ht5 => (Named::White, true),
+        Tier::Lt4 => (Named::Green, false),
+        Tier::Ht4 => (Named::Green, true),
+        Tier::Lt3 => (Named::Aqua, false),
+        Tier::Ht3 => (Named::Aqua, true),
+        Tier::Lt2 => (Named::LightPurple, false),
+        Tier::Ht2 => (Named::LightPurple, true),
+        Tier::Lt1 => (Named::Gold, true),
+        Tier::Ht1 => (Named::Red, true),
     }
+}
+
+/// `[HT3]`, `[RHT3]` for a tier at rest, or `[배치 2/5]` (`TierView.uiLabel`).
+pub fn tier_badge_component(view: &TierView) -> Component {
+    let (text, (color, bold)) = match view.status {
+        TierStatus::Unplaced => (
+            format!("[배치 {}/{}]", view.placement_played, view.placement_total),
+            (Named::Gray, false),
+        ),
+        TierStatus::Retired => (format!("[R{}]", view.tier.short_name()), (Named::Gray, false)),
+        _ => (format!("[{}]", view.tier.short_name()), tier_look(view.tier)),
+    };
+    let badge = Component::text(text).color(color);
+    if bold { badge.bold(true) } else { badge }
 }
 
 /// Formats `랭크: [티어]` without appending tier flavor titles (matches upstream `tierLine`).
@@ -80,6 +90,21 @@ pub fn with_tier_line(mut lines: Vec<Component>, tier: Option<Component>) -> Vec
         }
     }
     lines
+}
+
+/// The colour of a kit behind the names of those who chose it (`Kit.color`).
+pub(crate) fn kit_color(id: &str) -> Named {
+    match id.to_ascii_uppercase().as_str() {
+        "SWORD" | "SWORD_PVP" | "UNDERWATER" => Named::Aqua,
+        "CREEPER" | "SMP" | "BOW" => Named::Green,
+        "SUMO" | "UHC" => Named::Gold,
+        "COMBO" | "NPOT" => Named::DarkPurple,
+        "BOXING" | "MACE" => Named::Yellow,
+        "AXE" => Named::Red,
+        "DPOT" => Named::LightPurple,
+        "VANILLA" => Named::DarkAqua,
+        _ => Named::White,
+    }
 }
 
 /// The key of the title an arena's sidebar has (`content/lang/theme.toml`).
@@ -303,11 +328,11 @@ fn build_duel_lines(
 }
 
 /// Last team payload sent to a viewer for a target, used to skip redundant team packets.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 struct KnownTeam {
     team_id: String,
-    prefix: String,
-    suffix: String,
+    prefix: Component,
+    suffix: Component,
     color: i32,
 }
 
@@ -357,22 +382,22 @@ fn rank_team_id(rank: Rank, uuid: Uuid) -> String {
     format!("{}_{}", rank_sort_key(rank), hex)
 }
 
-fn selected_kit_suffix(inst: &Instance, player: Uuid) -> Option<String> {
+/// ` | 킷` behind the name of a player in the practice arena.
+fn selected_kit_suffix(inst: &Instance, player: Uuid) -> Option<Component> {
     if inst.name() != "pvp_ffa" {
         return None;
     }
     let arena = inst.resource::<PvpArenaState>()?;
     let kit_id = arena.selected_kits.get(&player)?;
     let kit = arena.registry.get(kit_id)?;
-    Some(kit.display_name.clone())
+    let name = Component::text(&kit.display_name).color(kit_color(kit_id));
+    Some(Component::text(" | ").color(Named::Gray).append(name))
 }
 
 /// The rank tag of a player as the viewers get it.
 struct NameTag {
     name: String,
     known: KnownTeam,
-    prefix: Component,
-    suffix: Component,
 }
 
 /// Recomputes the player's tab name and tag, and sends the tag to everyone who has another one.
@@ -385,32 +410,18 @@ fn sync_nametag_and_list(inst: &mut Instance, target: Uuid) {
         let h = ctx.hub.lock();
         h.rank(target)
     };
-    let kit_suffix = selected_kit_suffix(inst, target);
-    let prefix_mm = if rank == Rank::Default {
-        String::new()
-    } else {
-        format!("{} ", rank.prefix())
-    };
-    let suffix_mm = kit_suffix
-        .as_deref()
-        .map(|k| format!(" <gray>| <aqua>{}</aqua></gray>", escape_mm(k)))
-        .unwrap_or_default();
-    let list_mm = format!(
-        "{prefix_mm}{}{}{suffix_mm}",
-        rank.name_color(),
-        escape_mm(&target_name)
-    );
-    inst.set_player_list_name(target, Some(mini(&list_mm)));
+    let suffix = selected_kit_suffix(inst, target).unwrap_or_else(Component::empty);
+    let messages = context(inst).messages.clone();
+    let list_name = ranked_name(&messages, rank, &target_name).append(suffix.clone());
+    inst.set_player_list_name(target, Some(list_name));
 
     let tag = Arc::new(NameTag {
         name: target_name,
-        prefix: mini(&prefix_mm),
-        suffix: mini(&suffix_mm),
         known: KnownTeam {
             team_id: rank_team_id(rank, target),
-            prefix: prefix_mm,
-            suffix: suffix_mm,
-            color: if rank == Rank::Default { 7 } else { 15 },
+            prefix: rank_tag(&messages, rank),
+            suffix,
+            color: named_color_for_rank(rank) as i32,
         },
     });
     if let Some(s) = inst.resource_mut::<HudState>() {
@@ -445,8 +456,8 @@ fn show_nametag(inst: &mut Instance, viewer: Uuid, target: Uuid, tag: &NameTag) 
                 nametag: TeamRule::Always,
                 collision: TeamRule::Never,
                 color: tag.known.color,
-                prefix: tag.prefix.to_nbt(proto),
-                suffix: tag.suffix.to_nbt(proto),
+                prefix: tag.known.prefix.to_nbt(proto),
+                suffix: tag.known.suffix.to_nbt(proto),
             },
         );
         hud.team_join(team_id, vec![tag.name.clone()]);
@@ -474,7 +485,7 @@ fn sync_tab_header_footer(inst: &mut Instance, player: Uuid) {
     }
     let messages = context(inst).messages.clone();
     let header = messages.get("pvp.tab.header", &[]);
-    let footer = messages.get("pvp.tab.footer", &[("online", Placeholder::text(online))]);
+    let footer = messages.get("tab.footer", &[("online", Placeholder::text(online))]);
     if let Some(mut hud) = inst.hud(player) {
         hud.tab_list(&header, &footer);
     }
@@ -526,6 +537,15 @@ fn compute_lobby_kit_views(inst: &Instance, player: Uuid, now: i64) -> Vec<(&'st
         .collect()
 }
 
+/// `이름 : 승 / 상대 : 승`: a ranked match has this in place of a sidebar.
+fn ranked_bar(own: &str, wins: i32, opponent: &str, losses: i32) -> Component {
+    mini(&format!(
+        "<white>{}</white> <gray>:</gray> <green><bold>{wins}</bold></green> <dark_gray>/</dark_gray> <white>{}</white> <gray>:</gray> <red><bold>{losses}</bold></red>",
+        escape_mm(own),
+        escape_mm(opponent)
+    ))
+}
+
 fn render_player(inst: &mut Instance, player: Uuid) {
     let now = now_ms();
     let inst_name = inst.name().to_owned();
@@ -554,11 +574,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
         if let Some(mut hud) = inst.hud(player) {
             hud.remove_objective("pvp_sb");
             if !boxing && !suppressed {
-                hud.action_bar(&mini(&format!(
-                    "<white>{}</white> <gray>:</gray> <green><bold>{my_wins}</bold></green> <dark_gray>/</dark_gray> <white>{}</white> <gray>:</gray> <red><bold>{opp_wins}</bold></red>",
-                    escape_mm(&self_name),
-                    escape_mm(&opp_name)
-                )));
+                hud.action_bar(&ranked_bar(&self_name, my_wins, &opp_name, opp_wins));
             }
         }
         sync_tab_header_footer(inst, player);
@@ -567,7 +583,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
 
     let tier = compute_tier_line(inst, player, now);
     let messages = context(inst).messages.clone();
-    let site = messages.get("pvp.site", &[]).plain();
+    let site = messages.address().to_owned();
     let (title, raw_lines) = if let Some(st) = inst.resource::<PvpArenaState>()
         && let Some(b) = st.battle(player)
     {
@@ -611,6 +627,7 @@ fn render_player(inst: &mut Instance, player: Uuid) {
     } else if let Some(st) = inst.resource::<PvpArenaState>()
         && let Some(fid) = st.by_player.get(&player)
         && let Some(f) = st.fights.get(fid)
+        && !f.practice
     {
         let p1_name = inst.player_name(f.p1).unwrap_or("레드").to_owned();
         let p2_name = inst.player_name(f.p2).unwrap_or("블루").to_owned();
@@ -690,6 +707,47 @@ fn render_player(inst: &mut Instance, player: Uuid) {
     sync_tab_header_footer(inst, player);
 }
 
+/// `+ RANK name` to everyone in PvP when someone comes to it and `- RANK name` when they are gone
+/// (`ConnectionListener`); not on the way from one arena to another, and not between players who
+/// blocked each other.
+fn announce_presence(inst: &Instance) {
+    let ctx = context(inst);
+    let mut hub = ctx.hub.lock();
+    let mut game = ctx.game.lock();
+    let here: HashSet<Uuid> = {
+        let snapshot = hub.snapshot.read();
+        let players = snapshot.players.iter();
+        players
+            .filter(|(_, who)| who.instance.starts_with("pvp_"))
+            .map(|(&u, _)| u)
+            .collect()
+    };
+    let mut news = Vec::new();
+    for &u in here.iter().filter(|u| !game.present.contains_key(u)) {
+        let name = ranked_name(&ctx.messages, hub.rank(u), hub.name(u));
+        news.push((u, "join.announce", name));
+    }
+    for (u, _, name) in &news {
+        game.present.insert(*u, name.clone());
+    }
+    game.present.retain(|u, name| {
+        let stays = here.contains(u);
+        if !stays {
+            news.push((*u, "leave.announce", name.clone()));
+        }
+        stays
+    });
+    drop(game);
+    for (who, key, name) in news {
+        let line = ctx.messages.get(key, &[("who", Placeholder::Component(name))]);
+        for &viewer in &here {
+            if viewer == who || !hub.friends.blocked_either_way(viewer, who) {
+                hub.notify(viewer, line.clone());
+            }
+        }
+    }
+}
+
 pub(crate) fn install(r: &mut Registry) {
     r.hooks.join.on(|inst, ev| {
         if inst.resource::<crate::network::Context>().is_some() {
@@ -739,6 +797,12 @@ pub(crate) fn install(r: &mut Registry) {
         }
     });
     r.hooks.tick.on(|inst, _| {
+        if inst.name() == "pvp_lobby"
+            && inst.ticks().is_multiple_of(20)
+            && inst.resource::<crate::network::Context>().is_some()
+        {
+            announce_presence(inst);
+        }
         if !inst.ticks().is_multiple_of(10) || inst.resource::<crate::network::Context>().is_none() {
             return;
         }
@@ -760,6 +824,7 @@ mod tests {
     use crate::test_support::{attach_with_rx, decode_packets, drain_packets, spawn_instance};
     use mc_proto::ids::PacketKind as K;
     use mc_proto::packets::display::{SetPlayerTeam, TeamAction};
+    use mc_text::layout::marked;
     use meteus_runtime::Runnable;
 
     #[test]
@@ -767,6 +832,236 @@ mod tests {
         assert_eq!(tps_text(0.0), "20.0");
         assert_eq!(tps_text(50.0), "20.0");
         assert_eq!(tps_text(100.0), "10.0");
+    }
+
+    /// The title and the lines a player sees, with their looks.
+    fn sidebar(inst: &Instance, player: Uuid) -> (String, Vec<String>) {
+        let state = inst.resource::<HudState>().unwrap();
+        let (title, lines) = state.boards[&player].shown().unwrap();
+        let first = title.extra.first().and_then(|c| c.style.bold);
+        assert_eq!(title.style.bold.or(first), Some(true));
+        println!("[{}]\n{}", title.plain(), {
+            let lines: Vec<String> = lines.iter().map(marked).collect();
+            lines.join("\n")
+        });
+        (title.plain(), lines.iter().map(marked).collect())
+    }
+
+    /// Someone with 3 kills, a death and the ratings of a newcomer in an arena of its own.
+    fn arena(name: &str, setup: meteus_sim::hooks::Setup) -> (Instance, Uuid) {
+        let mut inst = spawn_instance(name, setup, (HUB_SPAWN, HUB_YAW));
+        let player = crate::test_support::attach(&mut inst, "Hero");
+        {
+            let ctx = context(&inst);
+            let mut game = ctx.game.lock();
+            let stats = game.stats.entry(player).or_default();
+            (stats.kills, stats.deaths, stats.streak, stats.best_streak) = (3, 1, 2, 3);
+            game.ranked.profiles.entry(player).or_default();
+        }
+        render_player(&mut inst, player);
+        (inst, player)
+    }
+
+    const TOTALS: [&str; 7] = [
+        "<white> ",
+        "<gray>랭크: [배치 0/5]",
+        "<white>킬 : <yellow>3",
+        "<white>데스 : <yellow>1",
+        "<white>승률 : <yellow>75.0%",
+        "<white>  ",
+        "<white>현재 연킬 : <green>2",
+    ];
+    const FOOT: [&str; 4] = [
+        "<white>   ",
+        "<white>TPS : <green>20.0",
+        "<gray>meteus.ggm.kr",
+        "<white>    ",
+    ];
+
+    #[test]
+    fn the_sidebars_of_the_lobby_and_every_arena_are_the_ones_of_the_plugin() {
+        let (inst, p) = arena("pvp_lobby", crate::setup_lobby());
+        let (title, lines) = sidebar(&inst, p);
+        assert_eq!(title, "METEUS");
+        assert_eq!(
+            lines,
+            [
+                "<white> ",
+                "<gray>랭크: [배치 0/5]",
+                "<white>킬 : <yellow>3",
+                "<white>데스 : <yellow>1",
+                "<white>현재 연킬 : <green>2",
+                "<white>최대 연킬 : <green>3",
+                "<white>  ",
+                "<white>🗡 소드 : <gray>[배치 0/5]",
+                "<white>🪓 도끼 : <gray>[배치 0/5]",
+                "<white>🪣 UHC : <gray>[배치 0/5]",
+                "<white>🧪 POT : <gray>[배치 0/5]",
+                "<white>   ",
+                "<white>TPS : <green>20.0",
+                "<gray>meteus.ggm.kr",
+                "<white>    ",
+            ]
+        );
+        let (inst, p) = arena("pvp_ffa", crate::setup_ffa());
+        let (title, lines) = sidebar(&inst, p);
+        assert_eq!(title, "연습장");
+        let own = ["<white>최대 연킬 : <green>3"];
+        assert_eq!(lines, [&TOTALS[..], &own, &FOOT].concat());
+        for (name, setup, titled) in [
+            ("pvp_uhc", crate::setup_uhc(), "난투장"),
+            ("pvp_pot", crate::setup_pot(), "POT"),
+            ("pvp_underwater", crate::setup_underwater(), "수중전"),
+        ] {
+            let (inst, p) = arena(name, setup);
+            let (title, lines) = sidebar(&inst, p);
+            assert_eq!(title, titled);
+            let own = [
+                "<white>최대 연킬 : <green>3",
+                "<white>플레이 인원 수 : <green>1명",
+            ];
+            assert_eq!(lines, [&TOTALS[..], &own, &FOOT].concat(), "{name}");
+        }
+    }
+
+    #[test]
+    fn duels_team_battles_and_ranked_matches_show_their_score() {
+        let (mut inst, red) = arena("pvp_ffa", crate::setup_ffa());
+        let blue = crate::test_support::attach(&mut inst, "Rival");
+        inst.resource_scope(|inst, st: &mut PvpArenaState| {
+            let settings = crate::duel::DuelSettings::from_kit(st.registry.get("SWORD").unwrap(), 3);
+            st.start_fight(inst, red, blue, settings, false).unwrap()
+        });
+        render_player(&mut inst, red);
+        let (title, lines) = sidebar(&inst, red);
+        assert_eq!(title, "듀얼");
+        assert_eq!(
+            lines,
+            [
+                "<white> ",
+                "<gray>랭크: [배치 0/5]",
+                "<white>킷 : <yellow>소드",
+                "<red>레드팀 :",
+                "<white>  Hero : <green>0ms",
+                "<blue>블루팀 :",
+                "<white>  Rival : <green>0ms",
+                "<white> ",
+                "<white>현재 스코어 : <gold>0 - 0",
+                "<white>승리 점수 : <yellow>3",
+                "<white>  ",
+                "<gray>meteus.ggm.kr",
+                "<white>   ",
+            ]
+        );
+
+        let member = |name: &str, alive| BattleParticipant {
+            name: name.into(),
+            ping: 30,
+            alive,
+        };
+        let (a, b) = ([member("Hero", true)], [member("Rival", false)]);
+        let site = "meteus.ggm.kr";
+        let lines = build_battle_lines(
+            "리그전",
+            "소드",
+            "1팀 vs 2팀",
+            "1팀 (내 팀)",
+            "2팀",
+            &a,
+            &b,
+            2,
+            3,
+            site,
+        );
+        let lines: Vec<String> = lines.iter().map(marked).collect();
+        println!("[팀전]\n{}", lines.join("\n"));
+        assert_eq!(
+            lines,
+            [
+                "<white> ",
+                "<white>킷 : <yellow>소드",
+                "<white>방식 : <yellow>리그전",
+                "<white>상태 : <yellow>1팀 vs 2팀",
+                "<aqua>1팀 (내 팀) : <green>1<gray>/<white>1명",
+                "<white>  Hero : <green>30ms",
+                "<red>2팀 : <green>0<gray>/<white>1명",
+                "<white>  Rival : <green>30ms<gray> 탈락",
+                "<white>경기 : <gold>2<gray>/<gold>3",
+                "<white>  ",
+                "<gray>meteus.ggm.kr",
+                "<white>   ",
+            ]
+        );
+        assert_eq!(
+            marked(&ranked_bar("He<ro", 1, "Rival", 0)),
+            "<white>He<ro<white> <gray>:<white> <green*>1<white> <dark_gray>/<white> Rival <gray>:<white> <red*>0"
+                .replace("He<ro<white> ", "He<ro ")
+        );
+    }
+
+    #[test]
+    fn tier_badges_have_the_bright_colours() {
+        let view = |tier, status| TierView {
+            tier,
+            status,
+            rating: 1500.0,
+            state: 0,
+            placement_played: 2,
+            placement_total: 5,
+            verify_played: 0,
+            verify_total: 0,
+            seat_rank: 0,
+            next_threshold: 0.0,
+            demotion_line: 0.0,
+        };
+        for (tier, look) in [
+            (Tier::Lt5, "<gray>[LT5]"),
+            (Tier::Ht5, "<white*>[HT5]"),
+            (Tier::Lt4, "<green>[LT4]"),
+            (Tier::Ht4, "<green*>[HT4]"),
+            (Tier::Lt3, "<aqua>[LT3]"),
+            (Tier::Ht3, "<aqua*>[HT3]"),
+            (Tier::Lt2, "<light_purple>[LT2]"),
+            (Tier::Ht2, "<light_purple*>[HT2]"),
+            (Tier::Lt1, "<gold*>[LT1]"),
+            (Tier::Ht1, "<red*>[HT1]"),
+        ] {
+            assert_eq!(
+                marked(&tier_badge_component(&view(tier, TierStatus::Placed))),
+                look
+            );
+            let rest = marked(&tier_badge_component(&view(tier, TierStatus::Retired)));
+            assert_eq!(rest, format!("<gray>[R{}]", tier.short_name()));
+        }
+        let new = view(Tier::Unranked, TierStatus::Unplaced);
+        assert_eq!(marked(&tier_line(&new)), "<gray>랭크: [배치 2/5]");
+    }
+
+    #[test]
+    fn coming_and_going_is_announced_once_to_everyone_in_pvp() {
+        let mut inst = spawn_instance("pvp_lobby", crate::setup_lobby(), (HUB_SPAWN, HUB_YAW));
+        let watcher = crate::test_support::attach(&mut inst, "Watcher");
+        // What the hub delivers with the next tick of the network.
+        let chat = |inst: &Instance| -> Vec<String> {
+            let ctx = context(inst);
+            let lines = ctx.hub.lock().mailbox.remove(&watcher).unwrap_or_default();
+            lines.iter().map(marked).filter(|l| l.contains("Guest")).collect()
+        };
+        for _ in 0..40 {
+            inst.tick();
+        }
+        assert!(chat(&inst).is_empty());
+        let guest = crate::test_support::attach(&mut inst, "Guest");
+        for _ in 0..60 {
+            inst.tick();
+        }
+        assert_eq!(chat(&inst), ["<green>+ <gray>Guest"]);
+        inst.push_input(meteus_sim::InMsg::Disconnected { player: guest });
+        inst.drain();
+        for _ in 0..60 {
+            inst.tick();
+        }
+        assert_eq!(chat(&inst), ["<red>- <gray>Guest"]);
     }
 
     #[test]
@@ -820,8 +1115,7 @@ mod tests {
             .unwrap()
             .get_mut(&target)
             .unwrap()
-            .suffix
-            .push_str("<gray>|</gray>");
+            .suffix = Component::text(" | SWORD");
         sync_nametag_and_list(&mut inst, target);
         let pkts = drain_packets(&mut rx);
         let teams: Vec<SetPlayerTeam> = decode_packets(&pkts);

@@ -19,7 +19,9 @@ use meteus_sim::hooks::{self as hk, CommandFn};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
 use meteus_sim::menu::OFFHAND;
-use platform_ui::npc::{NpcAction, label_lines, yaw_towards};
+use platform_ui::hologram::{BOARD_SCALE, board_pos};
+use platform_ui::npc::{self, NpcAction, yaw_towards};
+use platform_ui::table::HOLOGRAM_FRAME;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -152,7 +154,7 @@ enum NpcAct {
 
 impl NpcAct {
     /// What stands above the NPC; `count` are the players of its arenas.
-    fn label(self, inst: &Instance, title: &str, count: Option<usize>) -> Component {
+    fn label(self, inst: &Instance, title: &str, count: Option<usize>) -> (Component, Component) {
         let action = match self {
             Self::Group(_) => NpcAction::Game {
                 game: "bedwars".to_owned(),
@@ -164,19 +166,20 @@ impl NpcAct {
             Self::MainLobby => NpcAction::Lobby,
         };
         let count = count.filter(|_| matches!(self, Self::Group(_)));
-        messages(inst).map_or_else(Component::empty, |m| {
-            m.parse(&label_lines(&m, title, &action, count).join("\n"), &[])
-        })
+        messages(inst).map_or_else(
+            || (Component::empty(), Component::empty()),
+            |m| npc::label(&m, title, &action, count),
+        )
     }
 }
 
 pub(crate) struct LobbyState {
     npcs: NpcSet,
     acts: HashMap<i32, NpcAct>,
-    /// Title text entity, group and base title of each mode NPC (live player count).
+    /// The line under the title, group and title of each mode NPC (live player count).
     counts: Vec<(i32, ArenaGroup, String)>,
-    /// Board id to its line entities.
-    tops: Vec<(String, String, Vec<i32>)>,
+    /// Board id, title and text entity.
+    tops: Vec<(String, String, i32)>,
     menus: HashMap<Uuid, MapMenu>,
 }
 
@@ -188,7 +191,6 @@ pub(crate) fn init(inst: &mut Instance) {
         tracing::error!("bedwars lobby map: {e}");
     }
     meteus_hub::decor::furnish(inst, &c.lobby.world);
-    let mini = |s: &str| mc_text::minimessage::parse(&s.replace("\\<", "‹").replace(">>", "››"));
     let mut state = LobbyState {
         npcs: NpcSet::default(),
         acts: HashMap::new(),
@@ -205,25 +207,21 @@ pub(crate) fn init(inst: &mut Instance) {
             "quests" => NpcAct::Quests,
             _ => NpcAct::MainLobby,
         };
-        let label = state
+        let (title, line) = act.label(inst, &n.title, Some(0));
+        let at = |height: f64| [n.x, n.y + height, n.z];
+        state
             .npcs
-            .add_text([n.x, n.y + 2.1, n.z], act.label(inst, &n.title, Some(0)));
+            .add_scaled_text(at(npc::TITLE_HEIGHT), title, npc::TITLE_SCALE);
+        let label = state.npcs.add_text(at(npc::LINE_HEIGHT), line);
         if let NpcAct::Group(group) = act {
             state.counts.push((label, group, n.title.clone()));
         }
         state.acts.insert(id, act);
     }
     for b in &c.lobby.boards {
-        let mut y = b.y;
-        state.npcs.add_text([b.x, y, b.z], mini(&b.title));
-        y -= 0.3;
-        let lines = (0..BOARD_ROWS)
-            .map(|_| {
-                y -= 0.27;
-                state.npcs.add_text([b.x, y, b.z], Component::empty())
-            })
-            .collect();
-        state.tops.push((b.board.clone(), b.title.clone(), lines));
+        let pos = board_pos([b.x, b.y, b.z], BOARD_ROWS + HOLOGRAM_FRAME);
+        let text = state.npcs.add_scaled_text(pos, Component::empty(), BOARD_SCALE);
+        state.tops.push((b.board.clone(), b.title.clone(), text));
     }
     inst.insert_resource(state);
 }
@@ -347,7 +345,7 @@ pub(crate) fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
 fn refresh_counts(inst: &Instance, s: &mut LobbyState) {
     for (id, group, title) in &s.counts {
         let n: usize = arenas(*group).iter().map(|(_, a)| a.players).sum();
-        let text = NpcAct::Group(*group).label(inst, title, Some(n));
+        let (_, text) = NpcAct::Group(*group).label(inst, title, Some(n));
         s.npcs.set_text(inst, *id, text);
     }
 }
@@ -356,13 +354,10 @@ fn refresh_tops(inst: &Instance, s: &mut LobbyState) {
     let (Some(m), Some(hub)) = (messages(inst), inst.service::<SharedHub>()) else {
         return;
     };
-    for (board, title, ids) in &s.tops {
+    for (board, title, id) in &s.tops {
         let title = m.parse(title, &[]);
         let lines = hub.lock().leaderboard_hologram(board, title, BOARD_ROWS);
-        // The title and the blank line under it stay as they are.
-        for (id, line) in ids.iter().zip(lines.into_iter().skip(2)) {
-            s.npcs.set_text(inst, *id, line);
-        }
+        s.npcs.set_text(inst, *id, mc_text::layout::join_lines(lines));
     }
 }
 

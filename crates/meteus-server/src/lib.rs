@@ -3,6 +3,7 @@
 
 pub mod bundle;
 pub mod content_check;
+pub mod motd;
 pub mod ops;
 pub mod skins;
 
@@ -265,28 +266,23 @@ const DRAINING: &str = "서버 점검 중입니다. 잠시 후 다시 접속해 
 
 struct App {
     cfg: ServerConfig,
-    /// The two lines of the server list.
-    motd: Component,
+    list: motd::ServerList,
     sim: meteus_sim::Sim,
     control: Arc<ServerControl>,
 }
 
 impl App {
     fn new(cfg: ServerConfig, sim: meteus_sim::Sim, control: Arc<ServerControl>) -> Self {
-        let motd = match sim.services.get::<SharedHub>() {
+        let list = match sim.services.get::<SharedHub>() {
             Some(hub) if cfg.motd.is_empty() => {
-                let messages = &hub.lock().messages;
-                Component::empty()
-                    .append(messages.get("motd.line1", &[]))
-                    .append(Component::text("\n"))
-                    .append(messages.get("motd.line2", &[]))
+                motd::ServerList::load(&hub.lock().messages, &content_dir(&cfg))
             }
-            _ if cfg.motd.is_empty() => Component::text("METEUS"),
-            _ => mc_text::minimessage::parse(&cfg.motd),
+            _ if cfg.motd.is_empty() => motd::ServerList::plain(Component::text("METEUS")),
+            _ => motd::ServerList::plain(mc_text::minimessage::parse(&cfg.motd)),
         };
         Self {
             cfg,
-            motd,
+            list,
             sim,
             control,
         }
@@ -325,17 +321,8 @@ fn ban_disconnect_reason(
 
 impl Hooks for App {
     fn status_json(&self, protocol: i32) -> String {
-        let shown =
-            mc_proto::ProtocolVersion::from_number(protocol).unwrap_or(mc_proto::ProtocolVersion::LATEST);
-        let motd: serde_json::Value =
-            serde_json::from_str(&self.motd.to_json(shown.number())).unwrap_or_default();
-        serde_json::json!({
-            "version": { "name": "METEUS 1.20.4-26.4.1", "protocol": shown.number() },
-            "players": { "max": self.cfg.max_players, "online": self.sim.online() },
-            "description": motd,
-            "enforcesSecureChat": false
-        })
-        .to_string()
+        self.list
+            .status_json(protocol, self.sim.online(), self.cfg.max_players)
     }
 
     fn prepare_login<'a>(
@@ -490,13 +477,9 @@ fn instance_needs_hub(name: &str) -> bool {
     )
 }
 
-async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .saturating_sub(4)
-        .max(2);
-    let content = std::env::var_os("METEUS_CONTENT")
+/// The content directory: `METEUS_CONTENT`, or `content` beside the data directory.
+fn content_dir(cfg: &ServerConfig) -> PathBuf {
+    std::env::var_os("METEUS_CONTENT")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -505,7 +488,16 @@ async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
                 .parent()
                 .map(|p| p.join("content"))
                 .unwrap_or_else(|| PathBuf::from("content"))
-        });
+        })
+}
+
+async fn boot_sim(cfg: &ServerConfig) -> std::io::Result<meteus_sim::Sim> {
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .saturating_sub(4)
+        .max(2);
+    let content = content_dir(cfg);
     let data_dir = cfg.net.data_dir.clone();
     let instances = cfg.instances.clone();
     let hang_after = cfg.hang_after;

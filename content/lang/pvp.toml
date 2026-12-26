@@ -85,8 +85,3 @@
 "fight.defeat" = "<red><bold>패배"
 "fight.draw" = "<gray><bold>무승부"
 "fight.promotion" = "<green><bold>승급!"
-"sidebar.title" = "<gradient:#FFF4C2:#FFA21A><bold>METEUS PvP"
-"npc.underwater" = "<aqua><bold>수중전"
-"npc.count" = "<yellow><count>명</yellow> <gray>플레이 중"
-"npc.play" = "<green>클릭하여 입장"
-"npc.stats" = "플레이어 전적"

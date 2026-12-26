@@ -155,7 +155,7 @@ fn devhud_cmd(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
         &[
             C::text(format!("인스턴스: {name}")),
             C::text(""),
-            C::text("meteus.xgs.kr").color(Named::Yellow),
+            C::text("meteus.ggm.kr").color(Named::Yellow),
         ],
     );
     hud.team(

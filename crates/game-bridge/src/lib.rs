@@ -1287,7 +1287,7 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
             ("goal", text(g.arena.goal.to_string())),
         ],
     );
-    let mut lines = vec![mg::board_header(inst, &g.messages), blank()];
+    let mut lines = Vec::new();
     match g.state {
         BridgeMatchState::Waiting | BridgeMatchState::Starting => {
             if g.state == BridgeMatchState::Starting {
@@ -1352,10 +1352,8 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
             }
         }
     }
-    lines.push(blank());
-    lines.push(g.msg("board.footer", &[]));
     let title = g.msg("board.title", &[]);
-    g.boards.show(inst, player, &title, &lines);
+    g.boards.show(inst, &g.messages, player, &title, lines);
 }
 
 /// The chosen bases as long as the teams stay even, then parties together, then whoever is left.

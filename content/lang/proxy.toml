@@ -10,7 +10,7 @@
 <muted>사유: <white><reason>
 <muted>기간: <white><remaining>
 
-<muted>문의: <accent>meteus.xgs.kr"""
+<muted>문의: <accent><address>"""
 "login.kicked" = """
 <brand>
 

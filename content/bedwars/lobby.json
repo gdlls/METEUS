@@ -6,7 +6,7 @@
       "x": 193.5,
       "y": 112.0,
       "z": 261.5,
-      "title": "<gold><bold>퀘스트 & 도전</bold></gold>",
+      "title": "<quests>",
       "action": {
         "type": "quests"
       }
@@ -16,7 +16,7 @@
       "x": 190.5,
       "y": 112.0,
       "z": 256.5,
-      "title": "<yellow><bold>듀오</bold></yellow>",
+      "title": "<gradient:#FF5555:#FFC2C2><bold>듀오</bold></gradient>",
       "action": {
         "type": "group",
         "group": "Doubles"
@@ -27,7 +27,7 @@
       "x": 188.5,
       "y": 112.0,
       "z": 251.5,
-      "title": "<yellow><bold>1v1</bold></yellow>",
+      "title": "<gradient:#FF5555:#FFC2C2><bold>1v1</bold></gradient>",
       "action": {
         "type": "group",
         "group": "1v1"
@@ -38,7 +38,7 @@
       "x": 188.5,
       "y": 112.0,
       "z": 245.5,
-      "title": "<yellow><bold>솔로</bold></yellow>",
+      "title": "<gradient:#FF5555:#FFC2C2><bold>솔로</bold></gradient>",
       "action": {
         "type": "group",
         "group": "Solo"
@@ -49,7 +49,7 @@
       "x": 190.5,
       "y": 112.0,
       "z": 240.5,
-      "title": "<yellow><bold>4v4v4v4</bold></yellow>",
+      "title": "<gradient:#FF5555:#FFC2C2><bold>4v4v4v4</bold></gradient>",
       "action": {
         "type": "group",
         "group": "4v4v4v4"
@@ -60,7 +60,7 @@
       "x": 193.5,
       "y": 112.0,
       "z": 235.5,
-      "title": "<yellow><bold>3v3v3v3</bold></yellow>",
+      "title": "<gradient:#FF5555:#FFC2C2><bold>3v3v3v3</bold></gradient>",
       "action": {
         "type": "group",
         "group": "3v3v3v3"
@@ -71,7 +71,7 @@
       "x": 202.5,
       "y": 111.0,
       "z": 261.5,
-      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "title": "<mainlobby>",
       "action": {
         "type": "lobby"
       }
@@ -84,7 +84,7 @@
       "x": 176.3,
       "y": 117.096,
       "z": 248.3,
-      "title": "<aqua><bold>최다 승리</bold></aqua>"
+      "title": "<gradient:#FFAA00:#FF5500><bold>👑 최다 승리 👑</bold></gradient>"
     },
     {
       "id": "bwf",
@@ -92,7 +92,7 @@
       "x": 177.3,
       "y": 119.603,
       "z": 251.993,
-      "title": "<aqua><bold>최다 최종 처치</bold></aqua>"
+      "title": "<gradient:#FF4500:#FFD700><bold>🔥 최다 최종 처치 🔥</bold></gradient>"
     },
     {
       "id": "bwb",
@@ -100,7 +100,7 @@
       "x": 177.3,
       "y": 119.595,
       "z": 244.967,
-      "title": "<aqua><bold>침대 파괴 순위</bold></aqua>"
+      "title": "<gradient:#00FFFF:#55FF55><bold>⛏ 침대 파괴 ⛏</bold></gradient>"
     }
   ]
 }

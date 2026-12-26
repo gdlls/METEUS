@@ -15,6 +15,12 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 const LINE_HEIGHT: f64 = 0.3;
+/// Blocks between the lines of a text display of scale 1.
+const TEXT_LINE: f64 = 0.25;
+/// Leaderboards are a little smaller than other holograms.
+pub const BOARD_SCALE: f32 = 0.9;
+/// From the place in a lobby's configuration down to the first line of a leaderboard.
+const BOARD_DROP: f64 = 0.6;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct HologramId(pub String);
@@ -39,6 +45,7 @@ pub struct HologramEntry {
     /// Lines that are not a template, in place of `raw_lines`.
     pub lines: Vec<Component>,
     pub per_player: bool,
+    pub scale: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +53,7 @@ pub struct RenderedHologram {
     pub id: HologramId,
     pub entity_id: i32,
     pub pos: [f64; 3],
+    pub scale: f32,
     pub text: Component,
 }
 
@@ -57,6 +65,12 @@ pub struct HologramRegistry {
     order: Vec<HologramId>,
     global_ids: HashMap<HologramId, i32>,
     personal_ids: HashMap<(HologramId, Uuid), i32>,
+}
+
+/// The lower edge of a leaderboard of this many lines whose place in the configuration is `top`.
+pub fn board_pos(top: [f64; 3], lines: usize) -> [f64; 3] {
+    let height = lines as f64 * TEXT_LINE * f64::from(BOARD_SCALE);
+    [top[0], top[1] - BOARD_DROP - height, top[2]]
 }
 
 impl Default for HologramRegistry {
@@ -108,6 +122,7 @@ impl HologramRegistry {
             existing.raw_lines = raw_lines;
             existing.lines.clear();
             existing.per_player = per_player;
+            existing.scale = 1.0;
             if was_personal != per_player {
                 self.global_ids.remove(&hid);
                 self.personal_ids.retain(|(k, _), _| k != &hid);
@@ -123,6 +138,7 @@ impl HologramRegistry {
                     raw_lines,
                     lines: Vec::new(),
                     per_player,
+                    scale: 1.0,
                 },
             );
         }
@@ -132,7 +148,26 @@ impl HologramRegistry {
         }
     }
 
-    /// [`Self::upsert`] for everyone with finished lines (rankings).
+    /// One finished text for everyone whose lower edge is at `pos`, `scale` times the usual size
+    /// (the texts over NPCs).
+    pub fn upsert_text(
+        &mut self,
+        id: impl Into<String>,
+        world: impl Into<String>,
+        pos: [f64; 3],
+        text: Component,
+        scale: f32,
+    ) {
+        let id = id.into();
+        self.upsert(id.clone(), world, pos, Vec::new(), false);
+        if let Some(e) = self.entries.get_mut(&HologramId(id)) {
+            e.pos = pos;
+            e.lines = vec![text];
+            e.scale = scale;
+        }
+    }
+
+    /// A leaderboard for everyone, with finished lines.
     pub fn upsert_lines(
         &mut self,
         id: impl Into<String>,
@@ -149,7 +184,9 @@ impl HologramRegistry {
             false,
         );
         if let Some(e) = self.entries.get_mut(&HologramId(id)) {
+            e.pos = board_pos(top_pos, lines.len());
             e.lines = lines;
+            e.scale = BOARD_SCALE;
         }
     }
 
@@ -239,6 +276,7 @@ impl HologramRegistry {
                 id: hid,
                 entity_id,
                 pos: entry.pos,
+                scale: entry.scale,
                 text: combined,
             });
         }

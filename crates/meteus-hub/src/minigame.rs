@@ -21,7 +21,7 @@ use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Firewor
 use platform_db::economy::{CoinChange, CounterOp, MatchParticipant, MatchRecord};
 use platform_db::ranks::Rank;
 use platform_ui::chat::format_chat_line;
-use platform_ui::display::BoardView;
+use platform_ui::display::{BoardView, TabListView, framed};
 use platform_ui::lang::Messages;
 use platform_ui::table::{self, Row};
 use std::collections::HashMap;
@@ -288,20 +288,38 @@ pub fn instance_mode(name: &str) -> Option<&str> {
 
 // ---- sidebars, titles, sounds -----------------------------------------------------------------------
 
-/// The game's sidebar of every player in the instance.
+/// The game's sidebar of every player in the instance, and the texts around their tab list.
 #[derive(Default)]
 pub struct Boards {
-    views: HashMap<Uuid, BoardView>,
+    views: HashMap<Uuid, (BoardView, TabListView)>,
 }
 
 impl Boards {
-    pub fn show(&mut self, inst: &mut Instance, player: Uuid, title: &Component, lines: &[Component]) {
+    /// Shows a player the game's own lines in the frame every sidebar has ([`framed`]).
+    pub fn show(
+        &mut self,
+        inst: &mut Instance,
+        messages: &Messages,
+        player: Uuid,
+        title: &Component,
+        body: Vec<Component>,
+    ) {
+        let name = inst.name().to_owned();
+        let online = online(inst);
+        let lines = framed(messages, &name, now_ms(), body);
         if let Some(mut hud) = inst.hud(player) {
-            self.views
+            let (board, tab) = self
+                .views
                 .entry(player)
-                .or_insert_with(|| BoardView::new("meteus_game"))
-                .update_custom(&mut hud, title, lines);
+                .or_insert_with(|| (BoardView::new("meteus_game"), TabListView::default()));
+            board.update_custom(&mut hud, title, &lines);
+            tab.refresh(&mut hud, messages, online, &name);
         }
+    }
+
+    /// The title and the lines a player sees.
+    pub fn shown(&self, player: Uuid) -> Option<(&Component, &[Component])> {
+        self.views.get(&player).and_then(|(board, _)| board.shown())
     }
 
     /// The client's copy is cleared by its mirror when it changes instance.
@@ -310,21 +328,12 @@ impl Boards {
     }
 }
 
-/// The first sidebar line of a game: the date and what is played here.
-pub fn board_header(inst: &Instance, messages: &Messages) -> Component {
-    messages.get(
-        "board.header",
-        &[
-            (
-                "date",
-                Placeholder::Text(platform_ui::display::seoul_date_string(now_ms())),
-            ),
-            (
-                "server",
-                Placeholder::Text(platform_ui::display::instance_label(inst.name())),
-            ),
-        ],
-    )
+/// Everyone on the network.
+pub fn online(inst: &Instance) -> usize {
+    inst.service::<SharedHub>()
+        .map_or(0, |h| h.lock().snapshot.read().total_online())
+        .max(inst.players().len())
+        .max(1)
 }
 
 /// A player's name, also shortly after they left.

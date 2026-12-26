@@ -6,7 +6,7 @@
       "x": 10.5,
       "y": 62.0,
       "z": -1.5,
-      "title": "<red><bold>TNT 런</bold></red>",
+      "title": "<tntrun>",
       "action": {
         "type": "play"
       }
@@ -16,7 +16,7 @@
       "x": 10.5,
       "y": 62.0,
       "z": 2.5,
-      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "title": "<mainlobby>",
       "action": {
         "type": "lobby"
       }
@@ -26,7 +26,7 @@
       "x": 34.5,
       "y": 62.0,
       "z": 11.5,
-      "title": "<gold><bold>무한 파쿠르</bold></gold>",
+      "title": "<endless>",
       "action": {
         "type": "parkour",
         "area": "tnt1"
@@ -40,7 +40,7 @@
       "x": 21.931,
       "y": 66.236,
       "z": -6.7,
-      "title": "<aqua><bold>최다 승리</bold></aqua>"
+      "title": "<gradient:#FFAA00:#FF5500><bold>👑 최다 승리 👑</bold></gradient>"
     }
   ]
 }

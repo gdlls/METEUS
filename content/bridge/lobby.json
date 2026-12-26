@@ -6,7 +6,7 @@
       "x": 0.5,
       "y": 76.0,
       "z": 28.5,
-      "title": "<aqua><bold>1v1</bold></aqua>",
+      "title": "<gradient:#5588FF:#C2D6FF><bold>1v1</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "1v1"
@@ -17,7 +17,7 @@
       "x": -5.5,
       "y": 76.0,
       "z": 30.5,
-      "title": "<aqua><bold>2v2</bold></aqua>",
+      "title": "<gradient:#5588FF:#C2D6FF><bold>2v2</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "2v2"
@@ -28,7 +28,7 @@
       "x": 6.483,
       "y": 76.0,
       "z": 30.5952,
-      "title": "<aqua><bold>4v4</bold></aqua>",
+      "title": "<gradient:#5588FF:#C2D6FF><bold>4v4</bold></gradient>",
       "action": {
         "type": "mode",
         "mode": "4v4"
@@ -39,7 +39,7 @@
       "x": -6.5722,
       "y": 75.0625,
       "z": 22.4594,
-      "title": "<aqua><bold>메인 로비</bold></aqua>",
+      "title": "<mainlobby>",
       "action": {
         "type": "lobby"
       }
@@ -49,7 +49,7 @@
       "x": 7.5,
       "y": 75.0,
       "z": 22.5,
-      "title": "<gold><bold>무한 파쿠르</bold></gold>",
+      "title": "<endless>",
       "action": {
         "type": "parkour",
         "area": "tb"
@@ -63,7 +63,7 @@
       "x": 7.336,
       "y": 80.374,
       "z": 10.886,
-      "title": "<aqua><bold>최다 처치</bold></aqua>"
+      "title": "<gradient:#FF5555:#FFAA00><bold>⚔ 최다 처치 ⚔</bold></gradient>"
     },
     {
       "id": "tbw",
@@ -71,7 +71,7 @@
       "x": 7.453,
       "y": 78.876,
       "z": 17.136,
-      "title": "<aqua><bold>최다 승리</bold></aqua>"
+      "title": "<gradient:#FFAA00:#FF5500><bold>👑 최다 승리 👑</bold></gradient>"
     }
   ]
 }

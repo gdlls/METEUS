@@ -1106,6 +1106,7 @@ dependencies = [
 name = "meteus-server"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "game-bedwars",
  "game-bridge",
  "game-build",
@@ -1130,6 +1131,7 @@ dependencies = [
  "platform-db",
  "platform-social",
  "platform-ui",
+ "serde",
  "serde_json",
  "tokio",
  "tracing",

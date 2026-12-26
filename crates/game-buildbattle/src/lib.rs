@@ -1907,11 +1907,7 @@ fn refresh_board(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid) {
     let theme = g.msg("board.theme", &[("theme", text(g.theme_name()))]);
     let time = g.msg("board.time", &[("time", text(mg::clock(g.timer)))]);
     let mode = g.msg(&format!("mode.{}", g.arena.kind), &[]);
-    let mut lines = vec![
-        mg::board_header(inst, &g.messages),
-        blank(),
-        g.msg("board.mode", &[("mode", Placeholder::Component(mode))]),
-    ];
+    let mut lines = vec![g.msg("board.mode", &[("mode", Placeholder::Component(mode))])];
     match g.state {
         BbMatchState::Waiting | BbMatchState::Starting => {
             lines.push(players);
@@ -1940,10 +1936,8 @@ fn refresh_board(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid) {
         }
         BbMatchState::Ending => lines.push(g.msg("board.ended", &[])),
     }
-    lines.push(blank());
-    lines.push(g.msg("board.footer", &[]));
     let title = g.msg("board.title", &[]);
-    g.boards.show(inst, player, &title, &lines);
+    g.boards.show(inst, &g.messages, player, &title, lines);
 }
 
 fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {

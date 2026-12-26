@@ -3,9 +3,10 @@
 //!
 //! Fixes the Java bug where `"@" + name` matched substrings like `@bobby` for player `Bob`.
 
+use crate::display::{named_color_for_rank, rank_tag};
 use crate::lang::Messages;
+use mc_text::Component;
 use mc_text::minimessage::Placeholder;
-use mc_text::{Component, Named};
 use platform_db::profiles::PlayerSettings;
 use platform_db::ranks::Rank;
 use std::collections::{HashMap, VecDeque};
@@ -413,18 +414,8 @@ pub fn format_chat_line(
     message: &str,
     messages: &Messages,
 ) -> Component {
-    let prefix_str = if rank == Rank::Default {
-        String::new()
-    } else {
-        format!("{} ", rank.prefix())
-    };
-    let prefix_comp = messages.parse(&prefix_str, &[]);
-    let name_color = if rank == Rank::Default {
-        Named::Gray
-    } else {
-        Named::White
-    };
-    let name_comp = Component::text(display_name).color(name_color);
+    let prefix_comp = rank_tag(messages, rank);
+    let name_comp = Component::text(display_name).color(named_color_for_rank(rank));
     let core = messages.get(
         "chat.format",
         &[

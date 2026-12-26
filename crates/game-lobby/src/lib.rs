@@ -30,7 +30,7 @@ use platform_ui::cosmetics::{
     CATEGORY_ROWS, CATEGORY_SLOTS, CosmeticCatalog, CosmeticCategory, CosmeticCategoryMenu, CosmeticMenuPage,
     MenuNavAction, SLOT_CATEGORY_CLOSE, SLOT_CLOSE, SLOT_COINS, format_coins,
 };
-use platform_ui::display::{BoardView, NameTagView, TabListView};
+use platform_ui::display::{BoardView, NameTagView, TabListView, ranked_name};
 use platform_ui::hologram::{HologramRegistry, RenderedHologram};
 use platform_ui::lang::Messages;
 use platform_ui::menus::{build_games_menu, build_main_menu};
@@ -260,8 +260,8 @@ pub fn init_default(inst: &mut Instance) {
 /// The names over the NPCs and, with `boards`, the top-10 holograms.
 fn update_labels(inst: &Instance, state: &mut LobbyState, boards: bool) {
     let world = state.config.world.clone();
-    for (id, top, lines) in games::npc_lines(inst, state) {
-        state.holograms.upsert(id, world.clone(), top, lines, false);
+    for (id, pos, text, scale) in games::npc_texts(inst, state) {
+        state.holograms.upsert_text(id, world.clone(), pos, text, scale);
     }
     if boards {
         let boards = games::board_lines(inst, &state.config, state);
@@ -406,21 +406,13 @@ fn welcome(inst: &mut Instance, player: Uuid, rank: Rank) {
     let Some(state) = inst.resource::<LobbyState>() else {
         return;
     };
+    let announce = (rank != Rank::Default).then(|| {
+        let who = ranked_name(&state.messages, rank, &name);
+        state.msg("join.announce", &[("who", Placeholder::Component(who))])
+    });
     let args = [("player", Placeholder::Text(name))];
     let greeting = state.msg("join.welcome", &args);
     let (title, sub) = (state.msg("join.title", &[]), state.msg("join.subtitle", &args));
-    let announce = (rank != Rank::Default).then(|| {
-        let color = rank.name_color();
-        let line = state
-            .messages
-            .raw_in("lobby", "join.announce")
-            .unwrap_or("")
-            .replace("<namecolor>", color)
-            .replace("</namecolor>", &color.replace('<', "</"));
-        let prefix = Placeholder::Component(state.messages.parse(rank.prefix(), &[]));
-        let [who] = args;
-        state.messages.parse(&line, &[("prefix", prefix), who])
-    });
     inst.send_message(player, &greeting);
     mg::title(inst, player, &title, &sub, (10, 40, 10));
     inst.sound_to(player, "minecraft:entity.player.levelup", 1.0, 1.0);
@@ -3554,11 +3546,7 @@ mod tests {
             }
             out
         };
-        assert!(
-            lines(&inst, "npc:225").starts_with("솔로\n플레이 중 0명\n"),
-            "{}",
-            lines(&inst, "npc:225")
-        );
+        assert!(lines(&inst, "npc:225").eq("솔로"), "{}", lines(&inst, "npc:225"));
         {
             let mut hub = hub.lock();
             hub.attach(Uuid::from_u128(0x7002), "Fighter", "skywars");
@@ -3712,7 +3700,7 @@ mod tests {
             .find(|word| {
                 word.contains(['.', '-', '_'])
                     && word.starts_with(|c: char| c.is_ascii_lowercase())
-                    && !word.contains("meteus.xgs.kr")
+                    && !word.contains("meteus.ggm.kr")
                     && !word.contains("discord")
             })?;
         Some(format!("`{id}`"))

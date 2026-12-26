@@ -3,9 +3,10 @@
 //! - Title (`2.4x`) & online-count (`1.0x`) `TextDisplay` holograms + `1.0 x 2.0` `Interaction` hitbox.
 //! - 4 interactive 15-line Leaderboard `TextDisplay` holograms (`0.9x`) + `2.2 x 5.05` `Interaction` hitbox.
 
+use crate::hud::tier_badge_component;
 use crate::lobby::{PvpLeaderboard, PvpNpcKind};
 use crate::network::context;
-use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy};
+use crate::ranked::{KitRating, OverallRating, TierPolicy};
 use mc_proto::ProtocolVersion;
 use mc_proto::entity_data;
 use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
@@ -13,7 +14,6 @@ use mc_text::Component;
 use mc_text::layout::CHAT_WIDTH;
 use mc_text::minimessage::parse as mini;
 use meteus_sim::instance::Instance;
-use platform_ui::display::format_commas;
 use platform_ui::npc::{NpcBody, SkinTexture, Unlisting, npc_uuid, respawn_body, spawn_body};
 use platform_ui::skins::Skins;
 use platform_ui::table::{Row, places, ranking};
@@ -25,7 +25,6 @@ const LINE_COUNT: usize = 15;
 const LB_BASE_Y_OFFSET: f64 = 1.8;
 const LB_LINE_SPACING: f64 = 0.25;
 const LB_TEXT_SCALE: f32 = 0.9;
-const SEPARATOR: &str = "<dark_gray>────────────</dark_gray>";
 
 #[derive(Clone, Debug)]
 pub struct NpcEntitySlot {
@@ -296,7 +295,7 @@ fn spawn_npc_for_viewer(
         slot.title_id,
         [pos[0], pos[1] + 2.50, pos[2]],
         2.4,
-        &slot.kind.title_component(),
+        &slot.kind.title(&context(inst).messages),
     );
 
     // 3. Online count / subtitle TextDisplay (1.0x scale at +2.12y).
@@ -480,12 +479,13 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
     let game = game;
     let name_of = |uuid: Uuid| game.name(&hub, uuid);
 
-    let mut rows: Vec<(String, i64, String, bool)> = Vec::new();
+    // Name, value, unit and the tier badge of a rating.
+    let mut rows: Vec<(String, i64, &str, Option<Component>)> = Vec::new();
     match lb.id.as_str() {
         "kills" | "streak" => {
             let unit = if lb.id == "kills" { "킬" } else { "연킬" };
             for (u, v) in kills {
-                rows.push((name_of(u), v as i64, unit.into(), false));
+                rows.push((name_of(u), v as i64, unit, None));
             }
         }
         "category_rating" => {
@@ -493,7 +493,7 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
             let ranked = &game.ranked;
             let cfg = &ranked.config;
             let thresholds = ranked.thresholds_for(kit);
-            let mut entries: Vec<(Uuid, i64, String)> = ranked
+            let mut entries: Vec<(Uuid, i64, Component)> = ranked
                 .profiles
                 .iter()
                 .filter_map(|(&u, kits)| {
@@ -511,18 +511,18 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
                         seat,
                         now_ms,
                     );
-                    Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
+                    Some((u, view.rating.round() as i64, tier_badge_component(&view)))
                 })
                 .collect();
             entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
             for (u, rating, badge) in entries.into_iter().take(10) {
-                rows.push((name_of(u), rating, badge, true));
+                rows.push((name_of(u), rating, "", Some(badge)));
             }
         }
         "overall_rating" => {
             let ranked = &game.ranked;
             let cfg = &ranked.config;
-            let mut entries: Vec<(Uuid, i64, String)> = ranked
+            let mut entries: Vec<(Uuid, i64, Component)> = ranked
                 .profiles
                 .iter()
                 .filter_map(|(&u, kits)| {
@@ -541,12 +541,12 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
                         None,
                         now_ms,
                     );
-                    Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
+                    Some((u, view.rating.round() as i64, tier_badge_component(&view)))
                 })
                 .collect();
             entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
             for (u, rating, badge) in entries.into_iter().take(10) {
-                rows.push((name_of(u), rating, badge, true));
+                rows.push((name_of(u), rating, "", Some(badge)));
             }
         }
         _ => {}
@@ -580,50 +580,36 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
     let mut out = Vec::with_capacity(LINE_COUNT);
     out.push(mini(title));
     out.push(mini(&tabs));
-    out.push(mini(SEPARATOR));
+    out.push(ctx.messages.get("top.rule", &[]));
     let values: Vec<i64> = rows.iter().map(|r| r.1).collect();
     let table: Vec<Row> = rows
         .iter()
         .zip(places(&values))
-        .map(|((name, val, detail, is_rating), place)| {
+        .map(|((name, value, unit, badge), place)| {
             let mut row = Row::new(place, name);
-            if *is_rating {
-                row.values.push(mini(detail));
-                row.value(&ctx.messages, format_commas(*val))
-            } else {
-                row.value(&ctx.messages, format!("{}{detail}", format_commas(*val)))
+            match badge {
+                Some(badge) => {
+                    row.values.push(badge.clone());
+                    row.rating(&ctx.messages, value)
+                }
+                None => row.value(&ctx.messages, format!("{value}{unit}")),
             }
         })
         .collect();
     if table.is_empty() {
-        out.push(mini("<gray>아직 기록이 없습니다.</gray>"));
+        out.push(ctx.messages.get("table.empty", &[]));
     } else {
         out.extend(ranking(&ctx.messages, &table, CHAT_WIDTH));
     }
     out.resize(3 + 10, Component::empty());
-    out.push(mini(SEPARATOR));
-    out.push(mini(if lb.filters.len() > 1 {
-        "<gray>클릭하여 분류 변경</gray>"
+    out.push(ctx.messages.get("top.rule", &[]));
+    let note = if lb.filters.len() > 1 {
+        "top.switch"
     } else {
-        "<gray>실시간 자동 갱신</gray>"
-    }));
+        "top.note"
+    };
+    out.push(ctx.messages.get(note, &[]));
     out
-}
-
-fn legacy_tier_badge(tier: Tier) -> String {
-    match tier {
-        Tier::Ht1 => "<gold><bold>[HT1]</bold></gold>".into(),
-        Tier::Lt1 => "<gold>[LT1]</gold>".into(),
-        Tier::Ht2 => "<yellow><bold>[HT2]</bold></yellow>".into(),
-        Tier::Lt2 => "<yellow>[LT2]</yellow>".into(),
-        Tier::Ht3 => "<aqua><bold>[HT3]</bold></aqua>".into(),
-        Tier::Lt3 => "<aqua>[LT3]</aqua>".into(),
-        Tier::Ht4 => "<green>[HT4]</green>".into(),
-        Tier::Lt4 => "<green>[LT4]</green>".into(),
-        Tier::Ht5 => "<gray>[HT5]</gray>".into(),
-        Tier::Lt5 => "<dark_gray>[LT5]</dark_gray>".into(),
-        Tier::Unranked => "<gray>[배치]</gray>".into(),
-    }
 }
 
 #[cfg(test)]

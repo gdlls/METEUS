@@ -312,7 +312,7 @@ pub fn update_hp_below_name(inst: &mut Instance, viewer: Uuid, target: Uuid, hp:
     };
     if let Some(mut hud) = inst.hud(viewer) {
         if show_hp {
-            hud.objective("pvp_hp", &Component::text("❤"), None);
+            hud.objective("pvp_hp", &Component::text("❤").color(mc_text::Named::Red), None);
             hud.display(2, "pvp_hp");
             hud.score(&target_name, "pvp_hp", hp, None);
         } else {

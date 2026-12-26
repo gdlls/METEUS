@@ -49,6 +49,7 @@ struct Text {
     id: i32,
     pos: [f64; 3],
     text: Component,
+    scale: f32,
 }
 
 #[derive(Debug, Default)]
@@ -84,8 +85,13 @@ impl NpcSet {
     }
 
     pub fn add_text(&mut self, pos: [f64; 3], text: Component) -> i32 {
+        self.add_scaled_text(pos, text, 1.0)
+    }
+
+    /// A text `scale` times the usual size whose lower edge is at `pos`.
+    pub fn add_scaled_text(&mut self, pos: [f64; 3], text: Component, scale: f32) -> i32 {
         let id = self.alloc();
-        self.texts.push(Text { id, pos, text });
+        self.texts.push(Text { id, pos, text, scale });
         id
     }
 
@@ -234,6 +240,11 @@ fn spawn_text(inst: &Instance, viewer: Uuid, v: ProtocolVersion, t: &Text) {
         &SetEntityData {
             entity_id: t.id,
             entries: vec![
+                entry(
+                    12,
+                    mc_proto::entity_data::vector3(v),
+                    DataValue::Vector3([t.scale; 3]),
+                ),
                 entry(15, 0, DataValue::Byte(3)), // billboard: center
                 text_entry(v, &t.text),
                 entry(25, 1, DataValue::Int(0)),
