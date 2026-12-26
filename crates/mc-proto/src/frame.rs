@@ -4,6 +4,7 @@
 
 use crate::buf::{ProtoError, Reader, Result, Writer, varint_len};
 use libdeflater::{CompressionLvl, Compressor, Decompressor};
+use std::cell::RefCell;
 
 /// Vanilla maximum frame length (3-byte VarInt).
 pub const MAX_FRAME: usize = (1 << 21) - 1;
@@ -13,31 +14,40 @@ pub const MAX_UNCOMPRESSED: usize = 1 << 23;
 /// Compression settings for one connection.
 pub struct Compression {
     pub threshold: usize,
-    /// Created lazily so inbound-only sides never allocate a compressor.
-    compressor: Option<Compressor>,
-    decompressor: Decompressor,
-    /// Reused zlib output buffer (avoids one allocation per compressed packet).
+    level: CompressionLvl,
+}
+
+/// zlib state is large (a compressor's match tables are hundreds of KiB) but only used within
+/// one call, so each thread has one instead of each connection.
+#[derive(Default)]
+struct Zlib {
+    /// By level; a server uses one or two.
+    compressors: Vec<(CompressionLvl, Compressor)>,
+    decompressor: Option<Decompressor>,
+    /// Reused output buffer (avoids one allocation per compressed packet).
     scratch: Vec<u8>,
 }
 
+thread_local! {
+    static ZLIB: RefCell<Zlib> = RefCell::default();
+}
+
+/// Scratch space a thread keeps after a larger packet.
+const KEEP_SCRATCH: usize = 256 * 1024;
+
 impl Compression {
     pub fn new(threshold: usize, level: i32) -> Self {
-        let lvl = CompressionLvl::new(level).unwrap_or_default();
         Self {
             threshold,
-            compressor: Some(Compressor::new(lvl)),
-            decompressor: Decompressor::new(),
-            scratch: Vec::new(),
+            level: CompressionLvl::new(level).unwrap_or_default(),
         }
     }
 
-    /// Decoder side only (no compressor is allocated).
+    /// Decoder side only.
     pub fn decoder(threshold: usize) -> Self {
         Self {
             threshold,
-            compressor: None,
-            decompressor: Decompressor::new(),
-            scratch: Vec::new(),
+            level: CompressionLvl::default(),
         }
     }
 
@@ -49,28 +59,30 @@ impl Compression {
             out.extend_from_slice(body);
             return;
         }
-        if self.compressor.is_none() {
-            self.compressor = Some(Compressor::new(CompressionLvl::default()));
-        }
-        let bound = self
-            .compressor
-            .as_mut()
-            .expect("compressor")
-            .zlib_compress_bound(body.len());
-        if self.scratch.len() < bound {
-            self.scratch.resize(bound, 0);
-        }
-        let Self {
-            compressor, scratch, ..
-        } = self;
-        let n = compressor
-            .as_mut()
-            .expect("compressor")
-            .zlib_compress(body, &mut scratch[..bound])
-            .expect("zlib bound is sufficient");
-        out.put_varint((varint_len(body.len() as i32) + n) as i32);
-        out.put_varint(body.len() as i32);
-        out.extend_from_slice(&scratch[..n]);
+        ZLIB.with_borrow_mut(|z| {
+            let i = z
+                .compressors
+                .iter()
+                .position(|(l, _)| *l == self.level)
+                .unwrap_or_else(|| {
+                    z.compressors.push((self.level, Compressor::new(self.level)));
+                    z.compressors.len() - 1
+                });
+            let compressor = &mut z.compressors[i].1;
+            let bound = compressor.zlib_compress_bound(body.len());
+            if z.scratch.len() < bound {
+                z.scratch.resize(bound, 0);
+            }
+            let n = compressor
+                .zlib_compress(body, &mut z.scratch[..bound])
+                .expect("zlib bound is sufficient");
+            out.put_varint((varint_len(body.len() as i32) + n) as i32);
+            out.put_varint(body.len() as i32);
+            out.extend_from_slice(&z.scratch[..n]);
+            if z.scratch.len() > KEEP_SCRATCH {
+                z.scratch = Vec::new();
+            }
+        });
     }
 
     /// Decodes the inside of a frame (after its length) into the packet body.
@@ -92,9 +104,12 @@ impl Compression {
             return Err(ProtoError::BadCompression(format!("size {size} too large")));
         }
         let mut out = vec![0u8; size];
-        let n = self
-            .decompressor
-            .zlib_decompress(rest, &mut out)
+        let n = ZLIB
+            .with_borrow_mut(|z| {
+                z.decompressor
+                    .get_or_insert_with(Decompressor::new)
+                    .zlib_decompress(rest, &mut out)
+            })
             .map_err(|e| ProtoError::BadCompression(format!("{e:?}")))?;
         if n != size {
             return Err(ProtoError::BadCompression(format!(

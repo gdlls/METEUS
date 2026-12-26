@@ -9,7 +9,7 @@ mod outbox;
 
 pub use codec::{Inbound, InboundLimits, Outbound};
 pub use config::ConfigBundle;
-pub use outbox::{Cork, FrameFormat, FrameRun, Next, OutItem, OutMsg, OutQueue, SessionTx, cork};
+pub use outbox::{CachedBody, Cork, FrameFormat, FrameRun, Next, OutItem, OutMsg, OutQueue, SessionTx, cork};
 
 use auth::ServerKey;
 use codec::{Conn, LINGER};
@@ -676,6 +676,10 @@ async fn writer<W: tokio::io::AsyncWrite + Unpin>(
             bytes += item.queued_bytes();
             match item {
                 OutItem::Body(b) => out.queue_body(&b),
+                OutItem::Cached(c) => match c.frame(out.format()) {
+                    Some(frame) => out.queue_frames(frame),
+                    None => out.queue_body(c.body()),
+                },
                 OutItem::Frames(b, r) => out.queue_frames(&b[r]),
             }
             if out.pending() >= WRITE_CHUNK {
@@ -699,7 +703,7 @@ async fn writer<W: tokio::io::AsyncWrite + Unpin>(
             return;
         }
         // A join burst must not leave its high-water mark behind for the whole session.
-        if items.capacity() > 1024 {
+        if items.capacity() > 64 {
             items = Vec::new();
         }
     }
@@ -809,6 +813,7 @@ mod session_tests {
             let w = tokio::spawn(writer(out, q, STALL));
             let r = tokio::spawn(read_all(client, format.compression.is_some()));
             let mut want = Vec::new();
+            let cached = Arc::new(CachedBody::new(body(3, 900)));
             for round in 0..20u8 {
                 let _cork = cork();
                 let mut run = FrameRun::new(format);
@@ -827,7 +832,9 @@ mod session_tests {
                 // Bytes already handed out survive the buffer's reuse.
                 run.restart();
                 run.push(&body(99, 40));
+                tx.send_cached(cached.clone());
                 want.extend([200, 500, 1, 10].map(|n| body(round, n)));
+                want.push(body(3, 900));
             }
             tx.close_with(&PongResponse(7));
             tx.send_body(vec![0xEE]); // after the close: dropped

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 /// An encoded packet body shared between players.
-pub type Body = Arc<Vec<u8>>;
+pub type Body = Arc<meteus_net::CachedBody>;
 
 type VoidKey = (i32, i32, i32, i32, ProtocolVersion);
 
@@ -498,7 +498,7 @@ impl MapStore {
 
     /// The body of an empty chunk at `pos` (cached per position, dimension layout and
     /// protocol, in a bounded cache).
-    pub fn void_body(&self, pos: ChunkPos, dim: Dimension, v: ProtocolVersion) -> Arc<Vec<u8>> {
+    pub fn void_body(&self, pos: ChunkPos, dim: Dimension, v: ProtocolVersion) -> Body {
         let key = (pos.x, pos.z, dim.min_section, dim.sections as i32, v);
         if let Some(b) = self.void_cache.lock().entries.get(&key) {
             return b.clone();
@@ -520,7 +520,7 @@ impl MapStore {
         dim: Dimension,
         v: ProtocolVersion,
         cacheable: bool,
-    ) -> Arc<Vec<u8>> {
+    ) -> Body {
         let key = (Arc::as_ptr(chunk) as usize, v);
         if cacheable && let Some(b) = self.chunk_cache.lock().get(&key) {
             return b.clone();
@@ -571,7 +571,9 @@ impl MapStore {
                 block: l.block.iter().map(|a| a[..].into()).collect(),
             },
         };
-        let body = Arc::new(encode_to_vec(&packet, v).expect("chunk encodes"));
+        let body = Arc::new(meteus_net::CachedBody::new(
+            encode_to_vec(&packet, v).expect("chunk encodes"),
+        ));
         if cacheable {
             self.chunk_cache.lock().insert(key, body.clone());
         }
@@ -697,7 +699,7 @@ mod tests {
         for x in 0..(VOID_CACHE_LIMIT as i32 + 8) {
             cache.insert(
                 (x, 0, overworld.min_section, overworld.sections as i32, v),
-                Arc::new(Vec::new()),
+                Arc::new(meteus_net::CachedBody::new(Vec::new())),
             );
         }
         assert_eq!(cache.entries.len(), VOID_CACHE_LIMIT);

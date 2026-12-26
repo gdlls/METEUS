@@ -96,12 +96,13 @@ fn thread_cpu() -> HashMap<String, (String, f64)> {
     out
 }
 
-/// Bot count override (`METEUS_LOAD_BOTS`) for machines that cannot also drive 2,000 bots.
-fn bot_count() -> usize {
-    std::env::var("METEUS_LOAD_BOTS")
+/// Overrides for machines that cannot also drive 2,000 bots: `METEUS_LOAD_BOTS` (count) and
+/// `METEUS_LOAD_WAVE_MS` (time between waves of 80 joins).
+fn setting(name: &str, default: usize) -> usize {
+    std::env::var(name)
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(2000)
+        .unwrap_or(default)
 }
 
 #[ignore]
@@ -152,7 +153,7 @@ async fn load_2000_realistic_mix() {
     }
     assert_eq!(targets.len(), 2000);
     // A smaller run keeps the same mix: every k-th assignment.
-    let bots = bot_count().clamp(1, 2000);
+    let bots = setting("METEUS_LOAD_BOTS", 2000).clamp(1, 2000);
     let targets: Vec<&str> = (0..bots).map(|i| targets[i * 2000 / bots]).collect();
 
     let proto_mix = [
@@ -174,6 +175,7 @@ async fn load_2000_realistic_mix() {
         .build()
         .unwrap();
 
+    let wave = Duration::from_millis(setting("METEUS_LOAD_WAVE_MS", 120) as u64);
     // Ramp 2,000 bots in waves of 80 so TCP listen backlog & initial chunk sends stay smooth.
     for (chunk_idx, chunk) in targets.chunks(80).enumerate() {
         for (offset, &target) in chunk.iter().enumerate() {
@@ -231,7 +233,7 @@ async fn load_2000_realistic_mix() {
                 }
             }));
         }
-        tokio::time::sleep(Duration::from_millis(120)).await;
+        tokio::time::sleep(wave).await;
     }
 
     // Wait until bots settle into steady state (max 15s ramp tail).

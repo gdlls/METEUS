@@ -12,7 +12,7 @@ use mc_proto::packets::{Packet, encode};
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::{Poll, Waker};
 use tokio::sync::{Notify, mpsc};
 
@@ -84,10 +84,45 @@ impl FrameRun {
     }
 }
 
+/// A large packet body many players receive (a cached chunk). The first writer that sends it
+/// compresses it; the others copy that frame.
+pub struct CachedBody {
+    body: Arc<Vec<u8>>,
+    frame: OnceLock<(FrameFormat, Vec<u8>)>,
+}
+
+impl CachedBody {
+    pub fn new(body: Vec<u8>) -> Self {
+        Self {
+            body: Arc::new(body),
+            frame: OnceLock::new(),
+        }
+    }
+
+    /// The packet body (id + payload).
+    pub fn body(&self) -> &Arc<Vec<u8>> {
+        &self.body
+    }
+
+    /// The compressed frame for `format`, if that is the format it is kept for.
+    pub(crate) fn frame(&self, format: FrameFormat) -> Option<&[u8]> {
+        let (threshold, level) = format.compression?;
+        let (kept, frame) = self.frame.get_or_init(|| {
+            let mut out = Vec::new();
+            Compression::new(threshold, level).encode(&self.body, &mut out);
+            out.shrink_to_fit();
+            (format, out)
+        });
+        (*kept == format).then_some(frame.as_slice())
+    }
+}
+
 /// One queued piece of output.
 pub enum OutItem {
     /// One packet body, framed by the writer.
     Body(Arc<Vec<u8>>),
+    /// One packet body that others get, too.
+    Cached(Arc<CachedBody>),
     /// Whole frames in the session's [`FrameFormat`].
     Frames(Arc<Vec<u8>>, Range<usize>),
 }
@@ -96,6 +131,7 @@ impl OutItem {
     fn len(&self) -> usize {
         match self {
             OutItem::Body(b) => b.len(),
+            OutItem::Cached(c) => c.body.len(),
             OutItem::Frames(_, r) => r.len(),
         }
     }
@@ -154,6 +190,9 @@ impl Shared {
             Some(ch) => match item {
                 OutItem::Body(b) => {
                     let _ = ch.send(OutMsg::Body(b));
+                }
+                OutItem::Cached(c) => {
+                    let _ = ch.send(OutMsg::Body(c.body.clone()));
                 }
                 OutItem::Frames(b, r) => {
                     for body in plain_frames(&b[r]) {
@@ -376,6 +415,11 @@ impl SessionTx {
     /// Sends an already encoded body shared with other recipients (e.g. a cached chunk).
     pub fn send_body_shared(&self, body: Arc<Vec<u8>>) {
         self.with_live(|st| self.shared.append(st, OutItem::Body(body)));
+    }
+
+    /// Sends a cached body whose compressed form is shared with its other recipients.
+    pub fn send_cached(&self, body: Arc<CachedBody>) {
+        self.with_live(|st| self.shared.append(st, OutItem::Cached(body)));
     }
 
     /// Sends several pieces in order; [`OutItem::Frames`] must be in this session's

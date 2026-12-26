@@ -49,6 +49,7 @@ impl Client {
                         q.written(item.queued_bytes());
                         match item {
                             OutItem::Body(b) => put(&b, wire),
+                            OutItem::Cached(c) => put(c.body(), wire),
                             OutItem::Frames(b, r) => wire.extend_from_slice(&b[r]),
                         }
                     }

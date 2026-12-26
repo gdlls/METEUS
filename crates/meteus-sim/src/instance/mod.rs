@@ -3884,14 +3884,18 @@ impl Instance {
             for q in &list {
                 view.pending.remove(q);
                 view.sent.insert(*q);
-                let body = match self.world.chunk(*q) {
+                let (body, cached) = match self.world.chunk(*q) {
                     Some(ch) => {
                         let shared = self.template.chunks.get(q).is_some_and(|t| Arc::ptr_eq(t, ch));
-                        self.maps.chunk_body(ch, dim, v, shared)
+                        (self.maps.chunk_body(ch, dim, v, shared), shared)
                     }
-                    None => self.maps.void_body(*q, dim, v),
+                    None => (self.maps.void_body(*q, dim, v), true),
                 };
-                p.carry.tx.send_body_shared(body);
+                if cached {
+                    p.carry.tx.send_cached(body);
+                } else {
+                    p.carry.tx.send_body_shared(body.body().clone());
+                }
             }
             p.carry.tx.send(&ChunkBatchFinished {
                 batch_size: list.len() as i32,

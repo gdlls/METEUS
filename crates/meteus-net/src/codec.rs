@@ -90,7 +90,7 @@ pub struct Outbound<W> {
 }
 
 /// Capacity the write buffer keeps between flushes.
-const KEEP_PENDING: usize = 64 * 1024;
+const KEEP_PENDING: usize = 16 * 1024;
 
 impl<R: AsyncReadExt + Unpin> Inbound<R> {
     pub fn new(io: R) -> Self {
@@ -174,7 +174,7 @@ impl<W: AsyncWriteExt + Unpin> Outbound<W> {
             io,
             cipher: None,
             compression: None,
-            pending: Vec::with_capacity(16 * 1024),
+            pending: Vec::with_capacity(KEEP_PENDING),
             format: FrameFormat::default(),
         }
     }
