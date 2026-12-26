@@ -263,6 +263,19 @@ impl<'a> Reader<'a> {
     pub fn bitset(&mut self) -> Result<Vec<i64>> {
         self.list(1 << 16, |r| r.i64())
     }
+
+    /// `BitSet` as a byte array, lowest bits first (26.3+).
+    pub fn byte_bitset(&mut self) -> Result<Vec<i64>> {
+        Ok(self
+            .byte_array(1 << 16)?
+            .chunks(8)
+            .map(|c| {
+                let mut long = [0; 8];
+                long[..c.len()].copy_from_slice(c);
+                i64::from_le_bytes(long)
+            })
+            .collect())
+    }
 }
 
 /// Writing helpers on `Vec<u8>`.
@@ -337,6 +350,14 @@ pub trait Writer {
         for l in longs {
             self.put_i64(*l);
         }
+    }
+    /// `BitSet.toByteArray` with its length (26.3+): lowest bits first, no trailing zeros.
+    fn put_byte_bitset(&mut self, longs: &[i64]) {
+        let mut bytes: Vec<u8> = longs.iter().flat_map(|l| l.to_le_bytes()).collect();
+        while bytes.last() == Some(&0) {
+            bytes.pop();
+        }
+        self.put_byte_array(&bytes);
     }
 }
 

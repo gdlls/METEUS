@@ -15,7 +15,9 @@ pub enum InteractAction {
     InteractAt { pos: [f32; 3], hand: i32 },
 }
 
-/// `minecraft:interact` (use or attack an entity).
+/// `minecraft:interact` (use or attack an entity). Since 26.1 attacks are their own packet
+/// (`minecraft:attack`, only the entity) and one `interact` replaces the pair of `Interact`
+/// and `InteractAt`; it is read as `InteractAt`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InteractEntity {
     pub entity_id: i32,
@@ -25,8 +27,26 @@ pub struct InteractEntity {
 
 impl Packet for InteractEntity {
     const KIND: PacketKind = PacketKind::PlayServerboundInteract;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn wire_kind(&self, v: ProtocolVersion) -> PacketKind {
+        if v >= V775 && self.action == InteractAction::Attack {
+            PacketKind::PlayServerboundAttack
+        } else {
+            Self::KIND
+        }
+    }
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
         out.put_varint(self.entity_id);
+        if v >= V775 {
+            let (pos, hand) = match self.action {
+                InteractAction::Attack => return Ok(()),
+                InteractAction::Interact { hand } => ([0.0; 3], hand),
+                InteractAction::InteractAt { pos, hand } => (pos, hand),
+            };
+            out.put_varint(hand);
+            crate::buf::lp_vec3::write(out, pos.map(f64::from));
+            out.put_bool(self.sneaking);
+            return Ok(());
+        }
         match self.action {
             InteractAction::Interact { hand } => {
                 out.put_varint(0);
@@ -42,8 +62,17 @@ impl Packet for InteractEntity {
         out.put_bool(self.sneaking);
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
         let entity_id = r.varint()?;
+        if v >= V775 {
+            let hand = r.varint()?;
+            let pos = crate::buf::lp_vec3::read(r)?.map(|c| c as f32);
+            return Ok(Self {
+                entity_id,
+                action: InteractAction::InteractAt { pos, hand },
+                sneaking: r.bool()?,
+            });
+        }
         let action = match r.varint()? {
             0 => InteractAction::Interact { hand: r.varint()? },
             1 => InteractAction::Attack,
@@ -57,6 +86,63 @@ impl Packet for InteractEntity {
             entity_id,
             action,
             sneaking: r.bool()?,
+        })
+    }
+}
+
+/// `minecraft:attack` (26.1+).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackEntity {
+    pub entity_id: i32,
+}
+
+impl Packet for AttackEntity {
+    const KIND: PacketKind = PacketKind::PlayServerboundAttack;
+    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+        out.put_varint(self.entity_id);
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            entity_id: r.varint()?,
+        })
+    }
+}
+
+/// `minecraft:spectate_entity` (26.1, 26.2) / `minecraft:spectator_action` (26.3+): a
+/// spectator's left click, which older clients send as an attack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpectateEntity {
+    /// `None` (26.2+) = clicked into the air.
+    pub entity_id: Option<i32>,
+}
+
+impl Packet for SpectateEntity {
+    const KIND: PacketKind = PacketKind::PlayServerboundSpectateEntity;
+    fn kind_for(v: ProtocolVersion) -> PacketKind {
+        if v >= V777 {
+            PacketKind::PlayServerboundSpectatorAction
+        } else {
+            PacketKind::PlayServerboundSpectateEntity
+        }
+    }
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        match self.entity_id {
+            Some(id) if v < V776 => out.put_varint(id),
+            Some(id) => out.put_varint(id.wrapping_add(1)),
+            None if v < V776 => return Err(ProtoError::NotInVersion("spectating nothing")),
+            None => out.put_varint(0),
+        }
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        let id = r.varint()?;
+        Ok(Self {
+            entity_id: match id {
+                0 if v >= V776 => None,
+                _ if v >= V776 => Some(id.wrapping_sub(1)),
+                _ => Some(id),
+            },
         })
     }
 }
@@ -150,7 +236,7 @@ impl Packet for PlayerCombatKill {
     }
 }
 
-/// `minecraft:client_command`: 0 = respawn, 1 = request statistics.
+/// `minecraft:client_command`: 0 = respawn, 1 = request statistics, 2 = request game rules (26.1+).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClientCommand(pub i32);
 

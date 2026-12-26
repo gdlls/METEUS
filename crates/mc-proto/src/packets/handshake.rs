@@ -39,7 +39,8 @@ impl Packet for Intention {
 
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
         let protocol = r.varint()?;
-        let host = r.string(255)?;
+        // 26.4+ clients append `?key=value` parameters, past the old limit of 255.
+        let host = r.string(32767)?;
         let port = r.u16()?;
         let intent = match r.varint()? {
             1 => Intent::Status,
@@ -57,9 +58,10 @@ impl Packet for Intention {
 }
 
 impl Intention {
-    /// Host name without the Forge/BungeeCord suffixes some clients append after a NUL.
+    /// Host name without the Forge/BungeeCord suffixes some clients append after a NUL and
+    /// without the parameters 26.4+ clients append after a question mark.
     pub fn clean_host(&self) -> &str {
-        let h = self.host.split('\0').next().unwrap_or("");
+        let h = self.host.split(['\0', '?']).next().unwrap_or("");
         h.strip_suffix('.').unwrap_or(h)
     }
 }

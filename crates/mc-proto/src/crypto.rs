@@ -1,5 +1,5 @@
-//! AES-128-CFB8 as used by Minecraft after the encryption handshake (the shared secret is
-//! both key and IV). Uses AES-NI when the CPU has it (via the `aes` crate).
+//! AES-128-CFB8 as used by Minecraft after the encryption handshake (before 26.4 the shared
+//! secret is both key and IV). Uses AES-NI when the CPU has it (via the `aes` crate).
 //!
 //! CFB8 encryption is inherently serial per stream (one block cipher call per byte); the
 //! net layer can interleave several connections (see `encrypt_many`).
@@ -19,9 +19,13 @@ const BATCH: usize = 8;
 
 impl Cfb8 {
     pub fn new(shared_secret: &[u8; 16]) -> Self {
+        Self::with_iv(shared_secret, shared_secret)
+    }
+
+    pub fn with_iv(key: &[u8; 16], iv: &[u8; 16]) -> Self {
         Self {
-            cipher: Aes128::new(GenericArray::from_slice(shared_secret)),
-            iv: u128::from_be_bytes(*shared_secret),
+            cipher: Aes128::new(GenericArray::from_slice(key)),
+            iv: u128::from_be_bytes(*iv),
         }
     }
 

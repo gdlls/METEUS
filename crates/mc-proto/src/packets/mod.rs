@@ -1,7 +1,7 @@
 //! Packet structs. Each implements [`Packet`]: its kind (state, direction, vanilla name) and
 //! its encoding for every supported protocol. Field layouts follow the 1.21.11 source
-//! (`net.minecraft.network.protocol.*`); older layouts are added per packet as version
-//! branches.
+//! (`net.minecraft.network.protocol.*`) and, for 26.1 to 26.4.1, ViaVersion's rewriters
+//! (docs/PROTOCOL-26.md); other layouts are added per packet as version branches.
 
 pub mod combat;
 pub mod config;
@@ -25,6 +25,12 @@ pub trait Packet: Sized {
         Self::KIND
     }
 
+    /// The kind this value is sent as in `v` (differs only for packets that some protocols
+    /// split by content).
+    fn wire_kind(&self, v: ProtocolVersion) -> PacketKind {
+        Self::kind_for(v)
+    }
+
     fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()>;
 
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self>;
@@ -32,7 +38,7 @@ pub trait Packet: Sized {
 
 /// Encodes `p` as a packet body (VarInt id + payload) appended to `out`.
 pub fn encode<P: Packet>(p: &P, v: ProtocolVersion, out: &mut Vec<u8>) -> Result<()> {
-    let kind = P::kind_for(v);
+    let kind = p.wire_kind(v);
     let id = kind.id(v).ok_or(ProtoError::NotInVersion(kind.name()))?;
     out.put_varint(id);
     p.write(out, v)
@@ -168,6 +174,8 @@ pub fn round_trip(kind: PacketKind, v: ProtocolVersion, payload: &[u8]) -> Optio
         LoginCompression,
         LoginDisconnect,
         LoginAcknowledged,
+        ApplyOptions,
+        OptionsApplied,
         CustomQueryAnswer,
         ConfigClientInformation,
         ConfigCustomPayloadIn,
@@ -226,6 +234,7 @@ pub fn round_trip(kind: PacketKind, v: ProtocolVersion, payload: &[u8]) -> Optio
         PlayerInput,
         Swing,
         Animate,
+        SwingAnimation,
         CommandSuggestion,
         CommandSuggestions,
         SetHeldSlot,
@@ -237,6 +246,8 @@ pub fn round_trip(kind: PacketKind, v: ProtocolVersion, payload: &[u8]) -> Optio
         ContainerButtonClick,
         RenameItem,
         InteractEntity,
+        AttackEntity,
+        SpectateEntity,
         DamageEvent,
         EntityEvent,
         PlayerCombatKill,
@@ -263,6 +274,7 @@ pub fn round_trip(kind: PacketKind, v: ProtocolVersion, payload: &[u8]) -> Optio
         ShowDialog,
         ClearDialog,
         SetEntityMotion,
+        AddEntityMotion,
         TakeItemEntity,
         OpenScreen,
         ContainerCloseOut,

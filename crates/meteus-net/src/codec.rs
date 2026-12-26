@@ -121,8 +121,7 @@ impl<R: AsyncReadExt + Unpin> Inbound<R> {
         while self.io.read(&mut self.buf).await.is_ok_and(|n| n > 0) {}
     }
 
-    pub fn enable_encryption(&mut self, secret: &[u8; 16]) {
-        let mut cipher = Cfb8::new(secret);
+    pub fn enable_encryption(&mut self, mut cipher: Cfb8) {
         let buffered = self.frames.unread_mut();
         if !buffered.is_empty() {
             cipher.decrypt(buffered);
@@ -179,8 +178,8 @@ impl<W: AsyncWriteExt + Unpin> Outbound<W> {
         }
     }
 
-    pub fn enable_encryption(&mut self, secret: &[u8; 16]) {
-        self.cipher = Some(Cfb8::new(secret));
+    pub fn enable_encryption(&mut self, cipher: Cfb8) {
+        self.cipher = Some(cipher);
     }
 
     pub fn enable_compression(&mut self, threshold: usize, level: i32) {

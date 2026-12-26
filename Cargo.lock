@@ -1084,6 +1084,7 @@ dependencies = [
  "mc-proto",
  "rand 0.8.8",
  "reqwest",
+ "ring",
  "rsa",
  "serde_json",
  "sha1",

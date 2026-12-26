@@ -26,11 +26,16 @@ impl Packet for Hello {
     }
 }
 
-/// `minecraft:hello` (clientbound): encryption request.
+/// `minecraft:hello` (clientbound): encryption request. An RSA key and a challenge before
+/// 26.4, an X25519 key exchange since.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EncryptionRequest {
+    /// 26.4+: goes into the derived keys.
+    pub salt: i64,
     pub server_id: String,
+    /// `SubjectPublicKeyInfo` DER (RSA, or X25519 since 26.4).
     pub public_key: Vec<u8>,
+    /// Before 26.4.
     pub challenge: Vec<u8>,
     /// 1.20.5+: whether the client must call the Mojang session server.
     pub should_authenticate: bool,
@@ -39,9 +44,14 @@ pub struct EncryptionRequest {
 impl Packet for EncryptionRequest {
     const KIND: PacketKind = PacketKind::LoginClientboundHello;
     fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        if v >= ProtocolVersion::V778 {
+            out.put_i64(self.salt);
+        }
         out.put_string(&self.server_id);
         out.put_byte_array(&self.public_key);
-        out.put_byte_array(&self.challenge);
+        if v < ProtocolVersion::V778 {
+            out.put_byte_array(&self.challenge);
+        }
         if v >= ProtocolVersion::V766 {
             out.put_bool(self.should_authenticate);
         }
@@ -49,9 +59,14 @@ impl Packet for EncryptionRequest {
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
         Ok(Self {
+            salt: if v >= ProtocolVersion::V778 { r.i64()? } else { 0 },
             server_id: r.string(20)?,
             public_key: r.byte_array(1024)?.to_vec(),
-            challenge: r.byte_array(1024)?.to_vec(),
+            challenge: if v >= ProtocolVersion::V778 {
+                Vec::new()
+            } else {
+                r.byte_array(1024)?.to_vec()
+            },
             should_authenticate: if v >= ProtocolVersion::V766 {
                 r.bool()?
             } else {
@@ -61,27 +76,78 @@ impl Packet for EncryptionRequest {
     }
 }
 
-/// `minecraft:key`: RSA-encrypted shared secret and challenge.
+/// `minecraft:key`: the client's half of the key exchange.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Key {
-    pub shared_secret: Vec<u8>,
-    pub challenge: Vec<u8>,
+pub enum Key {
+    /// Before 26.4: shared secret and challenge, both RSA encrypted.
+    Rsa {
+        shared_secret: Vec<u8>,
+        challenge: Vec<u8>,
+    },
+    /// 26.4+: the client's X25519 key (`SubjectPublicKeyInfo` DER) and an HMAC over the exchange.
+    X25519 { public_key: Vec<u8>, digest: [u8; 32] },
 }
 
 impl Packet for Key {
     const KIND: PacketKind = PacketKind::LoginServerboundKey;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
-        out.put_byte_array(&self.shared_secret);
-        out.put_byte_array(&self.challenge);
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        match self {
+            Key::Rsa {
+                shared_secret,
+                challenge,
+            } if v < ProtocolVersion::V778 => {
+                out.put_byte_array(shared_secret);
+                out.put_byte_array(challenge);
+            }
+            Key::X25519 { public_key, digest } if v >= ProtocolVersion::V778 => {
+                out.put_byte_array(public_key);
+                out.put_slice(digest);
+            }
+            _ => return Err(ProtoError::NotInVersion("this key exchange")),
+        }
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self {
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        if v >= ProtocolVersion::V778 {
+            let public_key = r.byte_array(1024)?.to_vec();
+            let mut digest = [0; 32];
+            digest.copy_from_slice(r.bytes(32)?);
+            return Ok(Key::X25519 { public_key, digest });
+        }
+        Ok(Key::Rsa {
             shared_secret: r.byte_array(1024)?.to_vec(),
             challenge: r.byte_array(1024)?.to_vec(),
         })
     }
 }
+
+/// Connection options of the 26.4+ login (bit set).
+pub mod connection_option {
+    pub const ENCRYPTION: u8 = 1;
+    pub const COMPRESSION: u8 = 2;
+}
+
+/// `minecraft:apply_options` (26.4+): the client turns the options on (for what it receives
+/// at once, for what it sends after its `options_applied`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApplyOptions(pub u8);
+
+impl Packet for ApplyOptions {
+    const KIND: PacketKind = PacketKind::LoginClientboundApplyOptions;
+    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+        out.put_u8(self.0);
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+        Ok(Self(r.u8()?))
+    }
+}
+
+empty_packet!(
+    /// `minecraft:options_applied` (26.4+), the last packet sent without the new options.
+    OptionsApplied,
+    LoginServerboundOptionsApplied
+);
 
 /// A signed profile property (`textures`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +197,8 @@ impl GameProfile {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoginFinished {
     pub profile: GameProfile,
+    /// 26.2+: identifies the server's session (one per server start).
+    pub session: Uuid,
 }
 
 impl Packet for LoginFinished {
@@ -141,6 +209,13 @@ impl Packet for LoginFinished {
         if (ProtocolVersion::V766..=ProtocolVersion::V767).contains(&v) {
             out.put_bool(false);
         }
+        if v >= ProtocolVersion::V776 {
+            out.put_uuid(self.session);
+        }
+        if v >= ProtocolVersion::V778 {
+            // Options to apply from here on: none, `apply_options` came before.
+            out.put_u8(0);
+        }
         Ok(())
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
@@ -148,7 +223,15 @@ impl Packet for LoginFinished {
         if (ProtocolVersion::V766..=ProtocolVersion::V767).contains(&v) {
             r.bool()?;
         }
-        Ok(Self { profile })
+        let session = if v >= ProtocolVersion::V776 {
+            r.uuid()?
+        } else {
+            Uuid::nil()
+        };
+        if v >= ProtocolVersion::V778 {
+            r.u8()?;
+        }
+        Ok(Self { profile, session })
     }
 }
 
@@ -255,6 +338,7 @@ mod tests {
                     signature: Some("sig".into()),
                 }],
             },
+            session: Uuid::from_u128(7),
         };
         for v in ProtocolVersion::ALL {
             let body = if v >= ProtocolVersion::V768 {
@@ -270,7 +354,10 @@ mod tests {
                 assert_eq!(kind, PacketKind::LoginClientboundGameProfile);
                 decode::<LoginGameProfile>(r, v).unwrap().0
             };
-            assert_eq!(back, p);
+            assert_eq!(back.profile, p.profile);
+            if v >= ProtocolVersion::V776 {
+                assert_eq!(back.session, p.session);
+            }
         }
     }
 }

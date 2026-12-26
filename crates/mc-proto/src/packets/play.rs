@@ -1,4 +1,4 @@
-//! Play-state packets across all supported protocols (1.20.3/1.20.4–1.21.11).
+//! Play-state packets across all supported protocols (1.20.3/1.20.4–26.4.1).
 
 use super::{CustomPayload, Packet, empty_packet, value_packet};
 use crate::ProtocolVersion::{self, *};
@@ -27,6 +27,15 @@ pub struct SpawnInfo {
     pub sea_level: i32,
 }
 
+/// A VarInt that must fit a byte (game types since 26.3).
+fn small(r: &mut Reader<'_>) -> Result<u8> {
+    let n = r.varint()?;
+    u8::try_from(n)
+        .ok()
+        .filter(|n| *n < 128)
+        .ok_or_else(|| ProtoError::Invalid(format!("game type {n}")))
+}
+
 impl SpawnInfo {
     fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) {
         if v >= V766 {
@@ -35,10 +44,20 @@ impl SpawnInfo {
             out.put_string(&self.dimension_type_name);
         }
         out.put_string(&self.dimension);
-        out.put_i64(self.hashed_seed);
-        out.put_u8(self.game_type);
-        out.put_i8(self.previous_game_type);
-        out.put_bool(self.is_debug);
+        // 26.4 sends finished biomes, so neither the biome seed nor the debug flag is left.
+        if v < V778 {
+            out.put_i64(self.hashed_seed);
+        }
+        if v >= V777 {
+            out.put_varint(self.game_type as i32);
+            out.put_varint(self.previous_game_type as i32 + 1);
+        } else {
+            out.put_u8(self.game_type);
+            out.put_i8(self.previous_game_type);
+        }
+        if v < V778 {
+            out.put_bool(self.is_debug);
+        }
         out.put_bool(self.is_flat);
         out.put_bool(self.last_death.is_some());
         if let Some((dim, pos)) = &self.last_death {
@@ -61,10 +80,10 @@ impl SpawnInfo {
             dimension_type_id,
             dimension_type_name,
             dimension: r.identifier()?,
-            hashed_seed: r.i64()?,
-            game_type: r.u8()?,
-            previous_game_type: r.i8()?,
-            is_debug: r.bool()?,
+            hashed_seed: if v < V778 { r.i64()? } else { 0 },
+            game_type: if v >= V777 { small(r)? } else { r.u8()? },
+            previous_game_type: if v >= V777 { small(r)? as i8 - 1 } else { r.i8()? },
+            is_debug: if v < V778 { r.bool()? } else { false },
             is_flat: r.bool()?,
             last_death: r.option(|r| Ok((r.identifier()?, r.block_pos()?)))?,
             portal_cooldown: r.varint()?,
@@ -86,7 +105,9 @@ pub struct Login {
     pub show_death_screen: bool,
     pub do_limited_crafting: bool,
     pub spawn: SpawnInfo,
-    /// Added in 1.20.5+ (766..=774).
+    /// 26.2+: the server authenticates players (the client hides skins otherwise).
+    pub online_mode: bool,
+    /// 1.20.5+.
     pub enforces_secure_chat: bool,
 }
 
@@ -106,6 +127,9 @@ impl Packet for Login {
         out.put_bool(self.show_death_screen);
         out.put_bool(self.do_limited_crafting);
         self.spawn.write(out, v);
+        if v >= V776 {
+            out.put_bool(self.online_mode);
+        }
         if v >= V766 {
             out.put_bool(self.enforces_secure_chat);
         }
@@ -123,6 +147,7 @@ impl Packet for Login {
             show_death_screen: r.bool()?,
             do_limited_crafting: r.bool()?,
             spawn: SpawnInfo::read(r, v)?,
+            online_mode: if v >= V776 { r.bool()? } else { false },
             enforces_secure_chat: if v >= V766 { r.bool()? } else { false },
         })
     }
@@ -235,6 +260,7 @@ impl Packet for OpenSignEditor {
     const KIND: PacketKind = PacketKind::PlayClientboundOpenSignEditor;
     fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
         out.put_block_pos(self.pos);
+        // 26.3 made this a text slot (VarInt 0 back, 1 front): the same byte as the boolean.
         out.put_bool(self.front);
         Ok(())
     }
@@ -283,20 +309,28 @@ pub struct SignUpdate {
 
 impl Packet for SignUpdate {
     const KIND: PacketKind = PacketKind::PlayServerboundSignUpdate;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
         out.put_block_pos(self.pos);
-        out.put_bool(self.front);
+        if v < V777 {
+            out.put_bool(self.front);
+        }
         for line in &self.lines {
             out.put_string(line);
         }
+        if v >= V777 {
+            out.put_varint(self.front as i32);
+        }
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self {
-            pos: r.block_pos()?,
-            front: r.bool()?,
-            lines: [r.string(384)?, r.string(384)?, r.string(384)?, r.string(384)?],
-        })
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        let pos = r.block_pos()?;
+        let mut front = v < V777 && r.bool()?;
+        let lines = [r.string(384)?, r.string(384)?, r.string(384)?, r.string(384)?];
+        if v >= V777 {
+            // The text slot moved behind the lines: 0 back, 1 front.
+            front = r.varint()? != 0;
+        }
+        Ok(Self { pos, front, lines })
     }
 }
 
@@ -327,11 +361,19 @@ pub struct LightData {
 }
 
 impl LightData {
-    pub fn write(&self, out: &mut Vec<u8>) {
-        out.put_bitset(&self.sky_mask);
-        out.put_bitset(&self.block_mask);
-        out.put_bitset(&self.empty_sky_mask);
-        out.put_bitset(&self.empty_block_mask);
+    pub fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) {
+        for mask in [
+            &self.sky_mask,
+            &self.block_mask,
+            &self.empty_sky_mask,
+            &self.empty_block_mask,
+        ] {
+            if v >= V777 {
+                out.put_byte_bitset(mask);
+            } else {
+                out.put_bitset(mask);
+            }
+        }
         for layers in [&self.sky, &self.block] {
             out.put_varint(layers.len() as i32);
             for l in layers.iter() {
@@ -339,7 +381,8 @@ impl LightData {
             }
         }
     }
-    pub fn read(r: &mut Reader<'_>) -> Result<Self> {
+    pub fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        let mask = |r: &mut Reader<'_>| if v >= V777 { r.byte_bitset() } else { r.bitset() };
         let layer = |r: &mut Reader<'_>| -> Result<Box<[u8]>> {
             let b = r.byte_array(2048)?;
             if b.len() != 2048 {
@@ -348,10 +391,10 @@ impl LightData {
             Ok(b.into())
         };
         Ok(Self {
-            sky_mask: r.bitset()?,
-            block_mask: r.bitset()?,
-            empty_sky_mask: r.bitset()?,
-            empty_block_mask: r.bitset()?,
+            sky_mask: mask(r)?,
+            block_mask: mask(r)?,
+            empty_sky_mask: mask(r)?,
+            empty_block_mask: mask(r)?,
             sky: r.list(64, layer)?,
             block: r.list(64, layer)?,
         })
@@ -398,7 +441,7 @@ impl Packet for LevelChunkWithLight {
             out.put_varint(*ty);
             put_nbt(out, data.as_ref());
         }
-        self.light.write(out);
+        self.light.write(out, v);
         Ok(())
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
@@ -418,7 +461,7 @@ impl Packet for LevelChunkWithLight {
         };
         let sections = r.byte_array(1 << 21)?.to_vec();
         let block_entities = r.list(1 << 16, |r| Ok((r.u8()?, r.i16()?, r.varint()?, r.nbt()?)))?;
-        let light = LightData::read(r)?;
+        let light = LightData::read(r, v)?;
         Ok(Self {
             x,
             z,
@@ -602,19 +645,37 @@ impl Packet for PlayDisconnect {
 }
 
 /// `minecraft:accept_teleportation`
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AcceptTeleportation {
     pub id: i32,
+    /// 26.3+: where the client stands after the teleport (x, y, z) and its (yaw, pitch).
+    /// Older clients send a separate `move_player_pos_rot` right after this packet.
+    pub at: Option<([f64; 3], (f32, f32))>,
 }
 
 impl Packet for AcceptTeleportation {
     const KIND: PacketKind = PacketKind::PlayServerboundAcceptTeleportation;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
         out.put_varint(self.id);
+        if v >= V777 {
+            let (pos, (yaw, pitch)) = self
+                .at
+                .ok_or_else(|| ProtoError::Invalid("teleport answer without a position".into()))?;
+            pos.iter().for_each(|c| out.put_f64(*c));
+            out.put_f32(yaw);
+            out.put_f32(pitch);
+        }
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self { id: r.varint()? })
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            id: r.varint()?,
+            at: if v >= V777 {
+                Some(([r.f64()?, r.f64()?, r.f64()?], (r.f32()?, r.f32()?)))
+            } else {
+                None
+            },
+        })
     }
 }
 
@@ -1101,6 +1162,10 @@ pub struct MoveEntity {
     pub on_ground: bool,
 }
 
+/// Ticks a 26.3+ client spreads one relative move or position sync over: the three steps
+/// older clients always used.
+const INTERPOLATION_TICKS: i32 = 3;
+
 macro_rules! move_entity_packet {
     ($name:ident, $kind:ident, $pos:expr, $rot:expr) => {
         #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1108,8 +1173,20 @@ macro_rules! move_entity_packet {
 
         impl Packet for $name {
             const KIND: PacketKind = PacketKind::$kind;
-            fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+            fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
                 out.put_varint(self.0.id);
+                if v >= V777 {
+                    // 26.3 moved the ground flag up and sends moves as a list of timed steps.
+                    if $pos {
+                        out.put_varint(self.0.on_ground as i32 | 1 << 1);
+                        if v >= V778 {
+                            out.put_bool(true); // start immediately
+                        }
+                        out.put_varint(INTERPOLATION_TICKS);
+                    } else {
+                        out.put_bool(self.0.on_ground);
+                    }
+                }
                 if let Some(d) = self.0.delta {
                     d.iter().for_each(|c| out.put_i16(*c));
                 }
@@ -1117,22 +1194,43 @@ macro_rules! move_entity_packet {
                     out.put_u8(y);
                     out.put_u8(p);
                 }
-                out.put_bool(self.0.on_ground);
+                if v < V777 {
+                    out.put_bool(self.0.on_ground);
+                }
                 Ok(())
             }
-            fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+            fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
                 let id = r.varint()?;
+                let mut on_ground = false;
+                if v >= V777 {
+                    if $pos {
+                        let flags = r.varint()?;
+                        on_ground = flags & 1 != 0;
+                        if flags >> 1 != 1 {
+                            return Err(ProtoError::Invalid(format!("{} move steps", flags >> 1)));
+                        }
+                        if v >= V778 {
+                            r.bool()?;
+                        }
+                        r.varint()?;
+                    } else {
+                        on_ground = r.bool()?;
+                    }
+                }
                 let delta = if $pos {
                     Some([r.i16()?, r.i16()?, r.i16()?])
                 } else {
                     None
                 };
                 let rot = if $rot { Some((r.u8()?, r.u8()?)) } else { None };
+                if v < V777 {
+                    on_ground = r.bool()?;
+                }
                 Ok(Self(MoveEntity {
                     id,
                     delta,
                     rot,
-                    on_ground: r.bool()?,
+                    on_ground,
                 }))
             }
         }
@@ -1170,32 +1268,63 @@ impl Packet for RotateHead {
 pub struct EntityPositionSync {
     pub id: i32,
     pub pos: [f64; 3],
+    /// Not sent since 26.3.
     pub delta: [f64; 3],
     pub yaw: f32,
     pub pitch: f32,
+    /// 26.4+ clients turn the head with this packet too.
+    pub head_yaw: f32,
     pub on_ground: bool,
 }
 
 impl Packet for EntityPositionSync {
     const KIND: PacketKind = PacketKind::PlayClientboundEntityPositionSync;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
         out.put_varint(self.id);
-        self.pos
-            .iter()
-            .chain(self.delta.iter())
-            .for_each(|c| out.put_f64(*c));
+        if v >= V777 {
+            out.put_varint(1); // a stepped path ...
+            out.put_varint(1); // ... of one step
+        }
+        self.pos.iter().for_each(|c| out.put_f64(*c));
+        if v >= V777 {
+            out.put_varint(INTERPOLATION_TICKS);
+            if v >= V778 {
+                out.put_bool(true); // start immediately
+            }
+        } else {
+            self.delta.iter().for_each(|c| out.put_f64(*c));
+        }
         out.put_f32(self.yaw);
         out.put_f32(self.pitch);
+        if v >= V778 {
+            out.put_f32(self.head_yaw);
+        }
         out.put_bool(self.on_ground);
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        let id = r.varint()?;
+        if v >= V777 && (r.varint()?, r.varint()?) != (1, 1) {
+            return Err(ProtoError::Invalid("position sync path".into()));
+        }
+        let pos = [r.f64()?, r.f64()?, r.f64()?];
+        let mut delta = [0.0; 3];
+        if v >= V777 {
+            r.varint()?;
+            if v >= V778 {
+                r.bool()?;
+            }
+        } else {
+            delta = [r.f64()?, r.f64()?, r.f64()?];
+        }
+        let yaw = r.f32()?;
         Ok(Self {
-            id: r.varint()?,
-            pos: [r.f64()?, r.f64()?, r.f64()?],
-            delta: [r.f64()?, r.f64()?, r.f64()?],
-            yaw: r.f32()?,
+            id,
+            pos,
+            delta,
+            yaw,
             pitch: r.f32()?,
+            head_yaw: if v >= V778 { r.f32()? } else { yaw },
             on_ground: r.bool()?,
         })
     }
@@ -1375,7 +1504,8 @@ impl Packet for PlayerInput {
     }
 }
 
-/// `minecraft:swing`: 0 main hand, 1 off hand.
+/// `minecraft:swing`: 0 main hand, 1 off hand. Since 26.3 clients send `minecraft:punch`
+/// (no fields, main hand only) for swings that hit nothing or a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Swing {
     pub hand: i32,
@@ -1383,33 +1513,125 @@ pub struct Swing {
 
 impl Packet for Swing {
     const KIND: PacketKind = PacketKind::PlayServerboundSwing;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
-        out.put_varint(self.hand);
+    fn kind_for(v: ProtocolVersion) -> PacketKind {
+        if v >= V777 {
+            PacketKind::PlayServerboundPunch
+        } else {
+            PacketKind::PlayServerboundSwing
+        }
+    }
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        if v < V777 {
+            out.put_varint(self.hand);
+        } else if self.hand != 0 {
+            return Err(ProtoError::NotInVersion("off hand swing"));
+        }
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
-        Ok(Self { hand: r.varint()? })
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            hand: if v < V777 { r.varint()? } else { 0 },
+        })
     }
 }
 
-/// `minecraft:animate`: 0 swing main hand, 2 wake up, 3 swing off hand, 4 critical, 5 magic critical.
+/// `minecraft:animate`: 0 swing main hand, 2 wake up, 3 swing off hand, 4 critical, 5 magic
+/// critical. Since 26.3 arm swings are [`SwingAnimation`] packets, and this type is sent as one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Animate {
     pub entity_id: i32,
     pub action: u8,
 }
 
+impl Animate {
+    /// The arm (0 main, 1 off) this animation swings.
+    fn swung_hand(&self) -> Option<i32> {
+        match self.action {
+            0 => Some(0),
+            3 => Some(1),
+            _ => None,
+        }
+    }
+}
+
 impl Packet for Animate {
     const KIND: PacketKind = PacketKind::PlayClientboundAnimate;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn wire_kind(&self, v: ProtocolVersion) -> PacketKind {
+        if v >= V777 && self.swung_hand().is_some() {
+            PacketKind::PlayClientboundSwingAnimation
+        } else {
+            Self::KIND
+        }
+    }
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        if v >= V777 {
+            if let Some(hand) = self.swung_hand() {
+                return SwingAnimation {
+                    entity_id: self.entity_id,
+                    hand,
+                    kind: SwingAnimation::WHACK,
+                    duration: 6,
+                }
+                .write(out, v);
+            }
+            out.put_varint(self.entity_id);
+            out.put_u8(match self.action {
+                2 => 0,
+                4 => 1,
+                5 => 2,
+                a => return Err(ProtoError::Invalid(format!("animation {a}"))),
+            });
+            return Ok(());
+        }
         out.put_varint(self.entity_id);
         out.put_u8(self.action);
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            entity_id: r.varint()?,
+            action: match r.u8()? {
+                a if v < V777 => a,
+                0 => 2,
+                1 => 4,
+                2 => 5,
+                a => return Err(ProtoError::Invalid(format!("animation {a}"))),
+            },
+        })
+    }
+}
+
+/// `minecraft:swing_animation` (26.3+): an arm swing with its style and length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SwingAnimation {
+    pub entity_id: i32,
+    /// 0 main hand, 1 off hand.
+    pub hand: i32,
+    /// `SwingAnimationType`: 0 none, 1 whack, 2 stab.
+    pub kind: i32,
+    pub duration: i32,
+}
+
+impl SwingAnimation {
+    pub const WHACK: i32 = 1;
+    pub const STAB: i32 = 2;
+}
+
+impl Packet for SwingAnimation {
+    const KIND: PacketKind = PacketKind::PlayClientboundSwingAnimation;
+    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+        out.put_varint(self.entity_id);
+        out.put_varint(self.hand);
+        out.put_varint(self.kind);
+        out.put_varint(self.duration);
         Ok(())
     }
     fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
         Ok(Self {
             entity_id: r.varint()?,
-            action: r.u8()?,
+            hand: r.varint()?,
+            kind: r.varint()?,
+            duration: r.varint()?,
         })
     }
 }
@@ -1435,7 +1657,8 @@ pub enum DataValue {
     Raw(Vec<u8>),
 }
 
-/// `minecraft:set_time`; 1.21.2 split the frozen-time sign into a boolean.
+/// `minecraft:set_time`; 1.21.2 split the frozen-time sign into a boolean, 26.1 replaced the
+/// day time by a list of `minecraft:world_clock` states (0 overworld, 1 the end).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SetTime {
     pub game_time: i64,
@@ -1447,7 +1670,15 @@ impl Packet for SetTime {
     const KIND: PacketKind = PacketKind::PlayClientboundSetTime;
     fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
         out.put_i64(self.game_time);
-        if v >= V768 {
+        if v >= V775 {
+            out.put_varint(2);
+            for clock in 0..2 {
+                out.put_varint(clock);
+                out.put_varlong(self.day_time);
+                out.put_f32(0.0); // partial tick
+                out.put_f32(self.tick_day_time as u8 as f32); // tick rate
+            }
+        } else if v >= V768 {
             out.put_i64(self.day_time);
             out.put_bool(self.tick_day_time);
         } else {
@@ -1461,6 +1692,18 @@ impl Packet for SetTime {
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
         let game_time = r.i64()?;
+        if v >= V775 {
+            let clocks = r.list(64, |r| Ok((r.varint()?, r.varlong()?, r.f32()?, r.f32()?)))?;
+            let (_, day_time, _, rate) = *clocks
+                .iter()
+                .find(|c| c.0 == 0)
+                .ok_or_else(|| ProtoError::Invalid("no overworld clock".into()))?;
+            return Ok(Self {
+                game_time,
+                day_time,
+                tick_day_time: rate != 0.0,
+            });
+        }
         let day_time = r.i64()?;
         let tick_day_time = if v >= V768 { r.bool()? } else { day_time >= 0 };
         Ok(Self {
@@ -1651,7 +1894,9 @@ mod tests {
                     // Payload after the VarInt packet id: two longs, plus the modern flag.
                     let mut raw = crate::buf::Reader::new(&bytes);
                     raw.varint().unwrap();
-                    assert_eq!(raw.remaining(), if v >= V768 { 17 } else { 16 });
+                    if v < V775 {
+                        assert_eq!(raw.remaining(), if v >= V768 { 17 } else { 16 });
+                    }
                 }
             }
         }
@@ -1683,6 +1928,7 @@ mod tests {
                     portal_cooldown: 0,
                     sea_level: 63,
                 },
+                online_mode: true,
                 enforces_secure_chat: false,
             },
             Direction::Clientbound,
@@ -1812,6 +2058,9 @@ mod tests {
             if v >= V773 {
                 sound.put_varint(0); // block particles
             }
+            if v == V777 {
+                sound.put_bool(true); // play the sound
+            }
             assert!(out.ends_with(&sound), "{v:?}");
             let mut r = Reader::new(&out);
             let back = Explode::read(&mut r, v).unwrap();
@@ -1830,7 +2079,7 @@ mod tests {
             pos: [10.5, 90.0, -39.5],
             offset: [0.3, 0.2, 0.3],
             max_speed: 0.15,
-            count: 25,
+            count: 250,
             particle_id: 42,
             extra: vec![1, 2, 3],
         };
@@ -1967,7 +2216,16 @@ impl Packet for Commands {
                 out.put_slice(props);
             }
             if let Some(s) = &n.suggestions {
-                out.put_string(s);
+                if v >= V778 {
+                    // Suggestion providers became registry entries.
+                    out.put_varint(match s.as_str() {
+                        "minecraft:available_sounds" => 1,
+                        "minecraft:summonable_entities" => 2,
+                        _ => 0, // ask the server
+                    });
+                } else {
+                    out.put_string(s);
+                }
             }
         }
         out.put_varint(self.root);
@@ -2076,6 +2334,29 @@ impl Packet for SetEntityMotion {
             ]
         };
         Ok(Self { id, velocity })
+    }
+}
+
+/// `minecraft:add_entity_motion` (26.4+): velocity added to an entity's own. Carries the
+/// explosion knockback that older `explode` packets included.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AddEntityMotion {
+    pub id: i32,
+    pub velocity: [f64; 3],
+}
+
+impl Packet for AddEntityMotion {
+    const KIND: PacketKind = PacketKind::PlayClientboundAddEntityMotion;
+    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+        out.put_varint(self.id);
+        crate::buf::lp_vec3::write(out, self.velocity);
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            id: r.varint()?,
+            velocity: crate::buf::lp_vec3::read(r)?,
+        })
     }
 }
 
@@ -2230,12 +2511,14 @@ pub struct BlockParticle {
     pub weight: i32,
 }
 
-/// `minecraft:explode`. Three layouts:
+/// `minecraft:explode`. The layouts:
 /// - 1.20.3–1.21.1: center, radius, destroyed block offsets, knockback (floats), block
 ///   interaction, small and large particle, sound;
 /// - 1.21.2–1.21.8: center, optional knockback, the chosen particle, sound id;
 /// - 1.21.9+: center, radius, block count, optional knockback, particle, sound id, block
-///   particles.
+///   particles;
+/// - 26.3: the same and whether the sound is played;
+/// - 26.4+: no knockback (sent as [`AddEntityMotion`]), optional particle and sound.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Explode {
     pub center: [f64; 3],
@@ -2311,13 +2594,20 @@ impl Packet for Explode {
             out.put_f32(self.radius);
             out.put_i32(self.block_count);
         }
-        out.put_bool(self.knockback.is_some());
-        if let Some(k) = self.knockback {
-            for c in k {
-                out.put_f64(c);
+        if v >= V778 {
+            out.put_bool(true); // has a particle
+        } else {
+            out.put_bool(self.knockback.is_some());
+            if let Some(k) = self.knockback {
+                for c in k {
+                    out.put_f64(c);
+                }
             }
         }
         out.put_varint(self.particle);
+        if v >= V778 {
+            out.put_bool(true); // has a sound
+        }
         self.write_sound(out, v);
         if v >= V773 {
             out.put_varint(self.block_particles.len() as i32);
@@ -2327,6 +2617,9 @@ impl Packet for Explode {
                 out.put_f32(b.speed);
                 out.put_varint(b.weight);
             }
+        }
+        if v == V777 {
+            out.put_bool(true); // play the sound
         }
         Ok(())
     }
@@ -2368,10 +2661,17 @@ impl Packet for Explode {
             p.radius = r.f32()?;
             p.block_count = r.i32()?;
         }
-        if r.bool()? {
+        if v >= V778 {
+            if !r.bool()? {
+                return Err(ProtoError::Invalid("explosion without a particle".into()));
+            }
+        } else if r.bool()? {
             p.knockback = Some([r.f64()?, r.f64()?, r.f64()?]);
         }
         p.particle = r.varint()?;
+        if v >= V778 && !r.bool()? {
+            return Err(ProtoError::Invalid("explosion without a sound".into()));
+        }
         p.read_sound(r, v)?;
         if v >= V773 {
             let n = r.varint()?;
@@ -2386,6 +2686,9 @@ impl Packet for Explode {
                     weight: r.varint()?,
                 });
             }
+        }
+        if v == V777 {
+            r.bool()?;
         }
         Ok(p)
     }
@@ -2537,80 +2840,85 @@ pub struct LevelParticles {
 impl Packet for LevelParticles {
     const KIND: PacketKind = PacketKind::PlayClientboundLevelParticles;
     fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
-        if v < V766 {
+        // The particle comes first before 1.20.5 and again since 26.3.
+        let first = !(V766..V777).contains(&v);
+        if first {
             out.put_varint(self.particle_id);
-            out.put_bool(self.override_limiter);
-            for c in self.pos {
-                out.put_f64(c);
-            }
-            for o in self.offset {
-                out.put_f32(o);
-            }
-            out.put_f32(self.max_speed);
-            out.put_i32(self.count);
-            out.put_slice(&self.extra);
-        } else {
-            out.put_bool(self.override_limiter);
-            if v >= V769 {
-                out.put_bool(self.always_show);
-            }
-            for c in self.pos {
-                out.put_f64(c);
-            }
-            for o in self.offset {
-                out.put_f32(o);
-            }
-            out.put_f32(self.max_speed);
-            out.put_i32(self.count);
-            out.put_varint(self.particle_id);
+        }
+        if v >= V777 {
             out.put_slice(&self.extra);
         }
+        out.put_bool(self.override_limiter);
+        if v >= V769 {
+            out.put_bool(self.always_show);
+        }
+        for c in self.pos {
+            out.put_f64(c);
+        }
+        for o in self.offset {
+            out.put_f32(o);
+        }
+        if v >= V777 {
+            for _ in 0..3 {
+                out.put_f32(self.max_speed); // per axis
+            }
+            out.put_varint(self.count);
+            out.put_varint(0); // default randomization
+            return Ok(());
+        }
+        out.put_f32(self.max_speed);
+        out.put_i32(self.count);
+        if !first {
+            out.put_varint(self.particle_id);
+        }
+        out.put_slice(&self.extra);
         Ok(())
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
-        if v < V766 {
-            let particle_id = r.varint()?;
-            let override_limiter = r.bool()?;
-            let pos = [r.f64()?, r.f64()?, r.f64()?];
-            let offset = [r.f32()?, r.f32()?, r.f32()?];
-            let max_speed = r.f32()?;
-            let count = r.i32()?;
-            let mut extra = Vec::new();
-            while r.remaining() > 0 {
-                extra.push(r.u8()?);
-            }
-            Ok(Self {
-                override_limiter,
-                always_show: false,
-                pos,
-                offset,
-                max_speed,
-                count,
-                particle_id,
-                extra,
-            })
-        } else {
-            let override_limiter = r.bool()?;
-            let always_show = if v >= V769 { r.bool()? } else { false };
-            let pos = [r.f64()?, r.f64()?, r.f64()?];
-            let offset = [r.f32()?, r.f32()?, r.f32()?];
-            let max_speed = r.f32()?;
-            let count = r.i32()?;
-            let particle_id = r.varint()?;
-            let mut extra = Vec::new();
-            while r.remaining() > 0 {
-                extra.push(r.u8()?);
-            }
-            Ok(Self {
-                override_limiter,
-                always_show,
-                pos,
-                offset,
-                max_speed,
-                count,
-                particle_id,
-                extra,
-            })
+        let first = !(V766..V777).contains(&v);
+        let mut particle_id = if first { r.varint()? } else { 0 };
+        let mut extra = Vec::new();
+        if v >= V777 {
+            // The options' length depends on the particle. Everything after them has a fixed
+            // length except the count, found by the three equal speeds in front of it.
+            let rest = r.clone().rest();
+            let tail = |count: usize| 2 + 3 * 8 + 6 * 4 + count + 1;
+            let count_len = (1..=5)
+                .filter(|n| rest.len() >= tail(*n))
+                .find(|n| {
+                    let speeds = &rest[rest.len() - 1 - n - 12..][..12];
+                    speeds[..4] == speeds[4..8] && speeds[..4] == speeds[8..]
+                })
+                .ok_or_else(|| ProtoError::Invalid("level_particles".into()))?;
+            extra = r.bytes(rest.len() - tail(count_len))?.to_vec();
         }
+        let override_limiter = r.bool()?;
+        let always_show = if v >= V769 { r.bool()? } else { false };
+        let pos = [r.f64()?, r.f64()?, r.f64()?];
+        let offset = [r.f32()?, r.f32()?, r.f32()?];
+        let max_speed = r.f32()?;
+        let count;
+        if v >= V777 {
+            r.f32()?;
+            r.f32()?;
+            count = r.varint()?;
+            r.varint()?;
+        } else {
+            count = r.i32()?;
+            if !first {
+                particle_id = r.varint()?;
+            }
+            extra = r.rest().to_vec();
+        }
+        Ok(Self {
+            override_limiter,
+            always_show,
+            pos,
+            offset,
+            max_speed,
+            count,
+            particle_id,
+            extra,
+        })
     }
 }

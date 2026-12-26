@@ -299,6 +299,20 @@ impl Packet for SetPlayerTeam {
         out.put_string(&self.name);
         let params = |out: &mut Vec<u8>, p: &TeamParams| {
             put_component(out, &p.display);
+            if v >= V776 {
+                put_component(out, &p.prefix);
+                put_component(out, &p.suffix);
+                p.nametag.write(out, v, false);
+                p.collision.write(out, v, true);
+                // Only the 16 real colors are left; anything else is "no color".
+                let color = Some(p.color).filter(|c| (0..16).contains(c));
+                out.put_bool(color.is_some());
+                if let Some(c) = color {
+                    out.put_varint(c);
+                }
+                out.put_u8(p.options);
+                return;
+            }
             out.put_u8(p.options);
             p.nametag.write(out, v, false);
             p.collision.write(out, v, true);
@@ -338,6 +352,20 @@ impl Packet for SetPlayerTeam {
         let name = r.string(32767)?;
         let method = r.u8()?;
         let params = |r: &mut Reader<'_>| -> Result<TeamParams> {
+            if v >= V776 {
+                let display = read_component(r)?;
+                let prefix = read_component(r)?;
+                let suffix = read_component(r)?;
+                return Ok(TeamParams {
+                    display,
+                    prefix,
+                    suffix,
+                    nametag: TeamRule::read(r, v, false)?,
+                    collision: TeamRule::read(r, v, true)?,
+                    color: r.option(|r| r.varint())?.unwrap_or(21),
+                    options: r.u8()?,
+                });
+            }
             Ok(TeamParams {
                 display: read_component(r)?,
                 options: r.u8()?,

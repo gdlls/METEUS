@@ -3,9 +3,9 @@
 //! * [`buf`]: reading and writing protocol primitives (VarInt, strings, positions, NBT, ...).
 //! * [`frame`]: length framing and zlib compression of whole packets.
 //! * [`crypto`]: AES-128-CFB8 stream encryption used after login.
-//! * [`version`]: the ten supported protocols (765 = 1.20.3/1.20.4 .. 774 = 1.21.11).
+//! * [`version`]: the supported protocols (765 = 1.20.3/1.20.4 .. 779 = 26.4.1).
 //! * [`ids`]: packet ids per protocol, generated from vanilla reports (`cargo xtask gen`).
-//! * [`packets`]: packet structs. The canonical form is 1.21.11; each packet encodes and
+//! * [`packets`]: packet structs in one canonical form; each packet encodes and
 //!   decodes itself for any supported protocol.
 
 pub mod buf;

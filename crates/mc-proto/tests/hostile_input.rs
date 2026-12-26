@@ -100,18 +100,15 @@ fn item(v: ProtocolVersion) -> ClientStack {
 
 /// A valid payload of every serverbound packet METEUS decodes.
 fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
-    fn kind<P: Packet>(_: &P, v: ProtocolVersion) -> PacketKind {
-        P::kind_for(v)
-    }
     let mut out: Vec<(PacketKind, Vec<u8>)> = Vec::new();
     macro_rules! add {
         ($($p:expr),* $(,)?) => {
             $({
                 let p = $p;
-                let mut body = Vec::new();
-                p.write(&mut body, v).unwrap();
-                let k = kind(&p, v);
+                let k = p.wire_kind(v);
                 if k.id(v).is_some() {
+                    let mut body = Vec::new();
+                    p.write(&mut body, v).unwrap();
                     out.push((k, body));
                 }
             })*
@@ -157,11 +154,19 @@ fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
             name: "Notch".into(),
             uuid: uuid::Uuid::from_u128(7),
         },
-        Key {
-            shared_secret: vec![1; 128],
-            challenge: vec![2; 128],
+        if v >= ProtocolVersion::V778 {
+            Key::X25519 {
+                public_key: vec![1; 44],
+                digest: [2; 32],
+            }
+        } else {
+            Key::Rsa {
+                shared_secret: vec![1; 128],
+                challenge: vec![2; 128],
+            }
         },
         LoginAcknowledged,
+        OptionsApplied,
         CustomQueryAnswer {
             transaction: 3,
             data: Some(vec![1, 2, 3]),
@@ -184,7 +189,10 @@ fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
             desired_chunks_per_tick: 9.5,
         },
         KeepAliveIn(i64::MIN),
-        AcceptTeleportation { id: 77 },
+        AcceptTeleportation {
+            id: 77,
+            at: (v >= ProtocolVersion::V777).then_some(([1.5, -64.0, 3e7], (90.0, -45.0))),
+        },
         MovePlayerPos(moved(true, false)),
         MovePlayerPosRot(moved(true, true)),
         MovePlayerRot(moved(false, true)),
@@ -214,7 +222,9 @@ fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
             data: 0,
         },
         PlayerInput { flags: 0x7F },
-        Swing { hand: 1 },
+        Swing {
+            hand: (v < ProtocolVersion::V777) as i32,
+        },
         CommandSuggestion {
             id: 1,
             command: "/파티 B".into(),
@@ -232,6 +242,12 @@ fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
             },
             sneaking: true,
         },
+        InteractEntity {
+            entity_id: 9,
+            action: InteractAction::Attack,
+            sneaking: false,
+        },
+        SpectateEntity { entity_id: Some(9) },
         ClientCommand(0),
         ConfigurationAcknowledged,
         PlayPong(-5),
@@ -252,6 +268,16 @@ fn samples(v: ProtocolVersion) -> Vec<(PacketKind, Vec<u8>)> {
         },
         PlayerActionIn {
             action: DigAction::SwapHands,
+            pos,
+            face: 5,
+            sequence: 12,
+        },
+        PlayerActionIn {
+            action: match v {
+                v if v >= ProtocolVersion::V778 => DigAction::CancelUseItem,
+                ProtocolVersion::V777 => DigAction::ChangeDestroyDirection,
+                _ => DigAction::ReleaseUseItem,
+            },
             pos,
             face: 5,
             sequence: 12,

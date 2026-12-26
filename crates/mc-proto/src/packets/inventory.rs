@@ -624,6 +624,10 @@ pub enum DigAction {
     SwapHands,
     /// 1.21.11 spear stab.
     Stab,
+    /// 26.3+: the player now hits another face of the block being broken.
+    ChangeDestroyDirection,
+    /// 26.4+: the item in use was given up without the effect of releasing it.
+    CancelUseItem,
 }
 
 impl DigAction {
@@ -637,6 +641,40 @@ impl DigAction {
         DigAction::SwapHands,
         DigAction::Stab,
     ];
+    /// 26.3.
+    const V777: [DigAction; 9] = [
+        DigAction::StartDestroy,
+        DigAction::ChangeDestroyDirection,
+        DigAction::AbortDestroy,
+        DigAction::StopDestroy,
+        DigAction::DropAll,
+        DigAction::DropItem,
+        DigAction::ReleaseUseItem,
+        DigAction::SwapHands,
+        DigAction::Stab,
+    ];
+    /// 26.4+.
+    const V778: [DigAction; 10] = [
+        DigAction::StartDestroy,
+        DigAction::ChangeDestroyDirection,
+        DigAction::AbortDestroy,
+        DigAction::StopDestroy,
+        DigAction::DropAll,
+        DigAction::DropItem,
+        DigAction::ReleaseUseItem,
+        DigAction::CancelUseItem,
+        DigAction::SwapHands,
+        DigAction::Stab,
+    ];
+
+    fn table(v: ProtocolVersion) -> &'static [DigAction] {
+        match v {
+            v if v >= V778 => &Self::V778,
+            V777 => &Self::V777,
+            v if v >= V774 => &Self::ALL,
+            _ => &Self::ALL[..7],
+        }
+    }
 }
 
 /// `minecraft:player_action`
@@ -651,8 +689,9 @@ pub struct PlayerActionIn {
 
 impl Packet for PlayerActionIn {
     const KIND: PacketKind = PacketKind::PlayServerboundPlayerAction;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
-        out.put_varint(DigAction::ALL.iter().position(|a| *a == self.action).unwrap_or(0) as i32);
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        let action = DigAction::table(v).iter().position(|a| *a == self.action);
+        out.put_varint(action.ok_or(ProtoError::NotInVersion("dig action"))? as i32);
         out.put_block_pos(self.pos);
         out.put_u8(self.face);
         out.put_varint(self.sequence);
@@ -660,8 +699,7 @@ impl Packet for PlayerActionIn {
     }
     fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
         let a = r.varint()?;
-        let max = if v >= V774 { 8 } else { 7 };
-        let action = *DigAction::ALL[..max]
+        let action = *DigAction::table(v)
             .get(a as usize)
             .ok_or_else(|| ProtoError::Invalid(format!("dig action {a}")))?;
         Ok(Self {

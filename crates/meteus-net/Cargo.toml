@@ -11,6 +11,7 @@ mc-nbt.workspace = true
 mc-proto.workspace = true
 mc-data.workspace = true
 tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "sync", "time", "macros"] }
+ring = "0.17"
 rsa = { version = "0.9", features = ["sha2"] }
 rand = "0.8"
 sha1 = "0.10"

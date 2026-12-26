@@ -6,6 +6,7 @@ pub mod auth;
 mod codec;
 mod config;
 mod outbox;
+pub mod session_keys;
 
 pub use codec::{Inbound, InboundLimits, Outbound};
 pub use config::ConfigBundle;
@@ -13,14 +14,15 @@ pub use outbox::{CachedBody, Cork, FrameFormat, FrameRun, Next, OutItem, OutMsg,
 
 use auth::ServerKey;
 use codec::{Conn, LINGER};
+use mc_proto::crypto::Cfb8;
 use mc_proto::packets::config::{
     ConfigClientInformation, ConfigCustomPayloadOut, FinishConfigurationIn, FinishConfigurationOut,
     SelectKnownPacksIn, SelectKnownPacksOut,
 };
 use mc_proto::packets::handshake::{Intent, Intention};
 use mc_proto::packets::login::{
-    EncryptionRequest, GameProfile, Hello, Key, LoginAcknowledged, LoginCompression, LoginDisconnect,
-    LoginFinished, LoginGameProfile,
+    ApplyOptions, EncryptionRequest, GameProfile, Hello, Key, LoginAcknowledged, LoginCompression,
+    LoginDisconnect, LoginFinished, LoginGameProfile, OptionsApplied, connection_option,
 };
 use mc_proto::packets::play::PlayDisconnect;
 use mc_proto::packets::status::{PingRequest, PongResponse, StatusResponse};
@@ -47,7 +49,7 @@ pub struct NetConfig {
     pub compression_level: i32,
     /// Root of the extracted vanilla data (`data/`).
     pub data_dir: PathBuf,
-    /// Message for clients older than 1.20.3 or newer than 1.21.11.
+    /// Message for clients older than 1.20.3 or newer than 26.4.1.
     pub unsupported_message: String,
     /// Server brand shown in F3.
     pub brand: String,
@@ -133,6 +135,8 @@ pub struct Session {
     pub bundle: Arc<ConfigBundle>,
     /// The client lacks the vanilla data pack and gets full registry entries.
     pub full_registry_data: bool,
+    /// The player was authenticated by the session server.
+    pub online_mode: bool,
 }
 
 struct Shared {
@@ -142,6 +146,8 @@ struct Shared {
     hooks: Arc<dyn Hooks>,
     bundles: Mutex<HashMap<ProtocolVersion, Arc<ConfigBundle>>>,
     pending: Mutex<HashMap<IpAddr, usize>>,
+    /// Told to 26.2+ clients at login; one per server start.
+    session: uuid::Uuid,
 }
 
 /// A connection counted in [`Shared::pending`] until it reaches play or ends.
@@ -208,6 +214,7 @@ pub async fn serve_listener(listener: TcpListener, cfg: NetConfig, hooks: Arc<dy
         hooks,
         bundles: Mutex::new(HashMap::new()),
         pending: Mutex::new(HashMap::new()),
+        session: uuid::Uuid::from_u128(rand::random()),
     });
     // Build the latest protocol's bundle up front so data problems show at startup.
     shared.bundle(ProtocolVersion::LATEST)?;
@@ -321,6 +328,74 @@ fn valid_player_name(name: &str) -> bool {
     name.len() <= 16 && name.bytes().all(|b| (33..127).contains(&b))
 }
 
+/// Encrypts the connection of a client older than 26.4 (RSA). Returns the hash it joined the
+/// session server with.
+async fn exchange_keys_rsa(conn: &mut Conn, v: ProtocolVersion, key: &ServerKey) -> io::Result<String> {
+    let challenge: [u8; 4] = rand::random();
+    let req = EncryptionRequest {
+        salt: 0,
+        server_id: String::new(),
+        public_key: key.public_der.clone(),
+        challenge: challenge.to_vec(),
+        should_authenticate: true,
+    };
+    conn.send(&req, v).await?;
+    let Key::Rsa {
+        shared_secret,
+        challenge: answer,
+    } = expect(conn, v, State::Login).await?
+    else {
+        return Err(bad("wrong key exchange"));
+    };
+    let secret = key.decrypt(&shared_secret)?;
+    if key.decrypt(&answer)? != challenge {
+        return Err(bad("challenge mismatch"));
+    }
+    let secret: [u8; 16] = secret.try_into().map_err(|_| bad("shared secret length"))?;
+    conn.inbound.enable_encryption(Cfb8::new(&secret));
+    conn.outbound.enable_encryption(Cfb8::new(&secret));
+    Ok(auth::server_hash("", &secret, &key.public_der))
+}
+
+/// Encrypts the connection of a 26.4+ client (X25519). Returns the hash it joined the session
+/// server with.
+async fn exchange_keys(conn: &mut Conn, v: ProtocolVersion, player: &str) -> io::Result<String> {
+    let keys = session_keys::KeyPair::generate()?;
+    let exchange = session_keys::Exchange {
+        player,
+        protocol: v.number(),
+        salt: rand::random(),
+        authenticate: true,
+    };
+    let req = EncryptionRequest {
+        salt: exchange.salt,
+        server_id: session_keys::SERVER_NAME.into(),
+        public_key: keys.public_der.clone(),
+        challenge: Vec::new(),
+        should_authenticate: exchange.authenticate,
+    };
+    conn.send(&req, v).await?;
+    let Key::X25519 { public_key, digest } = expect(conn, v, State::Login).await? else {
+        return Err(bad("wrong key exchange"));
+    };
+    let keys = keys.agree(true, &public_key, &exchange)?;
+    if !keys.verify(&digest) {
+        return Err(bad("wrong key digest"));
+    }
+    apply_option(conn, v, connection_option::ENCRYPTION).await?;
+    conn.inbound.enable_encryption(keys.serverbound());
+    conn.outbound.enable_encryption(keys.clientbound());
+    Ok(keys.server_hash)
+}
+
+/// Has a 26.4+ client switch `option` on and waits for its answer, the last packet either side
+/// sends without it.
+async fn apply_option(conn: &mut Conn, v: ProtocolVersion, option: u8) -> io::Result<()> {
+    conn.send(&ApplyOptions(option), v).await?;
+    let _: OptionsApplied = expect(conn, v, State::Login).await?;
+    Ok(())
+}
+
 async fn login(
     mut conn: Conn,
     v: ProtocolVersion,
@@ -334,23 +409,11 @@ async fn login(
     }
     let profile = match &shared.key {
         Some(key) => {
-            let challenge: [u8; 4] = rand::random();
-            let req = EncryptionRequest {
-                server_id: String::new(),
-                public_key: key.public_der.clone(),
-                challenge: challenge.to_vec(),
-                should_authenticate: true,
+            let hash = if v >= ProtocolVersion::V778 {
+                exchange_keys(&mut conn, v, &hello.name).await?
+            } else {
+                exchange_keys_rsa(&mut conn, v, key).await?
             };
-            conn.send(&req, v).await?;
-            let k: Key = expect(&mut conn, v, State::Login).await?;
-            let secret = key.decrypt(&k.shared_secret)?;
-            if key.decrypt(&k.challenge)? != challenge {
-                return Err(bad("challenge mismatch"));
-            }
-            let secret: [u8; 16] = secret.try_into().map_err(|_| bad("shared secret length"))?;
-            conn.inbound.enable_encryption(&secret);
-            conn.outbound.enable_encryption(&secret);
-            let hash = auth::server_hash("", &secret, &key.public_der);
             match auth::has_joined(&shared.http, &shared.cfg.session_server, &hello.name, &hash).await {
                 Ok(Some(p)) => p,
                 Ok(None) => {
@@ -382,12 +445,16 @@ async fn login(
     let threshold = shared.cfg.compression_threshold;
     if threshold >= 0 {
         conn.send(&LoginCompression { threshold }, v).await?;
+        if v >= ProtocolVersion::V778 {
+            apply_option(&mut conn, v, connection_option::COMPRESSION).await?;
+        }
         conn.outbound
             .enable_compression(threshold as usize, shared.cfg.compression_level);
         conn.inbound.enable_compression(threshold as usize);
     }
     let finished = LoginFinished {
         profile: profile.clone(),
+        session: shared.session,
     };
     if v >= ProtocolVersion::V768 {
         conn.send(&finished, v).await?;
@@ -523,6 +590,7 @@ async fn configure(
         tx: session_tx,
         bundle,
         full_registry_data: full_data,
+        online_mode: shared.key.is_some(),
     }))
 }
 
