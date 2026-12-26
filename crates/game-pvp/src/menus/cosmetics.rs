@@ -54,7 +54,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
         return;
     };
     let catalog = catalog();
-    let levels = HashMap::new();
+    let levels = h.game_levels(p);
     let now = meteus_hub::runtime::now_ms();
     let profile = h.profile(p).cloned().unwrap_or_else(|| PlayerProfile::new(p, ""));
     let Some(category) = *category else {
@@ -151,11 +151,12 @@ pub(super) fn click(inst: &mut Instance, p: Uuid, page: Page, cosmetic_id: &str)
         return;
     };
     let ctx = context(inst);
-    let levels = HashMap::new();
     let outcome = {
         let mut h = ctx.hub.lock();
+        let levels = h.game_levels(p);
         h.click_cosmetic(p, catalog(), cosmetic_id, &levels, meteus_hub::runtime::now_ms())
     };
+    meteus_hub::cosmetics::refresh_player(inst, p);
     let messages = &ctx.messages;
     let reopen = |inst: &mut Instance| {
         open(

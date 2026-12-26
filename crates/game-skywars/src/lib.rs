@@ -10,6 +10,7 @@ use mc_data::blocks::BlockState;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
@@ -213,6 +214,13 @@ fn find_content_dir() -> PathBuf {
 }
 
 pub fn init_default(inst: &mut Instance) {
+    inst.insert_resource(cosmetics::Policy {
+        taunts: |inst, p| {
+            inst.resource::<SkyWarsGame>()
+                .is_some_and(|g| g.state == SwMatchState::Playing && g.alive.contains(&p))
+        },
+        ..Default::default()
+    });
     let dir = find_content_dir();
     match load_map(&dir, "mushroom") {
         Ok(g) => inst.insert_resource(g),
@@ -337,9 +345,10 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
 }
 
 fn build_cage(inst: &mut Instance, player: Uuid, base: [i32; 3]) {
-    let glass = inst
-        .block_table()
-        .state("minecraft:glass", &[])
+    let equipped = cosmetics::cage_block(inst, player);
+    let glass = equipped
+        .and_then(|name| inst.block_table().state(&name, &[]))
+        .or_else(|| inst.block_table().state("minecraft:glass", &[]))
         .unwrap_or(BlockState::AIR);
     let mut blocks = Vec::new();
     for dy in [-1, 3] {
@@ -796,7 +805,7 @@ fn fire_event(inst: &mut Instance, g: &mut SkyWarsGame, name: &str) {
 
 fn eliminate(inst: &mut Instance, player: Uuid) {
     let now = inst.ticks();
-    let Some((spec_pos, _killer, winner_team)) = inst.resource_mut::<SkyWarsGame>().and_then(|g| {
+    let Some((spec_pos, killer, winner_team)) = inst.resource_mut::<SkyWarsGame>().and_then(|g| {
         if !g.alive.remove(&player) {
             return None;
         }
@@ -823,6 +832,7 @@ fn eliminate(inst: &mut Instance, player: Uuid) {
     }) else {
         return;
     };
+    cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
     // DECISIONS 76: original SkyWars drops the victim's items where they died.
     if let Some(pos) = inst.position(player) {
         let stacks: Vec<ItemStack> = inst
@@ -856,6 +866,8 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         g.damage_off = true;
         g.winning_team = winner;
         g.timer = g.settings.time_after_match.max(1);
+        let winners = winner.map(|w| g.teams[w].clone()).unwrap_or_default();
+        cosmetics::on_win(inst, &winners);
     }
 }
 
@@ -921,8 +933,8 @@ mod tests {
         inst.tick();
     }
 
-    fn test_instance(game: SkyWarsGame) -> Instance {
-        let tpl = Arc::new(mc_world::chunk::Template {
+    fn unit_template() -> Arc<mc_world::chunk::Template> {
+        Arc::new(mc_world::chunk::Template {
             name: "unit-sw".into(),
             dim: mc_world::chunk::Dimension::OVERWORLD,
             chunks: Arc::new(
@@ -944,7 +956,11 @@ mod tests {
             ),
             void_biome: 0,
             unknown_blocks: 0,
-        });
+        })
+    }
+
+    fn test_instance(game: SkyWarsGame) -> Instance {
+        let tpl = unit_template();
         let s = Setup {
             profile: SimProfile::arena(),
             install,
@@ -954,6 +970,60 @@ mod tests {
         let mut inst = Instance::new(sim_ctx(), "skywars-unit", tpl, ([0.0, 95.0, 0.0], 0.0), &s);
         inst.insert_resource(game);
         inst
+    }
+
+    #[test]
+    fn equipped_glass_builds_the_cage_once_its_level_is_reached() {
+        use meteus_hub::HubService;
+        use platform_db::profiles::PlayerProfile;
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let game = load_map(&content, "mushroom").unwrap();
+        let hub = Arc::new(parking_lot::Mutex::new(HubService::new(game.messages.clone())));
+        let (p1, p2) = (Uuid::from_u128(20), Uuid::from_u128(21));
+        let mut profile = PlayerProfile::new(p1, "Glass");
+        profile.game_xp.insert("skywars".into(), 1);
+        for (kind, id) in [
+            ("glass_color", "sw_glass_color_white"),
+            ("kill_message", "kill_message_epic"),
+        ] {
+            profile.equipped_cosmetics.insert(kind.into(), id.into());
+        }
+        hub.lock().cache_profile(profile);
+
+        let mut services = meteus_sim::Services::default();
+        services.insert(hub.clone());
+        services.install(meteus_hub::runtime::install);
+        let s = Setup {
+            profile: SimProfile::arena(),
+            install,
+            init: |_| {},
+            guard: || Box::new(meteus_sim::guard::NoGuard),
+        };
+        let mut inst = Instance::new_with_services(
+            sim_ctx(),
+            "skywars",
+            unit_template(),
+            ([0.0, 95.0, 0.0], 0.0),
+            &s,
+            Arc::new(services),
+        );
+        inst.insert_resource(game);
+        let floor = |inst: &Instance, p: Uuid| {
+            let c = inst.resource::<SkyWarsGame>().unwrap().cages[&p];
+            let block = inst.block(BlockPos::new(c[0], c[1] - 1, c[2]));
+            inst.block_table().block_of(block).name.clone()
+        };
+
+        // Level 0: the level-1 glass is still locked.
+        attach(&mut inst, p2, "Plain");
+        attach(&mut inst, p1, "Glass");
+        assert_eq!(floor(&inst, p1), "minecraft:glass");
+        let cage = inst.resource::<SkyWarsGame>().unwrap().cages[&p1];
+        let mut leveled = hub.lock().profile(p1).unwrap().clone();
+        leveled.game_xp.insert("skywars".into(), 7);
+        hub.lock().cache_profile(leveled);
+        build_cage(&mut inst, p1, cage);
+        assert_eq!(floor(&inst, p1), "minecraft:white_stained_glass");
     }
 
     #[test]

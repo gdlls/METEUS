@@ -19,6 +19,7 @@ use crate::state::{BedWarsGame, BedWarsMatchRecord, BwMatchState, BwPlayerState,
 use mc_data::blocks::BlockState;
 use mc_text::Component;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_hub::runtime::SharedHub;
 use meteus_sim::commands::{CommandTree, Parser, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
@@ -1333,6 +1334,7 @@ pub fn handle_player_killed(inst: &mut Instance, victim: Uuid, direct_killer: Op
         return;
     };
     apply_hub_coin_changes(inst, coin_grant);
+    cosmetics::on_kill(inst, killer, victim, cosmetics::KillLine::Equipped);
 
     // `MeteusQuests.onKill`: a kill while the killer's bed stands, near that bed (`island_radius`).
     if let Some(k) = killer
@@ -1595,6 +1597,11 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
         hub.lock().record_match(&record);
     }
 
+    for (team, _, members) in &rec.team_places {
+        if rec.winner_team.as_deref() == Some(team.as_str()) {
+            cosmetics::on_win(inst, members);
+        }
+    }
     if let Some(wn) = &rec.winner_team {
         inst.broadcast_message(&Component::text(format!("게임 종료! 승리 팀: {wn}")));
     } else {

@@ -11,6 +11,7 @@ use mc_nbt::{Compound, Tag};
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
@@ -743,6 +744,9 @@ fn eliminate_players(inst: &mut Instance, players: &[Uuid], spectate: bool) {
             g.broadcast(inst, msg);
         }
     }
+    for &(player, _) in &eliminated {
+        cosmetics::on_death(inst, player);
+    }
     if spectate && let Some((pos, rot)) = start {
         for &(player, _) in &eliminated {
             inst.set_game_mode_of(player, 3);
@@ -792,6 +796,7 @@ fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
         inst.set_allow_flight(u, true);
         inst.set_flying(u, true);
     }
+    cosmetics::on_win(inst, winner.as_slice());
     if let (Some(w), Some(pos)) = (winner, rocket_pos)
         && let Some(id) = inst.item_table().get("minecraft:firework_rocket")
         && let Ok(fw) = Fireworks::new(
