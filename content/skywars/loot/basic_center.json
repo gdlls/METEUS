@@ -1,5 +1,6 @@
 {
   "_source": "basiccenterchest.yml",
+  "_note": "마지막 묶음(name 이 있는 것)은 26.4 의 새 아이템",
   "rolls": [
     {
       "chance": 35,
@@ -116,6 +117,28 @@
         },
         {
           "type": "STONE_SHOVEL"
+        }
+      ]
+    },
+    {
+      "chance": 25,
+      "items": [
+        {
+          "type": "ICE_BALL",
+          "amount": 6,
+          "name": "얼음 공",
+          "lore": [
+            "맞은 적을 밀어내고 3초 동안 얼립니다.",
+            "가죽 갑옷을 입으면 얼지 않습니다."
+          ]
+        },
+        {
+          "type": "BRITTLE_ICE",
+          "amount": 16,
+          "name": "살얼음",
+          "lore": [
+            "밟으면 금이 가다가 2초 뒤에 깨집니다."
+          ]
         }
       ]
     }

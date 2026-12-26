@@ -1,5 +1,6 @@
 {
   "_source": "opchest.yml",
+  "_note": "마지막 묶음(name 이 있는 것)은 26.4 의 새 아이템",
   "rolls": [
     {
       "chance": 5,
@@ -373,6 +374,51 @@
         },
         {
           "type": "LAVA_BUCKET"
+        }
+      ]
+    },
+    {
+      "chance": 20,
+      "items": [
+        {
+          "type": "ICE_BALL",
+          "amount": 8,
+          "name": "얼음 공",
+          "lore": [
+            "맞은 적을 밀어내고 3초 동안 얼립니다.",
+            "가죽 갑옷을 입으면 얼지 않습니다."
+          ]
+        },
+        {
+          "type": "BRITTLE_ICE",
+          "amount": 32,
+          "name": "살얼음",
+          "lore": [
+            "밟으면 금이 가다가 2초 뒤에 깨집니다."
+          ]
+        },
+        {
+          "type": "TIPPED_ARROW",
+          "amount": 8,
+          "potion": "FREEZING",
+          "name": "빙결의 화살",
+          "lore": [
+            "맞은 적을 5초 동안 얼립니다."
+          ]
+        }
+      ]
+    },
+    {
+      "chance": 10,
+      "items": [
+        {
+          "type": "ICICLE",
+          "amount": 8,
+          "name": "고드름",
+          "lore": [
+            "천장에 달고 받친 블록을 부수면 떨어져 다치게 합니다.",
+            "바닥에 세우면 떨어진 사람이 두 배로 다칩니다."
+          ]
         }
       ]
     }
