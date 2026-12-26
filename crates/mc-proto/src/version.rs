@@ -22,10 +22,20 @@ pub enum ProtocolVersion {
     V773,
     /// 1.21.11
     V774,
+    /// 26.1 / 26.1.1 / 26.1.2
+    V775,
+    /// 26.2
+    V776,
+    /// 26.3
+    V777,
+    /// 26.4
+    V778,
+    /// 26.4.1
+    V779,
 }
 
 impl ProtocolVersion {
-    pub const ALL: [ProtocolVersion; 10] = [
+    pub const ALL: [ProtocolVersion; 15] = [
         Self::V765,
         Self::V766,
         Self::V767,
@@ -36,20 +46,25 @@ impl ProtocolVersion {
         Self::V772,
         Self::V773,
         Self::V774,
+        Self::V775,
+        Self::V776,
+        Self::V777,
+        Self::V778,
+        Self::V779,
     ];
-    pub const LATEST: ProtocolVersion = Self::V774;
+    pub const LATEST: ProtocolVersion = Self::V779;
     pub const OLDEST: ProtocolVersion = Self::V765;
 
     pub fn from_number(n: i32) -> Option<Self> {
-        (765..=774).contains(&n).then(|| Self::ALL[(n - 765) as usize])
+        (765..=779).contains(&n).then(|| Self::ALL[(n - 765) as usize])
     }
 
-    /// Wire protocol number (765..=774).
+    /// Wire protocol number (765..=779).
     pub fn number(self) -> i32 {
         765 + self as i32
     }
 
-    /// Index 0..10, used by generated per-version tables.
+    /// Index 0..15, used by generated per-version tables.
     pub fn index(self) -> usize {
         self as usize
     }
@@ -67,6 +82,11 @@ impl ProtocolVersion {
             Self::V772 => "1.21.8",
             Self::V773 => "1.21.10",
             Self::V774 => "1.21.11",
+            Self::V775 => "26.1.2",
+            Self::V776 => "26.2",
+            Self::V777 => "26.3",
+            Self::V778 => "26.4",
+            Self::V779 => "26.4.1",
         }
     }
 
@@ -85,7 +105,7 @@ mod tests {
             assert_eq!(ProtocolVersion::from_number(v.number()), Some(v));
         }
         assert_eq!(ProtocolVersion::from_number(764), None);
-        assert_eq!(ProtocolVersion::from_number(775), None);
-        assert_eq!(ProtocolVersion::LATEST.number(), 774);
+        assert_eq!(ProtocolVersion::from_number(780), None);
+        assert_eq!(ProtocolVersion::LATEST.number(), 779);
     }
 }

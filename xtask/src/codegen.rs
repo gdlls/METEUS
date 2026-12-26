@@ -1,7 +1,7 @@
 //! `cargo xtask gen` — generates committed Rust tables from `data/`.
 //!
 //! * `crates/mc-proto/src/gen/packet_ids.rs`: every (state, direction, packet) known to any
-//!   supported protocol (765..=774) and its id per protocol.
+//!   supported protocol (765..=779) and its id per protocol.
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
-pub const PROTOCOLS: [u32; 10] = [765, 766, 767, 768, 769, 770, 771, 772, 773, 774];
+pub const PROTOCOLS: [u32; 15] = [
+    765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779,
+];
 const STATES: [&str; 5] = ["handshake", "status", "login", "configuration", "play"];
 const DIRS: [&str; 2] = ["serverbound", "clientbound"];
 
@@ -35,7 +37,7 @@ pub fn run(root: &Path) -> Result<()> {
 
 fn gen_packet_ids(root: &Path) -> Result<()> {
     // (state index, dir index, name) -> per-protocol id
-    let mut table: BTreeMap<(usize, usize, String), [i16; 10]> = BTreeMap::new();
+    let mut table: BTreeMap<(usize, usize, String), [i16; PROTOCOLS.len()]> = BTreeMap::new();
     for (vi, p) in PROTOCOLS.iter().enumerate() {
         let path = root.join(format!("data/versions/{p}/packets.json"));
         let v: Value = serde_json::from_str(
@@ -48,7 +50,9 @@ fn gen_packet_ids(root: &Path) -> Result<()> {
                 };
                 for (name, info) in m {
                     let id = info["protocol_id"].as_i64().context("protocol_id")? as i16;
-                    let e = table.entry((si, di, name.clone())).or_insert([-1; 10]);
+                    let e = table
+                        .entry((si, di, name.clone()))
+                        .or_insert([-1; PROTOCOLS.len()]);
                     e[vi] = id;
                 }
             }
@@ -106,9 +110,9 @@ fn gen_packet_ids(root: &Path) -> Result<()> {
     writeln!(s, "];\n")?;
     writeln!(
         s,
-        "/// Packet id per protocol index (765 = 0 .. 774 = 9); -1 = not in that protocol."
+        "/// Packet id per protocol index (765 = 0 .. 779 = 14); -1 = not in that protocol."
     )?;
-    writeln!(s, "pub const IDS: [[i16; 10]; KIND_COUNT] = [")?;
+    writeln!(s, "pub const IDS: [[i16; {}]; KIND_COUNT] = [", PROTOCOLS.len())?;
     for ids in table.values() {
         writeln!(s, "    {ids:?},")?;
     }

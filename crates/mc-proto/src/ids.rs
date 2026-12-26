@@ -36,12 +36,12 @@ fn state_index(s: State) -> usize {
     }
 }
 
-type Reverse = Vec<Vec<Option<PacketKind>>>; // [version*10+state*2+dir][id]
+type Reverse = Vec<Vec<Option<PacketKind>>>; // [version*10+state*2+dir][id] (10 = five states, two directions)
 
 fn reverse() -> &'static Reverse {
     static R: OnceLock<Reverse> = OnceLock::new();
     R.get_or_init(|| {
-        let mut r: Reverse = vec![Vec::new(); 10 * 5 * 2];
+        let mut r: Reverse = vec![Vec::new(); ProtocolVersion::ALL.len() * 5 * 2];
         for kind in ALL {
             for v in ProtocolVersion::ALL {
                 if let Some(id) = kind.id(v) {
