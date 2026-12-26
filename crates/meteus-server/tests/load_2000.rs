@@ -25,6 +25,7 @@ fn data_dir() -> PathBuf {
 }
 
 /// Samples `(working_set_bytes, total_cpu_seconds)` of the current OS process via PowerShell.
+#[cfg(windows)]
 fn sample_process_metrics() -> (u64, f64) {
     let pid = std::process::id();
     let out = std::process::Command::new("powershell")
@@ -40,6 +41,62 @@ fn sample_process_metrics() -> (u64, f64) {
     let ws: u64 = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0);
     let cpu: f64 = parts.next().and_then(|x| x.parse().ok()).unwrap_or(0.0);
     (ws, cpu)
+}
+
+/// Samples `(resident_bytes, total_cpu_seconds)` of the current OS process from `/proc`.
+#[cfg(not(windows))]
+fn sample_process_metrics() -> (u64, f64) {
+    let kib = std::fs::read_to_string("/proc/self/status")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            l.strip_prefix("VmRSS:")?
+                .split_whitespace()
+                .next()?
+                .parse::<u64>()
+                .ok()
+        })
+        .unwrap_or(0);
+    (kib * 1024, thread_cpu().values().map(|t| t.1).sum())
+}
+
+/// Thread id -> (thread name without its number, CPU seconds) from `/proc`; empty where that
+/// does not exist.
+fn thread_cpu() -> HashMap<String, (String, f64)> {
+    let mut out = HashMap::new();
+    let Ok(tasks) = std::fs::read_dir("/proc/self/task") else {
+        return out;
+    };
+    for t in tasks.flatten() {
+        // Field 1 of `schedstat` is the time on the CPU in nanoseconds.
+        let (Ok(name), Ok(sched)) = (
+            std::fs::read_to_string(t.path().join("comm")),
+            std::fs::read_to_string(t.path().join("schedstat")),
+        ) else {
+            continue;
+        };
+        let group = name
+            .trim()
+            .trim_end_matches(|c: char| c.is_ascii_digit() || c == '-');
+        let ns: f64 = sched
+            .split_whitespace()
+            .next()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0.0);
+        out.insert(
+            t.file_name().to_string_lossy().into_owned(),
+            (group.to_owned(), ns / 1e9),
+        );
+    }
+    out
+}
+
+/// Bot count override (`METEUS_LOAD_BOTS`) for machines that cannot also drive 2,000 bots.
+fn bot_count() -> usize {
+    std::env::var("METEUS_LOAD_BOTS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2000)
 }
 
 #[ignore]
@@ -89,6 +146,9 @@ async fn load_2000_realistic_mix() {
         }
     }
     assert_eq!(targets.len(), 2000);
+    // A smaller run keeps the same mix: every k-th assignment.
+    let bots = bot_count().clamp(1, 2000);
+    let targets: Vec<&str> = (0..bots).map(|i| targets[i * 2000 / bots]).collect();
 
     let proto_mix = [
         ProtocolVersion::V774,
@@ -101,7 +161,13 @@ async fn load_2000_realistic_mix() {
     let connected = Arc::new(AtomicUsize::new(0));
     let failed = Arc::new(AtomicUsize::new(0));
     let stop = Arc::new(AtomicBool::new(false));
-    let mut handles = Vec::with_capacity(2000);
+    let mut handles = Vec::with_capacity(bots);
+    // The bots get their own runtime so their CPU time can be told apart from the server's.
+    let bot_rt = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("bot")
+        .build()
+        .unwrap();
 
     // Ramp 2,000 bots in waves of 80 so TCP listen backlog & initial chunk sends stay smooth.
     for (chunk_idx, chunk) in targets.chunks(80).enumerate() {
@@ -111,7 +177,7 @@ async fn load_2000_realistic_mix() {
             let connected = connected.clone();
             let failed = failed.clone();
             let stop = stop.clone();
-            handles.push(tokio::spawn(async move {
+            handles.push(bot_rt.spawn(async move {
                 let name = format!("Load{bot_id}");
                 let Ok(mut client) = Client::join(addr, &name, version).await else {
                     failed.fetch_add(1, Ordering::Relaxed);
@@ -165,7 +231,7 @@ async fn load_2000_realistic_mix() {
 
     // Wait until bots settle into steady state (max 15s ramp tail).
     let settle_deadline = Instant::now() + Duration::from_secs(15);
-    while connected.load(Ordering::Relaxed) + failed.load(Ordering::Relaxed) < 2000
+    while connected.load(Ordering::Relaxed) + failed.load(Ordering::Relaxed) < bots
         && Instant::now() < settle_deadline
     {
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -181,6 +247,7 @@ async fn load_2000_realistic_mix() {
         .map(|s| (s.id.0, s))
         .collect();
     let (before_ws, before_cpu) = sample_process_metrics();
+    let before_threads = thread_cpu();
     let t0 = Instant::now();
 
     // 15-second steady-state measurement window.
@@ -190,12 +257,14 @@ async fn load_2000_realistic_mix() {
     let after_online = srv.sim.online();
     let after_stats = srv.sim.scheduler().stats_snapshot();
     let (after_ws, after_cpu) = sample_process_metrics();
+    let after_threads = thread_cpu();
 
     stop.store(true, Ordering::Relaxed);
     for h in handles {
         h.abort();
     }
     srv.sim.shutdown();
+    bot_rt.shutdown_background();
 
     let mut total_sim_us = 0_u64;
     let mut worst_avg_mspt = 0.0_f64;
@@ -244,9 +313,21 @@ async fn load_2000_realistic_mix() {
         sim_cores, total_proc_cores, rss_mib, min_tps, worst_avg_mspt, max_single_mspt
     );
 
+    let mut groups: HashMap<&str, f64> = HashMap::new();
+    for (tid, (name, cpu)) in &after_threads {
+        let before = before_threads.get(tid).map_or(0.0, |t| t.1);
+        *groups.entry(name).or_default() += (cpu - before) / elapsed;
+    }
+    let mut groups: Vec<_> = groups.into_iter().filter(|(_, c)| *c > 0.001).collect();
+    groups.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (name, cores) in groups {
+        println!("  threads={name} cores={cores:.3}");
+    }
+
     assert!(
-        after_online >= 1950,
-        "expected >= 1950 live bots, got {after_online}"
+        after_online as usize >= bots * 39 / 40,
+        "expected >= {} live bots, got {after_online}",
+        bots * 39 / 40
     );
     assert!(
         worst_avg_mspt < 50.0,
