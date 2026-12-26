@@ -69,7 +69,13 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     let mut b = Client::join(srv.addr, "StageA2", ProtocolVersion::V765)
         .await
         .unwrap();
-    let spawn_a = b.expect::<AddEntity>(T).await.unwrap();
+    // The lobby's NPCs (ids from 200 000) and holograms are spawned with the join, before players.
+    let spawn_a = loop {
+        let spawned = b.expect::<AddEntity>(T).await.unwrap();
+        if spawned.id < 100_000 {
+            break spawned;
+        }
+    };
     assert_eq!(spawn_a.id, a.entity_id);
     a.collect(Duration::from_millis(250)).await.unwrap();
 
