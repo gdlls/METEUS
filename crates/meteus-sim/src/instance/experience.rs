@@ -12,7 +12,6 @@ use crate::tracker::{EntityTracker, Movement, in_range};
 use mc_proto::ProtocolVersion;
 use mc_proto::packets::play::*;
 use mc_types::{BlockPos, ChunkPos};
-use std::collections::HashSet;
 use uuid::Uuid;
 
 /// Spigot `entity-tracking-range.misc`.
@@ -34,7 +33,7 @@ pub struct Orb {
     following: Option<Uuid>,
     pub(super) removed: bool,
     tracker: EntityTracker,
-    pub(super) seen_by: HashSet<Uuid>,
+    pub(super) seen_by: super::Viewers,
 }
 
 /// `ExperienceOrb.getExperienceValue`: the largest standard orb size up to `amount`.
@@ -186,7 +185,7 @@ impl Instance {
                 following: None,
                 removed: false,
                 tracker: EntityTracker::new(20, pos, 0.0, 0.0, 0.0, false).tracking_delta(vel),
-                seen_by: HashSet::new(),
+                seen_by: super::Viewers::default(),
             });
         }
     }

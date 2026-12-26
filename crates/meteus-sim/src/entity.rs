@@ -1,13 +1,13 @@
 //! Non-player entities of an instance. P3 has item entities (`ItemEntity`); the other
 //! vanilla entities join with the P4 crates.
 
+use crate::instance::Viewers;
 use crate::item::ItemStack;
 use crate::physics::{self, Aabb};
 use crate::tracker::EntityTracker;
 use mc_data::blocks::BlockTable;
 use mc_data::items::ItemTable;
 use mc_world::chunk::World;
-use std::collections::HashSet;
 use uuid::Uuid;
 
 /// `ItemEntity` constants.
@@ -36,7 +36,7 @@ pub struct ItemEntity {
     pub tick_count: i32,
     pub removed: bool,
     pub tracker: EntityTracker,
-    pub seen_by: HashSet<Uuid>,
+    pub seen_by: Viewers,
     pub data_dirty: bool,
     /// Block position changed this tick (merges every 2 ticks instead of 40).
     pub moved_block: bool,
@@ -60,7 +60,7 @@ impl ItemEntity {
             tick_count: 0,
             removed: false,
             tracker: EntityTracker::new(20, pos, 0.0, 0.0, 0.0, false).tracking_delta(vel),
-            seen_by: HashSet::new(),
+            seen_by: Viewers::default(),
             data_dirty: false,
             moved_block: false,
             health: 5,

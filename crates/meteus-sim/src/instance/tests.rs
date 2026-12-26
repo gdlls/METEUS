@@ -2469,14 +2469,21 @@ fn bench_drain_all(rx: &mut [UnboundedReceiver<OutMsg>]) -> usize {
 #[test]
 #[ignore]
 fn bench_collective_tick_230() {
-    bench_collective(false);
+    bench_collective(false, 0);
 }
 
 /// The same with the queue a socket writer reads from (what real players have).
 #[test]
 #[ignore]
 fn bench_collective_tick_230_queue() {
-    bench_collective(true);
+    bench_collective(true, 0);
+}
+
+/// With 200 items on the ground (generators, a dropped inventory).
+#[test]
+#[ignore]
+fn bench_items_tick_230_queue() {
+    bench_collective(true, 200);
 }
 
 enum BenchRx {
@@ -2506,7 +2513,7 @@ fn bench_drain(rx: &mut [BenchRx]) -> usize {
     n
 }
 
-fn bench_collective(queue: bool) {
+fn bench_collective(queue: bool, items: usize) {
     use crate::profile::SimProfile;
     use mc_proto::packets::play::{MovePlayer, MovePlayerPosRot};
     let ctx = context();
@@ -2579,6 +2586,11 @@ fn bench_collective(queue: bool) {
         p.view.sent.insert(ChunkPos::new(0, 0));
         rx.push(r);
         uuids.push(uuid);
+    }
+    let stack = ItemStack::new(ctx.globals.items.get("diamond").unwrap(), 1);
+    for i in 0..items {
+        let at = [0.5 + (i % 20) as f64, 71.0, 0.5 + (i / 20) as f64];
+        inst.spawn_non_merging_item(at, [0.0; 3], stack.clone(), 30_000);
     }
     let _ = bench_drain(&mut rx);
     let mut iters = vec![0u64; N];

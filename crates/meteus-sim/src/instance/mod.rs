@@ -83,7 +83,7 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(30);
 /// tick (pairing, `sendChanges`, chunk sends). Their keys are internal state, never chosen by a
 /// client, so SipHash's HashDoS resistance buys nothing and only costs ~5x per lookup.
 #[derive(Clone, Copy, Default)]
-struct FastHasher(u64);
+pub struct FastHasher(u64);
 
 impl FastHasher {
     #[inline]
@@ -138,6 +138,9 @@ impl std::hash::Hasher for FastHasher {
 type FastSet<T> = HashSet<T, std::hash::BuildHasherDefault<FastHasher>>;
 /// `HashMap` with [`FastHasher`].
 type FastMap<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<FastHasher>>;
+
+/// The players tracking an entity: looked up for every entity and player on every tick.
+pub type Viewers = FastSet<Uuid>;
 
 /// A dense bit set over player slots (`index in players`), used to mirror a player's
 /// `seen_by` for O(1) membership tests in the per-tick tracking loops.
@@ -3526,9 +3529,9 @@ impl Instance {
         }
     }
 
-    fn item_data(&self, e: &ItemEntity, v: ProtocolVersion) -> SetEntityData {
+    fn item_data(globals: &Globals, e: &ItemEntity, v: ProtocolVersion) -> SetEntityData {
         let mut raw = Vec::new();
-        put_slot(&mut raw, self.globals.ids[&v].items.encode(&e.stack).as_ref(), v);
+        put_slot(&mut raw, globals.ids[&v].items.encode(&e.stack).as_ref(), v);
         SetEntityData {
             entity_id: e.id,
             entries: vec![DataEntry {
@@ -3536,6 +3539,59 @@ impl Instance {
                 serializer: 7,
                 value: DataValue::Raw(raw),
             }],
+        }
+    }
+
+    /// Starts and stops tracking of items.
+    fn pair_items(&mut self) {
+        // Items lie together (generators, a dropped inventory): each viewer looks up a chunk
+        // once. Every viewer gets its packets in item order.
+        let mut chunks: Vec<ChunkPos> = Vec::new();
+        let chunk_of: Vec<usize> = self
+            .items
+            .iter()
+            .map(|e| {
+                let c = ChunkPos::new((e.pos[0].floor() as i32) >> 4, (e.pos[2].floor() as i32) >> 4);
+                chunks.iter().rposition(|x| *x == c).unwrap_or_else(|| {
+                    chunks.push(c);
+                    chunks.len() - 1
+                })
+            })
+            .collect();
+        let n = self.players.len();
+        let mut sent: Vec<Option<bool>> = Vec::new();
+        // Nearly every item is tracked by everyone or no one.
+        let by_all: Vec<bool> = self.items.iter().map(|e| e.seen_by.len() == n).collect();
+        for viewer in &self.players {
+            sent.clear();
+            sent.resize(chunks.len(), None);
+            let vu = viewer.uuid();
+            for (k, e) in self.items.iter_mut().enumerate() {
+                let tracked = by_all[k] || e.seen_by.contains(&vu);
+                let should = in_range(viewer.pos, e.pos, ITEM_TRACKING_RANGE, self.view_distance) && {
+                    let c = chunk_of[k];
+                    *sent[c].get_or_insert_with(|| viewer.view.sent.contains(&chunks[c]))
+                };
+                let v = viewer.carry.version;
+                if should && !tracked {
+                    viewer.send(&AddEntity {
+                        id: e.id,
+                        uuid: e.uuid,
+                        entity_type: self.globals.ids[&v].item_entity,
+                        pos: e.pos,
+                        velocity: e.vel,
+                        pitch: 0,
+                        yaw: 0,
+                        head_yaw: 0,
+                        data: 0,
+                    });
+                    viewer.send(&Self::item_data(&self.globals, e, v));
+                    e.seen_by.insert(vu);
+                } else if !should && tracked {
+                    viewer.send(&RemoveEntities(vec![e.id]));
+                    e.seen_by.remove(&vu);
+                }
+            }
         }
     }
 
@@ -3559,38 +3615,11 @@ impl Instance {
         if self.items.is_empty() {
             return;
         }
-        let uuids: Vec<Uuid> = self.players.iter().map(Player::uuid).collect();
-        for k in 0..self.items.len() {
-            let chunk = ChunkPos::new(
-                (self.items[k].pos[0].floor() as i32) >> 4,
-                (self.items[k].pos[2].floor() as i32) >> 4,
-            );
-            for (vi, &vu) in uuids.iter().enumerate() {
-                let (e, viewer) = (&self.items[k], &self.players[vi]);
-                let tracked = e.seen_by.contains(&vu);
-                let should = in_range(viewer.pos, e.pos, ITEM_TRACKING_RANGE, self.view_distance)
-                    && viewer.view.sent.contains(&chunk);
-                let v = viewer.carry.version;
-                if should && !tracked {
-                    viewer.send(&AddEntity {
-                        id: e.id,
-                        uuid: e.uuid,
-                        entity_type: self.globals.ids[&v].item_entity,
-                        pos: e.pos,
-                        velocity: e.vel,
-                        pitch: 0,
-                        yaw: 0,
-                        head_yaw: 0,
-                        data: 0,
-                    });
-                    viewer.send(&self.item_data(e, v));
-                    self.items[k].seen_by.insert(vu);
-                } else if !should && tracked {
-                    viewer.send(&RemoveEntities(vec![e.id]));
-                    self.items[k].seen_by.remove(&vu);
-                }
-            }
+        #[cfg(test)]
+        if self.unbatched {
+            self.pair_items_unbatched();
         }
+        self.pair_items();
         for k in 0..self.items.len() {
             let e = &mut self.items[k];
             if e.seen_by.is_empty() {
@@ -3687,7 +3716,7 @@ impl Instance {
                     }
                 }
                 if ch.send_data
-                    && let Some(body) = data_cache.get_with(v, || self.item_data(e, v))
+                    && let Some(body) = data_cache.get_with(v, || Self::item_data(&self.globals, e, v))
                 {
                     o.carry.tx.send_body_shared(body);
                 }

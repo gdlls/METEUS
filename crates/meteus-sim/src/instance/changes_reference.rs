@@ -5,6 +5,42 @@
 use super::*;
 
 impl Instance {
+    /// Leaves nothing to do for `pair_items`.
+    pub(super) fn pair_items_unbatched(&mut self) {
+        let uuids: Vec<Uuid> = self.players.iter().map(Player::uuid).collect();
+        for k in 0..self.items.len() {
+            let chunk = ChunkPos::new(
+                (self.items[k].pos[0].floor() as i32) >> 4,
+                (self.items[k].pos[2].floor() as i32) >> 4,
+            );
+            for (vi, &vu) in uuids.iter().enumerate() {
+                let (e, viewer) = (&self.items[k], &self.players[vi]);
+                let tracked = e.seen_by.contains(&vu);
+                let should = in_range(viewer.pos, e.pos, ITEM_TRACKING_RANGE, self.view_distance)
+                    && viewer.view.sent.contains(&chunk);
+                let v = viewer.carry.version;
+                if should && !tracked {
+                    viewer.send(&AddEntity {
+                        id: e.id,
+                        uuid: e.uuid,
+                        entity_type: self.globals.ids[&v].item_entity,
+                        pos: e.pos,
+                        velocity: e.vel,
+                        pitch: 0,
+                        yaw: 0,
+                        head_yaw: 0,
+                        data: 0,
+                    });
+                    viewer.send(&Self::item_data(&self.globals, e, v));
+                    self.items[k].seen_by.insert(vu);
+                } else if !should && tracked {
+                    viewer.send(&RemoveEntities(vec![e.id]));
+                    self.items[k].seen_by.remove(&vu);
+                }
+            }
+        }
+    }
+
     pub(super) fn pair_players_unbatched(&mut self) {
         const PLAYER_RANGE: i32 = 128; // spigot entity-tracking-range.players
         let n = self.players.len();

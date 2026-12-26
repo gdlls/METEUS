@@ -18,7 +18,6 @@ use mc_proto::buf::pack_degrees;
 use mc_proto::packets::combat::*;
 use mc_proto::packets::play::*;
 use mc_types::{BlockPos, ChunkPos};
-use std::collections::HashSet;
 use uuid::Uuid;
 use vanilla_combat::DamageSource;
 
@@ -165,7 +164,7 @@ pub struct Mob {
     pub last_goal: Option<BlockPos>,
     pub removed: bool,
     pub tracker: EntityTracker,
-    pub seen_by: HashSet<Uuid>,
+    pub seen_by: super::Viewers,
     pub data_dirty: bool,
     pub health_dirty: bool,
     pub last_attacker: Option<Uuid>,
@@ -295,7 +294,7 @@ impl Instance {
             last_goal: None,
             removed: false,
             tracker: EntityTracker::new(3, pos, 0.0, 0.0, 0.0, true),
-            seen_by: HashSet::new(),
+            seen_by: super::Viewers::default(),
             data_dirty: false,
             health_dirty: false,
             last_attacker: None,
