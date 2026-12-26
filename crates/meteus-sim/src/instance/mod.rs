@@ -2,6 +2,9 @@
 //! the scheduler; everything here is plain `&mut self` code.
 
 mod buckets;
+mod changes;
+#[cfg(test)]
+mod changes_reference;
 mod clouds;
 mod combat;
 mod containers;
@@ -16,6 +19,9 @@ mod fishing;
 mod fluids;
 mod gliding;
 mod mobs;
+#[cfg(test)]
+mod output_tests;
+mod pairing;
 mod pathfinding;
 pub(crate) mod placement;
 mod shapes;
@@ -307,6 +313,8 @@ struct Player {
     seen_by: FastSet<Uuid>,
     /// `seen_by` by player slot, kept in sync by `track` and `remove` (dense, no hashing).
     seen_slots: SlotSet,
+    /// The other direction: slots of the players this player tracks.
+    tracks: SlotSet,
     /// Players who must not see this player (per-pair visibility; also hides from tab).
     hidden_from: FastSet<Uuid>,
     /// Shared entity flags (0x02 sneaking, 0x08 sprinting).
@@ -479,6 +487,11 @@ pub struct Instance {
     physics_enabled: bool,
     start_instant: Instant,
     last_tick_ms: f64,
+    /// Buffers of the player tracker, reused between ticks.
+    changes: changes::ChangeBuffers,
+    pairs: pairing::PairBuffers,
+    #[cfg(test)]
+    unbatched: bool,
 }
 
 /// Small xorshift generator for gameplay randomness that needs no Java-exact sequence.
@@ -620,6 +633,10 @@ impl Instance {
             physics_enabled: true,
             start_instant: Instant::now(),
             last_tick_ms: 0.0,
+            changes: Default::default(),
+            pairs: Default::default(),
+            #[cfg(test)]
+            unbatched: false,
         };
         let mut inst = inst;
         (setup.init)(&mut inst);
@@ -1192,14 +1209,22 @@ impl Instance {
     }
 
     pub(super) fn notify_guard_velocity(&mut self, i: usize, velocity: [f64; 3]) {
+        if let Some(id) = self.guard_velocity(i, velocity) {
+            self.players[i].send(&PlayPing(id));
+        }
+    }
+
+    /// Tells the guard about a velocity; the returned transaction must be sent to the player
+    /// right after the velocity packet.
+    fn guard_velocity(&mut self, i: usize, velocity: [f64; 3]) -> Option<i32> {
         let u = self.players[i].uuid();
         let tx = self.guard.wants_transactions().then(|| {
             let id = self.next_transaction;
             self.next_transaction = if id == i32::MIN { -1 } else { id - 1 };
-            self.players[i].send(&PlayPing(id));
             id
         });
         self.guard.velocity(u, velocity, tx);
+        tx
     }
 
     /// Gives the player a velocity (knockback, launch pads); the guard learns it with the
@@ -1624,6 +1649,7 @@ impl Instance {
             tracker: EntityTracker::new(2, s, yaw, 0.0, yaw, true),
             seen_by: FastSet::default(),
             seen_slots: SlotSet::default(),
+            tracks: SlotSet::default(),
             hidden_from: FastSet::default(),
             flags: 0,
             sneaking: false,
@@ -1767,6 +1793,7 @@ impl Instance {
         for o in &mut self.players {
             o.seen_by.remove(&uuid);
             o.seen_slots.remap_removed(i, old_last);
+            o.tracks.remap_removed(i, old_last);
             o.hidden_from.remove(&uuid);
             o.send(&gone_info);
         }
@@ -3761,226 +3788,13 @@ impl Instance {
 
     /// Vanilla `ChunkMap.tick` for players: update who tracks whom, then `sendChanges`.
     fn track(&mut self) {
-        const PLAYER_RANGE: i32 = 128; // spigot entity-tracking-range.players
-        let n = self.players.len();
-        // 1. Pairing / unpairing.
-        // The squared tracking radius is the same for every pair.
-        let r = PLAYER_RANGE.min(self.view_distance * 16) as f64;
-        let r2 = r * r;
-        // Target fields that do not depend on the viewer: read them once per player.
-        let mut positions: Vec<[f64; 3]> = Vec::with_capacity(n);
-        let mut chunks: Vec<ChunkPos> = Vec::with_capacity(n);
-        let mut death_hidden: Vec<bool> = Vec::with_capacity(n);
-        for p in &self.players {
-            positions.push(p.pos);
-            chunks.push(ChunkPos::new(
-                (p.pos[0].floor() as i32) >> 4,
-                (p.pos[2].floor() as i32) >> 4,
-            ));
-            death_hidden.push(p.living.dead && p.living.death_ticks >= 20);
+        #[cfg(test)]
+        if self.unbatched {
+            self.pair_players_unbatched();
+            return self.send_player_changes_unbatched();
         }
-        // Viewer outer, target inner: a viewer's "chunk is sent" lookup is then hoisted across
-        // targets that share a chunk (everyone at one spawn), and each viewer still receives
-        // its packets in ascending target order exactly as before.
-        for vi in 0..n {
-            let viewer_pos = self.players[vi].pos;
-            let viewer_uuid = self.players[vi].uuid();
-            let viewer_version = self.players[vi].carry.version;
-            let mut cached_chunk = ChunkPos::new(i32::MIN, i32::MIN);
-            let mut cached_sent = false;
-            for t in 0..n {
-                if t == vi {
-                    continue;
-                }
-                let (dx, dz) = (viewer_pos[0] - positions[t][0], viewer_pos[2] - positions[t][2]);
-                let in_range = dx * dx + dz * dz <= r2;
-                // Cheapest predicates first: out-of-range or dead pairs skip the lookups.
-                let should = in_range
-                    && !death_hidden[t]
-                    && {
-                        let target = &self.players[t];
-                        target.hidden_from.is_empty() || !target.hidden_from.contains(&viewer_uuid)
-                    }
-                    && {
-                        let chunk = chunks[t];
-                        if chunk != cached_chunk {
-                            cached_chunk = chunk;
-                            cached_sent = self.players[vi].view.sent.contains(&chunk);
-                        }
-                        cached_sent
-                    };
-                let tracked =
-                    !self.players[t].seen_slots.is_empty() && self.players[t].seen_slots.contains(vi);
-                if should && !tracked {
-                    let (add, data, slots, entity_id) = {
-                        let target = &self.players[t];
-                        (
-                            self.add_entity_for(target, viewer_version),
-                            Self::player_data(target, viewer_version),
-                            self.player_equipment_slots(target, viewer_version),
-                            target.carry.entity_id,
-                        )
-                    };
-                    let viewer = &self.players[vi];
-                    viewer.send(&add);
-                    if let Some(d) = data {
-                        viewer.send(&d);
-                    }
-                    viewer.send(&SetEquipment { entity_id, slots });
-                    self.players[t].seen_slots.insert(vi);
-                    self.players[t].seen_by.insert(viewer_uuid);
-                } else if !should && tracked {
-                    self.players[vi].send(&RemoveEntities(vec![self.players[t].carry.entity_id]));
-                    self.players[t].seen_slots.remove(vi);
-                    self.players[t].seen_by.remove(&viewer_uuid);
-                }
-            }
-        }
-        // 2. sendChanges.
-        for t in 0..n {
-            // `hurtMarked`: the velocity goes to the player and everyone tracking it.
-            if std::mem::take(&mut self.players[t].living.hurt_marked) {
-                let vel = self.players[t].living.velocity;
-                let id = self.players[t].carry.entity_id;
-                let pk = SetEntityMotion { id, velocity: vel };
-                self.players[t].send(&pk);
-                let mut cache = VersionBodies::default();
-                for (vi, o) in self.players.iter().enumerate() {
-                    if !self.players[t].seen_slots.contains(vi) {
-                        continue;
-                    }
-                    if let Some(body) =
-                        cache.get_with(o.carry.version, || SetEntityMotion { id, velocity: vel })
-                    {
-                        o.carry.tx.send_body_shared(body);
-                    }
-                }
-                self.notify_guard_velocity(t, vel);
-            }
-            if std::mem::take(&mut self.players[t].equipment_dirty) {
-                let target = &self.players[t];
-                let id = target.carry.entity_id;
-                let mut cache = VersionBodies::default();
-                for (vi, o) in self.players.iter().enumerate() {
-                    if !target.seen_slots.contains(vi) {
-                        continue;
-                    }
-                    let v = o.carry.version;
-                    if let Some(body) = cache.get_with(v, || SetEquipment {
-                        entity_id: id,
-                        slots: self.player_equipment_slots(target, v),
-                    }) {
-                        o.carry.tx.send_body_shared(body);
-                    }
-                }
-            }
-            let p = &mut self.players[t];
-            if p.data_dirty
-                && let Some(data) = Self::player_data(p, p.carry.version)
-            {
-                p.send(&data);
-            }
-            if p.seen_slots.is_empty() {
-                let (pos, yaw, pitch) = (p.pos, p.yaw, p.pitch);
-                p.tracker.idle(pos, yaw, pitch, yaw);
-                p.data_dirty = false;
-                continue;
-            }
-            let ch = p
-                .tracker
-                .send_changes(p.pos, p.yaw, p.pitch, p.yaw, p.on_ground, p.data_dirty);
-            if ch.send_data {
-                p.data_dirty = false;
-            }
-            // Nothing to tell anyone this tick: skip the viewer walk entirely.
-            if ch.movement == Movement::None && !ch.send_data && ch.head.is_none() {
-                continue;
-            }
-            let p = &self.players[t];
-            let id = p.carry.entity_id;
-            let mut data_cache = VersionBodies::default();
-            let mut head_cache = VersionBodies::default();
-            let mut move_cache = VersionBodies::default();
-            let mut sync_cache = VersionBodies::default();
-            for (vi, o) in self.players.iter().enumerate() {
-                if !p.seen_slots.contains(vi) {
-                    continue;
-                }
-                let v = o.carry.version;
-                match ch.movement {
-                    Movement::None => {}
-                    Movement::Pos(d) => {
-                        if let Some(body) = move_cache.get_with(v, || {
-                            MoveEntityPos(MoveEntity {
-                                id,
-                                delta: Some(d),
-                                rot: None,
-                                on_ground: p.on_ground,
-                            })
-                        }) {
-                            o.carry.tx.send_body_shared(body);
-                        }
-                    }
-                    Movement::Rot(y, x) => {
-                        if let Some(body) = move_cache.get_with(v, || {
-                            MoveEntityRot(MoveEntity {
-                                id,
-                                delta: None,
-                                rot: Some((y, x)),
-                                on_ground: p.on_ground,
-                            })
-                        }) {
-                            o.carry.tx.send_body_shared(body);
-                        }
-                    }
-                    Movement::PosRot(d, y, x) => {
-                        if let Some(body) = move_cache.get_with(v, || {
-                            MoveEntityPosRot(MoveEntity {
-                                id,
-                                delta: Some(d),
-                                rot: Some((y, x)),
-                                on_ground: p.on_ground,
-                            })
-                        }) {
-                            o.carry.tx.send_body_shared(body);
-                        }
-                    }
-                    Movement::Sync => {
-                        if v >= ProtocolVersion::V768 {
-                            if let Some(body) = sync_cache.get_with(v, || EntityPositionSync {
-                                id,
-                                pos: p.pos,
-                                delta: [0.0; 3],
-                                yaw: p.yaw,
-                                pitch: p.pitch,
-                                on_ground: p.on_ground,
-                            }) {
-                                o.carry.tx.send_body_shared(body);
-                            }
-                        } else if let Some(body) = sync_cache.get_with(v, || TeleportEntityLegacy {
-                            id,
-                            pos: p.pos,
-                            yaw: pack_degrees(p.yaw),
-                            pitch: pack_degrees(p.pitch),
-                            on_ground: p.on_ground,
-                        }) {
-                            o.carry.tx.send_body_shared(body);
-                        }
-                    }
-                }
-                if ch.send_data
-                    && let Some(d) = Self::player_data(p, v)
-                    && let Some(body) = data_cache.get_with(v, || d)
-                {
-                    o.carry.tx.send_body_shared(body);
-                }
-                if let Some(h) = ch.head
-                    && let Some(body) = head_cache.get_with(v, || RotateHead { id, head_yaw: h })
-                {
-                    o.carry.tx.send_body_shared(body);
-                }
-            }
-        }
+        self.pair_players();
+        self.send_player_changes();
     }
 
     /// Hides `target` from `viewer` (per-pair visibility, Bukkit `hidePlayer` semantics:
@@ -4111,19 +3925,14 @@ impl Instance {
             }
         }
     }
-
-    fn flush_all(&self) {
-        for p in &self.players {
-            p.carry.tx.flush();
-        }
-    }
 }
 
 impl Runnable for Instance {
     fn drain(&mut self) {
-        let mut touched = false;
+        // Everything this drain sends (a hit's knockback goes out right away) is one write per
+        // touched player once the cork is released.
+        let _cork = meteus_net::cork();
         while let Some(m) = self.queue.pop() {
-            touched = true;
             match m {
                 InMsg::Attach(carry) => self.attach(carry),
                 InMsg::Packet { player, body } => self.handle_packet(player, &body),
@@ -4142,14 +3951,12 @@ impl Runnable for Instance {
                 }
             }
         }
-        if touched {
-            // Flush everything this task touched (a hit's knockback goes out right away).
-            self.flush_all();
-        }
     }
 
     fn tick(&mut self) {
         let tick_start = Instant::now();
+        // The whole tick is one write per player.
+        let cork = meteus_net::cork();
         self.ticks += 1;
         if self.profile.day_cycle {
             self.day_time = self.day_time.saturating_add(1);
@@ -4216,7 +4023,7 @@ impl Runnable for Instance {
         self.send_chunks();
         self.keepalive();
         self.send_transactions();
-        self.flush_all();
+        drop(cork);
         self.last_tick_ms = tick_start.elapsed().as_secs_f64() * 1000.0;
     }
 }

@@ -48,6 +48,20 @@ pub struct Changes {
     pub motion: Option<[f64; 3]>,
 }
 
+impl Changes {
+    pub const NONE: Changes = Changes {
+        movement: Movement::None,
+        head: None,
+        send_data: false,
+        motion: None,
+    };
+
+    /// Nothing to tell anyone.
+    pub fn is_none(&self) -> bool {
+        self.movement == Movement::None && self.head.is_none() && !self.send_data && self.motion.is_none()
+    }
+}
+
 impl EntityTracker {
     pub fn new(
         update_interval: u32,
@@ -105,12 +119,7 @@ impl EntityTracker {
         data_dirty: bool,
         motion: [f64; 3],
     ) -> Changes {
-        let mut ch = Changes {
-            movement: Movement::None,
-            head: None,
-            send_data: false,
-            motion: None,
-        };
+        let mut ch = Changes::NONE;
         if self.force_resync
             || self.tick_count.is_multiple_of(self.update_interval)
             || self.needs_sync

@@ -68,7 +68,7 @@ fn install(registry: &mut Registry) {
     });
 }
 
-fn context() -> &'static SimContext {
+pub(super) fn context() -> &'static SimContext {
     static CONTEXT: std::sync::OnceLock<SimContext> = std::sync::OnceLock::new();
     CONTEXT.get_or_init(|| {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -2469,6 +2469,44 @@ fn bench_drain_all(rx: &mut [UnboundedReceiver<OutMsg>]) -> usize {
 #[test]
 #[ignore]
 fn bench_collective_tick_230() {
+    bench_collective(false);
+}
+
+/// The same with the queue a socket writer reads from (what real players have).
+#[test]
+#[ignore]
+fn bench_collective_tick_230_queue() {
+    bench_collective(true);
+}
+
+enum BenchRx {
+    Channel(UnboundedReceiver<OutMsg>),
+    Queue(meteus_net::OutQueue, Vec<meteus_net::OutItem>),
+}
+
+/// Empties every client's output; returns the messages (channel) or queued pieces (queue).
+fn bench_drain(rx: &mut [BenchRx]) -> usize {
+    let mut n = 0;
+    for r in rx {
+        match r {
+            BenchRx::Channel(r) => {
+                while r.try_recv().is_ok() {
+                    n += 1;
+                }
+            }
+            BenchRx::Queue(q, items) => {
+                if q.try_take(items).is_some() {
+                    n += items.len();
+                    q.written(items.iter().map(|i| i.queued_bytes()).sum());
+                    items.clear();
+                }
+            }
+        }
+    }
+    n
+}
+
+fn bench_collective(queue: bool) {
     use crate::profile::SimProfile;
     use mc_proto::packets::play::{MovePlayer, MovePlayerPosRot};
     let ctx = context();
@@ -2509,7 +2547,16 @@ fn bench_collective_tick_230() {
     for k in 0..N {
         let v = versions[k % versions.len()];
         let uuid = Uuid::from_u128(0xBEEF_0000 + k as u128 + 1);
-        let (tx, r) = SessionTx::channel(v);
+        let (tx, r) = if queue {
+            let format = meteus_net::FrameFormat {
+                compression: Some((256, 2)),
+            };
+            let (tx, q) = SessionTx::queue(v, format);
+            (tx, BenchRx::Queue(q, Vec::new()))
+        } else {
+            let (tx, r) = SessionTx::channel(v);
+            (tx, BenchRx::Channel(r))
+        };
         let core = CarryCore {
             profile: GameProfile {
                 id: uuid,
@@ -2533,7 +2580,7 @@ fn bench_collective_tick_230() {
         rx.push(r);
         uuids.push(uuid);
     }
-    let _ = bench_drain_all(&mut rx);
+    let _ = bench_drain(&mut rx);
     let mut iters = vec![0u64; N];
     let mut step = |inst: &mut Instance, tick: u64| {
         for k in 0..N {
@@ -2555,7 +2602,7 @@ fn bench_collective_tick_230() {
     for _ in 0..30 {
         step(&mut inst, tick);
         inst.tick();
-        let _ = bench_drain_all(&mut rx);
+        let _ = bench_drain(&mut rx);
         tick += 1;
     }
     let mut rounds = Vec::new();
@@ -2568,7 +2615,7 @@ fn bench_collective_tick_230() {
             let start = Instant::now();
             inst.tick();
             total += start.elapsed();
-            packets += bench_drain_all(&mut rx);
+            packets += bench_drain(&mut rx);
             tick += 1;
         }
         let avg = total.as_secs_f64() * 1000.0 / TICKS as f64;
