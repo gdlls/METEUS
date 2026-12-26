@@ -14,7 +14,7 @@ use mc_proto::packets::play::*;
 use mc_text::Component;
 use uuid::Uuid;
 use vanilla_combat::damage::{Victim, breakdown};
-use vanilla_combat::enchant::Component as Ench;
+use vanilla_combat::enchant::{Component as Ench, PostAttackEffect, PostAttackTarget};
 use vanilla_combat::{DamageSource, Slot};
 
 const PLAYER: &str = "minecraft:player";
@@ -24,6 +24,8 @@ const INVULNERABLE_DURATION: i32 = 20;
 /// attack is active, `Player.attack` uses `autoSpinAttackDmg` instead of the attack-damage
 /// attribute.
 const AUTO_SPIN_ATTACK_DAMAGE: f32 = 8.0;
+/// Durability points of one hit that Unbreaking is rolled for (the most durable item has 2031).
+pub(super) const MAX_DURABILITY_ROLLS: i32 = 100_000;
 
 fn eye(p: &Player) -> [f64; 3] {
     [p.pos[0], p.pos[1] + p.eye_height(), p.pos[2]]
@@ -245,24 +247,17 @@ impl Instance {
         }
         let strong = strength > 0.9;
         let sprint_kb = self.players[a].sprinting && strong;
-        let ap = &self.players[a];
-        // `Player.canCriticalAttack`: only `LivingEntity` targets can be critical hits
-        // (`EnderDragonPart` resolves to the parent dragon for the smash, but is not one).
-        let crit = strong
-            && target_type != "minecraft:ender_dragon"
-            && ap.living.fall_distance > 0.0
-            && !ap.on_ground
-            && !self.in_water(ap.pos)
-            && !ap.sprinting;
+        let fall_before = self.players[a].living.fall_distance;
+        // `Player.attack` adds `Item.getAttackDamageBonus` before the critical multiplier.
+        if can_smash {
+            f += self.mace_smash_bonus(&weapon, &src, target_type, fall_before);
+        }
+        // Only `LivingEntity` targets can be critical hits (`EnderDragonPart` resolves to the
+        // parent dragon for the smash, but is not one).
+        let crit = strong && target_type != "minecraft:ender_dragon" && self.can_critical_attack(a);
         if crit {
             f *= 1.5;
         }
-        let fall_before = ap.living.fall_distance;
-        let mace_bonus = if can_smash {
-            self.mace_smash_bonus(&weapon, &src, target_type, fall_before)
-        } else {
-            0.0
-        };
         let base_kb = self.players[a].living.attrs.value(at.attack_knockback) as f32;
         let tool = g.items.info(weapon.item).name.clone();
         let mut rnd = || self.rng.next_f32();
@@ -280,7 +275,7 @@ impl Instance {
         Some(MeleeAttack {
             weapon,
             src,
-            damage: f + f1 + mace_bonus,
+            damage: f + f1,
             crit,
             kb,
             sprint_kb,
@@ -290,6 +285,17 @@ impl Instance {
             can_smash,
             fall_before,
         })
+    }
+
+    /// `Player.canCriticalAttack` without the target check.
+    fn can_critical_attack(&self, a: usize) -> bool {
+        let p = &self.players[a];
+        p.living.fall_distance > 0.0
+            && !p.on_ground
+            && !p.sprinting
+            && !self.on_climbable(a)
+            && !self.in_water(a)
+            && self.effect_amp(a, "minecraft:blindness").is_none()
     }
 
     /// `MaceItem.getAttackDamageBonus`: the smash bonus by fall distance plus `Density`.
@@ -355,6 +361,9 @@ impl Instance {
         if atk.magic_boost {
             self.animate_for_trackers(a, entity_id, 5);
         }
+        let attacker = self.players[a].uuid();
+        self.post_attack_mob(entity_id, &atk.src, Some(&atk.weapon));
+        let Some(a) = self.index(attacker) else { return };
         if let Some((per_hit, _)) = g.combat.weapon(atk.weapon.item.0)
             && self.players[a].game_mode != 1
             && self.players[a].spin_ticks == 0
@@ -512,7 +521,8 @@ impl Instance {
             ) / 2.0;
             let yaw = self.players[a].yaw;
             self.knockback(t, 0.4 + extra as f64, mth_sin(yaw) as f64, -mth_cos(yaw) as f64);
-            if self.players[t].living.hurt_marked {
+            // A stab's own knockback is sent even when no damage landed with it.
+            if self.players[t].living.velocity != before {
                 let vel = self.players[t].living.velocity;
                 let vp = &mut self.players[t];
                 vp.send(&SetEntityMotion {
@@ -523,6 +533,9 @@ impl Instance {
                 self.notify_guard_velocity(t, vel);
                 self.players[t].living.velocity = before;
             }
+        }
+        if landed {
+            self.post_attack_player(victim, &src, Some(&weapon));
         }
         if landed
             && let Some(a) = self.index(attacker)
@@ -544,11 +557,11 @@ impl Instance {
         do_knockback: bool,
     ) -> bool {
         let g = self.globals.clone();
-        let Some((target_type, target_uuid)) = self
+        let Some((target_type, target_uuid, target_id)) = self
             .mobs
             .get(k)
             .filter(|m| !m.removed && !m.dead)
-            .map(|m| (m.kind.entity_type(), m.uuid))
+            .map(|m| (m.kind.entity_type(), m.uuid, m.id))
         else {
             return false;
         };
@@ -588,6 +601,9 @@ impl Instance {
                 0.4 + extra as f64,
                 [mth_sin(yaw) as f64, 0.0, -mth_cos(yaw) as f64],
             );
+        }
+        if landed {
+            self.post_attack_mob(target_id, &src, Some(&weapon));
         }
         if landed
             && let Some(a) = self.index(attacker)
@@ -665,6 +681,7 @@ impl Instance {
         if mob.on_ground {
             mob.vel[1] = (mob.vel[1] / 2.0 + s).min(0.4);
         }
+        mob.knocked = true;
         mob.tracker.needs_sync = true;
         let vel = mob.vel;
         let id = mob.id;
@@ -721,8 +738,7 @@ impl Instance {
         // `Lunge` enchantment (`minecraft:post_piercing_attack`).
         let lunge_lvl = crate::mining::enchantment_level(&weapon, "minecraft:lunge");
         if lunge_lvl > 0 {
-            let pos = self.players[a].pos;
-            let in_water = self.in_water(pos);
+            let in_water = self.in_water(a);
             let can_lunge = {
                 let p = &self.players[a];
                 !in_water && !p.gliding() && (p.living.food > 6 || p.game_mode == 1)
@@ -924,41 +940,16 @@ impl Instance {
                 1.0,
             );
         }
-        let ap = &self.players[a];
-        let crit = strong
-            && ap.living.fall_distance > 0.0
-            && !ap.on_ground
-            && !self.in_water(ap.pos)
-            && !ap.sprinting;
+        let fall_before = self.players[a].living.fall_distance;
+        // `Player.attack` adds `Item.getAttackDamageBonus` before the critical multiplier.
+        if can_smash {
+            f += self.mace_smash_bonus(&weapon, &src, PLAYER, fall_before);
+        }
+        let crit = strong && self.can_critical_attack(a);
         if crit {
             f *= 1.5;
         }
-        let fall_before = ap.living.fall_distance;
-        let mace_bonus = if can_smash {
-            let d = fall_before;
-            let base = if d <= 3.0 {
-                4.0 * d
-            } else if d <= 8.0 {
-                12.0 + 2.0 * (d - 3.0)
-            } else {
-                22.0 + d - 8.0
-            } as f32;
-            let mut rnd = || self.rng.next_f32();
-            let density = g.combat.modify(
-                Ench::SmashDamagePerFallenBlock,
-                enchantments(&weapon),
-                0.0,
-                PLAYER,
-                Some(PLAYER),
-                Some((src.ty, true)),
-                Some(&g.items.info(weapon.item).name),
-                &mut rnd,
-            );
-            base + density * d as f32
-        } else {
-            0.0
-        };
-        let f2 = f + f1 + mace_bonus;
+        let f2 = f + f1;
         let ap = &self.players[a];
         let horizontal = ap.last_move[0] * ap.last_move[0] + ap.last_move[2] * ap.last_move[2];
         let speed = ap.living.attrs.value(at.movement_speed) * 2.5;
@@ -1047,7 +1038,10 @@ impl Instance {
         if f1 > 0.0 {
             self.animate_for_trackers(a, target_id, 5);
         }
-        // itemAttackInteraction: the weapon wears; combat exhaustion 0.1 (Spigot).
+        // itemAttackInteraction: post-attack enchantments (Fire Aspect, Thorns), then the weapon
+        // wears; combat exhaustion 0.1 (Spigot).
+        self.post_attack_player(victim, &src, Some(&weapon));
+        let Some(a) = self.index(attacker) else { return };
         if let Some((per_hit, _)) = g.combat.weapon(weapon.item.0)
             && self.players[a].game_mode != 1
             && self.players[a].spin_ticks == 0
@@ -1087,14 +1081,16 @@ impl Instance {
             .map(Player::uuid)
             .collect();
         let yaw = self.players[a].yaw;
+        let weapon = self.attack_weapon(a);
         for u in candidates {
             let Some(a) = self.index(me) else { return };
             let dmg = self.enchanted_damage(a, base, src) * strength;
             let Some(o) = self.index(u) else { continue };
-            if self.hurt(o, src.clone(), dmg)
-                && let Some(o) = self.index(u)
-            {
-                self.knockback(o, 0.4, mth_sin(yaw) as f64, -mth_cos(yaw) as f64);
+            if self.hurt(o, src.clone(), dmg) {
+                if let Some(o) = self.index(u) {
+                    self.knockback(o, 0.4, mth_sin(yaw) as f64, -mth_cos(yaw) as f64);
+                }
+                self.post_attack_player(u, src, Some(&weapon));
             }
         }
         // Sweep particles go with the sound; the particle packet arrives with P4 effects.
@@ -1139,7 +1135,9 @@ impl Instance {
             },
             v[2] / 2.0 - kz,
         ];
-        p.living.hurt_marked = true;
+        // `LivingEntity.knockback` only sets `needsSync`: the player hears about its velocity
+        // when `hurt` marks it, so extra knockback on a hit that only added damage inside the
+        // invulnerability frames stays on the server.
         p.tracker.needs_sync = true;
     }
 
@@ -1226,11 +1224,17 @@ impl Instance {
             return false;
         }
         if ev.damage != base {
-            base = ev.damage;
+            base = if ev.damage.is_finite() {
+                ev.damage.max(0.0)
+            } else {
+                f32::MAX
+            };
             b = self.damage_breakdown(t, &src, base, last);
         }
-        // actuallyHurt: the attacker's cooldown resets after the event (Paper order).
+        // actuallyHurt: the attacker's cooldown resets after the event (Paper order). Thorns
+        // is not an attack of its wearer.
         if src.is_direct()
+            && c.damage.types[src.ty].name != "minecraft:thorns"
             && let Some(a) = src
                 .causing
                 .as_ref()
@@ -1261,14 +1265,23 @@ impl Instance {
             p.living.add_exhaustion(c.damage.types[src.ty].exhaustion);
             p.living.health -= final_damage;
         } else if base == 0.0 && !p.combat_rules.is_some_and(|r| r.knockback_only) {
-            // Paper: players are not affected by zero damage.
+            // Paper: players are not affected by zero damage (the event above still fires, so
+            // that game code can give a snowball or egg damage).
             return false;
         }
-        p.living.last_hurt = if p.combat_rules.is_some_and(|r| r.knockback_only) {
+        // `lastHurt` is what was left after blocking: a full block leaves 0, so the next hit
+        // inside the invulnerability frames still reaches the shield (or the player).
+        let last_hurt = if was_blocked {
+            let left = b.base + b.invulnerability + b.freezing + b.hard_hat + b.blocking;
+            if left > 0.0 { left - b.invulnerability } else { 0.0 }
+        } else if p.combat_rules.is_some_and(|r| r.knockback_only) {
             amount
         } else {
             base
         };
+        if !frames || last_hurt > p.living.last_hurt {
+            p.living.last_hurt = last_hurt;
+        }
         if !frames {
             p.living.invulnerable_time = INVULNERABLE_DURATION;
             p.living.hurt_time = 10;
@@ -1283,12 +1296,13 @@ impl Instance {
                 let (mut dx, mut dz) = (0.0, 0.0);
                 // `LivingEntity.hurtServer`: a projectile direct source uses
                 // `Projectile.calculateHorizontalHurtKnockbackDirection` (the projectile's
-                // horizontal delta movement, negated), not the impact position.
+                // horizontal delta movement, negated), not the impact position. Splash
+                // potions and fireworks push away from where they burst instead.
                 let projectile_vel = src.direct.as_ref().and_then(|(id, _)| {
                     self.projectiles
                         .iter()
                         .find(|p| p.id == *id)
-                        .map(|p| (p.vel[0], p.vel[2]))
+                        .and_then(super::projectiles::Projectile::hurt_direction)
                 });
                 if let Some((vx, vz)) = projectile_vel {
                     dx = -vx;
@@ -1457,39 +1471,161 @@ impl Instance {
         let is_fire = g.combat.damage.has_tag(ty, "minecraft:is_fire");
         let amount = (damage / 4.0).max(1.0) as i32;
         for slot in 36..40 {
-            let s = self.players[t].inventory.items[slot].clone();
-            if s.is_empty()
-                || s.max_damage(&g.items) <= 0
-                || s.get(crate::item::CompKind::Unbreakable).is_some()
-                || (is_fire && fire_resistant_item(&g, s.item))
-            {
+            let item = self.players[t].inventory.items[slot].item;
+            // The elytra is the one wearable with durability whose `equippable` component says
+            // `damage_on_hurt: false`.
+            if g.items.info(item).glider || (is_fire && fire_resistant_item(&g, item)) {
                 continue;
             }
-            let tool = g.items.info(s.item).name.clone();
-            let mut rnd = || self.rng.next_f32();
-            let taken = g.combat.modify(
-                Ench::ItemDamage,
-                enchantments(&s),
-                amount as f32,
+            self.damage_worn(t, slot, amount);
+        }
+    }
+
+    /// `ItemStack.hurtAndBreak` for a worn item: Unbreaking spares armor less often than tools.
+    fn damage_worn(&mut self, t: usize, slot: usize, amount: i32) {
+        let g = self.globals.clone();
+        let s = self.players[t].inventory.items[slot].clone();
+        let max = s.max_damage(&g.items);
+        if s.is_empty() || max <= 0 || s.get(crate::item::CompKind::Unbreakable).is_some() {
+            return;
+        }
+        // Unbreaking rolls once per point: do not roll for damage no item could survive.
+        let amount = amount.min(MAX_DURABILITY_ROLLS);
+        let mut rnd = || self.rng.next_f32();
+        let taken = g.combat.modify(
+            Ench::ItemDamage,
+            enchantments(&s),
+            amount as f32,
+            PLAYER,
+            None,
+            None,
+            Some(&g.items.info(s.item).name),
+            &mut rnd,
+        ) as i32;
+        if taken <= 0 {
+            return;
+        }
+        let old = match s.get(crate::item::CompKind::Damage) {
+            Some(crate::item::Comp::Damage(d)) => *d,
+            _ => 0,
+        };
+        let item = &mut self.players[t].inventory.items[slot];
+        if old.saturating_add(taken) >= max {
+            item.shrink(1);
+        } else {
+            item.set(crate::item::Comp::Damage(old + taken));
+        }
+    }
+
+    // ------------------------------------------------------------ post-attack enchantments
+
+    /// `EnchantmentHelper.doPostAttackEffectsWithItemSource` for a landed hit on a player:
+    /// the victim's worn items first (Thorns), then the attacker's weapon (Fire Aspect).
+    pub(super) fn post_attack_player(
+        &mut self,
+        victim: Uuid,
+        src: &DamageSource,
+        weapon: Option<&ItemStack>,
+    ) {
+        let g = self.globals.clone();
+        let attacker = src.causing.as_ref().map(|(_, ty)| ty.as_str());
+        let direct = src.direct.as_ref().map(|(_, ty)| ty.as_str());
+        let damage = (src.ty, src.is_direct());
+        for (slot, index) in EQUIPMENT {
+            let Some(t) = self.index(victim) else { return };
+            let inventory = &self.players[t].inventory;
+            let item = equipped(inventory, index);
+            if item.is_empty() || enchantments(item).is_empty() {
+                continue;
+            }
+            let index = index.unwrap_or(inventory.selected);
+            let list = enchantments(item).to_vec();
+            let effects = g.combat.post_attack(
+                PostAttackTarget::Victim,
+                slot,
+                &list,
                 PLAYER,
-                None,
-                None,
-                Some(&tool),
-                &mut rnd,
-            ) as i32;
-            if taken <= 0 {
-                continue;
+                attacker,
+                direct,
+                damage,
+                &mut || self.rng.next_f32(),
+            );
+            for (affected, effect) in effects {
+                match (affected, effect) {
+                    (PostAttackTarget::Attacker, PostAttackEffect::Damage { damage_type, amount }) => {
+                        self.retaliate(victim, src, &damage_type, amount);
+                    }
+                    (_, PostAttackEffect::ItemDamage { amount }) => {
+                        if let Some(t) = self.index(victim) {
+                            self.damage_worn(t, index, amount);
+                        }
+                    }
+                    _ => {}
+                }
             }
-            let dmg = match s.get(crate::item::CompKind::Damage) {
-                Some(crate::item::Comp::Damage(d)) => *d,
-                _ => 0,
-            } + taken;
-            let item = &mut self.players[t].inventory.items[slot];
-            if dmg >= s.max_damage(&g.items) {
-                item.shrink(1);
-            } else {
-                item.set(crate::item::Comp::Damage(dmg));
+        }
+        let Some(weapon) = weapon else { return };
+        let effects = g.combat.post_attack(
+            PostAttackTarget::Attacker,
+            Slot::Mainhand,
+            enchantments(weapon),
+            PLAYER,
+            attacker,
+            direct,
+            damage,
+            &mut || self.rng.next_f32(),
+        );
+        for (affected, effect) in effects {
+            if affected == PostAttackTarget::Victim
+                && let PostAttackEffect::Ignite { seconds } = effect
+                && let Some(t) = self.index(victim)
+            {
+                self.ignite(t, (seconds * 20.0).floor() as i32);
             }
+        }
+    }
+
+    /// The weapon side of [`Self::post_attack_player`] for a mob victim.
+    pub(super) fn post_attack_mob(&mut self, entity_id: i32, src: &DamageSource, weapon: Option<&ItemStack>) {
+        let g = self.globals.clone();
+        let (Some(k), Some(weapon)) = (self.mobs.iter().position(|m| m.id == entity_id), weapon) else {
+            return;
+        };
+        let effects = g.combat.post_attack(
+            PostAttackTarget::Attacker,
+            Slot::Mainhand,
+            enchantments(weapon),
+            self.mobs[k].kind.entity_type(),
+            src.causing.as_ref().map(|(_, ty)| ty.as_str()),
+            src.direct.as_ref().map(|(_, ty)| ty.as_str()),
+            (src.ty, src.is_direct()),
+            &mut || self.rng.next_f32(),
+        );
+        for (affected, effect) in effects {
+            if affected == PostAttackTarget::Victim
+                && let PostAttackEffect::Ignite { seconds } = effect
+            {
+                let mob = &mut self.mobs[k];
+                let was_burning = mob.fire_ticks > 0;
+                mob.fire_ticks = mob.fire_ticks.max((seconds * 20.0).floor() as i32);
+                mob.fire_dirty |= !was_burning && mob.fire_ticks > 0;
+            }
+        }
+    }
+
+    /// Thorns: `victim` hurts whoever caused `src` (also the shooter of an arrow).
+    fn retaliate(&mut self, victim: Uuid, src: &DamageSource, damage_type: &str, amount: f32) {
+        let (Some(t), Some((id, _))) = (self.index(victim), &src.causing) else {
+            return;
+        };
+        let back = self.attack_source(t, damage_type);
+        if let Some(a) = self.player_by_entity(*id) {
+            self.hurt(a, back, amount);
+        } else if let Some(k) = self.mobs.iter().position(|m| m.id == *id) {
+            self.hurt_mob(k, back, amount, None, Some(victim), None);
+        } else if let Some(d) = self.dragons.iter().position(|d| d.id == *id) {
+            // `EnderDragon.hurtServer` counts as a hit on the body part.
+            self.hurt_dragon_part(d, 2, back, amount);
         }
     }
 
@@ -1683,6 +1819,7 @@ impl Instance {
                     let mob = &mut self.mobs[k];
                     mob.vel[0] += off[0] / len * power;
                     mob.vel[1] += 0.7f32 as f64;
+                    mob.knocked = true;
                     mob.vel[2] += off[2] / len * power;
                     mob.tracker.needs_sync = true;
                     let id = mob.id;
@@ -1788,6 +1925,11 @@ impl Instance {
             return;
         }
         let p = &mut self.players[t];
+        // A corpse neither shoots its drawn bow, finishes its meal nor keeps charging.
+        if p.using.take().is_some() {
+            p.data_dirty = true;
+        }
+        p.stabbed_entities.clear();
         p.living.dead = true;
         p.living.death_ticks = 0;
         p.living.health = 0.0;
@@ -1890,7 +2032,9 @@ impl Instance {
     /// `LivingEntity.causeFallDamage` for a landing player.
     pub(super) fn fall_damage(&mut self, i: usize, distance: f64) {
         let g = self.globals.clone();
-        if !self.profile.rules.fall_damage {
+        // `Player.causeFallDamage`: nobody who may fly takes fall damage.
+        let p = &self.players[i];
+        if !self.profile.rules.fall_damage || p.may_fly || matches!(p.game_mode, 1 | 3) {
             return;
         }
         let effective = {
@@ -1923,9 +2067,11 @@ impl Instance {
             "minecraft:pointed_dripstone" => 2.0,
             _ => 1.0,
         };
+        // `LivingEntity.calculateFallDamage` floors the power; the epsilon keeps an exact
+        // number of blocks (3 blocks: 0, 4 blocks: 1) on the right side of that.
         let power = effective + 1.0E-6 - p.living.attrs.value(g.attrs.safe_fall_distance);
         let damage =
-            (power * multiplier * p.living.attrs.value(g.attrs.fall_damage_multiplier)).ceil() as i32;
+            (power * multiplier * p.living.attrs.value(g.attrs.fall_damage_multiplier)).floor() as i32;
         if damage > 0 {
             let uuid = self.players[i].uuid();
             let ty = g.combat.damage.index("minecraft:fall").unwrap_or(0);
@@ -1966,6 +2112,8 @@ impl Instance {
                 && self.maps.blocks.info(feet).fluid.is_none()
                 && !self.on_climbable(i);
             let slow_falling = self.effect_amp(i, "minecraft:slow_falling").is_some();
+            let dolphins_grace = self.effect_amp(i, "minecraft:dolphins_grace").is_some();
+            let levitation = self.effect_amp(i, "minecraft:levitation");
             let p = &mut self.players[i];
             if p.load_timer > 0 {
                 p.load_timer -= 1;
@@ -1990,7 +2138,7 @@ impl Instance {
             if p.living.refresh_equipment(&p.inventory, &g.combat) {
                 p.equipment_dirty = true;
             }
-            let (pos, sneaking) = (p.pos, p.sneaking);
+            let pos = p.pos;
             if glide {
                 let gravity = p.living.attrs.value(g.attrs.gravity);
                 let gravity = if slow_falling && p.living.velocity[1] <= 0.0 {
@@ -2005,14 +2153,17 @@ impl Instance {
                     wall_hits.push((p.uuid(), damage));
                 }
             } else {
-                p.living.travel(
-                    pos,
-                    sneaking,
-                    p.sprinting,
-                    &g.attrs,
-                    &self.world,
-                    &self.maps.blocks,
-                );
+                let input = crate::living::TravelInput {
+                    sneaking: p.sneaking,
+                    sprinting: p.sprinting,
+                    fall_flying: p.gliding(),
+                    on_ground: p.on_ground,
+                    dolphins_grace,
+                    slow_falling,
+                    levitation,
+                };
+                p.living
+                    .travel(pos, input, &g.attrs, &self.world, &self.maps.blocks);
             }
             let regen = p.combat_rules.map_or(regen, |r| r.natural_regen);
             let locked = p.combat_rules.is_some_and(|r| r.hunger_locked);
@@ -2140,13 +2291,9 @@ impl Instance {
         }
     }
 
-    fn in_water(&self, pos: [f64; 3]) -> bool {
-        let s = self.block_at(mc_types::BlockPos::new(
-            pos[0].floor() as i32,
-            pos[1].floor() as i32,
-            pos[2].floor() as i32,
-        ));
-        self.maps.blocks.info(s).fluid.is_some_and(|f| !f.lava)
+    /// `Entity.isInWater` of a player: the box touches water, not just the feet block.
+    pub(super) fn in_water(&self, i: usize) -> bool {
+        crate::physics::in_water(&self.world, &self.maps.blocks, player_box(&self.players[i]))
     }
 
     /// Applies damage from game logic (BedWars fireball / TNT jump / void) to a player.

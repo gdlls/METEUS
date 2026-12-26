@@ -1,7 +1,7 @@
 //! Fire (`FireBlock`, `SoulFireBlock`, `BaseFireBlock`): placement state, survival checks,
 //! the scheduled fire tick (ageing, burning neighbours, spreading when the game rule allows
 //! it, burning out), flint and steel / fire charges on blocks, and what fire and lava do to
-//! players standing in them. No weather, so rain never puts fire out.
+//! players standing in them. Rain does not put fire blocks out.
 
 use super::Instance;
 use super::fluids::SIDES;
@@ -38,6 +38,9 @@ fn off(p: BlockPos, d: [i32; 3]) -> BlockPos {
 }
 
 const BELOW: [i32; 3] = [0, -1, 0];
+
+/// `Player.getFireImmuneTicks`.
+const FIRE_IMMUNE_TICKS: i32 = 20;
 
 impl Instance {
     fn is_fire(&self, s: BlockState) -> bool {
@@ -380,20 +383,24 @@ impl Instance {
         }
         if fire > 0.0 {
             // `BaseFireBlock.fireIgnite`.
+            let invulnerable = p.game_mode == 1;
             let roll = 1 + self.rng.next_int(2);
             let l = &mut self.players[i].living;
-            if l.fire_ticks < 0 {
-                l.fire_ticks += 1;
-            } else {
-                l.fire_ticks += roll;
+            l.fire_ticks += if l.fire_ticks < 0 { 1 } else { roll };
+            if invulnerable {
+                l.fire_ticks = l.fire_ticks.min(1);
             }
             if l.fire_ticks >= 0 {
-                l.fire_ticks = l.fire_ticks.max(160);
+                self.ignite(i, 160);
             }
         }
         if lava {
-            let l = &mut self.players[i].living;
-            l.fire_ticks = l.fire_ticks.max(300);
+            self.ignite(i, 300);
+        }
+        if fire == 0.0 && !lava && self.players[i].living.fire_ticks <= 0 {
+            // Out of the flames and not burning: `setRemainingFireTicks(-getFireImmuneTicks())`.
+            // A player has to stay in fire for 20 ticks before it keeps burning.
+            self.players[i].living.fire_ticks = -FIRE_IMMUNE_TICKS;
         }
         let uuid = self.players[i].uuid();
         if fire > 0.0 {

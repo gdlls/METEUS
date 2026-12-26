@@ -930,8 +930,10 @@ fn trident_hits_once_for_eight_damage_and_deflects() {
             ..
         }
     ));
+    // `ProjectileDeflection.REVERSE` (x -0.5), then ThrownTrident's x 0.02: the -0.01 vanilla has
+    // always used, not the -0.002 of an extra x 0.2 that belongs to arrows.
     assert!(
-        (projectile.vel[2] + 0.006 * 0.99f32 as f64).abs() < 1.0E-12,
+        (projectile.vel[2] + 0.03 * 0.99f32 as f64).abs() < 1.0E-12,
         "unexpected deflected velocity: {:.17}",
         projectile.vel[2]
     );
@@ -1056,6 +1058,9 @@ fn loyalty_returns_without_block_collision_and_recovers_on_owner_contact() {
 #[test]
 fn loyalty_starts_returning_after_four_ground_ticks() {
     let mut d = Driver::new(ProtocolVersion::LATEST);
+    // A trident only stays stuck while there is a block at its tip (`shouldFall`).
+    let stone = d.instance.maps.blocks.state("minecraft:stone", &[]).unwrap();
+    d.instance.place(BlockPos::new(0, 69, 2), stone);
     let weapon = ItemStack::new(d.instance.globals.items.get("trident").unwrap(), 1);
     d.instance.spawn_projectile(
         0,

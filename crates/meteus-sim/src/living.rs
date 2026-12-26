@@ -54,6 +54,7 @@ pub struct Attrs {
     pub sneaking_speed: Attr,
     pub sweeping_damage_ratio: Attr,
     pub gravity: Attr,
+    pub burning_time: Attr,
     pub safe_fall_distance: Attr,
     pub fall_damage_multiplier: Attr,
     pub entity_interaction_range: Attr,
@@ -78,12 +79,27 @@ impl Attrs {
             sneaking_speed: g("minecraft:sneaking_speed"),
             sweeping_damage_ratio: g("minecraft:sweeping_damage_ratio"),
             gravity: g("minecraft:gravity"),
+            burning_time: g("minecraft:burning_time"),
             safe_fall_distance: g("minecraft:safe_fall_distance"),
             fall_damage_multiplier: g("minecraft:fall_damage_multiplier"),
             entity_interaction_range: g("minecraft:entity_interaction_range"),
             block_interaction_range: g("minecraft:block_interaction_range"),
         }
     }
+}
+
+/// Player state [`Living::travel`] reads besides its own velocity and attributes.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TravelInput {
+    pub sneaking: bool,
+    pub sprinting: bool,
+    pub fall_flying: bool,
+    /// `Entity.onGround()` before the step.
+    pub on_ground: bool,
+    pub dolphins_grace: bool,
+    pub slow_falling: bool,
+    /// Levitation amplifier.
+    pub levitation: Option<i32>,
 }
 
 pub struct Living {
@@ -345,12 +361,17 @@ impl Living {
     pub fn travel(
         &mut self,
         pos: [f64; 3],
-        sneaking: bool,
-        sprinting: bool,
+        input: TravelInput,
         a: &Attrs,
         world: &World,
         blocks: &BlockTable,
     ) {
+        let TravelInput {
+            sneaking,
+            sprinting,
+            fall_flying,
+            ..
+        } = input;
         let mut v = self.velocity;
         if v[0] * v[0] + v[2] * v[2] < 9.0E-6 {
             v[0] = 0.0;
@@ -362,12 +383,21 @@ impl Living {
         let height = if sneaking { 1.5 } else { 1.8 };
         let bb = physics::entity_box(pos, 0.6, height);
         let contact = physics::apply_fluid_current_contact(world, blocks, bb, true, &mut v);
-        let gravity = self.attrs.value(a.gravity);
+        let base_gravity = self.attrs.value(a.gravity);
+        // `LivingEntity.getEffectiveGravity`: Slow Falling caps gravity while not rising.
+        let effective_gravity = |vy: f64| {
+            if input.slow_falling && vy <= 0.0 {
+                base_gravity.min(0.01)
+            } else {
+                base_gravity
+            }
+        };
         let is_falling = v[1] <= 0.0;
+        let gravity = effective_gravity(v[1]);
         // `handleRelativeFrictionAndCalculateMovement` -> `handleOnClimbable` runs on the
         // pre-move velocity only in the air branch; the fluid branch applies its ladder lift
         // after `move`.
-        if !contact.water && !contact.lava && physics::on_climbable(world, blocks, pos) {
+        if !contact.water && !contact.lava && physics::on_climbable(world, blocks, pos, fall_flying) {
             self.fall_distance = 0.0;
             let feet = world.block(
                 pos[0].floor() as i32,
@@ -393,15 +423,28 @@ impl Living {
         let to = [pos[0] + mv[0], pos[1] + mv[1], pos[2] + mv[2]];
         // The post-move `onClimbable()` in `travelInWater` and
         // `handleRelativeFrictionAndCalculateMovement` queries the block state at the new position.
-        let post_climbable = physics::on_climbable(world, blocks, to);
+        let post_climbable = physics::on_climbable(world, blocks, to, fall_flying);
         if contact.water {
             // `travelInWater` without input, including `getFluidFallingAdjustedMovement`.
-            let slow = if sprinting { 0.9 } else { 0.8 };
+            // Water movement efficiency (Depth Strider) and Dolphin's Grace change the
+            // horizontal drag; all of it is float arithmetic.
+            let mut slow = if sprinting { 0.9_f32 } else { 0.8_f32 };
+            let mut water_walker = self.attrs.value(a.water_movement_efficiency) as f32;
+            if !input.on_ground {
+                water_walker *= 0.5;
+            }
+            if water_walker > 0.0 {
+                slow += (0.54600006_f32 - slow) * water_walker;
+            }
+            if input.dolphins_grace {
+                slow = 0.96;
+            }
+            let slow = slow as f64;
             let mut ladder = after;
             if self.horizontal_collision && post_climbable {
                 ladder[1] = 0.2;
             }
-            let movement = [ladder[0] * slow, ladder[1] * 0.8, ladder[2] * slow];
+            let movement = [ladder[0] * slow, ladder[1] * 0.8_f32 as f64, ladder[2] * slow];
             self.velocity = fluid_falling_adjusted(gravity, is_falling, sprinting, movement);
         } else if contact.lava {
             // `travelInLava`: shallow lava uses the same falling adjustment as water; deep
@@ -434,7 +477,11 @@ impl Living {
             } else {
                 0.91
             };
-            let y = (after[1] - gravity) * 0.98;
+            // `travelInAir`: Levitation replaces gravity.
+            let y = match input.levitation {
+                Some(amp) => after[1] + (0.05 * (amp as f64 + 1.0) - after[1]) * 0.2,
+                None => after[1] - effective_gravity(after[1]),
+            } * 0.98;
             self.velocity = [after[0] * friction, y, after[2] * friction];
         }
     }
@@ -612,15 +659,15 @@ mod tests {
         }
         let mut l = Living::new(&c);
         for _ in 0..5 {
-            l.travel([0.5, 64.0, 0.5], false, false, &a, &world, &blocks);
+            l.travel([0.5, 64.0, 0.5], TravelInput::default(), &a, &world, &blocks);
         }
         assert!((l.velocity[1] + 0.0784).abs() < 1e-9, "{:?}", l.velocity);
         // Knockback on the ground: min(0.4, vy / 2 + 0.4) = 0.3608.
         assert!(((l.velocity[1] / 2.0 + 0.4f64).min(0.4) - 0.3608).abs() < 1e-9);
         // In the air the velocity keeps falling.
         let mut air = Living::new(&c);
-        air.travel([0.5, 70.0, 0.5], false, false, &a, &world, &blocks);
-        air.travel([0.5, 70.0, 0.5], false, false, &a, &world, &blocks);
+        air.travel([0.5, 70.0, 0.5], TravelInput::default(), &a, &world, &blocks);
+        air.travel([0.5, 70.0, 0.5], TravelInput::default(), &a, &world, &blocks);
         assert!(air.velocity[1] < -0.15);
     }
 
@@ -712,7 +759,7 @@ mod tests {
         let mut world = World::new(mc_world::chunk::Dimension::OVERWORLD, 0);
         world.set_block(8, 64, 8, water, &blocks);
         let mut above = Living::new(&c);
-        above.travel([8.5, 64.9, 8.5], false, false, &a, &world, &blocks);
+        above.travel([8.5, 64.9, 8.5], TravelInput::default(), &a, &world, &blocks);
         assert!(
             (above.velocity[1] + gravity * 0.98).abs() < 1e-12,
             "{:?}",
@@ -722,7 +769,7 @@ mod tests {
         // Feet block is air, but the entity box overlaps the neighbouring water column.
         world.set_block(9, 64, 8, water, &blocks);
         let mut edge = Living::new(&c);
-        edge.travel([8.71, 64.4, 8.5], false, false, &a, &world, &blocks);
+        edge.travel([8.71, 64.4, 8.5], TravelInput::default(), &a, &world, &blocks);
         assert!(
             (edge.velocity[1] + gravity / 16.0).abs() < 1e-12,
             "{:?}",
@@ -735,7 +782,13 @@ mod tests {
         lava_world.set_block(9, 64, 8, lava, &blocks);
         let mut lava_edge = Living::new(&c);
         lava_edge.velocity = [0.2, 0.0, 0.0];
-        lava_edge.travel([8.71, 64.4, 8.5], false, false, &a, &lava_world, &blocks);
+        lava_edge.travel(
+            [8.71, 64.4, 8.5],
+            TravelInput::default(),
+            &a,
+            &lava_world,
+            &blocks,
+        );
         assert!(
             (lava_edge.velocity[0] - 0.1).abs() < 1e-12,
             "{:?}",
@@ -751,7 +804,13 @@ mod tests {
         // the gravity / 4 term; x/z still scale by 0.5.
         let mut shallow = Living::new(&c);
         shallow.velocity = [0.2, 0.0, 0.0];
-        shallow.travel([8.71, 64.6, 8.5], false, false, &a, &lava_world, &blocks);
+        shallow.travel(
+            [8.71, 64.6, 8.5],
+            TravelInput::default(),
+            &a,
+            &lava_world,
+            &blocks,
+        );
         assert!(
             (shallow.velocity[0] - 0.1).abs() < 1e-12,
             "{:?}",
@@ -769,8 +828,107 @@ mod tests {
         mixed.set_block(9, 64, 8, lava, &blocks);
         let mut both = Living::new(&c);
         both.velocity = [0.2, 0.0, 0.0];
-        both.travel([8.71, 64.4, 8.5], false, false, &a, &mixed, &blocks);
-        assert!((both.velocity[0] - 0.16).abs() < 1e-12, "{:?}", both.velocity);
+        both.travel([8.71, 64.4, 8.5], TravelInput::default(), &a, &mixed, &blocks);
+        // `getWaterSlowDown()` is the float 0.8F.
+        assert!(
+            (both.velocity[0] - 0.2 * 0.8_f32 as f64).abs() < 1e-12,
+            "{:?}",
+            both.velocity
+        );
+    }
+
+    #[test]
+    fn water_travel_uses_movement_efficiency_and_dolphins_grace() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let items = mc_data::items::ItemTable::load(&dir).unwrap();
+        let c = CombatData::load(&dir, &items).unwrap();
+        let blocks = BlockTable::load(&dir).unwrap();
+        let a = Attrs::new(&c);
+        let water = blocks
+            .state("minecraft:water", &[("level".into(), "0".into())])
+            .unwrap();
+        let mut world = World::new(mc_world::chunk::Dimension::OVERWORLD, 0);
+        for y in 64..=66 {
+            for x in 7..=9 {
+                for z in 7..=9 {
+                    world.set_block(x, y, z, water, &blocks);
+                }
+            }
+        }
+        let step = |efficiency: f64, input: TravelInput| {
+            let mut l = Living::new(&c);
+            l.attrs.set_base(a.water_movement_efficiency, efficiency);
+            l.velocity = [0.2, 0.0, 0.0];
+            l.travel([8.5, 64.4, 8.5], input, &a, &world, &blocks);
+            l.velocity[0]
+        };
+        let near = |got: f64, slow: f32| {
+            assert!(
+                (got - 0.2 * slow as f64).abs() < 1e-12,
+                "{got} is not 0.2 * {slow}"
+            );
+        };
+        let grounded = TravelInput {
+            on_ground: true,
+            ..Default::default()
+        };
+        near(step(0.0, grounded), 0.8);
+        // Depth Strider III on the ground drags like land; swimming gets half of it.
+        near(step(1.0, grounded), 0.8 + (0.54600006 - 0.8));
+        near(step(1.0, TravelInput::default()), 0.8 + (0.54600006 - 0.8) * 0.5);
+        // Dolphin's Grace overrides both.
+        let grace = TravelInput {
+            dolphins_grace: true,
+            ..grounded
+        };
+        near(step(1.0, grace), 0.96);
+    }
+
+    #[test]
+    fn air_travel_follows_slow_falling_and_levitation() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let items = mc_data::items::ItemTable::load(&dir).unwrap();
+        let c = CombatData::load(&dir, &items).unwrap();
+        let blocks = BlockTable::load(&dir).unwrap();
+        let a = Attrs::new(&c);
+        let world = World::new(mc_world::chunk::Dimension::OVERWORLD, 0);
+        let settle = |input: TravelInput| {
+            let mut l = Living::new(&c);
+            for _ in 0..200 {
+                l.travel([0.5, 100.0, 0.5], input, &a, &world, &blocks);
+            }
+            l.velocity[1]
+        };
+        // Terminal velocities: -0.01 * 0.98 / 0.02 and a steady climb. Without the effects the
+        // stored velocity (sent back with every hit) ran away to -3.8.
+        let slow = settle(TravelInput {
+            slow_falling: true,
+            ..Default::default()
+        });
+        assert!((-0.5..-0.4).contains(&slow), "{slow}");
+        let up = settle(TravelInput {
+            levitation: Some(1),
+            ..Default::default()
+        });
+        assert!(up > 0.05 && up < 0.1, "{up}");
+    }
+
+    #[test]
+    fn vines_do_not_catch_a_fall_flying_player() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let blocks = BlockTable::load(&dir).unwrap();
+        let mut world = World::new(mc_world::chunk::Dimension::OVERWORLD, 0);
+        let vine = blocks
+            .state("minecraft:vine", &[("north".into(), "true".into())])
+            .unwrap();
+        let ladder = blocks
+            .state("minecraft:ladder", &[("facing".into(), "south".into())])
+            .unwrap();
+        world.set_block(0, 70, 0, vine, &blocks);
+        world.set_block(1, 70, 0, ladder, &blocks);
+        assert!(physics::on_climbable(&world, &blocks, [0.5, 70.0, 0.5], false));
+        assert!(!physics::on_climbable(&world, &blocks, [0.5, 70.0, 0.5], true));
+        assert!(physics::on_climbable(&world, &blocks, [1.5, 70.0, 0.5], true));
     }
 
     #[test]
@@ -792,7 +950,7 @@ mod tests {
         let mut l = Living::new(&c);
         l.velocity = [0.3, -0.5, 0.3];
         l.fall_distance = 8.0;
-        l.travel([0.5, 70.0, 0.5], false, false, &a, &world, &blocks);
+        l.travel([0.5, 70.0, 0.5], TravelInput::default(), &a, &world, &blocks);
         assert!((l.velocity[0] - 0.15 * 0.91).abs() < 1e-12, "{:?}", l.velocity);
         assert!((l.velocity[2] - 0.15 * 0.91).abs() < 1e-12, "{:?}", l.velocity);
         assert!(
@@ -805,7 +963,11 @@ mod tests {
         // Sneaking suppresses downward movement on a ladder (scaffolding is exempt).
         let mut l = Living::new(&c);
         l.velocity = [0.0, -0.5, 0.0];
-        l.travel([0.5, 70.0, 0.5], true, false, &a, &world, &blocks);
+        let sneaking = TravelInput {
+            sneaking: true,
+            ..Default::default()
+        };
+        l.travel([0.5, 70.0, 0.5], sneaking, &a, &world, &blocks);
         assert!(
             (l.velocity[1] - (-gravity * 0.98)).abs() < 1e-12,
             "{:?}",
@@ -819,7 +981,7 @@ mod tests {
         walled.set_block(1, 65, 0, stone, &blocks);
         let mut l = Living::new(&c);
         l.velocity = [0.1, 0.0, 0.0];
-        l.travel([0.7, 65.0, 0.5], false, false, &a, &walled, &blocks);
+        l.travel([0.7, 65.0, 0.5], TravelInput::default(), &a, &walled, &blocks);
         assert!(l.horizontal_collision);
         assert_eq!(l.velocity[0], 0.0);
         assert!(

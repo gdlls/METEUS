@@ -213,9 +213,7 @@ impl Instance {
         {
             *horizontal_collision = movement[0] != motion[0] || movement[2] != motion[2];
         }
-        let horizontal = (motion[0] * motion[0] + motion[2] * motion[2]).sqrt();
-        p.yaw = motion[0].atan2(motion[2]).to_degrees() as f32;
-        p.pitch = motion[1].atan2(horizontal).to_degrees() as f32;
+        p.lerp_rotation(motion);
         if p.pos[1] < self.world.dim.min_y() as f64 - 64.0 {
             p.removed = true;
             return;
@@ -252,9 +250,7 @@ impl Instance {
         }
         let p = &mut self.projectiles[k];
         p.old_pos = old_pos;
-        let horizontal = (p.vel[0] * p.vel[0] + p.vel[2] * p.vel[2]).sqrt();
-        p.yaw = p.vel[0].atan2(p.vel[2]).to_degrees() as f32;
-        p.pitch = p.vel[1].atan2(horizontal).to_degrees() as f32;
+        p.lerp_rotation(p.vel);
         let from = p.pos;
         let to = std::array::from_fn(|axis| from[axis] + p.vel[axis]);
         let block = physics::clip_blocks(&self.world, &self.maps.blocks, from, to);

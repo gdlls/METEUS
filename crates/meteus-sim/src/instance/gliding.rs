@@ -1,9 +1,9 @@
 //! Fall-flying eligibility, Paper toggle hooks, upkeep and player abilities.
 use super::{Instance, Player};
 use crate::hooks as hk;
+use crate::physics;
 use mc_data::items::EquipSlot;
 use mc_proto::packets::play::PlayerAbilities;
-use mc_types::BlockPos;
 use uuid::Uuid;
 
 impl Instance {
@@ -59,13 +59,8 @@ impl Instance {
     }
 
     pub(super) fn on_climbable(&self, i: usize) -> bool {
-        let pos = self.players[i].pos;
-        let state = self.block_at(BlockPos::new(
-            pos[0].floor() as i32,
-            pos[1].floor() as i32,
-            pos[2].floor() as i32,
-        ));
-        self.in_tag(state, "minecraft:climbable")
+        let p = &self.players[i];
+        physics::on_climbable(&self.world, &self.maps.blocks, p.pos, p.gliding())
     }
 
     pub(super) fn start_gliding(&mut self, i: usize) {

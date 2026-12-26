@@ -1,6 +1,7 @@
 //! Fishing rod (`FishingRodItem`) and bobber (`FishingHook`): casting, water bobbing,
 //! hooking players (`DATA_HOOKED_ENTITY` = `entity_id + 1`), reeling pull, and durability.
 
+use super::projectiles::lerp_rotation;
 use super::{Instance, Player};
 use crate::hooks as hk;
 use crate::menu::OFFHAND;
@@ -45,17 +46,6 @@ pub(super) struct FishingBobber {
     data_dirty: bool,
     tracker: EntityTracker,
     pub(super) seen_by: HashSet<Uuid>,
-}
-
-/// `Projectile.lerpRotation` (`Mth.lerp(0.2F, rotO, rot)` after wrapping to -180..180).
-fn lerp_rotation(mut rot_o: f32, rot: f32) -> f32 {
-    while rot - rot_o < -180.0 {
-        rot_o -= 360.0;
-    }
-    while rot - rot_o >= 180.0 {
-        rot_o += 360.0;
-    }
-    rot_o + 0.2 * (rot - rot_o)
 }
 
 impl FishingBobber {
@@ -227,7 +217,10 @@ impl Instance {
             cancelled: false,
         };
         self.fire(&mut launch);
-        if launch.cancelled || self.index(owner).is_none() {
+        if launch.cancelled
+            || self.index(owner).is_none()
+            || !launch.pos.iter().chain(&launch.velocity).all(|v| v.is_finite())
+        {
             return;
         }
         let vel = launch.velocity;

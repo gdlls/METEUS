@@ -26,6 +26,9 @@ const FOLLOW_RANGE: f64 = 16.0;
 const GRAVITY: f64 = 0.08;
 const VERTICAL_DRAG: f64 = 0.98;
 const PATH_MAX_NODES: usize = 256;
+/// `LivingEntity.travelInAir` horizontal drag, and with the default block friction of 0.6.
+const AIR_DRAG: f64 = 0.91;
+const GROUND_DRAG: f64 = 0.6 * 0.91;
 
 /// Mob variant and variant-specific AI / synched data.
 #[derive(Clone, Debug)]
@@ -173,6 +176,8 @@ pub struct Mob {
     pub last_damage: Option<DamageSource>,
     pub fire_ticks: i32,
     pub fire_dirty: bool,
+    /// Thrown by knockback: steering waits until it has landed and slowed down again.
+    pub knocked: bool,
 }
 
 impl Mob {
@@ -228,6 +233,14 @@ impl Mob {
         {
             *swell_dir = direction;
             self.data_dirty = true;
+        }
+    }
+
+    /// No movement input: stops walking, but not a knockback flight.
+    fn stand_still(&mut self) {
+        if !self.knocked {
+            self.vel[0] = 0.0;
+            self.vel[2] = 0.0;
         }
     }
 
@@ -302,6 +315,7 @@ impl Instance {
             last_damage: None,
             fire_ticks: 0,
             fire_dirty: false,
+            knocked: false,
         };
         self.mobs.push(mob);
         self.track_mob(self.mobs.len() - 1);
@@ -592,7 +606,7 @@ impl Instance {
                     self.projectiles
                         .iter()
                         .find(|p| p.id == *id)
-                        .map(|p| (p.vel[0], p.vel[2]))
+                        .and_then(super::projectiles::Projectile::hurt_direction)
                 });
                 if let Some((vx, vz)) = projectile_vel {
                     x = -vx;
@@ -614,6 +628,7 @@ impl Instance {
                     if mob.on_ground {
                         mob.vel[1] = (mob.vel[1] / 2.0 + s).min(0.4);
                     }
+                    mob.knocked = true;
                     knocked = true;
                 }
             }
@@ -632,6 +647,7 @@ impl Instance {
                         mob.vel[0] -= x / norm * p;
                         mob.vel[2] -= z / norm * p;
                         mob.vel[1] += 0.1;
+                        mob.knocked = true;
                         knocked = true;
                     }
                 }
@@ -1070,8 +1086,7 @@ impl Instance {
         if let Some(target) = pursuing {
             self.pursue_target(k, target);
         } else {
-            self.mobs[k].vel[0] = 0.0;
-            self.mobs[k].vel[2] = 0.0;
+            self.mobs[k].stand_still();
         }
         self.step_mob_physics(k);
     }
@@ -1090,16 +1105,17 @@ impl Instance {
             self.pursue_target(k, target);
             self.try_mob_melee(k, target, is_golem);
         } else {
-            self.mobs[k].vel[0] = 0.0;
-            self.mobs[k].vel[2] = 0.0;
+            self.mobs[k].stand_still();
         }
         self.step_mob_physics(k);
     }
 
     fn pursue_target(&mut self, k: usize, target: Uuid) {
+        if self.mobs[k].knocked {
+            return;
+        }
         let Some(index) = self.index(target) else {
-            self.mobs[k].vel[0] = 0.0;
-            self.mobs[k].vel[2] = 0.0;
+            self.mobs[k].stand_still();
             return;
         };
         let tpos = self.players[index].pos;
@@ -1229,9 +1245,8 @@ impl Instance {
                 direct: Some((mob_id, mob_type)),
                 position: Some(mpos),
             };
-            if self.hurt(t, src, dmg)
-                && let Some(t) = self.index(target)
-            {
+            let landed = self.hurt(t, src.clone(), dmg);
+            if landed && let Some(t) = self.index(target) {
                 let kb_res = self.players[t]
                     .living
                     .attrs
@@ -1252,6 +1267,9 @@ impl Instance {
                     }
                 }
             }
+            if landed {
+                self.post_attack_player(target, &src, None);
+            }
         } else {
             if let MobKind::Silverfish { attack_cooldown } = &mut self.mobs[k].kind {
                 *attack_cooldown = 20;
@@ -1268,7 +1286,9 @@ impl Instance {
                 direct: Some((mob_id, mob_type)),
                 position: Some(mpos),
             };
-            self.hurt(t, src, 1.0);
+            if self.hurt(t, src.clone(), 1.0) {
+                self.post_attack_player(target, &src, None);
+            }
         }
     }
 
@@ -1287,6 +1307,7 @@ impl Instance {
         let on_ground = vertical && want[1] < 0.0;
         // Step up automatically if blocked horizontally against a 1-block obstacle while chasing.
         if on_ground
+            && !mob.knocked
             && (moved[0].abs() < want[0].abs() * 0.25 || moved[2].abs() < want[2].abs() * 0.25)
             && (want[0].abs() > 0.01 || want[2].abs() > 0.01)
         {
@@ -1296,6 +1317,19 @@ impl Instance {
             mob.on_ground = on_ground;
         }
         mob.vel[1] = (mob.vel[1] - GRAVITY) * VERTICAL_DRAG;
+        // Friction only matters for motion the AI does not set anew every tick (knockback,
+        // explosions, mobs without AI); without it a hit mob slid until it met a wall.
+        let drag = if on_ground { GROUND_DRAG } else { AIR_DRAG };
+        for axis in [0, 2] {
+            mob.vel[axis] *= drag;
+            if mob.vel[axis].abs() < 0.003 {
+                mob.vel[axis] = 0.0;
+            }
+        }
+        let speed = mob.kind.movement_speed().max(0.1);
+        if on_ground && mob.vel[0] * mob.vel[0] + mob.vel[2] * mob.vel[2] < speed * speed {
+            mob.knocked = false;
+        }
         if mob.pos[1] < -64.0 {
             mob.removed = true;
         }

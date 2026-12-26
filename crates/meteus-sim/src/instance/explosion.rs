@@ -604,8 +604,18 @@ impl Instance {
                 Target::Projectile(id) => {
                     let v = push(0.0);
                     let owner = e.owner;
+                    let origin = owner.and_then(|u| self.combat_scope(u));
+                    let owner_id = owner
+                        .and_then(|u| self.index(u))
+                        .map_or(0, |i| self.players[i].carry.entity_id);
                     if let Some(pr) = self.projectiles.iter_mut().find(|p| p.id == id) {
                         pr.push(v, owner);
+                        if pr.is_fireball() {
+                            // The new owner's round comes with it, or the next tick would drop
+                            // the fireball as a leftover of another round.
+                            pr.origin = origin;
+                            pr.owner_id = owner_id;
+                        }
                     }
                 }
                 Target::Explosive(id) => {
@@ -632,10 +642,12 @@ impl Instance {
                     let Some(k) = self.mobs.iter().position(|m| m.id == id && !m.removed && !m.dead) else {
                         continue;
                     };
-                    let res = self.mobs[k].kind.knockback_resistance();
-                    let v = push(res);
+                    // `explosion_knockback_resistance`, which no METEUS mob has: the iron golem
+                    // only resists ordinary knockback.
+                    let v = push(0.0);
                     let m = &mut self.mobs[k];
                     m.vel = [m.vel[0] + v[0], m.vel[1] + v[1], m.vel[2] + v[2]];
+                    m.knocked = true;
                     m.tracker.needs_sync = true;
                 }
                 Target::DragonPart { dragon_id, part_idx } => {

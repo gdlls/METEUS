@@ -284,14 +284,31 @@ fn is_climbable_name(name: &str) -> bool {
     )
 }
 
-/// `LivingEntity.onClimbable()` (without the fall-flying `CAN_GLIDE_THROUGH` exemption):
-/// the climbable tag, or an open trapdoor directly above a matching-facing ladder.
-pub fn on_climbable(world: &World, blocks: &BlockTable, pos: [f64; 3]) -> bool {
+/// `BlockTags.CAN_GLIDE_THROUGH` in 1.21.11: not climbable while fall flying.
+fn is_can_glide_through(name: &str) -> bool {
+    matches!(
+        name,
+        "minecraft:vine"
+            | "minecraft:twisting_vines"
+            | "minecraft:twisting_vines_plant"
+            | "minecraft:weeping_vines"
+            | "minecraft:weeping_vines_plant"
+            | "minecraft:cave_vines"
+            | "minecraft:cave_vines_plant"
+    )
+}
+
+/// `LivingEntity.onClimbable()`: the climbable tag (vines do not count while `fall_flying`),
+/// or an open trapdoor directly above a matching-facing ladder.
+pub fn on_climbable(world: &World, blocks: &BlockTable, pos: [f64; 3], fall_flying: bool) -> bool {
     let bx = pos[0].floor() as i32;
     let by = pos[1].floor() as i32;
     let bz = pos[2].floor() as i32;
     let state = world.block(bx, by, bz);
     let name = blocks.block_of(state).name.as_str();
+    if fall_flying && is_can_glide_through(name) {
+        return false;
+    }
     if is_climbable_name(name) {
         return true;
     }

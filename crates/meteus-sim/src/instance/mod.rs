@@ -7,6 +7,8 @@ mod changes;
 mod changes_reference;
 mod clouds;
 mod combat;
+#[cfg(test)]
+mod combat_tests;
 mod containers;
 mod crossbows;
 mod dragon;
@@ -2551,6 +2553,7 @@ impl Instance {
         self.players[i].may_fly = matches!(mode, 1 | 3);
         if mode == 3 {
             self.players[i].flying = true;
+            self.stop_using(i);
         } else if mode != 1 {
             self.players[i].flying = false;
         }
