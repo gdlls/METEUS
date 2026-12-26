@@ -1218,7 +1218,9 @@ impl Instance {
             let bname = self.maps.blocks.block_of(below).name.as_str();
             let wet = self.water_source_at(pos) || self.water_source_at(off(pos, Dir::Up));
             return self.in_tag(below, "minecraft:supports_small_dripleaf")
-                || (wet && (self.in_tag(below, "minecraft:substrate_overworld") || bname == "minecraft:farmland"));
+                || (wet
+                    && (self.in_tag(below, "minecraft:substrate_overworld")
+                        || bname == "minecraft:farmland"));
         }
         if has("CropBlock") || has("StemBlock") || has("AttachedStemBlock") {
             return self.maps.blocks.block_of(below).name == "minecraft:farmland";
@@ -1228,7 +1230,8 @@ impl Instance {
             if n.name == st.name {
                 return true;
             }
-            if !(self.in_tag(below, "minecraft:substrate_overworld") || self.in_tag(below, "minecraft:sand")) {
+            if !(self.in_tag(below, "minecraft:substrate_overworld") || self.in_tag(below, "minecraft:sand"))
+            {
                 return false;
             }
             let bp = off(pos, Dir::Down);
@@ -1250,7 +1253,8 @@ impl Instance {
                 && !self.maps.blocks.info(self.block_at(off(pos, Dir::Up))).liquid;
         }
         if has("MushroomBlock") {
-            return self.in_tag(below, "minecraft:overrides_mushroom_light_requirement") || self.sturdy(below, Dir::Up);
+            return self.in_tag(below, "minecraft:overrides_mushroom_light_requirement")
+                || self.sturdy(below, Dir::Up);
         }
         if has("DryVegetationBlock") || st.name == "minecraft:dead_bush" {
             return self.in_tag(below, "minecraft:supports_dry_vegetation");

@@ -1248,7 +1248,8 @@ mod tests {
         let arrow = ItemStack::new(table.get("arrow").unwrap(), 1);
         let intangible = arrow.clone().with(Comp::IntangibleProjectile);
         let golden: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json"))
+                .unwrap(),
         )
         .unwrap();
         let hex = golden["vectors"]
@@ -1707,7 +1708,8 @@ mod golden {
         let rocket = table.get("firework_rocket").unwrap();
         assert_eq!(table.info(rocket).fireworks_flight_duration, Some(1));
         let json: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/hash_vectors.json"))
+                .unwrap(),
         )
         .unwrap();
         for vector in json["vectors"].as_array().unwrap() {

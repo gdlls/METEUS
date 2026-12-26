@@ -77,7 +77,8 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let daylight = Daylight::load(&data).unwrap();
         let oracle: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/daylight_vectors.json")).unwrap(),
+            &std::fs::read_to_string(mc_data::reference_dir(&data).join("extracted/daylight_vectors.json"))
+                .unwrap(),
         )
         .unwrap();
         assert_eq!(daylight.period, oracle["period_ticks"].as_i64().unwrap());

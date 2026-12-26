@@ -152,10 +152,7 @@ impl Predicates {
 
 /// The elements of an array field (none when it is missing; indexing would insert a null).
 fn list<'a>(v: &'a mut Value, key: &str) -> impl Iterator<Item = &'a mut Value> {
-    v.get_mut(key)
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
+    v.get_mut(key).and_then(Value::as_array_mut).into_iter().flatten()
 }
 
 fn rename(v: &mut Value, from: &str, to: &str) {
@@ -244,7 +241,10 @@ mod tests {
         assert_eq!(e["conditions"][0]["condition"], "minecraft:survives_explosion");
         let p = &e["conditions"][1]["predicate"];
         assert_eq!(p["type"], "#minecraft:skeletons");
-        assert_eq!(p["type_specific"], json!({ "type": "minecraft:slime", "size": 1 }));
+        assert_eq!(
+            p["type_specific"],
+            json!({ "type": "minecraft:slime", "size": 1 })
+        );
         assert_eq!(e["functions"][0]["function"], "minecraft:set_count");
         assert_eq!(
             e["functions"][0]["conditions"][0],
@@ -265,11 +265,18 @@ mod tests {
         predicates().enchantment(&mut v);
         let r = &v["effects"]["minecraft:damage_protection"][0]["requirements"];
         assert_eq!(r["condition"], "minecraft:damage_source_properties");
-        assert_eq!(r["predicate"], json!({ "tags": [{ "expected": true, "id": "minecraft:is_fire" }] }));
+        assert_eq!(
+            r["predicate"],
+            json!({ "tags": [{ "expected": true, "id": "minecraft:is_fire" }] })
+        );
         let mut v = json!({ "requirements": {
             "type": "minecraft:damage_source_properties", "predicate": { "is_direct": true }
         } });
         predicates().enchantment(&mut v);
-        assert_eq!(v["requirements"]["predicate"], json!({ "is_direct": true }), "no added null");
+        assert_eq!(
+            v["requirements"]["predicate"],
+            json!({ "is_direct": true }),
+            "no added null"
+        );
     }
 }
