@@ -123,6 +123,28 @@ fn sounds_respect_the_sound_effects_setting() {
 
 /// Staff in the lobby ban and kick players who are in a game on another instance.
 #[test]
+fn a_games_own_chat_has_no_wait_between_lines() {
+    let world = World::new(&["game-1"]);
+    let mut inst = world.instance("game-1");
+    let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let _a = world.join(&mut inst, a, "Alpha");
+    let mut heard = world.join(&mut inst, b, "Beta");
+    inst.tick();
+    received::<PlayDisconnect>(&mut heard);
+    for line in ["무지개", "모닥불", "대걸레"] {
+        assert!(crate::minigame::scoped_chat(
+            &inst,
+            a,
+            line,
+            &mc_text::Component::text(""),
+            &[a, b]
+        ));
+    }
+    inst.tick();
+    assert_eq!(received::<mc_proto::packets::play::SystemChat>(&mut heard).0, 3);
+}
+
+#[test]
 fn bans_and_kicks_reach_other_instances() {
     let world = World::new(&["lobby-1", "bw-1"]);
     let mut lobby = world.instance("lobby-1");
@@ -147,6 +169,10 @@ fn bans_and_kicks_reach_other_instances() {
         moderate(None, &mut h, ids[0], ModerationCommand::Ban, "Cheater 1m 핵");
         let ban = h.profile(ids[1]).unwrap().active_ban.clone().unwrap();
         assert_eq!(ban.expires_at_ms, None);
+        // Both read why, on a screen in the server's own style.
+        let (ban, kick) = (h.kicks[&ids[1]].plain(), h.kicks[&ids[2]].plain());
+        assert!(ban.contains("METEUS") && ban.contains("사유: 핵"), "{ban}");
+        assert!(kick.contains("METEUS") && kick.contains("사유: 욕설"), "{kick}");
     }
     lobby.tick();
     assert_eq!(received::<PlayDisconnect>(&mut banned).0, 0, "not their instance");

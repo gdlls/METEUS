@@ -440,7 +440,7 @@ pub fn show_team_tags(inst: &mut Instance, tags: &[TeamTag]) {
 }
 
 /// A chat line that only `to` hears, with a scope tag in front. The network's mute, filter and
-/// block rules still apply. False without a hub, where there is no chat to replace.
+/// block rules still apply, but not the wait between two public lines. False without a hub, where there is no chat to replace.
 pub fn scoped_chat(inst: &Instance, player: Uuid, raw: &str, scope: &Component, to: &[Uuid]) -> bool {
     let Some(shared) = inst.service::<SharedHub>() else {
         return false;
@@ -457,7 +457,7 @@ pub fn scoped_chat(inst: &Instance, player: Uuid, raw: &str, scope: &Component, 
     }) else {
         return false;
     };
-    hub.send_chat(player, raw, Channel::Global, to, Some(line));
+    hub.send_chat(player, raw, Channel::Team, to, Some(line));
     true
 }
 

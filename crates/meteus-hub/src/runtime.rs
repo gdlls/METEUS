@@ -35,9 +35,14 @@ fn role(id: &str) -> InstanceRole {
     InstanceRole::parse(head).unwrap_or(InstanceRole::Dev)
 }
 
-pub(crate) fn ban_screen(reason: &str, expires_at_ms: Option<i64>, now: i64) -> Component {
+/// What a banned player reads instead of the game.
+pub fn ban_screen(messages: &Messages, reason: &str, expires_at_ms: Option<i64>, now: i64) -> Component {
     let remaining = format_remaining_ms(expires_at_ms.map(|t| t.saturating_sub(now)));
-    Component::text(format!("밴되었습니다: {reason} ({remaining})"))
+    let args = [
+        ("reason", Placeholder::text(reason)),
+        ("remaining", Placeholder::Text(remaining)),
+    ];
+    messages.get_in("proxy", "login.banned", &args)
 }
 
 pub fn build<'a>(messages: Arc<Messages>, names: impl Iterator<Item = &'a str>) -> Arc<SharedHub> {
@@ -79,7 +84,7 @@ impl HubService {
         let now = now_ms();
         // Banned between the login check and this join.
         if let Some(ban) = profile.active_ban.as_ref().filter(|b| b.is_active(now)) {
-            let screen = ban_screen(&ban.reason, ban.expires_at_ms, now);
+            let screen = ban_screen(&self.messages, &ban.reason, ban.expires_at_ms, now);
             self.kicks.insert(id, screen);
         }
         self.router.seat_taken(id);

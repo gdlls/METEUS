@@ -757,14 +757,15 @@ pub(crate) fn moderate(
                     h.tell(p, "플레이어를 밴했습니다.");
                     if target.online {
                         // The target may be on another instance; its next tick disconnects them.
-                        let screen = ban_screen(reason, record.expires_at_ms, now);
+                        let screen = ban_screen(&h.messages, reason, record.expires_at_ms, now);
                         h.kicks.insert(target.uuid, screen);
                     }
                 }
                 PunishmentKind::Kick => {
                     h.tell(p, "플레이어를 추방했습니다.");
                     if target.online {
-                        let screen = Component::text(format!("추방되었습니다: {reason}"));
+                        let why = [("reason", Placeholder::text(reason))];
+                        let screen = h.messages.get_in("proxy", "login.kicked", &why);
                         h.kicks.insert(target.uuid, screen);
                     }
                 }

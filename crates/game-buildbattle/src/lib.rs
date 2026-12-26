@@ -888,9 +888,17 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
         if answers.contains(&said) {
             ev.cancelled = true;
             let _ = inst.resource_scope(|inst, g: &mut BuildBattleGame| correct_guess(inst, g, player));
-        } else if answers.iter().any(|a| nearly(&said, a)) {
-            let close = g.msg("gtb.close", &[]);
-            inst.send_message(player, &close);
+        } else {
+            let close = answers
+                .iter()
+                .any(|a| nearly(&said, a))
+                .then(|| g.msg("gtb.close", &[]));
+            let hearers = inst.players();
+            // Goes the way of team chat: no wait of several seconds between two guesses.
+            ev.cancelled = mg::scoped_chat(inst, player, &raw, &Component::text(""), &hearers);
+            if let Some(close) = close {
+                inst.send_message(player, &close);
+            }
         }
         return;
     }

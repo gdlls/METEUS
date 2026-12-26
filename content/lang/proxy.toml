@@ -11,6 +11,12 @@
 <muted>기간: <white><remaining>
 
 <muted>문의: <accent>meteus.xgs.kr"""
+"login.kicked" = """
+<brand>
+
+<error>서버에서 추방되었습니다.
+
+<muted>사유: <white><reason>"""
 "login.no-server" = "<error>접속할 수 있는 서버가 없습니다. 잠시 후 다시 시도해 주세요."
 "lobby.already" = "<info>이미 로비에 있습니다."
 "lobby.sending" = "<ok>로비로 이동합니다..."

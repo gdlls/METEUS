@@ -287,13 +287,17 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-fn ban_disconnect_reason(ban: &platform_db::profiles::ActivePunishment, now: i64) -> String {
-    let remaining =
-        platform_social::moderation::format_remaining_ms(ban.expires_at_ms.map(|t| t.saturating_sub(now)));
-    serde_json::json!({
-        "text": format!("밴된 계정입니다. 사유: {} (남은 기간: {remaining})", ban.reason)
-    })
-    .to_string()
+fn ban_disconnect_reason(
+    hub: Option<&SharedHub>,
+    ban: &platform_db::profiles::ActivePunishment,
+    now: i64,
+) -> String {
+    let Some(messages) = hub.map(|hub| hub.lock().messages.clone()) else {
+        return serde_json::json!({ "text": "접속이 제한된 계정입니다." }).to_string();
+    };
+    let screen = meteus_hub::runtime::ban_screen(&messages, &ban.reason, ban.expires_at_ms, now);
+    // The same JSON fits every client: the screen has colours, but nothing to click.
+    screen.to_json(mc_proto::ProtocolVersion::V765.number())
 }
 
 impl Hooks for App {
@@ -358,7 +362,7 @@ impl Hooks for App {
                 }
             }
             if let Some(ban) = ban.filter(|ban| ban.is_active(now_ms())) {
-                return Err(ban_disconnect_reason(&ban, now_ms()));
+                return Err(ban_disconnect_reason(hub.as_deref(), &ban, now_ms()));
             }
             Ok(())
         })
@@ -386,7 +390,7 @@ impl Hooks for App {
                 .and_then(|prof| prof.active_ban.clone())
                 .filter(|ban| ban.is_active(now_ms()));
             if let Some(ban) = ban {
-                return Err(ban_disconnect_reason(&ban, now_ms()));
+                return Err(ban_disconnect_reason(Some(&hub), &ban, now_ms()));
             }
         }
         Ok(())
@@ -659,15 +663,19 @@ mod tests {
             issued_at_ms: 1_000,
             expires_at_ms: Some(61_000),
         };
-        let json = ban_disconnect_reason(&ban, 1_000);
-        assert!(json.contains("핵 사용"));
-        assert!(json.contains("1분 0초"));
+        let lang = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang");
+        let messages = Arc::new(platform_ui::lang::Messages::load_dir(&lang).unwrap());
+        let hub: SharedHub = parking_lot::Mutex::new(meteus_hub::HubService::new(messages));
+        let json = ban_disconnect_reason(Some(&hub), &ban, 1_000);
+        for part in ["접속이 제한되었습니다", "핵 사용", "1분 0초", "문의"] {
+            assert!(json.contains(part), "{part} in {json}");
+        }
 
         let permanent = platform_db::profiles::ActivePunishment {
             expires_at_ms: None,
             ..ban
         };
-        assert!(ban_disconnect_reason(&permanent, 1_000).contains("영구"));
+        assert!(ban_disconnect_reason(Some(&hub), &permanent, 1_000).contains("영구"));
     }
 
     #[test]
