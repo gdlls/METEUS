@@ -109,11 +109,9 @@ pub(super) fn in_circle(dx: i32, dz: i32, radius: i32) -> bool {
     f64::from(dx * dx + dz * dz) <= r * r
 }
 
-/// A text of the fights (`content/lang/pvpfight.toml`).
+/// A text of the fights (`content/lang/pvp.toml`).
 pub(crate) fn text(inst: &Instance, key: &str, args: &[(&str, Placeholder)]) -> Component {
-    crate::network::context(inst)
-        .messages
-        .get_in("pvpfight", key, args)
+    crate::network::context(inst).messages.get_in("pvp", key, args)
 }
 
 /// The same with the tag of the duels in front.

@@ -844,7 +844,19 @@ impl PvpArenaState {
         }
         self.begin_round(inst, id);
         self.sync_visibility(inst);
+        if practice && (cell_index.is_some() || kit.is_sumo()) {
+            self.introduce(inst, id);
+        }
         Some(id)
+    }
+
+    /// Tells both whom they are about to fight; ranked matches have their own announcement.
+    pub(crate) fn introduce(&self, inst: &Instance, id: u64) {
+        let Some(f) = self.fights.get(&id) else { return };
+        for (p, other) in [(f.p1, f.p2), (f.p2, f.p1)] {
+            let name = name_of(inst, other);
+            inst.send_message(p, &tagged(inst, "fight.with", &[("name", name)]));
+        }
     }
 
     /// Puts both on their spawns with a fresh kit and starts counting down.

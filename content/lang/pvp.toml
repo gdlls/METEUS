@@ -79,14 +79,75 @@
 "duel.default" = "현재 킷의 기본 규칙으로 초기화"
 "kit.saved" = "킷 배치를 저장했습니다."
 "kit.corrupt" = "저장된 킷 배치를 읽을 수 없어 기존 데이터를 유지합니다."
-"fight.start" = "<green><bold>시작!"
-"fight.soon" = "<gray>곧 시작합니다"
 "fight.victory" = "<green><bold>승리!"
 "fight.defeat" = "<red><bold>패배"
-"fight.draw" = "<gray><bold>무승부"
 "fight.promotion" = "<green><bold>승급!"
 "sidebar.title" = "<gradient:#FFF4C2:#FFA21A><bold>METEUS PvP"
 "npc.underwater" = "<aqua><bold>수중전"
 "npc.count" = "<yellow><count>명</yellow> <gray>플레이 중"
 "npc.play" = "<green>클릭하여 입장"
 "npc.stats" = "플레이어 전적"
+
+# --- 연습장·듀얼·팀전 진행 ---
+"tag" = "<dark_gray>[<aqua>대결</aqua>]</dark_gray> "
+
+# 연습장 핫바
+"hotbar.kit" = "<aqua><bold>킷 선택"
+"hotbar.spectate" = "<gray><bold>관전"
+"hotbar.edit" = "<green><bold>킷 커스터마이징"
+"hotbar.stats" = "<yellow><bold>전적"
+"hotbar.lore" = "<gray>클릭하여 사용"
+
+# 킷
+"kit.selected" = "<gray><white><kit></white> 킷을 선택했습니다."
+"kit.bar" = "선택된 킷: <kit>"
+"kit.mismatch" = "<red>같은 킷을 사용하는 상대에게만 도전할 수 있습니다."
+
+# 연습장 맞타격
+"practice.sent" = "<gray><name>님이 15초 안에 맞받아치면 전투가 시작됩니다"
+"practice.received" = "<yellow><name>님이 공격했습니다. 15초 안에 맞받아치면 전투 시작"
+
+# 전투 진행
+"fight.with" = "<gray><white><name></white>님과의 전투를 시작합니다!"
+"fight.soon" = "<gray>곧 시작합니다"
+"fight.start" = "<green><bold>시작!"
+"fight.cancelled" = "<gray>상대가 나가 경기가 취소되었습니다."
+"fight.draw" = "<gray>무승부 · 라운드를 다시 진행합니다."
+"round.won" = "<green><bold>라운드 승리"
+"round.lost" = "<red><bold>라운드 패배"
+"round.score" = "<white><mine> : <theirs></white> <gray>· <wins>선승"
+"result.won" = "<green><bold>승리"
+"result.lost" = "<red><bold>패배"
+"result.draw" = "<gray><bold>무승부"
+"result.beat" = "<white><name></white><gray> 처치"
+"result.beaten" = "<white><name></white><gray>에게 패배"
+"kill.by" = "<red>☠ <victim></red><gray>님이 </gray><green>⚔ <killer></green><gray>님에게 살해당했습니다</gray>"
+"kill.alone" = "<red>☠ <victim></red><gray>님이 사망했습니다</gray>"
+"kill.detail" = " <dark_gray>(</dark_gray><gray><detail></gray><dark_gray>)</dark_gray>"
+"boxing.bar" = "<yellow>나: <white><mine></white> <dark_gray>|</dark_gray> 상대: <white><theirs></white> <gray>(<lead>)</gray> <dark_gray>[목표: <goal>]</dark_gray>"
+"boxing.team-bar" = "<yellow>우리팀: <white><mine></white> <dark_gray>|</dark_gray> 상대: <white><theirs></white> <gray>(<lead>)</gray> <dark_gray>[목표: <goal>]</dark_gray>"
+
+# 관전
+"spectate.on" = "<gray>관전 모드가 <green>활성화</green>되었습니다. <dark_gray>(관전 아이템을 다시 눌러 종료)</dark_gray>"
+"spectate.off" = "<gray>관전 모드가 <red>비활성화</red>되었습니다."
+
+# 골든 헤드
+"head.used" = "<gold><bold>골든 헤드</bold>를 섭취했습니다! <gray>(재생 II 5초, 흡수 I 2분)"
+"head.wait" = "<red>골든 헤드 재사용 대기 중: <seconds>초"
+
+# 팀전
+"battle.match" = "<yellow><n>경기</yellow> <gray>·</gray> <left> <gray>vs</gray> <right> <dark_gray>·</dark_gray> <white><kit>"
+"battle.team" = "<team>팀"
+"battle.won" = "<winner> <green>승리!</green> <gray>· <seconds>초 뒤 <next>"
+"battle.walkover" = "<winner> <green>부전승!</green> <gray>· <seconds>초 뒤 <next>"
+"battle.draw" = "<gray>무승부 · <seconds>초 뒤 <next>"
+"battle.timeout" = "<yellow>제한 시간이 끝나 남은 인원으로 승부를 정합니다."
+"battle.next" = "다음 경기"
+"battle.lobby" = "로비 복귀"
+"battle.match-end" = "<gray><n>경기 종료"
+"battle.end" = "<gray>팀전 종료"
+"battle.own-team" = "<red>현재 경기의 상대 팀만 공격할 수 있습니다."
+
+# 난투장
+"uhc.resetting" = "<gold><bold>[난투장]</bold></gold> <yellow>변경된 블록을 초기화하고 있습니다."
+"uhc.bounds" = "<red>월드 경계와 높이 제한(Y=202) 밖으로 나갈 수 없습니다."

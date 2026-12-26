@@ -107,7 +107,7 @@
 
 ## 2026-12-26 — PvP는 전용 플러그인(weirdhubplugin) 그대로
 
-- PvP의 맵·킷·전투 흐름·수치는 `weirdhubplugin`(27cc415)의 코드와 `config.yml`을 따른다. 수치는 `content/pvp/pvp.json`, 진행 문구는 `content/lang/pvpfight.toml`.
+- PvP의 맵·킷·전투 흐름·수치는 `weirdhubplugin`(27cc415)의 코드와 `config.yml`을 따른다. 수치는 `content/pvp/pvp.json`, 진행 문구는 `content/lang/pvp.toml`.
 - **변경**: 결정 8(MACE 격리 셀 + 셜커 설치)은 취소. MACE도 연습장 바닥에서 싸우고 블록을 놓을 수 없다. 스모는 전용 링(500, 0)을 함께 쓴다.
 - **변경**: 전투 태그 5초 → 15초, POT 낙하는 사망이 아니라 스폰 복귀(Y<20), 연습장은 맵 파일 대신 코드로 만드는 `meteus_ffa`.
 - 플러그인과 일부러 다르게 둔 것: 격리 셀은 킷마다 1칸만 미리 짓는다(짓는 데 약 30ms). 스모·일반 경기에서 둘이 같은 틱에 떨어지면 무승부로 라운드를 다시 한다. 리그전 대기 팀은 PvP 로비가 아니라 연습장 중앙에서 기다린다(로비는 다른 인스턴스라 나가면 이탈로 처리됨).

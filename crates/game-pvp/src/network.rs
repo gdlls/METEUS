@@ -705,6 +705,9 @@ fn poll(inst: &mut Instance) {
                 } => {
                     let id = st.start_fight(inst, a, b, settings, false)?;
                     st.fights.get_mut(&id)?.ranked = ranked;
+                    if !ranked {
+                        st.introduce(inst, id);
+                    }
                     Some(id)
                 }
                 Plan::Team { mode, kit, teams } => st.start_party_battle(inst, mode, &kit, teams),
