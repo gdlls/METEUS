@@ -335,14 +335,7 @@ pub fn team_text_color(color: &str) -> Named {
     }
 }
 
-/// `MeteusBridge.level`: one more each time the experience passes `(50 × level)^1.5`.
-pub fn level(xp: i64) -> i32 {
-    let mut level = 0;
-    while (xp as f64) > (50.0 * f64::from(level)).powf(1.5) {
-        level += 1;
-    }
-    level
-}
+pub use meteus_hub::minigame::bridge_level as level;
 
 pub fn team_leather_rgb(color: &str) -> i32 {
     match color.to_ascii_uppercase().as_str() {

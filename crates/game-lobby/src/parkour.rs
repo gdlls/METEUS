@@ -92,6 +92,17 @@ impl ParkourRuntime {
     }
 }
 
+pub fn in_endless(inst: &Instance, player: Uuid) -> bool {
+    inst.resource::<ParkourRuntime>()
+        .is_some_and(|rt| rt.endless.contains_key(&player))
+}
+
+/// On a course or in an endless run.
+pub fn active(inst: &Instance, player: Uuid) -> bool {
+    inst.resource::<ParkourRuntime>()
+        .is_some_and(|rt| rt.runs.contains_key(&player) || rt.endless.contains_key(&player))
+}
+
 fn floor_pos(p: [f64; 3]) -> [i32; 3] {
     [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32]
 }
@@ -739,7 +750,12 @@ fn start_endless_in(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, 
         return;
     };
     let area = match area_id {
-        Some(id) => cfg.areas.iter().find(|a| a.id == id).cloned(),
+        // Another lobby's area is a place on another map.
+        Some(id) => cfg
+            .areas
+            .iter()
+            .find(|a| a.id == id && a.world == rt.world)
+            .cloned(),
         None => cfg.areas.iter().find(|a| a.world == rt.world).cloned(),
     };
     let Some(area) = area else {
@@ -763,6 +779,9 @@ fn start_endless_in(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, 
     if let Some(inv) = inst.inventory_mut(player) {
         inv.items.fill(ItemStack::EMPTY);
     }
+    // Players who may fly would otherwise glide from block to block.
+    inst.set_flying(player, false);
+    inst.set_allow_flight(player, false);
     give_endless_items(inst, player);
     rt.endless.insert(
         player,

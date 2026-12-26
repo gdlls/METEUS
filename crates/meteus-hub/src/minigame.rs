@@ -11,8 +11,8 @@ use crate::sound;
 use mc_nbt::{Compound, Tag};
 use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_proto::packets::inventory::ClickType;
-use mc_text::{Component, Named};
 use mc_text::minimessage::Placeholder;
+use mc_text::{Component, Named};
 use meteus_sim::hooks as hk;
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Fireworks, ItemStack};
@@ -31,9 +31,45 @@ const ELO_MAX: i32 = 5000;
 /// Commands the network answers itself in every instance (`ProxyCommands.NAMES`): a running match
 /// never blocks them.
 const NETWORK_COMMANDS: &[&str] = &[
-    "lobby", "hub", "l", "로비", "msg", "w", "tell", "whisper", "m", "귓", "r", "reply", "답장", "friend", "f",
-    "친구", "block", "차단", "unblock", "차단해제", "ban", "unban", "pardon", "mute", "unmute", "kick", "party",
-    "p", "파티", "pc", "파티채팅", "rejoin", "재접속", "리조인", "report", "신고", "reports", "server", "leave",
+    "lobby",
+    "hub",
+    "l",
+    "로비",
+    "msg",
+    "w",
+    "tell",
+    "whisper",
+    "m",
+    "귓",
+    "r",
+    "reply",
+    "답장",
+    "friend",
+    "f",
+    "친구",
+    "block",
+    "차단",
+    "unblock",
+    "차단해제",
+    "ban",
+    "unban",
+    "pardon",
+    "mute",
+    "unmute",
+    "kick",
+    "party",
+    "p",
+    "파티",
+    "pc",
+    "파티채팅",
+    "rejoin",
+    "재접속",
+    "리조인",
+    "report",
+    "신고",
+    "reports",
+    "server",
+    "leave",
 ];
 
 const TAG_ACTION: &str = "meteus_action";
@@ -111,7 +147,12 @@ impl Button {
 }
 
 /// Opens a chest of buttons, filled from the first slot (up to 54).
-pub fn open_buttons(inst: &mut Instance, player: Uuid, title: Component, buttons: Vec<Button>) -> Option<i32> {
+pub fn open_buttons(
+    inst: &mut Instance,
+    player: Uuid,
+    title: Component,
+    buttons: Vec<Button>,
+) -> Option<i32> {
     let rows = buttons.len().div_ceil(9).clamp(1, 6) as u8;
     let items = buttons
         .into_iter()
@@ -201,7 +242,9 @@ impl Rotation {
 
 /// The value for the arenas of an instance named `game-mode[-n]`: the part after the game, if any.
 pub fn instance_mode(name: &str) -> Option<&str> {
-    name.split(['-', '_']).nth(1).filter(|m| !m.is_empty() && m.parse::<u32>().is_err())
+    name.split(['-', '_'])
+        .nth(1)
+        .filter(|m| !m.is_empty() && m.parse::<u32>().is_err())
 }
 
 // ---- sidebars, titles, sounds -----------------------------------------------------------------------
@@ -278,7 +321,13 @@ pub fn scoped_chat(inst: &Instance, player: Uuid, raw: &str, scope: &Component, 
     };
     let mut hub = shared.lock();
     let Some(line) = hub.profile(player).map(|p| {
-        format_chat_line(p.active_rank(now_ms()), p.display_name(), Some(scope), raw, &hub.messages)
+        format_chat_line(
+            p.active_rank(now_ms()),
+            p.display_name(),
+            Some(scope),
+            raw,
+            &hub.messages,
+        )
     }) else {
         return false;
     };
@@ -296,7 +345,13 @@ pub fn in_local_chat(inst: &Instance, player: Uuid) -> bool {
     })
 }
 
-pub fn title(inst: &mut Instance, player: Uuid, title: &Component, subtitle: &Component, times: (i32, i32, i32)) {
+pub fn title(
+    inst: &mut Instance,
+    player: Uuid,
+    title: &Component,
+    subtitle: &Component,
+    times: (i32, i32, i32),
+) {
     if let Some(mut hud) = inst.hud(player) {
         hud.title(title, subtitle, times);
     }
@@ -389,12 +444,43 @@ pub fn clock(seconds: i32) -> String {
 
 // ---- network ------------------------------------------------------------------------------------------
 
-/// Sends a player to the lobby the router fills next, or `lobby-1` without a hub.
+/// Back from a match: to the game's own lobby (`skywars-lobby`), or else to the main lobby.
 pub fn send_to_lobby(inst: &Instance, player: Uuid) {
-    let target = inst
-        .service::<SharedHub>()
-        .and_then(|h| h.lock().router.choose_instance(InstanceRole::Lobby, 1, now_ms()));
+    let own = format!(
+        "{}-lobby",
+        inst.name().split(['-', '_']).next().unwrap_or_default()
+    );
+    let target = inst.service::<SharedHub>().and_then(|h| {
+        let mut hub = h.lock();
+        if inst.name() != own && hub.router.get(&own).is_some() {
+            return Some(own);
+        }
+        hub.router.choose_instance(InstanceRole::Lobby, 1, now_ms())
+    });
     inst.transfer(player, target.as_deref().unwrap_or("lobby-1"));
+}
+
+/// The SkyWars level for an amount of experience.
+pub fn skywars_level(xp: i64) -> i32 {
+    let root = |a: f64, b: f64, c: f64| (-b + (b * b - 4.0 * a * c).sqrt()) / (2.0 * a);
+    let xp = xp.max(0) as f64;
+    let level = if xp <= 352.0 {
+        root(1.0, 6.0, -xp)
+    } else if xp <= 1507.0 {
+        root(2.5, -40.5, 360.0 - xp)
+    } else {
+        root(4.5, -162.5, 2220.0 - xp)
+    };
+    level.floor() as i32
+}
+
+/// The Bridge level for an amount of experience.
+pub fn bridge_level(xp: i64) -> i32 {
+    let mut level = 0;
+    while (xp as f64) > (50.0 * f64::from(level)).powf(1.5) {
+        level += 1;
+    }
+    level
 }
 
 pub fn rank(inst: &Instance, player: Uuid) -> Rank {
@@ -416,13 +502,24 @@ pub fn file_report(inst: &Instance, reporter: Uuid, target: Uuid, reason: &str) 
     };
     let mut hub = shared.lock();
     let (from, about) = (hub.name(reporter).to_owned(), hub.name(target).to_owned());
-    let report = hub.moderation.file_report(reporter, &from, target, &about, reason, now_ms());
+    let report = hub
+        .moderation
+        .file_report(reporter, &from, target, &about, reason, now_ms());
     let staff: Vec<Uuid> = {
         let online = hub.snapshot.read();
-        online.players.keys().copied().filter(|u| hub.rank(*u).is_staff()).collect()
+        online
+            .players
+            .keys()
+            .copied()
+            .filter(|u| hub.rank(*u).is_staff())
+            .collect()
     };
     for u in staff {
-        let line = format!("[신고 #{}] {from} → {about} ({}) {reason}", report.id, inst.name());
+        let line = format!(
+            "[신고 #{}] {from} → {about} ({}) {reason}",
+            report.id,
+            inst.name()
+        );
         hub.tell(u, line);
     }
 }
@@ -530,6 +627,15 @@ pub fn placement_changes(ratings: &[i32], places: &[i32]) -> Vec<i32> {
 }
 
 impl HubService {
+    /// Levels per game, for cosmetics that unlock with them.
+    pub fn game_levels(&self, player: Uuid) -> HashMap<String, i32> {
+        let xp = |game| self.stat_counter(player, game, "xp");
+        HashMap::from([
+            ("skywars".to_owned(), skywars_level(xp("skywars"))),
+            ("bridge".to_owned(), bridge_level(xp("bridge"))),
+        ])
+    }
+
     /// Rates, records and rewards one finished match. A match without two sides counts for nothing.
     pub fn finish_minigame(&mut self, server: &str, outcome: &Outcome) -> Option<MatchRecord> {
         let sides: Vec<&SideResult> = outcome.sides.iter().filter(|s| !s.members.is_empty()).collect();
@@ -605,6 +711,15 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn levels_follow_experience() {
+        assert_eq!(
+            [0, 6, 7, 16, 352, 353, 1507, 1508].map(skywars_level),
+            [0, 0, 1, 2, 16, 16, 31, 31]
+        );
+        assert_eq!([0, 1, 354].map(bridge_level), [0, 1, 2]);
+    }
+
+    #[test]
     fn placement_changes_match_the_original_rules() {
         assert_eq!(placement_changes(&[1000, 1000], &[1, 2]), vec![16, -16]);
         assert_eq!(placement_changes(&[1000, 1000], &[1, 1]), vec![0, 0]);
@@ -620,7 +735,10 @@ mod tests {
             uuid: Uuid::from_u128(id),
             won,
             coins,
-            counters: vec![("games", CounterOp::Add, 1), ("wins", CounterOp::Add, i64::from(won))],
+            counters: vec![
+                ("games", CounterOp::Add, 1),
+                ("wins", CounterOp::Add, i64::from(won)),
+            ],
         }
     }
 
@@ -642,7 +760,10 @@ mod tests {
                 members: vec![member(1, true, 6)],
             }],
         };
-        assert!(hub.finish_minigame("skywars", &outcome).is_none(), "one side is no match");
+        assert!(
+            hub.finish_minigame("skywars", &outcome).is_none(),
+            "one side is no match"
+        );
         assert_eq!(hub.stat_counter(a, "skywars", "games"), 0);
 
         outcome.sides.push(SideResult {

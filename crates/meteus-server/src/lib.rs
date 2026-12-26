@@ -166,17 +166,16 @@ impl ServerConfig {
         }
     }
 
-    /// Full single-process METEUS topology (4 lobbies, PvP suite, BedWars suite, SkyWars,
-    /// Bridge, BuildBattle, TNT Run, and Build) with enforcing `meteus-guard`.
+    /// Full single-process METEUS topology (4 lobbies and the game lobbies, PvP suite, BedWars
+    /// suite, every mode of SkyWars, Bridge and BuildBattle, TNT Run, and Build) with enforcing `meteus-guard`.
     pub fn full(bind: SocketAddr, data_dir: PathBuf, online_mode: bool) -> Self {
-        let mut instances: Vec<(String, meteus_sim::hooks::Setup)> = (1..=4)
-            .map(|n| (format!("lobby-{n}"), game_lobby::setup()))
-            .collect();
+        // The main lobbies first (players arrive in the first instance), then the game lobbies.
+        let mut instances = game_lobby::setups(4);
         instances.extend(game_pvp::setups());
         instances.extend(game_bedwars::setups());
-        instances.push(("skywars".into(), game_skywars::setup()));
-        instances.push(("bridge".into(), game_bridge::setup()));
-        instances.push(("buildbattle".into(), game_buildbattle::setup()));
+        instances.extend(game_skywars::setups());
+        instances.extend(game_bridge::setups());
+        instances.extend(game_buildbattle::setups());
         instances.push(("tntrun".into(), game_tntrun::setup()));
         instances.push(("build".into(), game_build::setup()));
         Self {
@@ -556,6 +555,21 @@ mod tests {
             ..ban
         };
         assert!(ban_disconnect_reason(&permanent, 1_000).contains("영구"));
+    }
+
+    #[test]
+    fn the_full_server_runs_every_lobby_and_game_mode() {
+        let cfg = ServerConfig::full("127.0.0.1:0".parse().unwrap(), PathBuf::from("data"), true);
+        let names: Vec<&str> = cfg.instances.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names[0], "lobby-1", "where players arrive");
+        for game in game_lobby::games::GAMES {
+            assert!(names.contains(&game.hub), "{} has its lobby", game.id);
+            for mode in game.modes {
+                assert!(names.contains(&mode.instance), "{}:{}", game.id, mode.id);
+            }
+        }
+        let unique: std::collections::HashSet<&&str> = names.iter().collect();
+        assert_eq!(unique.len(), names.len());
     }
 
     #[test]

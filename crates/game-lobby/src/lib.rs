@@ -2,6 +2,7 @@
 //! void recovery, protection hooks, first-join firework, NPCs, holograms, and menus).
 
 pub mod config;
+pub mod games;
 pub mod parkour;
 pub mod visuals;
 
@@ -11,6 +12,8 @@ use mc_proto::packets::inventory::ClickType;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
+use meteus_hub::minigame::{self as mg, Boards};
+use meteus_hub::routing::InstanceRole;
 use meteus_hub::{CosmeticClickOutcome, HubService};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
@@ -42,6 +45,12 @@ pub const SLOT_HIDER: usize = 8;
 
 const LOBBY_ITEM_TAG: &str = "meteus_lobby_item";
 const NPC_ENTITY_BASE: i32 = 200_000;
+/// Player counts over the NPCs, sidebars.
+const REFRESH_TICKS: u64 = 40;
+/// The top-10 holograms of game lobbies.
+const BOARDS_TICKS: u64 = 1_200;
+/// A click on an NPC arrives as two packets (`InteractAt`, `Interact`).
+const NPC_CLICK_TICKS: u64 = 4;
 const MAX_TRACKED_FIREWORKS: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +82,8 @@ pub struct LobbyState {
     pub active_menus: HashMap<Uuid, (i32, LobbyMenuKind)>,
     pub cosmetics: Option<CosmeticCatalog>,
     pub visuals: LobbyVisuals,
+    game_boards: Boards,
+    npc_clicked: HashMap<Uuid, u64>,
 }
 
 impl LobbyState {
@@ -106,6 +117,8 @@ impl LobbyState {
             active_menus: HashMap::new(),
             cosmetics: None,
             visuals: LobbyVisuals::default(),
+            game_boards: Boards::default(),
+            npc_clicked: HashMap::new(),
         }
     }
 
@@ -122,6 +135,14 @@ impl LobbyState {
         hub: Option<Arc<Mutex<HubService>>>,
     ) -> Result<Self, String> {
         let cfg = LobbyConfig::load_file(&content_dir.join("lobby/lobby.json"))?;
+        Self::load_with(content_dir, cfg, hub)
+    }
+
+    fn load_with(
+        content_dir: &Path,
+        cfg: LobbyConfig,
+        hub: Option<Arc<Mutex<HubService>>>,
+    ) -> Result<Self, String> {
         let msgs = Arc::new(Messages::load_dir(&content_dir.join("lang"))?);
         let mut state = Self::new(cfg, msgs, hub);
         state.cosmetics = match CosmeticCatalog::load_file(&content_dir.join("cosmetics.json")) {
@@ -189,9 +210,27 @@ pub fn setup() -> Setup {
     }
 }
 
+/// The lobbies of a full server: `main` main lobbies and one per game that has its own.
+pub fn setups(main: usize) -> Vec<(String, Setup)> {
+    (1..=main)
+        .map(|n| format!("lobby-{n}"))
+        .chain(games::GAME_LOBBIES.iter().map(|g| format!("{g}-lobby")))
+        .map(|name| (name, setup()))
+        .collect()
+}
+
+/// A main lobby, or the lobby of the game the instance is named after (`skywars-lobby`).
 pub fn init_default(inst: &mut Instance) {
     let dir = find_content_dir();
-    match LobbyState::load_from_content_dir(&dir, inst.service::<Mutex<HubService>>()) {
+    let loaded = match games::lobby_game(inst.name()) {
+        Some(game) => LobbyConfig::load_game(&dir, game).and_then(|cfg| {
+            inst.use_map(&cfg.world)?;
+            Ok(cfg)
+        }),
+        None => LobbyConfig::load_file(&dir.join("lobby/lobby.json")),
+    }
+    .and_then(|cfg| LobbyState::load_with(&dir, cfg, inst.service::<Mutex<HubService>>()));
+    match loaded {
         Ok(mut state) => {
             let world = state.config.world.clone();
             match parkour::ParkourRuntime::load(&dir, &world) {
@@ -202,9 +241,27 @@ pub fn init_default(inst: &mut Instance) {
                 }
                 Err(e) => tracing::warn!("failed to load parkour configs: {e}"),
             }
+            update_labels(inst, &mut state, true);
             inst.insert_resource(state);
         }
         Err(e) => tracing::error!("failed to initialize LobbyState from {}: {e}", dir.display()),
+    }
+}
+
+/// The names over the NPCs and, with `boards`, the top-10 holograms.
+fn update_labels(inst: &Instance, state: &mut LobbyState, boards: bool) {
+    let world = state.config.world.clone();
+    for (id, top, lines) in games::npc_lines(inst, state) {
+        state.holograms.upsert(id, world.clone(), top, lines, false);
+    }
+    if boards {
+        let boards = games::board_lines(inst, &state.config, state);
+        for (spec, lines) in state.config.boards.clone().into_iter().zip(boards) {
+            let id = format!("board:{}", spec.id);
+            state
+                .holograms
+                .upsert(id, world.clone(), [spec.x, spec.y, spec.z], lines, false);
+        }
     }
 }
 
@@ -269,6 +326,9 @@ pub fn install(reg: &mut Registry) {
         ("lobbies", CommandFn(cmd_lobbies)),
         ("pvp", CommandFn(|inst, p, _| inst.transfer(p, "pvp_lobby"))),
         ("피브이피", CommandFn(|inst, p, _| inst.transfer(p, "pvp_lobby"))),
+        ("settings", CommandFn(|inst, p, _| games::open_settings(inst, p))),
+        ("설정", CommandFn(|inst, p, _| games::open_settings(inst, p))),
+        ("options", CommandFn(|inst, p, _| games::open_settings(inst, p))),
         ("cosmetics", CommandFn(cmd_cosmetics)),
         ("치장", CommandFn(cmd_cosmetics)),
         ("cosmetic", CommandFn(cmd_cosmetics)),
@@ -313,8 +373,9 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
     };
 
     inst.teleport(player, spawn_pos.0, Some((spawn_pos.1, spawn_pos.2)));
+    let game_lobby = in_game_lobby(inst);
     // Everyone can double-jump (`allow_flight = true`); only eligible titles with `lobby_fly` stay flying.
-    inst.set_allow_flight(player, true);
+    inst.set_allow_flight(player, !game_lobby);
 
     let Some((rank, coins, lobby_fly, should_firework, saved_hide)) =
         inst.resource::<LobbyState>().map(|state| {
@@ -336,18 +397,55 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
         }
     }
     give_hotbar(inst, player);
-    if !(rank.can_fly() && lobby_fly) && inst.is_flying(player) {
+    if (game_lobby || !(rank.can_fly() && lobby_fly)) && inst.is_flying(player) {
         inst.set_flying(player, false);
     }
 
     refresh_visibility(inst, player);
     refresh_hud(inst, player, rank, coins);
+    if !game_lobby {
+        welcome(inst, player, rank);
+    }
 
     if should_firework {
         spawn_first_join_firework(inst, player, spawn_pos.0);
     }
     if let Some(state) = inst.resource_mut::<LobbyState>() {
         state.first_join_pending.remove(&player);
+    }
+}
+
+fn in_game_lobby(inst: &Instance) -> bool {
+    inst.resource::<LobbyState>()
+        .is_some_and(|s| s.config.game.is_some())
+}
+
+/// The greeting of the main lobby; players with a title are announced to the others.
+fn welcome(inst: &mut Instance, player: Uuid, rank: Rank) {
+    let name = inst.player_name(player).unwrap_or("Player").to_owned();
+    let Some(state) = inst.resource::<LobbyState>() else {
+        return;
+    };
+    let args = [("player", Placeholder::Text(name))];
+    let greeting = state.msg("join.welcome", &args);
+    let (title, sub) = (state.msg("join.title", &[]), state.msg("join.subtitle", &args));
+    let announce = (rank != Rank::Default).then(|| {
+        let color = rank.name_color();
+        let line = state
+            .messages
+            .raw_in("lobby", "join.announce")
+            .unwrap_or("")
+            .replace("<namecolor>", color)
+            .replace("</namecolor>", &color.replace('<', "</"));
+        let prefix = Placeholder::Component(state.messages.parse(rank.prefix(), &[]));
+        let [who] = args;
+        state.messages.parse(&line, &[("prefix", prefix), who])
+    });
+    inst.send_message(player, &greeting);
+    mg::title(inst, player, &title, &sub, (10, 40, 10));
+    inst.sound_to(player, "minecraft:entity.player.levelup", 1.0, 1.0);
+    if let Some(line) = announce {
+        inst.broadcast_message(&line);
     }
 }
 
@@ -361,6 +459,8 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
         state.first_join_pending.remove(&player);
         state.fireworks_launched.retain(|(u, _)| *u != player);
         state.boards.remove(&player);
+        state.game_boards.forget(player);
+        state.npc_clicked.remove(&player);
         state.tabs.remove(&player);
         state.last_opened_menu.remove(&player);
         state.active_menus.remove(&player);
@@ -374,6 +474,16 @@ fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
     let _ = inst.resource_scope(|inst, state: &mut LobbyState| {
         state.visuals.tick(inst);
     });
+    if !inst.ticks().is_multiple_of(REFRESH_TICKS) || inst.players().is_empty() {
+        return;
+    }
+    let boards = inst.ticks().is_multiple_of(BOARDS_TICKS);
+    let _ = inst.resource_scope(|inst, state: &mut LobbyState| update_labels(inst, state, boards));
+    for player in inst.players() {
+        if let Some((rank, coins, ..)) = inst.resource::<LobbyState>().map(|s| s.player_rank_coins(player)) {
+            refresh_hud(inst, player, rank, coins);
+        }
+    }
 }
 
 fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
@@ -399,8 +509,13 @@ fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
         return;
     }
 
-    // Restore double-jump ability when standing on the ground.
-    if inst.on_ground(player) == Some(true) && !inst.allow_flight(player) {
+    // Restore double-jump ability when standing on the ground, but not on a parkour course,
+    // where flying fails the run.
+    if inst.on_ground(player) == Some(true)
+        && !inst.allow_flight(player)
+        && !in_game_lobby(inst)
+        && !parkour::active(inst, player)
+    {
         inst.set_allow_flight(player, true);
     }
 
@@ -438,7 +553,12 @@ fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
 
 fn on_toggle_flight(inst: &mut Instance, ev: &mut hk::ToggleFlight) {
     let player = ev.player;
-    if matches!(inst.game_mode(player), Some(1 | 3)) {
+    // The parkour handles (and fails) flying; game lobbies have no double jump.
+    if matches!(inst.game_mode(player), Some(1 | 3)) || parkour::active(inst, player) {
+        return;
+    }
+    if in_game_lobby(inst) {
+        ev.cancelled = true;
         return;
     }
     let Some((rank, lobby_fly, power, power_y, cooldown_s)) = inst.resource::<LobbyState>().map(|s| {
@@ -504,6 +624,23 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
     {
         return;
     }
+    if let Some(action) = mg::tool_action(inst, ev) {
+        ev.cancelled = true;
+        match action.as_str() {
+            "play" => {
+                let game = inst.resource::<LobbyState>().and_then(|s| s.config.game.clone());
+                match game.as_deref().and_then(games::find) {
+                    Some(g) if g.modes.len() > 1 => games::open_game(inst, player, g),
+                    Some(g) => games::join(inst, player, g, Some("play")),
+                    None => {}
+                }
+            }
+            "cosmetics" => open_cosmetics_categories(inst, player),
+            "lobby" => to_main_lobby(inst, player),
+            _ => {}
+        }
+        return;
+    }
 
     let tag_id = inst.inventory(player).and_then(|inv| {
         let stack = inv.selected_item();
@@ -524,7 +661,18 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
     }
 }
 
+fn to_main_lobby(inst: &mut Instance, player: Uuid) {
+    let target = inst
+        .service::<Mutex<HubService>>()
+        .and_then(|h| h.lock().router.choose_instance(InstanceRole::Lobby, 1, now_ms()));
+    inst.transfer(player, target.as_deref().unwrap_or("lobby-1"));
+}
+
 fn give_hotbar(inst: &mut Instance, player: Uuid) {
+    if let Some(game) = inst.resource::<LobbyState>().and_then(|s| s.config.game.clone()) {
+        games::hotbar(inst, player, &game);
+        return;
+    }
     let Some((menu_item, games_item, hider_item)) = inst.resource::<LobbyState>().map(|state| {
         let hiding = state.hiders.contains(&player);
         let items = inst.item_table();
@@ -568,9 +716,17 @@ fn give_hotbar(inst: &mut Instance, player: Uuid) {
     }) else {
         return;
     };
+    // On a course only the hider is there, in an endless run not even that: the other slots
+    // hold the parkour's items.
+    if parkour::in_endless(inst, player) {
+        return;
+    }
+    let on_course = parkour::active(inst, player);
     if let Some(inv) = inst.inventory_mut(player) {
-        inv.items[SLOT_MENU] = menu_item;
-        inv.items[SLOT_GAMES] = games_item;
+        if !on_course {
+            inv.items[SLOT_MENU] = menu_item;
+            inv.items[SLOT_GAMES] = games_item;
+        }
         inv.items[SLOT_HIDER] = hider_item;
     }
 }
@@ -648,7 +804,7 @@ pub fn refresh_visibility(inst: &mut Instance, player: Uuid) {
 fn refresh_hud(inst: &mut Instance, player: Uuid, rank: Rank, coins: i64) {
     let inst_name = inst.name().to_owned();
     let player_name = inst.player_name(player).unwrap_or("Player").to_owned();
-    let online = inst.players().len().max(1);
+    let online = games::online(inst);
     let now = now_ms();
 
     let Some((title_msg, lines_holos)) = inst.resource_mut::<LobbyState>().map(|state| {
@@ -664,6 +820,14 @@ fn refresh_hud(inst: &mut Instance, player: Uuid, rank: Rank, coins: i64) {
         state.rendered_holograms.insert(player, lines_holos);
     }
 
+    let game = inst.resource::<LobbyState>().and_then(|s| s.config.game.clone());
+    if let Some(game) = &game {
+        let _ = inst.resource_scope(|inst, state: &mut LobbyState| {
+            let mut boards = std::mem::take(&mut state.game_boards);
+            games::show_board(inst, &mut boards, state, player, game, coins);
+            state.game_boards = boards;
+        });
+    }
     let Some(mut board) = inst.resource_mut::<LobbyState>().map(|state| {
         state
             .boards
@@ -679,7 +843,9 @@ fn refresh_hud(inst: &mut Instance, player: Uuid, rank: Rank, coins: i64) {
         return;
     };
     if let Some(mut hud) = inst.hud(player) {
-        board.update_default(&mut hud, &title_msg, &inst_name, rank, coins, online, now);
+        if game.is_none() {
+            board.update_default(&mut hud, &title_msg, &inst_name, rank, coins, online, now);
+        }
         tab.refresh(&mut hud, &title_msg, online, &inst_name, "lobby");
     }
     if let Some(state) = inst.resource_mut::<LobbyState>() {
@@ -731,24 +897,11 @@ fn spawn_first_join_firework(inst: &mut Instance, player: Uuid, pos: [f64; 3]) {
     }
 }
 
-fn game_target(game: &str) -> Option<&'static str> {
-    match game.trim().to_ascii_lowercase().as_str() {
-        "pvp" => Some("pvp_lobby"),
-        "bedwars" | "bw" => Some("bwlobby"),
-        "skywars" | "sw" => Some("skywars"),
-        "bridge" => Some("bridge"),
-        "tntrun" | "tnt" => Some("tntrun"),
-        "buildbattle" | "bb" => Some("buildbattle"),
-        "build" => Some("build"),
-        _ => None,
-    }
-}
-
 fn open_main_menu(inst: &mut Instance, player: Uuid) {
     let ver = inst
         .player_version(player)
         .unwrap_or(mc_proto::ProtocolVersion::LATEST);
-    let online = inst.players().len().max(1);
+    let online = games::online(inst);
     let Some(menu) = inst.resource_mut::<LobbyState>().map(|state| {
         state.last_opened_menu.insert(player, "main".into());
         build_main_menu(online, ver, &state.messages)
@@ -777,7 +930,9 @@ fn open_main_menu(inst: &mut Instance, player: Uuid) {
     ];
     for (slot, item_id, btn_idx) in slot_icons {
         if let Some(btn) = menu.buttons.get(btn_idx) {
-            items[slot] = ItemStack::new(item_id, 1).with(Comp::ItemName(btn.label.clone()));
+            items[slot] = ItemStack::new(item_id, 1)
+                .with(Comp::ItemName(btn.label.clone()))
+                .with(Comp::Lore(vec![btn.tooltip.clone().italic(false)]));
         }
     }
     if let Some(cid) = inst.open_display_menu(player, 3, menu.title, items)
@@ -787,22 +942,17 @@ fn open_main_menu(inst: &mut Instance, player: Uuid) {
     }
 }
 
-fn open_games_menu(inst: &mut Instance, player: Uuid) {
+/// Where each of `games::GAMES` is in the game menu.
+const GAME_SLOTS: [usize; 6] = [10, 11, 12, 14, 15, 16];
+
+pub(crate) fn open_games_menu(inst: &mut Instance, player: Uuid) {
     let ver = inst
         .player_version(player)
         .unwrap_or(mc_proto::ProtocolVersion::LATEST);
-    let counts = vec![
-        ("pvp".into(), "<red><bold>PvP</bold></red>".into(), 0),
-        ("bedwars".into(), "<gold><bold>배드워즈</bold></gold>".into(), 0),
-        ("skywars".into(), "<aqua><bold>스카이워즈</bold></aqua>".into(), 0),
-        ("bridge".into(), "<blue><bold>더 브릿지</bold></blue>".into(), 0),
-        ("tntrun".into(), "<red><bold>TNT 런</bold></red>".into(), 0),
-        (
-            "buildbattle".into(),
-            "<yellow><bold>빌드 배틀</bold></yellow>".into(),
-            0,
-        ),
-    ];
+    let counts: Vec<(String, String, usize)> = games::GAMES
+        .iter()
+        .map(|g| (g.id.into(), g.title.into(), games::players(inst, g)))
+        .collect();
     let Some(menu) = inst.resource_mut::<LobbyState>().map(|state| {
         state.last_opened_menu.insert(player, "games".into());
         build_games_menu(&counts, ver, &state.messages)
@@ -810,19 +960,12 @@ fn open_games_menu(inst: &mut Instance, player: Uuid) {
         return;
     };
     let it = inst.item_table();
-    let icons = [
-        (10, it.get("minecraft:diamond_sword").unwrap_or_default(), 0),
-        (11, it.get("minecraft:red_bed").unwrap_or_default(), 1),
-        (12, it.get("minecraft:ender_eye").unwrap_or_default(), 2),
-        (14, it.get("minecraft:blue_terracotta").unwrap_or_default(), 3),
-        (15, it.get("minecraft:tnt").unwrap_or_default(), 4),
-        (16, it.get("minecraft:crafting_table").unwrap_or_default(), 5),
-    ];
     let mut items = vec![ItemStack::EMPTY; 27];
-    for (slot, item_id, idx) in icons {
-        if let Some(btn) = menu.buttons.get(idx) {
-            items[slot] = ItemStack::new(item_id, 1).with(Comp::ItemName(btn.label.clone()));
-        }
+    for ((slot, game), btn) in GAME_SLOTS.iter().zip(games::GAMES).zip(&menu.buttons) {
+        let icon = it.get(&format!("minecraft:{}", game.icon)).unwrap_or_default();
+        items[*slot] = ItemStack::new(icon, 1)
+            .with(Comp::ItemName(btn.label.clone()))
+            .with(Comp::Lore(vec![btn.tooltip.clone().italic(false)]));
     }
     if let Some(cid) = inst.open_display_menu(player, 3, menu.title, items)
         && let Some(state) = inst.resource_mut::<LobbyState>()
@@ -859,6 +1002,14 @@ fn lobby_profile(state: &LobbyState, player: Uuid) -> PlayerProfile {
         .unwrap_or_else(|| PlayerProfile::new(player, ""))
 }
 
+fn game_levels(state: &LobbyState, player: Uuid) -> HashMap<String, i32> {
+    state
+        .hub
+        .as_ref()
+        .map(|h| h.lock().game_levels(player))
+        .unwrap_or_default()
+}
+
 fn cosmetic_page(
     state: &LobbyState,
     player: Uuid,
@@ -868,7 +1019,7 @@ fn cosmetic_page(
     let catalog = state.cosmetics.as_ref()?;
     let profile = lobby_profile(state, player);
     let coins = profile.coins;
-    let levels = HashMap::new();
+    let levels = game_levels(state, player);
     let menu = CosmeticMenuPage::build(
         catalog,
         category,
@@ -885,7 +1036,7 @@ fn open_cosmetics_categories(inst: &mut Instance, player: Uuid) {
     let Some(menu) = inst.resource::<LobbyState>().and_then(|state| {
         let catalog = state.cosmetics.as_ref()?;
         let profile = lobby_profile(state, player);
-        let levels = HashMap::new();
+        let levels = game_levels(state, player);
         Some(CosmeticCategoryMenu::build(
             catalog,
             &profile,
@@ -964,9 +1115,9 @@ fn handle_cosmetic_click(
     let messages = state.messages.clone();
     let outcome = match (state.cosmetics.as_ref(), state.hub.as_ref()) {
         (Some(catalog), Some(hub)) => {
-            let levels = HashMap::new();
-            hub.lock()
-                .click_cosmetic(player, catalog, cosmetic_id, &levels, now_ms())
+            let mut hub = hub.lock();
+            let levels = hub.game_levels(player);
+            hub.click_cosmetic(player, catalog, cosmetic_id, &levels, now_ms())
         }
         _ => CosmeticClickOutcome::StorageUnavailable,
     };
@@ -1034,6 +1185,11 @@ fn handle_cosmetic_click(
 
 fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
     let player = ev.player;
+    if let Some(action) = mg::clicked_button(inst, ev) {
+        ev.cancelled = true;
+        games::click(inst, player, &action);
+        return;
+    }
     let active = inst
         .resource::<LobbyState>()
         .and_then(|s| s.active_menus.get(&player).copied());
@@ -1056,33 +1212,19 @@ fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
     match kind {
         LobbyMenuKind::Main => match ev.slot {
             11 => open_games_menu(inst, player),
-            10 => send_lobbies(inst, player),
+            10 => games::open_lobbies(inst, player),
             14 => open_cosmetics_categories(inst, player),
             22 => send_help(inst, player),
-            12 | 13 | 15 | 16 => {
-                let cmd_hint = match ev.slot {
-                    12 => "/friend",
-                    13 => "/party",
-                    15 => "/settings",
-                    16 => "/ranking",
-                    _ => "/menu",
-                };
-                inst.send_message(player, &Component::text(format!("명령어: {cmd_hint}")));
-            }
+            12 => run_command(inst, player, ev.container, "friend list"),
+            13 => run_command(inst, player, ev.container, "party"),
+            15 => games::open_settings(inst, player),
+            16 => run_command(inst, player, ev.container, "ranking"),
             _ => {}
         },
         LobbyMenuKind::Games => {
-            let target = match ev.slot {
-                10 => Some("pvp_lobby"),
-                11 => Some("bwlobby"),
-                12 => Some("skywars"),
-                14 => Some("bridge"),
-                15 => Some("tntrun"),
-                16 => Some("buildbattle"),
-                _ => None,
-            };
-            if let Some(dest) = target {
-                inst.transfer(player, dest);
+            let game = GAME_SLOTS.iter().position(|&s| s as i16 == ev.slot);
+            if let Some(game) = game.and_then(|i| games::GAMES.get(i)) {
+                games::open_game(inst, player, game);
             }
         }
         LobbyMenuKind::CosmeticsCategories => {
@@ -1122,6 +1264,12 @@ fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
     }
 }
 
+/// A menu entry that stands for a command of the hub.
+fn run_command(inst: &mut Instance, player: Uuid, container: i32, line: &str) {
+    inst.close_display(player, container);
+    inst.execute_command(player, line);
+}
+
 fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
     let player = ev.player;
     if !ev.attack && ev.hand != 0 {
@@ -1136,14 +1284,26 @@ fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
         return;
     };
     ev.cancelled = true;
+    let now = inst.ticks();
+    let clicked = inst
+        .resource_mut::<LobbyState>()
+        .and_then(|s| s.npc_clicked.insert(player, now));
+    if clicked.is_some_and(|last| now - last < NPC_CLICK_TICKS) {
+        return;
+    }
     match action {
-        NpcAction::Game { game, .. } => {
-            if let Some(dest) = game_target(&game) {
-                inst.transfer(player, dest);
+        NpcAction::Game { game, mode } => match games::find(&game) {
+            // An NPC without a mode leads to the game's lobby.
+            Some(def) => games::join(inst, player, def, mode.as_deref()),
+            None => {
+                if let Some(msg) = inst.resource::<LobbyState>().map(|s| s.msg("game.unknown", &[])) {
+                    inst.send_message(player, &msg);
+                }
             }
-        }
+        },
         NpcAction::Menu { menu } => match menu.trim().to_ascii_lowercase().as_str() {
             "games" => open_games_menu(inst, player),
+            "help" => send_help(inst, player),
             // Keep the legacy main-menu fallback when the cosmetic catalog is not loaded.
             "cosmetics"
                 if inst
@@ -1156,13 +1316,10 @@ fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
         },
         NpcAction::Command { command } => {
             let cmd = command.trim().trim_start_matches('/');
-            if cmd.eq_ignore_ascii_case("spawn") {
-                teleport_spawn(inst, player);
-            } else {
-                inst.send_message(player, &Component::text(format!("/{cmd}")));
-            }
+            inst.execute_command(player, cmd);
         }
-        NpcAction::Lobby => send_lobbies(inst, player),
+        NpcAction::Lobby if in_game_lobby(inst) => to_main_lobby(inst, player),
+        NpcAction::Lobby => games::open_lobbies(inst, player),
     }
 }
 
@@ -1177,14 +1334,6 @@ fn send_help(inst: &mut Instance, player: Uuid) {
         .resource::<LobbyState>()
         .map(|s| s.messages.get("help.body", &[]))
         .unwrap_or_else(|| Component::text("/menu, /games, /spawn, /discord"));
-    inst.send_message(player, &msg);
-}
-
-fn send_lobbies(inst: &mut Instance, player: Uuid) {
-    let msg = inst
-        .resource::<LobbyState>()
-        .map(|s| s.msg("lobbies.already", &[]))
-        .unwrap_or_else(|| Component::text("lobby"));
     inst.send_message(player, &msg);
 }
 
@@ -1207,7 +1356,7 @@ fn cmd_help(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
     send_help(inst, player);
 }
 fn cmd_lobbies(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
-    send_lobbies(inst, player);
+    games::open_lobbies(inst, player);
 }
 fn cmd_cosmetics(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
     open_cosmetics_categories(inst, player);
@@ -2998,5 +3147,251 @@ mod tests {
         let items = inst.menu_items(viewer).expect("ranking menu").to_vec();
         assert_eq!(items.len(), 54);
         assert_eq!(item_name_plain(&items[RANK_HEADER]), "PvP SWORD (1/46)");
+    }
+
+    /// The named instance as a server boots it, next to the other instances of the network.
+    fn hub_instance(name: &str, network: &[&str]) -> (Instance, Arc<Mutex<HubService>>) {
+        let messages =
+            Messages::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/lang"))
+                .unwrap();
+        let hub = meteus_hub::runtime::build(Arc::new(messages), network.iter().copied());
+        let mut services = meteus_sim::Services::default();
+        services.insert(hub.clone());
+        let lobby = sim_ctx().maps.template("lobby2").unwrap();
+        let inst = Instance::new_with_services(
+            sim_ctx(),
+            name,
+            lobby,
+            ([0.0, 64.0, 0.0], 0.0),
+            &setup(),
+            Arc::new(services),
+        );
+        (inst, hub)
+    }
+
+    const NETWORK: &[&str] = &[
+        "lobby-1",
+        "lobby-2",
+        "pvp_lobby",
+        "pvp_ffa",
+        "bwlobby",
+        "skywars",
+        "skywars-team",
+        "skywars-lobby",
+        "bridge",
+        "bridge-2v2",
+        "bridge-4v4",
+        "bridge-lobby",
+        "tntrun",
+        "tntrun-lobby",
+        "buildbattle",
+        "buildbattle-team",
+        "buildbattle-gtb",
+        "buildbattle-lobby",
+    ];
+
+    #[test]
+    fn every_lobby_npc_leads_to_an_instance_that_exists() {
+        for name in [
+            "lobby-1",
+            "skywars-lobby",
+            "bridge-lobby",
+            "tntrun-lobby",
+            "buildbattle-lobby",
+        ] {
+            let (inst, _) = hub_instance(name, NETWORK);
+            let state = inst.resource::<LobbyState>().unwrap();
+            assert_eq!(
+                state.config.game.is_some(),
+                name != "lobby-1",
+                "{name} is the lobby of its game"
+            );
+            for npc in state.npcs.all() {
+                if let NpcAction::Game { game, mode } = &npc.action {
+                    let def = games::find(game).unwrap_or_else(|| panic!("{name}: game {game}"));
+                    let to = games::target(&inst, def, mode.as_deref()).unwrap();
+                    assert!(NETWORK.contains(&to));
+                    assert_ne!(to, name, "{name}: NPC {} leads back here", npc.id);
+                }
+            }
+            // Players arrive on ground, not in the void of another map.
+            let s = &state.config.spawn;
+            let below = (1..=6).any(|d| {
+                let pos = BlockPos::new(s.x.floor() as i32, s.y.floor() as i32 - d, s.z.floor() as i32);
+                !inst.block_table().info(inst.block(pos)).is_air
+            });
+            assert!(below, "{name}: the spawn stands on something");
+            assert!(state.holograms.count() >= state.npcs.all().len() + state.config.boards.len());
+        }
+    }
+
+    #[test]
+    fn games_without_an_instance_are_reported_and_modes_go_to_theirs() {
+        let (inst, _) = hub_instance("lobby-1", &["lobby-1", "skywars", "bridge-lobby", "bridge"]);
+        let to = |game: &str, mode| games::target(&inst, games::find(game).unwrap(), mode);
+        assert_eq!(
+            to("skywars", None),
+            Some("skywars"),
+            "no lobby: straight into the game"
+        );
+        assert_eq!(to("skywars", Some("team")), None);
+        assert_eq!(to("bridge", None), Some("bridge-lobby"));
+        assert_eq!(to("bridge", Some("1v1")), Some("bridge"));
+        assert_eq!(to("tntrun", None), None);
+        assert!(games::find("chess").is_none());
+    }
+
+    #[test]
+    fn a_game_lobby_has_its_tools_boards_and_no_double_jump() {
+        let (mut inst, hub) = hub_instance("skywars-lobby", NETWORK);
+        let p = Uuid::from_u128(0x7001);
+        hub.lock().attach(p, "Lobbyist", "skywars-lobby");
+        let _rx = attach_player(&mut inst, p, "Lobbyist");
+        let tools: Vec<_> = [0, 4, 8]
+            .map(|slot| {
+                mg::item_action(&inst.inventory(p).unwrap().items[slot])
+                    .unwrap()
+                    .to_owned()
+            })
+            .into();
+        assert_eq!(tools, ["play", "cosmetics", "lobby"]);
+        assert!(!inst.allow_flight(p));
+        inst.fire(&mut PlayerMove {
+            player: p,
+            from: [292.0, 75.0, 255.0],
+            to: [292.4, 75.0, 255.0],
+            cancelled: false,
+        });
+        assert!(!inst.allow_flight(p), "walking does not bring the double jump");
+
+        // The map's top ten follow the records, players over the NPCs the network.
+        let lines = |inst: &Instance, id: &str| {
+            let mut out = String::new();
+            for h in inst
+                .resource::<LobbyState>()
+                .unwrap()
+                .rendered_holograms
+                .get(&p)
+                .unwrap()
+            {
+                if h.id.0 == id {
+                    out = h.text.plain();
+                }
+            }
+            out
+        };
+        assert!(
+            lines(&inst, "npc:225").starts_with("솔로 (0명)"),
+            "{}",
+            lines(&inst, "npc:225")
+        );
+        {
+            let mut hub = hub.lock();
+            hub.attach(Uuid::from_u128(0x7002), "Fighter", "skywars");
+            let member = |uuid, won| mg::MemberResult {
+                uuid,
+                won,
+                coins: 0,
+                counters: vec![(
+                    "wins",
+                    platform_db::economy::CounterOp::Add,
+                    if won { 1 } else { 0 },
+                )],
+            };
+            hub.finish_minigame(
+                "skywars",
+                &mg::Outcome {
+                    match_id: Uuid::from_u128(9),
+                    game: "skywars",
+                    mode: "skywars:solo".into(),
+                    map: "pirate".into(),
+                    started_at_ms: 0,
+                    data: serde_json::json!({}),
+                    sides: vec![
+                        mg::SideResult {
+                            team: "1".into(),
+                            placement: 1,
+                            members: vec![member(p, true)],
+                        },
+                        mg::SideResult {
+                            team: "2".into(),
+                            placement: 2,
+                            members: vec![member(Uuid::from_u128(0x7002), false)],
+                        },
+                    ],
+                },
+            )
+            .unwrap();
+        }
+        for _ in 0..BOARDS_TICKS {
+            inst.tick();
+        }
+        assert!(lines(&inst, "npc:225").starts_with("솔로 (1명)"));
+        assert!(
+            lines(&inst, "board:Sww").contains("Lobbyist - 1"),
+            "{}",
+            lines(&inst, "board:Sww")
+        );
+    }
+
+    #[test]
+    fn parkour_gives_no_double_jump_and_stays_on_its_own_map() {
+        let (mut inst, _) = hub_instance("lobby-1", NETWORK);
+        let p = Uuid::from_u128(0x7003);
+        let _rx = attach_player(&mut inst, p, "Climber");
+        // The Bridge lobby's area is on another map.
+        inst.execute_command(p, "parkour endless tb");
+        assert!(!parkour::active(&inst, p));
+        inst.set_flying(p, true);
+        inst.execute_command(p, "parkour endless");
+        assert!(parkour::active(&inst, p));
+        assert!(!inst.is_flying(p) && !inst.allow_flight(p));
+        // Hiding players on the way leaves the run's items alone.
+        let quit = inst.inventory(p).unwrap().items[parkour::SLOT_ENDLESS_QUIT].clone();
+        toggle_hider(&mut inst, p);
+        assert_eq!(inst.inventory(p).unwrap().items[parkour::SLOT_ENDLESS_QUIT], quit);
+        let before = inst.velocity(p);
+        inst.fire(&mut ToggleFlight {
+            player: p,
+            flying: true,
+            cancelled: false,
+        });
+        assert!(!parkour::active(&inst, p), "flying ends the run");
+        assert_eq!(inst.velocity(p), before, "and is no double jump");
+    }
+
+    #[test]
+    fn settings_and_lobby_menus_work_from_the_main_menu() {
+        let (mut inst, hub) = hub_instance("lobby-1", NETWORK);
+        let p = Uuid::from_u128(0x7004);
+        hub.lock().attach(p, "Setter", "lobby-1");
+        let _rx = attach_player(&mut inst, p, "Setter");
+        let press = |inst: &mut Instance, action: &str| {
+            let slot = inst
+                .menu_items(p)
+                .expect("an open menu")
+                .iter()
+                .position(|s| mg::item_action(s) == Some(action))
+                .unwrap_or_else(|| panic!("no `{action}`"));
+            let container = inst.menu_id(p).unwrap();
+            assert!(parkour_click(inst, p, container, slot));
+        };
+        inst.execute_command(p, "settings");
+        press(&mut inst, "set:private_messages");
+        press(&mut inst, "set:friend_requests");
+        press(&mut inst, "set:hide_players");
+        {
+            let hub = hub.lock();
+            let s = &hub.profile(p).unwrap().settings;
+            assert_eq!(s.private_messages, platform_db::profiles::Audience::Friends);
+            assert_eq!(s.friend_requests, platform_db::profiles::Audience::None);
+            assert!(s.hide_players);
+        }
+        inst.execute_command(p, "lobbies");
+        press(&mut inst, "lobby:lobby-2");
+        inst.execute_command(p, "games");
+        let container = inst.menu_id(p).unwrap();
+        assert!(parkour_click(&mut inst, p, container, 12));
+        press(&mut inst, "join:skywars:team");
     }
 }
