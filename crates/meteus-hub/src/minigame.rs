@@ -254,6 +254,9 @@ impl Rotation {
     pub fn strays(&mut self, inst: &Instance, unseated: &[Uuid], room: usize) -> Vec<Uuid> {
         self.strays.retain(|u, _| unseated.contains(u));
         if self.due {
+            for &u in unseated {
+                *self.strays.entry(u).or_insert(0) += 1;
+            }
             return Vec::new();
         }
         let mut ready: Vec<Uuid> = unseated
