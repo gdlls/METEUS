@@ -976,6 +976,13 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             return;
         }
         let slot = inst.inventory(p).map(|inv| inv.selected).unwrap_or(99);
+        if matches!(slot, 4 | 5)
+            && let Some(reason) = action_restriction(inst, p, false)
+        {
+            ev.cancelled = true;
+            inst.send_message(p, &Component::text(reason));
+            return;
+        }
         match slot {
             0 => {
                 ev.cancelled = true;

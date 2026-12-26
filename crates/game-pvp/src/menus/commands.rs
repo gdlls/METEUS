@@ -227,12 +227,33 @@ fn run(inst: &mut Instance, p: Uuid, cmd: &str, args: &str) {
                 return;
             }
             if let Some(st) = inst.resource::<PvpArenaState>() {
-                let next = !st.spectators.contains(&p);
+                let watching = st.spectators.contains(&p);
+                // `/관전 <닉네임>` goes to that player's match; without a name it toggles.
+                let target = if raw.is_empty() {
+                    None
+                } else {
+                    let q = context(inst).hub.lock().online_id(raw);
+                    let Some(pos) = q
+                        .filter(|q| *q != p && !st.spectators.contains(q))
+                        .and_then(|q| inst.position(q))
+                    else {
+                        notify(inst, p, "연습장에서 경기 중인 플레이어를 선택하세요.");
+                        return;
+                    };
+                    Some(pos)
+                };
+                if let Some(pos) = target.filter(|_| watching) {
+                    inst.teleport(p, pos, None);
+                    return;
+                }
+                let next = !watching;
                 if !inst
                     .resource_scope(|inst, st: &mut PvpArenaState| st.set_spectator(inst, p, next))
                     .unwrap_or(false)
                 {
                     notify(inst, p, "경기 중에는 관전 모드를 변경할 수 없습니다.");
+                } else if let Some(pos) = target {
+                    inst.teleport(p, pos, None);
                 }
             } else {
                 notify(inst, p, "연습장에서 관전할 수 있습니다.");

@@ -6,7 +6,7 @@
 use super::Instance;
 use super::fluids::FluidKind;
 use mc_data::blocks::BlockState;
-use mc_types::BlockPos;
+use mc_types::{BlockPos, ChunkPos};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
 /// Paper/vanilla limit of scheduled ticks run per tick and type.
@@ -36,6 +36,16 @@ pub(super) struct WorldTicks {
     /// Block changes whose neighbours still have to react.
     updates: VecDeque<(BlockPos, BlockState, BlockState)>,
     updating: bool,
+}
+
+impl WorldTicks {
+    /// Drops everything scheduled inside `chunks` (an arena was put back to its built state).
+    pub(super) fn forget_chunks(&mut self, chunks: &HashSet<ChunkPos>) {
+        let inside = |p: &BlockPos| chunks.contains(&ChunkPos::new(p.x >> 4, p.z >> 4));
+        self.blocks.retain(|_, (p, _)| !inside(p));
+        self.fluids.retain(|_, (p, _)| !inside(p));
+        self.pending.retain(|(p, _)| !inside(p));
+    }
 }
 
 #[cfg(test)]

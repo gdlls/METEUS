@@ -4,15 +4,14 @@
 //! `PartyBattle` (`RANDOM`/`VERSUS`/`LEAGUE`), and Spectator support.
 
 use crate::kits::{ArenaShape, KitDef, KitRegistry};
-use mc_data::blocks::BlockState;
 use mc_text::{Component, Named};
 mod battle;
 pub use battle::{PartyBattleSession, league_schedule, league_teams};
 use mc_types::BlockPos;
 use meteus_sim::hooks::{self as hk, Priority, Registry};
-use meteus_sim::instance::Instance;
+use meteus_sim::instance::{Instance, RegionSnapshot};
 use meteus_sim::profile::SimProfile;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub const PAIR_SLOTS: usize = 16;
@@ -124,22 +123,8 @@ pub struct Cell {
     pub owner_kit: Option<String>,
     pub spawn1: SpawnLoc,
     pub spawn2: SpawnLoc,
-    /// Modified block positions mapped to their original state for deterministic round rollback.
-    pub original_blocks: HashMap<BlockPos, BlockState>,
-    /// Fluid placement origins so flowing water/lava/cobblestone/obsidian can be rolled back.
-    pub bucket_origins: Vec<BlockPos>,
-}
-
-fn face_offset(pos: BlockPos, face: u8) -> BlockPos {
-    match face {
-        0 => BlockPos::new(pos.x, pos.y - 1, pos.z),
-        1 => BlockPos::new(pos.x, pos.y + 1, pos.z),
-        2 => BlockPos::new(pos.x, pos.y, pos.z - 1),
-        3 => BlockPos::new(pos.x, pos.y, pos.z + 1),
-        4 => BlockPos::new(pos.x - 1, pos.y, pos.z),
-        5 => BlockPos::new(pos.x + 1, pos.y, pos.z),
-        _ => pos,
-    }
+    /// The cell as it was built; every rollback returns to exactly this.
+    built: Option<RegionSnapshot>,
 }
 
 impl Cell {
@@ -164,8 +149,7 @@ impl Cell {
             owner_kit: Some(kit.id.clone()),
             spawn1,
             spawn2,
-            original_blocks: HashMap::new(),
-            bucket_origins: Vec::new(),
+            built: None,
         }
     }
 
@@ -260,8 +244,8 @@ impl Cell {
         }
     }
 
-    /// Builds the cell floor onto `inst` if needed and tracks original blocks on edits.
-    pub fn ensure_floor(&self, inst: &mut Instance) {
+    /// Builds the cell onto `inst` and remembers it for [`Cell::rollback`].
+    pub fn ensure_floor(&mut self, inst: &mut Instance) {
         let floor_name = if self.underwater {
             "minecraft:prismarine_bricks"
         } else {
@@ -298,6 +282,23 @@ impl Cell {
                 }
             }
         });
+        // Fluids spill a few blocks past the floor edge.
+        let r = r + 16;
+        self.built = Some(inst.snapshot_region(
+            [self.center_x - r, self.center_z - r],
+            [self.center_x + r, self.center_z + r],
+        ));
+    }
+
+    /// Brings a player who fell off the platform back to their spawn for the result phase.
+    fn rescue(&self, inst: &mut Instance, p: Uuid, side: usize) {
+        if inst
+            .position(p)
+            .is_some_and(|pos| pos[1] < self.floor_y as f64 - 5.0)
+        {
+            let loc = [self.spawn1, self.spawn2][side];
+            inst.teleport(p, loc.pos(), Some((loc.yaw, 0.0)));
+        }
     }
 
     fn out_of_bounds(&self, [x, y, z]: [f64; 3], sumo: bool) -> bool {
@@ -315,51 +316,10 @@ impl Cell {
             || (self.underwater && y >= (self.floor_y + 2 * self.radius + 1) as f64)
     }
 
-    pub fn record_original(&mut self, pos: BlockPos, state: BlockState) {
-        self.original_blocks.entry(pos).or_insert(state);
-    }
-
+    /// Puts the terrain back as built, then removes every entity the round left behind.
     pub fn rollback(&mut self, inst: &mut Instance) {
-        let origins = std::mem::take(&mut self.bucket_origins);
-        if !origins.is_empty() && !self.underwater {
-            let mut visited = HashSet::new();
-            let mut queue = VecDeque::new();
-            for o in origins {
-                if self.contains_block(o) && visited.insert(o) {
-                    queue.push_back(o);
-                }
-            }
-            let bt = inst.block_table();
-            let mut to_clear = Vec::new();
-            while let Some(cur) = queue.pop_front() {
-                if visited.len() > 2048 {
-                    break;
-                }
-                let state = inst.block(cur);
-                let name = bt.block_of(state).name.as_str();
-                if matches!(
-                    name,
-                    "minecraft:water"
-                        | "minecraft:lava"
-                        | "minecraft:cobblestone"
-                        | "minecraft:obsidian"
-                        | "minecraft:stone"
-                ) {
-                    to_clear.push(cur);
-                    for d in 0..6u8 {
-                        let nb = face_offset(cur, d);
-                        if self.contains_block(nb) && visited.insert(nb) {
-                            queue.push_back(nb);
-                        }
-                    }
-                }
-            }
-            for pos in to_clear {
-                inst.place(pos, BlockState::AIR);
-            }
-        }
-        for (pos, state) in self.original_blocks.drain() {
-            inst.place(pos, state);
+        if let Some(built) = &self.built {
+            inst.restore_region(built);
         }
         let min = [
             (self.center_x - self.radius - 8) as f64,
@@ -1012,14 +972,7 @@ impl PvpArenaState {
                 result_title(inst, p, Some(won), subtitle, last);
             }
             if let Some(ci) = f.cell_index {
-                let cell = &self.cells[ci];
-                if inst
-                    .position(p)
-                    .is_some_and(|pos| pos[1] < cell.floor_y as f64 - 5.0)
-                {
-                    let loc = if p == f.p1 { cell.spawn1 } else { cell.spawn2 };
-                    inst.teleport(p, loc.pos(), Some((loc.yaw, 0.0)));
-                }
+                self.cells[ci].rescue(inst, p, usize::from(p == f.p2));
             }
         }
         if !last {
@@ -1055,6 +1008,30 @@ impl PvpArenaState {
         });
         self.sync_visibility(inst);
         (!abort).then_some(winner)
+    }
+
+    /// Both left the platform in the same tick: nobody scores and the round is played again.
+    fn draw_round(&mut self, inst: &mut Instance, id: u64) {
+        let Some(f) = self.fights.get_mut(&id) else {
+            return;
+        };
+        f.state = FightState::Result;
+        f.countdown_ticks = 20;
+        f.current_round += 1;
+        f.p1_round_hits = 0;
+        f.p2_round_hits = 0;
+        if let Some(ci) = f.cell_index {
+            self.cells[ci].rollback(inst);
+        }
+        let score = [(f.p1, f.p1_wins, f.p2_wins), (f.p2, f.p2_wins, f.p1_wins)];
+        for (i, (p, mine, theirs)) in score.into_iter().enumerate() {
+            protect_result(inst, p);
+            inst.send_message(p, &Component::text("무승부 · 라운드를 다시 진행합니다."));
+            result_title(inst, p, None, format!("{mine} : {theirs}"), false);
+            if let Some(ci) = f.cell_index {
+                self.cells[ci].rescue(inst, p, i);
+            }
+        }
     }
 
     pub fn set_spectator(&mut self, inst: &mut Instance, player: Uuid, enabled: bool) -> bool {
@@ -1113,16 +1090,11 @@ impl PvpArenaState {
         Some((self.fight(p)?.cell_index?, self.active_kit(p)))
     }
 
-    fn record_edit(&mut self, p: Uuid, pos: BlockPos, old: BlockState, shulker: bool) -> bool {
-        let Some((ci, kit)) = self.cell_for(p) else {
-            return false;
-        };
-        if !(kit.map_damaging || kit.allow_shulker_in_cell && shulker) || !self.cells[ci].contains_block(pos)
-        {
-            return false;
-        }
-        self.cells[ci].record_original(pos, old);
-        true
+    /// Whether `p` may change this block of their cell right now. The rollback needs no record.
+    fn may_edit(&self, p: Uuid, pos: BlockPos, shulker: bool) -> bool {
+        self.cell_for(p).is_some_and(|(ci, kit)| {
+            (kit.map_damaging || kit.allow_shulker_in_cell && shulker) && self.cells[ci].contains_block(pos)
+        })
     }
 
     fn damage(&mut self, inst: &mut Instance, ev: &mut hk::EntityDamage) {
@@ -1180,7 +1152,8 @@ impl PvpArenaState {
         let now = inst.ticks();
         self.challenges.prune(now);
         let mut restart = Vec::new();
-        let mut eliminated = Vec::new();
+        let mut eliminated: Vec<Uuid> = Vec::new();
+        let mut draws = Vec::new();
         for f in self.fights.values_mut() {
             match f.state {
                 FightState::Countdown => {
@@ -1202,17 +1175,22 @@ impl PvpArenaState {
                     }
                 }
                 FightState::Fighting => {
-                    for p in [f.p1, f.p2] {
-                        if let Some(pos) = inst.position(p) {
-                            let out = if let Some(i) = f.cell_index {
+                    let out = [f.p1, f.p2].map(|p| {
+                        inst.position(p).is_some_and(|pos| {
+                            if let Some(i) = f.cell_index {
                                 self.cells[i].out_of_bounds(pos, f.settings.kit_id == "SUMO")
                             } else {
                                 pos[1] < self.hub_center.y - 12.0
-                            };
-                            if out {
-                                eliminated.push(p);
                             }
-                        }
+                        })
+                    });
+                    // A kill ends the round at once, but two players leaving the platform in the
+                    // same tick have no order: neither may lose for being listed first.
+                    match out {
+                        [true, true] => draws.push(f.id),
+                        [true, false] => eliminated.push(f.p1),
+                        [false, true] => eliminated.push(f.p2),
+                        [false, false] => {}
                     }
                 }
                 FightState::Ended => {}
@@ -1237,6 +1215,9 @@ impl PvpArenaState {
         }
         for p in eliminated {
             self.end_round_or_match(inst, p);
+        }
+        for id in draws {
+            self.draw_round(inst, id);
         }
         self.tick_battles(inst);
         self.release.retain(|r| {
@@ -1288,6 +1269,14 @@ impl PvpArenaState {
         {
             return None;
         }
+        // Their queued or accepted match starts as soon as everyone has arrived.
+        {
+            let ctx = crate::network::context(inst);
+            let game = ctx.game.lock();
+            if game.reserved(attacker) || game.reserved(victim) {
+                return None;
+            }
+        }
         let now = inst.ticks();
         let a_kit = self.active_kit(attacker).id.clone();
         let v_kit = self.active_kit(victim).id.clone();
@@ -1307,6 +1296,10 @@ impl PvpArenaState {
             let settings = DuelSettings::from_kit(&kit, 1);
             return self.start_fight(inst, victim, attacker, settings, true);
         }
+        let repeated = self
+            .challenges
+            .get_incoming(victim, attacker, now)
+            .is_some_and(|c| c.practice_hit && c.settings.kit_id == a_kit);
         let kit = self.registry.get(&a_kit).cloned()?;
         let settings = DuelSettings::from_kit(&kit, 1);
         self.challenges.record(
@@ -1317,6 +1310,9 @@ impl PvpArenaState {
             PRACTICE_CHALLENGE_TTL_TICKS,
             true,
         );
+        if repeated {
+            return None; // Every hit renews the 15 seconds; only the first one is announced.
+        }
         inst.send_message(
             attacker,
             &Component::text(format!(
@@ -1328,8 +1324,13 @@ impl PvpArenaState {
     }
 }
 
+/// Water and lava flow in the cells (the UHC, CREEPER and SMP kits carry buckets), as in the
+/// original world; the hub map itself cannot be edited, so nothing else ever moves.
 pub fn ffa_profile() -> SimProfile {
-    SimProfile::pvp()
+    SimProfile {
+        scheduled_ticks: true,
+        ..SimProfile::pvp()
+    }
 }
 
 pub fn install_ffa_hooks(r: &mut Registry) {
@@ -1406,14 +1407,14 @@ pub fn install_ffa_hooks(r: &mut Registry) {
             .name
             .ends_with("shulker_box");
         if !inst
-            .resource_mut::<PvpArenaState>()
-            .is_some_and(|st| st.record_edit(ev.player, ev.pos, ev.state, shulker))
+            .resource::<PvpArenaState>()
+            .is_some_and(|st| st.may_edit(ev.player, ev.pos, shulker))
         {
             ev.cancelled = true;
         }
     });
     r.hooks.explode.on(|inst, ev| {
-        inst.resource_scope(|inst, st: &mut PvpArenaState| {
+        inst.resource_scope(|_, st: &mut PvpArenaState| {
             let cell = ev
                 .owner
                 .and_then(|p| st.cell_for(p))
@@ -1440,13 +1441,7 @@ pub fn install_ffa_hooks(r: &mut Registry) {
                 ev.blocks.clear();
                 return;
             };
-            ev.blocks.retain(|&pos| {
-                if !st.cells[ci].contains_block(pos) {
-                    return false;
-                }
-                st.cells[ci].record_original(pos, inst.block(pos));
-                true
-            });
+            ev.blocks.retain(|&pos| st.cells[ci].contains_block(pos));
         });
     });
     r.hooks.block_place.on(|inst, ev| {
@@ -1455,7 +1450,6 @@ pub fn install_ffa_hooks(r: &mut Registry) {
         let name = inst.block_table().block_of(ev.state).name.clone();
         let is_shulker = name.ends_with("shulker_box");
         let is_tnt = name == "minecraft:tnt";
-        let old = inst.block(pos);
 
         enum Action {
             Cancel,
@@ -1470,9 +1464,7 @@ pub fn install_ffa_hooks(r: &mut Registry) {
                 if !st.cells[ci].contains_block(pos) {
                     return Action::Cancel;
                 }
-                let kit = kit.clone();
                 if kit.map_damaging || (kit.allow_shulker_in_cell && is_shulker) {
-                    st.cells[ci].record_original(pos, old);
                     if kit.is_creeper() && is_tnt && st.creeper.tnt_auto_prime {
                         return Action::PrimeTnt(
                             st.creeper.tnt_fuse_ticks,
@@ -1602,9 +1594,6 @@ pub fn install_ffa_hooks(r: &mut Registry) {
             .block_of(inst.block(pos))
             .name
             .ends_with("shulker_box");
-        let adj = face_offset(pos, ev.face);
-        let adj_state = inst.block(adj);
-        let pos_state = inst.block(pos);
 
         enum InteractResult {
             Cancel,
@@ -1620,19 +1609,11 @@ pub fn install_ffa_hooks(r: &mut Registry) {
                     return InteractResult::Cancel;
                 }
                 if is_bucket {
-                    let Some((ci, kit)) = cell else {
-                        return InteractResult::Cancel;
+                    return if cell.is_some_and(|(_, kit)| kit.map_damaging) {
+                        InteractResult::Allow
+                    } else {
+                        InteractResult::Cancel
                     };
-                    if !kit.map_damaging {
-                        return InteractResult::Cancel;
-                    }
-                    st.cells[ci].record_original(pos, pos_state);
-                    st.cells[ci].bucket_origins.push(pos);
-                    if st.cells[ci].contains_block(adj) {
-                        st.cells[ci].record_original(adj, adj_state);
-                        st.cells[ci].bucket_origins.push(adj);
-                    }
-                    return InteractResult::Allow;
                 }
                 if held == "minecraft:creeper_spawn_egg" {
                     if cell.is_some_and(|(_, k)| k.is_creeper()) {
@@ -1686,4 +1667,127 @@ pub fn install_ffa_hooks(r: &mut Registry) {
     r.hooks.tick.on(|inst, _| {
         inst.resource_scope(|inst, st: &mut PvpArenaState| st.tick(inst));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{attach, spawn_instance};
+    use meteus_runtime::Runnable;
+
+    fn arena() -> Instance {
+        spawn_instance("pvp_ffa", crate::setup_ffa(), ([311.5, 65.0, 497.5], 0.0))
+    }
+
+    fn start(inst: &mut Instance, a: Uuid, b: Uuid, kit: &str, wins: i32) -> usize {
+        inst.resource_scope(|inst, st: &mut PvpArenaState| {
+            let settings = DuelSettings::from_kit(st.registry.get(kit).unwrap(), wins);
+            let id = st.start_fight(inst, a, b, settings, false).unwrap();
+            st.fights[&id].cell_index.unwrap()
+        })
+        .unwrap()
+    }
+
+    fn ticks(inst: &mut Instance, n: usize) {
+        for _ in 0..n {
+            inst.tick();
+        }
+    }
+
+    /// Water spreads from a bucket in a UHC cell, and the round end takes back everything the
+    /// round changed, including fluid and fire no player placed.
+    #[test]
+    fn uhc_cell_fluids_flow_and_every_change_is_rolled_back() {
+        let mut inst = arena();
+        let a = attach(&mut inst, "FlowA");
+        let b = attach(&mut inst, "FlowB");
+        let ci = start(&mut inst, a, b, "UHC", 2);
+        ticks(&mut inst, 60);
+        let (cx, y, cz) = {
+            let c = &inst.resource::<PvpArenaState>().unwrap().cells[ci];
+            (c.center_x, c.floor_y + 1, c.center_z)
+        };
+        let state = |inst: &Instance, name: &str| inst.block_table().state(name, &[]).unwrap();
+        let (water, planks, fire) = (
+            state(&inst, "minecraft:water"),
+            state(&inst, "minecraft:oak_planks"),
+            state(&inst, "minecraft:fire"),
+        );
+        let quartz = state(&inst, "minecraft:quartz_block");
+        let at = |x: i32, z: i32| BlockPos::new(cx + x, y, cz + z);
+        inst.place(at(0, 0), water);
+        inst.place(at(20, 0), planks);
+        inst.place(at(21, 0), fire);
+        inst.place(BlockPos::new(cx + 30, y - 1, cz), state(&inst, "minecraft:air"));
+        ticks(&mut inst, 12);
+        assert_ne!(
+            inst.block(at(1, 0)),
+            mc_data::blocks::BlockState::AIR,
+            "the water spreads to the neighbour"
+        );
+        inst.resource_scope(|inst, st: &mut PvpArenaState| st.end_round_or_match(inst, b));
+        for pos in [at(0, 0), at(1, 0), at(20, 0), at(21, 0)] {
+            assert_eq!(inst.block(pos), mc_data::blocks::BlockState::AIR, "{pos:?}");
+        }
+        assert_eq!(inst.block(BlockPos::new(cx + 30, y - 1, cz)), quartz);
+        ticks(&mut inst, 30);
+        assert_eq!(
+            inst.block(at(1, 0)),
+            mc_data::blocks::BlockState::AIR,
+            "no pending fluid tick brings the water back"
+        );
+        assert_eq!(
+            inst.resource::<PvpArenaState>().unwrap().fight(a).unwrap().state,
+            FightState::Countdown
+        );
+    }
+
+    #[test]
+    fn leaving_the_platform_in_the_same_tick_replays_the_round() {
+        let mut inst = arena();
+        let a = attach(&mut inst, "SumoA");
+        let b = attach(&mut inst, "SumoB");
+        let ci = start(&mut inst, a, b, "SUMO", 1);
+        ticks(&mut inst, 60);
+        let low = {
+            let c = &inst.resource::<PvpArenaState>().unwrap().cells[ci];
+            [c.center_x as f64, c.floor_y as f64 - 8.0, c.center_z as f64]
+        };
+        inst.teleport(a, low, None);
+        inst.teleport(b, low, None);
+        inst.tick();
+        let f = inst.resource::<PvpArenaState>().unwrap().fight(a).unwrap();
+        assert_eq!((f.state, f.p1_wins, f.p2_wins), (FightState::Result, 0, 0));
+        assert!(inst.position(a).unwrap()[1] > low[1], "both wait on the platform");
+        ticks(&mut inst, 81);
+        assert_eq!(
+            inst.resource::<PvpArenaState>().unwrap().fight(b).unwrap().state,
+            FightState::Fighting
+        );
+        inst.teleport(b, low, None);
+        inst.tick();
+        assert!(inst.resource::<PvpArenaState>().unwrap().fights.is_empty());
+    }
+
+    #[test]
+    fn spectate_by_name_goes_to_the_match_and_back() {
+        let mut inst = arena();
+        let a = attach(&mut inst, "WatchA");
+        let b = attach(&mut inst, "WatchB");
+        let w = attach(&mut inst, "Watcher");
+        start(&mut inst, a, b, "SWORD", 1);
+        inst.execute_command(w, "관전 Nobody");
+        assert_eq!(inst.game_mode(w), Some(0));
+        inst.execute_command(w, "관전 WatchA");
+        assert_eq!(inst.game_mode(w), Some(3));
+        assert_eq!(inst.position(w), inst.position(a));
+        assert!(inst.can_see(w, a) && !inst.can_see(a, w));
+        inst.execute_command(w, "관전 WatchB");
+        assert_eq!(inst.position(w), inst.position(b), "switching keeps watching");
+        inst.execute_command(a, "관전 WatchB");
+        assert_eq!(inst.game_mode(a), Some(0), "a player in a match cannot leave it");
+        inst.execute_command(w, "관전");
+        assert_eq!(inst.game_mode(w), Some(0));
+        assert!(!inst.can_see(w, a), "back in the hub the match is hidden again");
+    }
 }

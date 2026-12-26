@@ -206,6 +206,14 @@ pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'s
     if editing && matches!(inst.name(), "pvp_uhc" | "pvp_pot" | "pvp_underwater") {
         return Some("킷 편집은 로비나 연습장에서만 할 수 있습니다.");
     }
+    // Wandering off now would cancel the match and, if it is ranked, count as a dodge.
+    if !editing
+        && inst
+            .resource::<Context>()
+            .is_some_and(|c| c.game.lock().reserved(p))
+    {
+        return Some("매칭된 경기가 곧 시작됩니다.");
+    }
     if let Some(st) = inst.resource::<PvpArenaState>() {
         if st.by_party_player.contains_key(&p) {
             return Some("팀전이 진행 중입니다. 팀전 메뉴에서 이탈할 수 있습니다.");
@@ -978,6 +986,7 @@ pub(crate) fn install(r: &mut Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use meteus_runtime::Runnable;
 
     #[test]
     fn disabled_calibration_does_not_consume_the_daily_slot() {
@@ -1086,7 +1095,6 @@ mod tests {
     fn completing_a_duel_records_history_without_database() {
         use crate::duel::{DuelSettings, PvpArenaState};
         use crate::test_support::{attach, spawn_instance};
-        use meteus_runtime::Runnable;
 
         let mut inst = spawn_instance("pvp_ffa", crate::setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
         let p1 = attach(&mut inst, "MatchOne");
@@ -1114,5 +1122,207 @@ mod tests {
         assert_eq!(last.kit, "SWORD");
         assert_eq!(last.score, [1, 0]);
         assert!(!last.ranked);
+    }
+
+    /// The PvP lobby and the practice hub of one process, sharing the hub like the real server.
+    struct Network {
+        lobby: Instance,
+        ffa: Instance,
+        ctx: Context,
+    }
+
+    impl Network {
+        fn new() -> Self {
+            let messages = Arc::new(Messages::load_dir(&crate::content::dir().join("lang")).unwrap());
+            let mut services = meteus_sim::Services::default();
+            services.insert(meteus_hub::runtime::build(
+                messages,
+                ["pvp_lobby", "pvp_ffa"].into_iter(),
+            ));
+            services.install(meteus_hub::runtime::install);
+            register(&mut services);
+            let services = Arc::new(services);
+            let ctx = crate::test_support::sim_ctx();
+            let template = || ctx.maps.template("lobby2").unwrap();
+            let make = |name: &str, setup| {
+                Instance::new_with_services(
+                    ctx,
+                    name,
+                    template(),
+                    ([0.0; 3], 0.0),
+                    &setup,
+                    services.clone(),
+                )
+            };
+            let lobby = make("pvp_lobby", crate::setup_lobby());
+            let ffa = make("pvp_ffa", crate::setup_ffa());
+            let ctx = context(&ffa);
+            Self { lobby, ffa, ctx }
+        }
+
+        fn join(&mut self, name: &str) -> Uuid {
+            let p = crate::test_support::attach(&mut self.lobby, name);
+            crate::lobby::accept_rules(&mut self.lobby, p);
+            p
+        }
+
+        /// What the sim hub does for `Instance::transfer`.
+        fn move_to_ffa(&mut self, p: Uuid, name: &str) {
+            self.lobby
+                .push_input(meteus_sim::InMsg::Detach { player: p, ticket: 0 });
+            self.lobby.drain();
+            crate::test_support::attach_as(&mut self.ffa, name, p);
+        }
+
+        fn queue(&self, p: Uuid, kit: &str) -> Outcome {
+            let h = self.ctx.hub.lock();
+            self.ctx.game.lock().queue(&h, p, kit)
+        }
+
+        fn ticks(&mut self, n: usize) {
+            for _ in 0..n {
+                self.lobby.tick();
+                self.ffa.tick();
+            }
+        }
+
+        fn drop_player(inst: &mut Instance, p: Uuid) {
+            inst.push_input(meteus_sim::InMsg::Disconnected { player: p });
+            inst.drain();
+        }
+    }
+
+    #[test]
+    fn ranked_queue_survives_the_move_to_the_practice_hub_and_starts_once() {
+        let mut n = Network::new();
+        let (a, b) = (n.join("RankA"), n.join("RankB"));
+        assert!(n.queue(a, "SWORD").is_ok());
+        assert!(n.queue(a, "AXE").is_err(), "one ticket per player");
+        n.move_to_ffa(a, "RankA");
+        n.ticks(1);
+        assert!(n.ctx.game.lock().ranked.queue.contains(a));
+        assert!(n.queue(b, "sword").is_ok());
+        n.ticks(1);
+        {
+            let g = n.ctx.game.lock();
+            assert!(g.reserved(a) && g.reserved(b) && g.ranked.queue.is_empty());
+        }
+        assert!(
+            action_restriction(&n.ffa, a, false).is_some(),
+            "nothing may pull a matched player away"
+        );
+        n.move_to_ffa(b, "RankB");
+        n.ticks(2);
+        let st = n.ffa.resource::<PvpArenaState>().unwrap();
+        assert_eq!(st.fights.len(), 1);
+        assert!(st.fight(a).unwrap().ranked);
+        let g = n.ctx.game.lock();
+        assert!(!g.reserved(a) && !g.reserved(b) && g.busy.contains(&a) && g.busy.contains(&b));
+        assert!(g.dodge_until.is_empty());
+    }
+
+    #[test]
+    fn leaving_before_the_first_round_is_a_dodge_and_later_a_loss() {
+        let mut n = Network::new();
+        let (a, b, c) = (n.join("DodgeA"), n.join("DodgeB"), n.join("DodgeC"));
+        for (p, name) in [(a, "DodgeA"), (b, "DodgeB"), (c, "DodgeC")] {
+            n.move_to_ffa(p, name);
+        }
+        n.queue(a, "UHC").unwrap();
+        n.queue(b, "UHC").unwrap();
+        n.ticks(2);
+        assert!(n.ffa.resource::<PvpArenaState>().unwrap().fight(a).is_some());
+        Network::drop_player(&mut n.ffa, b);
+        {
+            let g = n.ctx.game.lock();
+            assert!(g.dodge_until.contains_key(&b) && !g.dodge_until.contains_key(&a));
+            assert_eq!(g.ranked.kit_rating(a, "UHC").games(), 0);
+        }
+        n.ticks(3);
+        let st = n.ffa.resource::<PvpArenaState>().unwrap();
+        assert!(st.by_player.is_empty() && st.cells.iter().all(|c| !c.occupied));
+
+        // The same exit once the fight is on is a normal loss.
+        n.queue(a, "UHC").unwrap();
+        n.queue(c, "UHC").unwrap();
+        n.ticks(70);
+        assert_eq!(
+            n.ffa
+                .resource::<PvpArenaState>()
+                .unwrap()
+                .fight(c)
+                .unwrap()
+                .state,
+            crate::duel::FightState::Fighting
+        );
+        Network::drop_player(&mut n.ffa, c);
+        {
+            let g = n.ctx.game.lock();
+            assert!(!g.dodge_until.contains_key(&c));
+            let (win, loss) = (g.ranked.kit_rating(a, "UHC"), g.ranked.kit_rating(c, "UHC"));
+            assert_eq!((win.wins, loss.losses), (1, 1));
+            assert!(win.rating > 1500.0 && loss.rating < 1500.0);
+        }
+        n.ticks(62);
+        let st = n.ffa.resource::<PvpArenaState>().unwrap();
+        assert!(st.cells.iter().all(|c| !c.occupied) && !st.in_result(a));
+    }
+
+    #[test]
+    fn a_disconnect_during_setup_is_a_dodge_before_the_hub_forgets_the_player() {
+        let mut n = Network::new();
+        let (a, b) = (n.join("SetupA"), n.join("SetupB"));
+        n.queue(a, "AXE").unwrap();
+        n.queue(b, "AXE").unwrap();
+        n.ffa.tick();
+        assert!(n.ctx.game.lock().reserved(b));
+        Network::drop_player(&mut n.lobby, b);
+        // `poll` of the other instance may still see the player online.
+        n.ctx.hub.lock().attach(b, "SetupB", "pvp_lobby");
+        n.ffa.tick();
+        let g = n.ctx.game.lock();
+        assert!(!g.reserved(a) && !g.reserved(b));
+        assert!(g.dodge_until.contains_key(&b), "the one who left is locked out");
+        assert!(!g.dodge_until.contains_key(&a));
+    }
+
+    #[test]
+    fn duel_requests_expire_and_refuse_unavailable_players() {
+        let mut n = Network::new();
+        let (a, b, c) = (n.join("ReqA"), n.join("ReqB"), n.join("ReqC"));
+        let ctx = n.ctx.clone();
+        let mut h = ctx.hub.lock();
+        let mut g = ctx.game.lock();
+        let settings = DuelSettings::from_kit(g.kits.get("BOW").unwrap(), 3);
+        assert!(g.duel_request(&mut h, a, a, settings.clone()).is_err());
+        assert!(
+            g.duel_request(&mut h, a, Uuid::new_v4(), settings.clone())
+                .is_err()
+        );
+        g.duel_request(&mut h, a, b, settings.clone()).unwrap();
+        g.duels[0].expires = now_ms() - 1;
+        assert!(
+            g.duel_reply(&mut h, b, Some(a), true).is_err(),
+            "expired after a minute"
+        );
+        g.duel_request(&mut h, a, b, settings.clone()).unwrap();
+        assert!(g.duel_reply(&mut h, b, Some(c), true).is_err(), "wrong sender");
+        g.busy.insert(a);
+        assert!(
+            g.duel_reply(&mut h, b, Some(a), true).is_err(),
+            "the sender is in a match by now"
+        );
+        g.busy.remove(&a);
+        g.duel_request(&mut h, a, b, settings.clone()).unwrap();
+        g.duel_request(&mut h, c, b, settings.clone()).unwrap();
+        g.duel_reply(&mut h, b, Some(a), true).unwrap();
+        assert!(g.reserved(a) && g.reserved(b) && !g.reserved(c));
+        assert!(
+            g.duel_reply(&mut h, b, Some(c), true).is_err(),
+            "other requests to a matched player are gone"
+        );
+        // Nobody who has not agreed to the rules can be challenged.
+        h.clear_rules_agreed(c);
+        assert!(!g.available(&h, c));
     }
 }

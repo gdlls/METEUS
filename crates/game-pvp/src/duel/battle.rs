@@ -412,9 +412,9 @@ impl PvpArenaState {
         }
         let mut visibility = false;
         for (id, mut b) in std::mem::take(&mut self.party_battles) {
-            let phase = b.state;
+            let phase = (b.state, b.alive.len());
             b.tick(inst, self);
-            visibility |= b.state != phase;
+            visibility |= (b.state, b.alive.len()) != phase;
             if b.state != FightState::Ended {
                 self.party_battles.insert(id, b);
             }
