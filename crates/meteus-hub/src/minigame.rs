@@ -445,12 +445,17 @@ pub fn scoped_chat(inst: &Instance, player: Uuid, raw: &str, scope: &Component, 
     let Some(shared) = inst.service::<SharedHub>() else {
         return false;
     };
+    let scope = if scope.plain().is_empty() {
+        scope.clone()
+    } else {
+        scope.clone().append(Component::text(" "))
+    };
     let mut hub = shared.lock();
     let Some(line) = hub.profile(player).map(|p| {
         format_chat_line(
             p.active_rank(now_ms()),
             p.display_name(),
-            Some(scope),
+            Some(&scope),
             raw,
             &hub.messages,
         )

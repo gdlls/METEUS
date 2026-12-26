@@ -574,11 +574,15 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
             ],
         );
         specials::give_team_selector(inst, player);
+        let leave = crate::lang::messages(inst).map_or_else(
+            || Component::text("나가기"),
+            |m| m.get_in("bedwars", "item.leave", &[]),
+        );
         if let Some(id) = inst.item_table().get("minecraft:red_bed")
             && let Some(inv) = inst.inventory_mut(player)
         {
             let mut st = ItemStack::new(id, 1);
-            st.set(Comp::ItemName(Component::text("나가기")));
+            st.set(Comp::ItemName(leave));
             inv.items[8] = st;
         }
     }

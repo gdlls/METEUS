@@ -172,6 +172,10 @@ fn a_games_own_chat_has_no_wait_between_lines() {
     }
     inst.tick();
     assert_eq!(received::<mc_proto::packets::play::SystemChat>(&mut heard).0, 3);
+    let team = mc_text::Component::text("[팀]");
+    assert!(crate::minigame::scoped_chat(&inst, a, "안녕", &team, &[b]));
+    let said = world.hub.lock().mailbox[&b][0].plain();
+    assert_eq!(said, "[팀] Alpha: 안녕");
 }
 
 #[test]
