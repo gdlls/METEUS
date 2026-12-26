@@ -427,6 +427,20 @@ impl HubService {
             .copied()
     }
 
+    /// A player's total of one game statistic (`stats.counters(uuid, game)`), 0 without one.
+    pub fn stat_counter(&self, player: Uuid, game: &str, stat: &str) -> i64 {
+        self.progress.counter(player, game, stat).unwrap_or(0)
+    }
+
+    /// A player's rating in a mode (`StatsRepository.Rating.fresh` before the first rated game).
+    pub fn rating(&self, player: Uuid, mode: &str) -> i32 {
+        self.progress
+            .ratings
+            .get(&(player, mode.to_owned()))
+            .copied()
+            .unwrap_or(crate::minigame::ELO_START)
+    }
+
     /// A player's best endless parkour score (`stats.counters(uuid, "parkour").endless`).
     pub fn endless_best(&self, player: Uuid) -> i32 {
         self.progress.counter(player, "parkour", "endless").unwrap_or(0) as i32

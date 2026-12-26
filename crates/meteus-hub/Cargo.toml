@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 crossbeam-channel = "0.5"
+mc-nbt.workspace = true
 mc-proto.workspace = true
 mc-text.workspace = true
 meteus-sim.workspace = true

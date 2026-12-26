@@ -1,6 +1,7 @@
 //! Global network coordinator unifying routing, online snapshots, queues, party/friend/moderation
 //! state, live rank-expiry sweeps, and global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
 
+pub mod minigame;
 pub mod progress;
 pub mod quests_ui;
 pub mod queue;

@@ -1078,13 +1078,19 @@ impl Instance {
         Ok(chunk_count)
     }
 
-    /// Select the game's real template before the first player joins.
+    /// Selects the game's template while nobody is inside (before the first player, or between
+    /// two matches).
     pub fn use_map(&mut self, name: &str) -> Result<(), String> {
         if !self.players.is_empty() {
             return Err("map already in use".into());
         }
         self.template = self.maps.template(name)?;
         self.world = self.template.instantiate();
+        // Containers, signs and scheduled ticks belong to the world that was just replaced.
+        self.block_entities.clear();
+        self.block_changes.clear();
+        self.sign_editors.clear();
+        self.world_ticks = ticks::WorldTicks::default();
         Ok(())
     }
 
