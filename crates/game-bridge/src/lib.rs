@@ -671,12 +671,12 @@ fn admit(inst: &mut Instance, player: Uuid) {
         }
         JoinMode::Spectate(pos, rot) => {
             inst.teleport(player, pos, Some(rot));
-            if let Some((messages, watching)) = inst.resource_mut::<BridgeGame>().map(|g| {
+            if let Some((messages, over, watching)) = inst.resource_mut::<BridgeGame>().map(|g| {
                 g.bar_shown = None;
-                (g.messages.clone(), g.msg("game.spectating", &[]))
+                let over = g.state == BridgeMatchState::Ending;
+                (g.messages.clone(), over, g.msg("game.spectating", &[]))
             }) {
-                matchflow::make_ghost(inst, &messages, player);
-                inst.send_message(player, &watching);
+                matchflow::arrive_late(inst, &messages, player, over, &watching);
             }
         }
     }
@@ -2439,7 +2439,7 @@ mod tests {
             "team leather does not protect"
         );
         assert!(inst.frozen_ticks(b) > 0 && inst.health(b).unwrap() < 20.0);
-        assert_eq!(game(&inst).last_hit.get(&b), Some(&a));
+        assert_eq!(game(&inst).last_hit.get(&b).map(|hit| hit.0), Some(a));
 
         respawn_player(&mut inst, b);
         assert_eq!(inst.frozen_ticks(b), 0);

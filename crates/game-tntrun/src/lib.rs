@@ -305,8 +305,8 @@ fn admit(inst: &mut Instance, player: Uuid) {
         } else {
             let s = &g.arena.start;
             inst.teleport(player, [s.x, s.y, s.z], Some((s.yaw, s.pitch)));
-            matchflow::make_ghost(inst, &g.messages, player);
-            inst.send_message(player, &g.msg("game.spectating", &[]));
+            let over = g.state == TntMatchState::Ending;
+            matchflow::arrive_late(inst, &g.messages, player, over, &g.msg("game.spectating", &[]));
         }
         mg::join_sound(inst, player);
         refresh_board(inst, g, player);
@@ -1812,6 +1812,24 @@ mod tests {
         let g = inst.resource::<TntRunGame>().unwrap();
         assert!(g.alive.contains(&a));
         assert_eq!(inst.game_mode(a), Some(2));
+    }
+
+    #[test]
+    fn who_arrives_after_the_last_fall_plays_the_next_run() {
+        let (mut inst, _hub) = hub_instance();
+        let (a, b, late) = (Uuid::from_u128(53), Uuid::from_u128(54), Uuid::from_u128(55));
+        attach(&mut inst, a, "Stays");
+        attach(&mut inst, b, "Leaves");
+        inst.resource_scope(|inst, g: &mut TntRunGame| g.force_start_for_test(inst));
+        leave(&mut inst, b);
+        run_until(&mut inst, TntMatchState::Ending, 100);
+        attach(&mut inst, late, "Late");
+        assert!(matchflow::is_ghost(&inst, late) && matchflow::wants_again(&inst, late));
+        assert!(!matchflow::wants_again(&inst, a));
+        run_until(&mut inst, TntMatchState::Waiting, 300);
+        inst.tick();
+        let g = inst.resource::<TntRunGame>().unwrap();
+        assert!(g.alive.contains(&late));
     }
 
     #[test]

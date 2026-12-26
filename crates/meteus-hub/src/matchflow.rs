@@ -287,6 +287,26 @@ pub fn keep(inst: &mut Instance, messages: &Arc<Messages>, player: Uuid) {
     }
 }
 
+/// Someone who cannot play this match any more. In the seconds after it there is nothing left to
+/// watch: they came for a match and get a place in the next one instead of going home.
+pub fn arrive_late(
+    inst: &mut Instance,
+    messages: &Arc<Messages>,
+    player: Uuid,
+    over: bool,
+    watching: &Component,
+) {
+    if over {
+        keep(inst, messages, player);
+    }
+    make_ghost(inst, messages, player);
+    if over {
+        tell(inst, player, "again.on");
+    } else {
+        inst.send_message(player, watching);
+    }
+}
+
 fn switch_again(inst: &mut Instance, player: Uuid) {
     let now = inst.ticks();
     let Some(f) = flow(inst, None) else { return };

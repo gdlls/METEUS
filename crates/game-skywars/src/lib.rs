@@ -809,12 +809,11 @@ fn admit(inst: &mut Instance, player: Uuid) {
         }
         JoinMode::Spectate(spec_pos) => {
             inst.teleport(player, spec_pos, None);
-            if let Some((messages, watching)) = inst
-                .resource::<SkyWarsGame>()
-                .map(|g| (g.messages.clone(), g.msg("game.spectating", &[])))
-            {
-                matchflow::make_ghost(inst, &messages, player);
-                inst.send_message(player, &watching);
+            if let Some((messages, over, watching)) = inst.resource::<SkyWarsGame>().map(|g| {
+                let over = g.state == SwMatchState::Ending;
+                (g.messages.clone(), over, g.msg("game.spectating", &[]))
+            }) {
+                matchflow::arrive_late(inst, &messages, player, over, &watching);
             }
         }
     }

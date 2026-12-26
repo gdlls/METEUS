@@ -484,8 +484,8 @@ fn admit(inst: &mut Instance, player: Uuid) {
                     p.arrival(inst)
                 });
             inst.teleport(player, at, None);
-            matchflow::make_ghost(inst, &g.messages, player);
-            inst.send_message(player, &g.msg("game.spectating", &[]));
+            let over = g.state == BbMatchState::Ending;
+            matchflow::arrive_late(inst, &g.messages, player, over, &g.msg("game.spectating", &[]));
         }
         refresh_board(inst, g, player);
     });
