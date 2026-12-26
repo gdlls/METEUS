@@ -3,6 +3,7 @@ use crate::uhc::CombatTagMap;
 use mc_text::Component;
 use mc_text::minimessage::parse as mini;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_sim::hooks::{LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
 use meteus_sim::profile::SimProfile;
@@ -114,7 +115,11 @@ pub trait Arena: Send + 'static {
                 escape_mm(&name)
             ))
         };
+        let line = killer
+            .and_then(|k| cosmetics::equipped_kill_message(inst, k, victim))
+            .unwrap_or(line);
         inst.broadcast_message(&line);
+        cosmetics::on_kill(inst, killer, victim, cosmetics::KillLine::Silent);
     }
 
     fn enter(&mut self, inst: &mut Instance, p: Uuid) {

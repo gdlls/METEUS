@@ -9,7 +9,7 @@ use crate::HubService;
 use mc_text::Component;
 use platform_db::economy::{CoinChange, CounterOp, MatchRecord};
 use platform_db::progress::{self as db_progress, BoardData};
-use platform_ui::cosmetics::CosmeticCatalog;
+use platform_ui::cosmetics::{CosmeticCatalog, sky_wars_level};
 use platform_ui::leaderboards::{LeaderboardDef, LeaderboardRegistry, LeaderboardRow};
 use platform_ui::parkour::ParkourService;
 use platform_ui::quests::{QuestCatalog, QuestDef, QuestKind, QuestPeriod, QuestTracker};
@@ -54,7 +54,7 @@ pub enum QuestScreenEntry {
     },
 }
 
-fn find_content_dir() -> PathBuf {
+pub(crate) fn find_content_dir() -> PathBuf {
     if let Ok(p) = std::env::var("METEUS_CONTENT") {
         let pb = PathBuf::from(p);
         if pb.join("quests.json").exists() {
@@ -251,6 +251,12 @@ impl ProgressStore {
         true
     }
 
+    /// Raises a counter to the persisted value read at login. Keeps the larger one: a write of
+    /// this process may still be queued.
+    fn restore_counter(&mut self, player: Uuid, mode: &str, stat: &str, value: i64) {
+        self.apply_counter(player, mode, stat, CounterOp::Max, value);
+    }
+
     /// Every `(player, value)` of a board, unordered.
     fn entries<'a>(&'a self, board: &LeaderboardDef) -> Box<dyn Iterator<Item = (Uuid, i64)> + 'a> {
         if board.is_parkour() {
@@ -304,6 +310,19 @@ impl ProgressStore {
 }
 
 impl HubService {
+    /// Seeds the level experience loaded with the login profile (`Cosmetics.onProfile`).
+    pub(crate) fn restore_game_xp(&mut self, player: Uuid, xp: &HashMap<String, i64>) {
+        for (mode, &value) in xp {
+            self.progress.restore_counter(player, mode, "xp", value);
+        }
+    }
+
+    /// The player's level per game, for level-locked cosmetics.
+    pub fn game_levels(&self, player: Uuid) -> HashMap<String, i32> {
+        let xp = self.progress.counter(player, "skywars", "xp").unwrap_or(0);
+        HashMap::from([("skywars".to_owned(), sky_wars_level(xp))])
+    }
+
     fn display_name(&self, player: Uuid) -> String {
         self.profiles
             .get(&player)

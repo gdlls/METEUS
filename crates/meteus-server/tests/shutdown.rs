@@ -155,7 +155,9 @@ async fn the_database_writer_is_flushed() {
     let spool = std::env::temp_dir().join(format!("meteus-ops-spool-{}.jsonl", std::process::id()));
     let _ = std::fs::remove_file(&spool);
     let mut check = Db::connect(&db_cfg).await.unwrap();
-    platform_db::migrate(&mut check, platform_db::MIGRATIONS).await.unwrap();
+    platform_db::migrate(&mut check, platform_db::MIGRATIONS)
+        .await
+        .unwrap();
     check
         .client()
         .batch_execute("CREATE TABLE flushed (n int)")

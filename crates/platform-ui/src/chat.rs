@@ -12,6 +12,8 @@ use std::collections::{HashMap, VecDeque};
 use uuid::Uuid;
 
 pub const MAX_CHAT_LENGTH: usize = 100;
+/// Players without a title wait this long between public messages (`ChatService.COOLDOWN_MS`).
+pub const COOLDOWN_MS: i64 = 5_000;
 pub const STRIKE_LIMIT: usize = 3;
 pub const STRIKE_WINDOW_MS: i64 = 10 * 60 * 1000;
 pub const AUTO_MUTE_DURATION_MS: i64 = 30 * 60 * 1000;
@@ -55,31 +57,132 @@ const MOTHER_INSULT_TAIL: &[&str] = &[
     "없", "뒤졌", "뒤짐", "뒤져", "죽었", "죽어", "죽은", "디졌", "디짐", "디져",
 ];
 
+/// Everyday words that contain a banned one.
+const EVERYDAY: &[&str] = &[
+    "시발점",
+    "시발역",
+    "동시발생",
+    "동시발사",
+    "동시발매",
+    "동시발표",
+    "즉시발급",
+    "즉시발송",
+    "즉시발사",
+    "즉시발동",
+    "다시발사",
+    "다시발견",
+    "다시발생",
+    "다시발동",
+    "임시발급",
+    "임시발행",
+    "일시발행",
+    "scunthorpe",
+    "shitake",
+    "shiitake",
+];
+
 /// Port of `kr.meteus.core.chat.ChatFilter`.
 ///
 /// Matches banned Korean/English profanity, whole-word short ASCII terms (`ez`), and `ㅇㅁ...`,
-/// without blocking everyday words like `"장애물"`.
+/// without blocking everyday words like `"장애물"`. Look-alike spellings are read as what they
+/// show: full-width letters, invisible characters, separate jamo code points, and a word spelled
+/// out one character at a time (`시.발`, `f u c k`).
 #[derive(Clone, Debug, Default)]
 pub struct ChatFilter;
 
 impl ChatFilter {
     pub fn find<'a>(&self, message: &'a str) -> Option<&'a str> {
-        let lower = message.to_lowercase();
-        for &word in SUBSTRING_WORDS {
-            if lower.contains(word) {
-                return Some(word);
+        let mut text = canonical(message);
+        for &word in EVERYDAY {
+            if text.contains(word) {
+                text = text.replace(word, " ");
             }
         }
-        for &word in SHORT_ASCII_WORDS {
-            if contains_ascii_word(&lower, word) {
-                return Some(word);
-            }
-        }
-        if contains_mother_insult(message) {
-            return Some("ㅇㅁ");
-        }
-        None
+        find_banned(&text).or_else(|| find_banned(&join_spelled_out(&text)))
     }
+}
+
+fn find_banned(text: &str) -> Option<&'static str> {
+    if let Some(&word) = SUBSTRING_WORDS.iter().find(|&&w| text.contains(w)) {
+        return Some(word);
+    }
+    if let Some(&word) = SHORT_ASCII_WORDS.iter().find(|&&w| contains_ascii_word(text, w)) {
+        return Some(word);
+    }
+    contains_mother_insult(text).then_some("ㅇㅁ")
+}
+
+/// Lower case, with characters that only look different (or not at all) folded.
+fn canonical(message: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    for ch in message.chars() {
+        let ch = match ch {
+            // Full-width ASCII.
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(ch as u32 - 0xfee0).unwrap_or(ch),
+            // Invisible: soft hyphen, combining marks, Hangul fillers, zero-width and direction
+            // marks, variation selectors.
+            '\u{ad}'
+            | '\u{300}'..='\u{36f}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}' => continue,
+            _ => ch,
+        };
+        match out.chars().next_back().and_then(|last| compose_hangul(last, ch)) {
+            Some(syllable) => {
+                out.pop();
+                out.push(syllable);
+            }
+            None => out.extend(ch.to_lowercase()),
+        }
+    }
+    out
+}
+
+/// Joins conjoining jamo (`U+11xx`), which the client draws like the composed syllable.
+fn compose_hangul(last: char, next: char) -> Option<char> {
+    let (last, next) = (last as u32, next as u32);
+    let syllable = match (last, next) {
+        (0x1100..=0x1112, 0x1161..=0x1175) => 0xac00 + ((last - 0x1100) * 21 + (next - 0x1161)) * 28,
+        (0xac00..=0xd7a3, 0x11a8..=0x11c2) if (last - 0xac00).is_multiple_of(28) => last + (next - 0x11a7),
+        _ => return None,
+    };
+    char::from_u32(syllable)
+}
+
+/// Joins runs of single characters separated by anything that is not a letter (`시.발`,
+/// `f u c k`). Longer words keep their boundaries, so `다시 발사` stays two words.
+fn join_spelled_out(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut previous_single = false;
+    for token in text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+    {
+        // Digits separate too (`시1발`), but `10시` is a word of its own.
+        let letters = |c: char| c.is_alphabetic();
+        let spelled = token.starts_with(letters)
+            && token
+                .split(|c: char| !c.is_alphabetic())
+                .all(|piece| piece.chars().nth(1).is_none());
+        if !(spelled && previous_single) {
+            out.push(' ');
+        }
+        if spelled {
+            out.extend(token.chars().filter(|c| c.is_alphabetic()));
+        } else {
+            out.push_str(token);
+        }
+        previous_single = spelled;
+    }
+    out
 }
 
 fn contains_ascii_word(haystack_lower: &str, word: &str) -> bool {
@@ -164,6 +267,7 @@ pub enum ChatCheck {
 pub struct ChatGuard {
     filter: ChatFilter,
     strikes: HashMap<Uuid, VecDeque<i64>>,
+    last_message: HashMap<Uuid, i64>,
 }
 
 impl ChatGuard {
@@ -173,6 +277,7 @@ impl ChatGuard {
 
     pub fn remove_player(&mut self, player: Uuid) {
         self.strikes.remove(&player);
+        self.last_message.remove(&player);
     }
 
     /// Evaluates an incoming chat line against mute state, length, and profanity filter.
@@ -220,6 +325,22 @@ impl ChatGuard {
             };
         }
 
+        // Party and friend chat (with a scope prefix) are not limited.
+        let limited = rank == Rank::Default && scope_prefix.is_none();
+        if limited
+            && let Some(left) = self
+                .last_message
+                .get(&sender)
+                .map(|last| COOLDOWN_MS - (now_ms - last))
+                .filter(|left| (1..=COOLDOWN_MS).contains(left))
+        {
+            let seconds = format!("{:.1}", left as f64 / 1000.0);
+            return ChatCheck::Reject {
+                notice: messages.get("chat.cooldown", &[("seconds", Placeholder::Text(seconds))]),
+                auto_mute_ms: None,
+            };
+        }
+
         if !rank.is_staff() && self.filter.find(raw).is_some() {
             let queue = self.strikes.entry(sender).or_default();
             while let Some(&front) = queue.front() {
@@ -242,6 +363,9 @@ impl ChatGuard {
             };
         }
 
+        if limited {
+            self.last_message.insert(sender, now_ms);
+        }
         let line = format_chat_line(rank, display_name, scope_prefix, raw, messages);
         let mentions = find_mentions(raw, online_candidates)
             .into_iter()

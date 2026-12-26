@@ -612,7 +612,11 @@ mod tests {
         for x in 0..50 {
             let chunk = Arc::new(maps.void_chunk(ChunkPos::new(x, 0), dim));
             let cached = maps.chunk_body(&chunk, dim, v, true);
-            assert_eq!(cached.body(), maps.chunk_body(&chunk, dim, v, false).body(), "chunk {x}");
+            assert_eq!(
+                cached.body(),
+                maps.chunk_body(&chunk, dim, v, false).body(),
+                "chunk {x}"
+            );
         }
     }
 

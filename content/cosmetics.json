@@ -1250,7 +1250,7 @@
       "price": 0,
       "rank": "DEFAULT",
       "icon": "JUKEBOX",
-      "sound": "entity.wolf.howl",
+      "sound": "entity.wolf.ambient",
       "volume": 10,
       "pitch": 1,
       "unlock": {

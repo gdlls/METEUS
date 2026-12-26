@@ -11,6 +11,8 @@ use mc_proto::packets::inventory::ClickType;
 use mc_text::Component;
 use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
+use meteus_hub::rank_command::RankRefresh;
 use meteus_hub::{CosmeticClickOutcome, HubService};
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
@@ -190,6 +192,11 @@ pub fn setup() -> Setup {
 }
 
 pub fn init_default(inst: &mut Instance) {
+    inst.insert_resource(cosmetics::Policy {
+        wearables: |_, _| true,
+        ..Default::default()
+    });
+    inst.insert_resource(RankRefresh(refresh_rank));
     let dir = find_content_dir();
     match LobbyState::load_from_content_dir(&dir, inst.service::<Mutex<HubService>>()) {
         Ok(mut state) => {
@@ -645,6 +652,24 @@ pub fn refresh_visibility(inst: &mut Instance, player: Uuid) {
     }
 }
 
+/// `/setrank` on an online player: flight, staff visibility and the sidebar follow at once.
+fn refresh_rank(inst: &mut Instance, player: Uuid, rank: Rank) {
+    let Some((_, coins, lobby_fly, _)) = inst
+        .resource::<LobbyState>()
+        .map(|state| state.player_rank_coins(player))
+    else {
+        return;
+    };
+    if !(rank.can_fly() && lobby_fly)
+        && inst.is_flying(player)
+        && !matches!(inst.game_mode(player), Some(1 | 3))
+    {
+        inst.set_flying(player, false);
+    }
+    refresh_visibility(inst, player);
+    refresh_hud(inst, player, rank, coins);
+}
+
 fn refresh_hud(inst: &mut Instance, player: Uuid, rank: Rank, coins: i64) {
     let inst_name = inst.name().to_owned();
     let player_name = inst.player_name(player).unwrap_or("Player").to_owned();
@@ -859,6 +884,14 @@ fn lobby_profile(state: &LobbyState, player: Uuid) -> PlayerProfile {
         .unwrap_or_else(|| PlayerProfile::new(player, ""))
 }
 
+fn game_levels(state: &LobbyState, player: Uuid) -> HashMap<String, i32> {
+    state
+        .hub
+        .as_ref()
+        .map(|h| h.lock().game_levels(player))
+        .unwrap_or_default()
+}
+
 fn cosmetic_page(
     state: &LobbyState,
     player: Uuid,
@@ -868,7 +901,7 @@ fn cosmetic_page(
     let catalog = state.cosmetics.as_ref()?;
     let profile = lobby_profile(state, player);
     let coins = profile.coins;
-    let levels = HashMap::new();
+    let levels = game_levels(state, player);
     let menu = CosmeticMenuPage::build(
         catalog,
         category,
@@ -885,7 +918,7 @@ fn open_cosmetics_categories(inst: &mut Instance, player: Uuid) {
     let Some(menu) = inst.resource::<LobbyState>().and_then(|state| {
         let catalog = state.cosmetics.as_ref()?;
         let profile = lobby_profile(state, player);
-        let levels = HashMap::new();
+        let levels = game_levels(state, player);
         Some(CosmeticCategoryMenu::build(
             catalog,
             &profile,
@@ -964,12 +997,13 @@ fn handle_cosmetic_click(
     let messages = state.messages.clone();
     let outcome = match (state.cosmetics.as_ref(), state.hub.as_ref()) {
         (Some(catalog), Some(hub)) => {
-            let levels = HashMap::new();
-            hub.lock()
-                .click_cosmetic(player, catalog, cosmetic_id, &levels, now_ms())
+            let mut hub = hub.lock();
+            let levels = hub.game_levels(player);
+            hub.click_cosmetic(player, catalog, cosmetic_id, &levels, now_ms())
         }
         _ => CosmeticClickOutcome::StorageUnavailable,
     };
+    cosmetics::refresh_player(inst, player);
     let (message, sound, reopen) = match outcome {
         CosmeticClickOutcome::Unequipped { name } => (
             Some(messages.get("cosmetic.unequipped", &[("name", Placeholder::Text(name))])),

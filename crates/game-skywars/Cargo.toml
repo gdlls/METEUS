@@ -23,6 +23,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 
 [dev-dependencies]
 crossbeam-channel = "0.5"
+parking_lot = "0.12"
 mc-world.workspace = true
 meteus-net.workspace = true
 meteus-runtime.workspace = true

@@ -8,6 +8,7 @@ use mc_text::{Component, Named};
 mod battle;
 pub use battle::{PartyBattleSession, league_schedule, league_teams};
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_sim::hooks::{self as hk, Priority, Registry};
 use meteus_sim::instance::{Instance, RegionSnapshot};
 use meteus_sim::profile::SimProfile;
@@ -1007,6 +1008,9 @@ impl PvpArenaState {
             slot: f.spawn_slot,
         });
         self.sync_visibility(inst);
+        if !abort {
+            cosmetics::on_win(inst, &[winner]);
+        }
         (!abort).then_some(winner)
     }
 
@@ -1657,6 +1661,7 @@ pub fn install_ffa_hooks(r: &mut Registry) {
         ev.keep_inventory = true;
         ev.drops.clear();
         ev.message = None;
+        cosmetics::on_kill(inst, ev.killer, p, cosmetics::KillLine::Between);
         inst.resource_scope(|inst, st: &mut PvpArenaState| {
             if st.by_party_player.contains_key(&p) {
                 st.eliminate(inst, p);

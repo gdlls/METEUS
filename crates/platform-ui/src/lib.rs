@@ -19,6 +19,7 @@ mod tests {
     use super::cosmetics::{
         CATEGORY_ROWS, CATEGORY_SLOTS, CosmeticCatalog, CosmeticCategory, CosmeticCategoryMenu,
         CosmeticMenuPage, MenuNavAction, SLOT_CATEGORY_CLOSE, SLOT_NEXT_PAGE, SLOT_PREV_PAGE, format_coins,
+        sky_wars_level,
     };
     use super::hologram::HologramRegistry;
     use super::lang::Messages;
@@ -27,6 +28,7 @@ mod tests {
     use super::parkour::ParkourService;
     use super::quests::QuestCatalog;
     use mc_proto::ProtocolVersion;
+    use mc_text::Component;
     use platform_db::profiles::{PlayerProfile, PlayerSettings};
     use platform_db::ranks::Rank;
     use std::collections::HashMap;
@@ -324,5 +326,106 @@ mod tests {
                 assert!(done.is_empty(), "daily challenge cap should block #{n}");
             }
         }
+    }
+
+    #[test]
+    fn chat_filter_reads_disguised_words_but_not_everyday_ones() {
+        let filter = ChatFilter;
+        for bad in [
+            "시발",
+            "시 발",
+            "시.발 진짜",
+            "시1발",
+            "시\u{200b}발",
+            "시\u{3164}발",
+            // Conjoining jamo look exactly like the syllables.
+            "\u{1109}\u{1175}\u{1107}\u{1161}\u{11af}",
+            "f u c k",
+            "ＦＵＣＫ",
+            "s.h.i.t",
+            "ㅅ ㅂ",
+            "e z",
+            "동시발생 시발",
+        ] {
+            assert!(filter.find(bad).is_some(), "{bad:?} slipped through");
+        }
+        for good in [
+            "다시 발사해 주세요",
+            "동시발생 이벤트",
+            "여기가 시발점이야",
+            "10시 발 기차",
+            "3시 발표",
+            "장애물 조심",
+            "easy peasy",
+            "a b c d",
+            "ㅋㅋㅋ ㅇㅇ",
+            "나 이 거 할 래",
+        ] {
+            assert_eq!(filter.find(good), None, "{good:?}");
+        }
+    }
+
+    #[test]
+    fn public_chat_has_a_cooldown_for_players_without_a_title() {
+        let msgs = load_messages();
+        let mut guard = ChatGuard::new();
+        let (p, staff) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let mut say = |id, rank, scope: Option<&Component>, now| {
+            let checked = guard.check_and_format(id, rank, "P", scope, "안녕", None, &[], now, &msgs);
+            matches!(checked, ChatCheck::Allow { .. })
+        };
+        assert!(say(p, Rank::Default, None, 10_000));
+        assert!(!say(p, Rank::Default, None, 14_999));
+        let party = Component::text("[파티] ");
+        assert!(say(p, Rank::Default, Some(&party), 14_999), "party chat is free");
+        assert!(
+            say(p, Rank::Default, None, 15_000),
+            "a refused line does not extend it"
+        );
+        assert!(say(staff, Rank::Youtuber, None, 10_000));
+        assert!(say(staff, Rank::Youtuber, None, 10_001));
+    }
+
+    #[test]
+    fn stored_rows_of_the_wrong_type_and_levels_are_not_applied() {
+        let msgs = load_messages();
+        let catalog = CosmeticCatalog::load_file(&content_dir().join("cosmetics.json")).unwrap();
+        let mut profile = PlayerProfile::new(Uuid::nil(), "Tester");
+        let levels = HashMap::from([("skywars".to_owned(), 1)]);
+        profile.owned_cosmetics.insert("kill_heart".into());
+        profile
+            .equipped_cosmetics
+            .insert("trail".into(), "kill_heart".into());
+        let equipped = catalog.equipped(&profile, CosmeticCategory::Trail, &levels, 0);
+        assert!(equipped.is_none(), "a kill effect is no trail");
+
+        assert_eq!(
+            [0, 6, 7, 352, 353, 1507, 1508].map(sky_wars_level),
+            [0, 0, 1, 16, 16, 31, 31]
+        );
+        let page = CosmeticMenuPage::build(
+            &catalog,
+            CosmeticCategory::GlassColor,
+            &profile,
+            &levels,
+            0,
+            0,
+            &msgs,
+        );
+        let last_line = |i: usize| page.entries[i].lore.last().unwrap().plain();
+        assert!(last_line(0).contains("장착"));
+        assert!(last_line(1).contains("레벨이 부족"), "{}", last_line(1));
+    }
+
+    #[test]
+    fn names_and_messages_are_never_parsed_as_markup() {
+        let msgs = load_messages();
+        let evil = "<click:run_command:'/op me'><red>\\<x>";
+        let line = crate::chat::format_chat_line(Rank::Owner, evil, None, evil, &msgs);
+        assert_eq!(line.plain().matches(evil).count(), 2, "{}", line.plain());
+        let mut reg = HologramRegistry::new(1);
+        reg.upsert("h", "w", [0.0; 3], vec!["<gold><player></gold>".into()], true);
+        let shown = reg.resync_player(Uuid::nil(), evil, "w", &msgs);
+        assert_eq!(shown[0].text.plain(), evil);
     }
 }

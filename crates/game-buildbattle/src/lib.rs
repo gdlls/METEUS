@@ -8,6 +8,7 @@ pub mod plot;
 use content::{BbArena, BbContent, BbOptions, BbSettings, BbThemes, ThemeDef};
 use mc_nbt::{Compound, Tag};
 use mc_text::Component;
+use meteus_hub::cosmetics;
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
@@ -840,6 +841,9 @@ fn next_plot(inst: &mut Instance, g: &mut BuildBattleGame) {
             .map(|p| p.index)
             .collect();
         ranked.sort_by(|&a, &b| g.plots[b].points.cmp(&g.plots[a].points));
+        if let Some(&best) = ranked.first() {
+            cosmetics::on_win(inst, &g.plots[best].members);
+        }
         g.ranked_plots = ranked;
         g.state = BbMatchState::Ending;
         g.voting_plot = None;
@@ -947,6 +951,8 @@ fn advance_gtb_round(inst: &mut Instance, g: &mut BuildBattleGame) {
         g.current_builder = None;
         g.state = BbMatchState::Ending;
         g.timer = g.settings.gtb_end_time.max(1);
+        let best = g.gtb_points.iter().max_by_key(|&(&u, &points)| (points, u));
+        cosmetics::on_win(inst, best.map(|(&u, _)| u).as_slice());
     }
 }
 

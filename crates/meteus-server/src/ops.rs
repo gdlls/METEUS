@@ -4,6 +4,8 @@
 use crate::RunningServer;
 use crate::content_check::{ContentReport, validate_content};
 use mc_text::{Component, Named};
+use meteus_hub::rank_command::{self, RankActor};
+use meteus_hub::runtime::SharedHub;
 use meteus_runtime::InstanceStatsSnapshot;
 use meteus_sim::hooks::{Priority, Registry};
 use meteus_sim::instance::Instance;
@@ -498,11 +500,13 @@ async fn metrics_log(sim: &meteus_sim::Sim, every: Duration) {
 }
 
 /// One console command.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConsoleCommand {
     Stop(StopRequest),
     Drain,
     Status,
+    /// `/setrank` with the arguments `<name> <rank>`; the only way to name the first owner.
+    SetRank(String),
     Help,
 }
 
@@ -517,6 +521,7 @@ impl ConsoleCommand {
             ["stop", "now"] => Self::Stop(StopRequest::Now),
             ["drain"] => Self::Drain,
             ["status"] => Self::Status,
+            ["setrank", ..] => Self::SetRank(words[1..].join(" ")),
             ["help" | "?"] => Self::Help,
             _ => return Err(line),
         }))
@@ -528,6 +533,7 @@ stop      새 접속을 막고, 진행 중인 경기가 끝나면(최대 --drain
 stop now  경기를 기다리지 않고 종료합니다
 drain     새 접속만 막습니다. 종료하려면 stop을 입력하세요
 status    상태, 접속자, 틱 지표, 진행 중인 경기를 보여 줍니다
+setrank <플레이어> <랭크>  랭크를 지정합니다(오프라인 플레이어 포함)
 help      이 도움말";
 
 /// Lines of standard input. A thread of its own reads them: a blocking read cannot be
@@ -569,6 +575,9 @@ async fn console(server: &RunningServer, mut lines: mpsc::UnboundedReceiver<Stri
             Ok(Some(command)) => execute(server, command),
             Err(line) => format!("알 수 없는 명령: {line} (help로 목록을 봅니다)"),
         };
+        if reply.is_empty() {
+            continue; // `setrank` answers by itself.
+        }
         // Not `println!`, which panics when the output is closed.
         let mut out = std::io::stdout().lock();
         let _ = writeln!(out, "{reply}");
@@ -589,6 +598,17 @@ pub fn execute(server: &RunningServer, command: ConsoleCommand) -> String {
             "새 접속을 막았습니다. status로 남은 경기를 확인하고 stop으로 종료하세요.".into()
         }
         ConsoleCommand::Status => status(server),
+        ConsoleCommand::SetRank(args) => {
+            let Some(hub) = server.sim.services.get::<SharedHub>() else {
+                return "이 구성에는 랭크 기능이 없습니다.".into();
+            };
+            // The answer may come later, after a database lookup.
+            let reply = |line: Component| {
+                let _ = writeln!(std::io::stdout(), "{}", line.plain());
+            };
+            rank_command::run(&hub, &RankActor::Console(Arc::new(reply)), &args);
+            String::new()
+        }
         ConsoleCommand::Help => HELP.into(),
     }
 }
@@ -643,6 +663,10 @@ mod tests {
         assert_eq!(C::parse("drain"), Ok(Some(C::Drain)));
         assert_eq!(C::parse("status"), Ok(Some(C::Status)));
         assert_eq!(C::parse("help"), Ok(Some(C::Help)));
+        assert_eq!(
+            C::parse("setrank  Alex owner"),
+            Ok(Some(C::SetRank("alex owner".into())))
+        );
         assert!(C::parse("stop later").is_err());
         assert!(C::parse("\u{fffd}\u{0}").is_err());
     }

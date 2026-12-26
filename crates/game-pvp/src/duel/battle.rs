@@ -170,6 +170,7 @@ impl PartyBattleSession {
         let result = if let Some(w) = winner {
             self.team_scores[w] += 1;
             self.losses[if w == a { b } else { a }] += 1;
+            cosmetics::on_win(inst, &self.teams[w]);
             format!("{}팀 승리!", w + 1)
         } else {
             "무승부".into()

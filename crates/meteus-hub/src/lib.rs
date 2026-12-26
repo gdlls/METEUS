@@ -1,6 +1,7 @@
 //! Global network coordinator unifying routing, online snapshots, queues, party/friend/moderation
 //! state, live rank-expiry sweeps, and global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
 
+pub mod cosmetics;
 #[cfg(test)]
 mod db_tests;
 pub mod elo;
@@ -9,6 +10,7 @@ mod instance_tests;
 pub mod progress;
 pub mod quests_ui;
 pub mod queue;
+pub mod rank_command;
 pub mod ranking;
 pub mod routing;
 pub mod runtime;
@@ -30,7 +32,7 @@ use platform_ui::lang::Messages;
 use queue::MatchQueueService;
 use routing::{InstanceRole, Router};
 use snapshot::{HubSnapshot, OnlinePlayer, OnlineSnapshot};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -106,9 +108,13 @@ pub struct HubService {
     pub messages: Arc<Messages>,
     profiles: HashMap<Uuid, PlayerProfile>,
     pub mailbox: HashMap<Uuid, Vec<Component>>,
+    /// Players mentioned in chat whose sound has not been played yet.
+    pub(crate) mentioned: HashSet<Uuid>,
     pub channels: HashMap<Uuid, social::Channel>,
     pub chat_guard: platform_ui::chat::ChatGuard,
     last_known_rank: HashMap<Uuid, Rank>,
+    /// Administrative rank changes (previous, new) the player's instance has not applied yet.
+    pub(crate) rank_changes: HashMap<Uuid, (Rank, Rank)>,
     db: Option<Arc<DbHandle>>,
     /// Stored-state changes per player, so a login that was read before a change is noticed.
     changes: HashMap<Uuid, u64>,
@@ -140,9 +146,11 @@ impl HubService {
             messages,
             profiles: HashMap::new(),
             mailbox: HashMap::new(),
+            mentioned: HashSet::new(),
             channels: HashMap::new(),
             chat_guard: platform_ui::chat::ChatGuard::new(),
             last_known_rank: HashMap::new(),
+            rank_changes: HashMap::new(),
             db: None,
             changes: HashMap::new(),
             unloaded: HashMap::new(),
@@ -286,6 +294,7 @@ impl HubService {
         let uuid = profile.uuid;
         self.coin_ledger.set_balance(uuid, profile.coins);
         self.friends.restore_blocks(uuid, profile.blocked.iter().copied());
+        self.restore_game_xp(uuid, &profile.game_xp);
         self.profiles.insert(uuid, profile);
         // Dropped again if the player never arrives.
         if !self.snapshot.read().players.contains_key(&uuid) {
@@ -655,7 +664,9 @@ impl HubService {
         self.kicks.remove(&uuid);
         self.rank_updates.remove(&uuid);
         self.mailbox.remove(&uuid);
+        self.mentioned.remove(&uuid);
         self.channels.remove(&uuid);
+        self.rank_changes.remove(&uuid);
         self.chat_guard.remove_player(uuid);
         if let Some(profile) = self.profiles.get_mut(&uuid) {
             profile.is_first_join = false;

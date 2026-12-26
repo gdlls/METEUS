@@ -22,6 +22,8 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 
 [dev-dependencies]
+mc-types.workspace = true
+mc-world.workspace = true
 meteus-net.workspace = true
 meteus-runtime.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }

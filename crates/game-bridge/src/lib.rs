@@ -10,6 +10,7 @@ use content::{
 use mc_data::blocks::BlockState;
 use mc_text::Component;
 use mc_types::BlockPos;
+use meteus_hub::cosmetics;
 use meteus_sim::commands::{Parsed, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
 use meteus_sim::instance::Instance;
@@ -723,9 +724,11 @@ fn respawn_player(inst: &mut Instance, player: Uuid) {
     inst.resource_scope(|inst, g: &mut BridgeGame| {
         g.bow_cooldown_until_tick.remove(&player);
         *g.deaths.entry(player).or_insert(0) += 1;
-        if let Some(killer) = g.last_hit.remove(&player) {
+        let killer = g.last_hit.remove(&player);
+        if let Some(killer) = killer {
             *g.kills.entry(killer).or_insert(0) += 1;
         }
+        cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
         if let Some(bi) = g.base_of(player) {
             let loc = &g.arena.bases[bi].respawn;
             inst.set_game_mode_of(player, 0);
@@ -746,6 +749,8 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         g.state = BridgeMatchState::Ending;
         g.winner_base = winner;
         g.timer = g.settings.ending_time.max(1);
+        let winners = winner.map(|w| g.bases[w].clone()).unwrap_or_default();
+        cosmetics::on_win(inst, &winners);
     }
 }
 
