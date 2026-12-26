@@ -153,6 +153,10 @@ impl AttributeMap {
 
     /// Attributes whose value differs from `other` (for `update_attributes`).
     pub fn changed_since(&self, other: &AttributeMap) -> Vec<Attr> {
+        // Asked for every player on every tick; nearly always nothing changed.
+        if self.base == other.base && self.modifiers == other.modifiers {
+            return Vec::new();
+        }
         (0..self.base.len())
             .filter(|&i| self.base[i] != other.base[i] || self.modifiers[i] != other.modifiers[i])
             .map(Attr)

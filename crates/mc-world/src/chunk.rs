@@ -11,6 +11,30 @@ use mc_types::ChunkPos;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Hashes a [`ChunkPos`] with a few multiplications. Block lookups (collision, fluids, ray
+/// casts) hash a chunk position each time, and positions a client can reach are bounded by the
+/// world border, so SipHash's flooding resistance is not worth its cost here.
+#[derive(Clone, Copy, Default)]
+pub struct ChunkHasher(u64);
+
+impl std::hash::Hasher for ChunkHasher {
+    fn finish(&self) -> u64 {
+        // The table index comes from the low bits, the best mixed ones are high.
+        self.0 ^ (self.0 >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.write_i32(i32::from(*b));
+        }
+    }
+    fn write_i32(&mut self, v: i32) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from(v as u32)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+/// The chunks of a [`World`].
+pub type ChunkMap = HashMap<ChunkPos, Arc<Chunk>, std::hash::BuildHasherDefault<ChunkHasher>>;
+
 pub type LightArray = Arc<[u8; 2048]>;
 
 #[derive(Clone, Debug)]
@@ -261,7 +285,7 @@ impl Template {
     pub fn instantiate(&self) -> World {
         World {
             dim: self.dim,
-            chunks: (*self.chunks).clone(),
+            chunks: self.chunks.iter().map(|(p, c)| (*p, c.clone())).collect(),
             void_biome: self.void_biome,
             version_counter: 1,
         }
@@ -272,7 +296,7 @@ impl Template {
 #[derive(Clone)]
 pub struct World {
     pub dim: Dimension,
-    pub chunks: HashMap<ChunkPos, Arc<Chunk>>,
+    pub chunks: ChunkMap,
     pub void_biome: u16,
     version_counter: u64,
 }
@@ -282,7 +306,7 @@ impl World {
     pub fn new(dim: Dimension, void_biome: u16) -> World {
         World {
             dim,
-            chunks: HashMap::new(),
+            chunks: ChunkMap::default(),
             void_biome,
             version_counter: 1,
         }
@@ -592,7 +616,7 @@ impl Template {
     ) -> Self {
         let mut world = World {
             dim,
-            chunks: HashMap::new(),
+            chunks: ChunkMap::default(),
             void_biome: biome,
             version_counter: 1,
         };
@@ -665,7 +689,7 @@ impl Template {
         Self {
             name: name.into(),
             dim,
-            chunks: Arc::new(world.chunks),
+            chunks: Arc::new(world.chunks.into_iter().collect()),
             void_biome: biome,
             unknown_blocks: unknown,
         }

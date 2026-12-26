@@ -201,7 +201,7 @@ impl MapStore {
             i = end;
         }
         if changed > 0 {
-            t.chunks = Arc::new(world.chunks);
+            t.chunks = Arc::new(world.chunks.into_iter().collect());
         }
         changed
     }
@@ -396,7 +396,7 @@ impl MapStore {
         let mut template = Template {
             name: key.clone(),
             dim: world.dim,
-            chunks: Arc::new(world.chunks),
+            chunks: Arc::new(world.chunks.into_iter().collect()),
             void_biome: self.void_biome,
             unknown_blocks: 0,
         };
@@ -613,7 +613,7 @@ mod tests {
         let mut tpl = Template {
             name: "unit-repair".into(),
             dim: world.dim,
-            chunks: Arc::new(world.chunks),
+            chunks: Arc::new(world.chunks.into_iter().collect()),
             void_biome: maps.void_biome,
             unknown_blocks: 0,
         };

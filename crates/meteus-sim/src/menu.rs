@@ -1294,6 +1294,12 @@ impl Menu {
             return;
         }
         for i in 0..self.slot_count() {
+            // Almost every slot on almost every tick: unchanged, nothing to clone.
+            if let Remote::Stack(r) = &self.remote[i]
+                && r == self.get(inv, i)
+            {
+                continue;
+            }
             let s = self.get(inv, i).clone();
             if !self.remote[i].matches(&s, ip) {
                 self.remote[i] = Remote::Stack(s.clone());
@@ -1316,8 +1322,8 @@ impl Menu {
                 });
             }
         }
-        let carried = self.carried.clone();
-        if !self.remote_carried.matches(&carried, ip) {
+        if !self.remote_carried.matches(&self.carried, ip) {
+            let carried = self.carried.clone();
             self.remote_carried = Remote::Stack(carried.clone());
             let state_id = if self.cursor_packet {
                 self.state_id
