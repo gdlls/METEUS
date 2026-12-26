@@ -13,6 +13,7 @@ use platform_ui::cosmetics::CosmeticCatalog;
 use platform_ui::leaderboards::{LeaderboardDef, LeaderboardRegistry, LeaderboardRow};
 use platform_ui::parkour::ParkourService;
 use platform_ui::quests::{QuestCatalog, QuestDef, QuestKind, QuestPeriod, QuestTracker};
+use platform_ui::table::Row;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -276,7 +277,13 @@ impl ProgressStore {
                 .counters
                 .get(&board.mode)
                 .and_then(|m| m.get(board.stat.as_deref().unwrap_or("")));
-            Box::new(values.into_iter().flatten().map(|(&u, &v)| (u, v)))
+            Box::new(
+                values
+                    .into_iter()
+                    .flatten()
+                    .map(|(&u, &v)| (u, v))
+                    .filter(|e| e.1 > 0),
+            )
         }
     }
 
@@ -608,12 +615,12 @@ impl HubService {
 
     /// Top `limit` rows of a board (`Leaderboards.top`, cached 60 s in Java).
     pub fn leaderboard_rows(&self, board: &LeaderboardDef, limit: usize) -> Vec<LeaderboardRow> {
-        self.progress
-            .top_entries(board, limit)
-            .into_iter()
-            .enumerate()
-            .map(|(i, (uuid, value))| LeaderboardRow {
-                rank: i + 1,
+        let top = self.progress.top_entries(board, limit);
+        let values: Vec<i64> = top.iter().map(|e| e.1).collect();
+        top.into_iter()
+            .zip(platform_ui::table::places(&values))
+            .map(|((uuid, value), rank)| LeaderboardRow {
+                rank,
                 player_name: self.display_name(uuid),
                 value: value as f64,
             })
@@ -627,6 +634,28 @@ impl HubService {
             .as_ref()
             .map(|reg| reg.format_line(board, row, &self.messages))
             .unwrap_or_else(Component::empty)
+    }
+
+    /// Rows of a board for [`platform_ui::table`].
+    pub fn leaderboard_table(&self, board: &LeaderboardDef, rows: &[LeaderboardRow]) -> Vec<Row> {
+        self.progress.leaderboards.as_ref().map_or_else(Vec::new, |reg| {
+            rows.iter()
+                .map(|r| reg.table_row(board, r, &self.messages))
+                .collect()
+        })
+    }
+
+    /// The first `slots` places of a board as hologram lines under `title`.
+    pub fn leaderboard_hologram(&self, id: &str, title: Component, slots: usize) -> Vec<Component> {
+        let rows = self
+            .progress
+            .leaderboards
+            .as_ref()
+            .and_then(|reg| reg.get(id))
+            .map_or_else(Vec::new, |def| {
+                self.leaderboard_table(def, &self.leaderboard_rows(def, slots))
+            });
+        platform_ui::table::hologram(&self.messages, title, rows, slots)
     }
 
     /// Where a player stands on a board (`StatsRepository.standing`).

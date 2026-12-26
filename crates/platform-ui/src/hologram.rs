@@ -8,6 +8,7 @@
 
 use crate::lang::Messages;
 use mc_text::Component;
+use mc_text::layout::join_lines;
 use mc_text::minimessage::Placeholder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -35,6 +36,8 @@ pub struct HologramEntry {
     pub world: String,
     pub pos: [f64; 3],
     pub raw_lines: Vec<String>,
+    /// Lines that are not a template, in place of `raw_lines`.
+    pub lines: Vec<Component>,
     pub per_player: bool,
 }
 
@@ -103,6 +106,7 @@ impl HologramRegistry {
             existing.world = world.into();
             existing.pos = base_pos;
             existing.raw_lines = raw_lines;
+            existing.lines.clear();
             existing.per_player = per_player;
             if was_personal != per_player {
                 self.global_ids.remove(&hid);
@@ -117,6 +121,7 @@ impl HologramRegistry {
                     world: world.into(),
                     pos: base_pos,
                     raw_lines,
+                    lines: Vec::new(),
                     per_player,
                 },
             );
@@ -124,6 +129,27 @@ impl HologramRegistry {
         if !per_player && !self.global_ids.contains_key(&hid) {
             let eid = self.alloc_id();
             self.global_ids.insert(hid, eid);
+        }
+    }
+
+    /// [`Self::upsert`] for everyone with finished lines (rankings).
+    pub fn upsert_lines(
+        &mut self,
+        id: impl Into<String>,
+        world: impl Into<String>,
+        top_pos: [f64; 3],
+        lines: Vec<Component>,
+    ) {
+        let id = id.into();
+        self.upsert(
+            id.clone(),
+            world,
+            top_pos,
+            vec![String::new(); lines.len()],
+            false,
+        );
+        if let Some(e) = self.entries.get_mut(&HologramId(id)) {
+            e.lines = lines;
         }
     }
 
@@ -203,14 +229,12 @@ impl HologramRegistry {
                 eid
             };
 
-            let mut combined = Component::empty();
-            for (idx, line) in entry.raw_lines.iter().enumerate() {
-                if idx > 0 {
-                    combined = combined.append(Component::text("\n"));
-                }
+            let combined = if entry.lines.is_empty() {
                 let args = [("player", Placeholder::Text(player_name.to_owned()))];
-                combined = combined.append(messages.parse(line, &args));
-            }
+                join_lines(entry.raw_lines.iter().map(|line| messages.parse(line, &args)))
+            } else {
+                join_lines(entry.lines)
+            };
             out.push(RenderedHologram {
                 id: hid,
                 entity_id,

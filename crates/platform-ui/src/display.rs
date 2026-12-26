@@ -5,7 +5,7 @@ use crate::lang::Messages;
 use mc_proto::ProtocolVersion;
 use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_text::minimessage::Placeholder;
-use mc_text::{Component, Named};
+use mc_text::{Component, Named, layout};
 use meteus_sim::display::{Hud, Sidebar};
 use platform_db::ranks::Rank;
 use std::collections::HashMap;
@@ -35,6 +35,59 @@ pub fn format_instance_display(instance_id: &str, role: &str) -> String {
         Some((_, suffix)) if !suffix.is_empty() => format!("{role_ko} #{suffix}"),
         _ => role_ko.to_owned(),
     }
+}
+
+/// The name players see for an instance: `skywars-team` is `스카이워즈 팀`, `lobby-2` is `로비 #2`.
+/// Parts without a name (the map in `bw-lighthouse`) are left out.
+pub fn instance_label(instance: &str) -> String {
+    let mut parts = instance.split(['-', '_']);
+    let game = parts.next().unwrap_or_default();
+    let mut out = match game {
+        "bw" => "배드워즈".to_owned(),
+        "bwlobby" => "배드워즈 로비".to_owned(),
+        other => localized_role(other).to_owned(),
+    };
+    for part in parts {
+        let name = match part {
+            "lobby" => "로비",
+            "solo" => "솔로",
+            "team" if game == "buildbattle" => "듀오",
+            "team" => "팀",
+            "gtb" => "Guess The Build",
+            "ffa" => "연습장",
+            "uhc" => "난투장",
+            "pot" => "POT",
+            "underwater" => "수중전",
+            "1v1" | "2v2" | "3v3" | "4v4" => part,
+            n if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+                out.push_str(&format!(" #{n}"));
+                continue;
+            }
+            _ => continue,
+        };
+        out.push(' ');
+        out.push_str(name);
+    }
+    out
+}
+
+/// Lines a sidebar can show.
+pub const SIDEBAR_LINES: usize = 15;
+/// Widest sidebar line: more would cover the middle of a small screen.
+pub const SIDEBAR_WIDTH: u32 = 220;
+
+/// Makes the lines fit into a sidebar: the last blank lines go first when there are too many, then
+/// lines from before the footer; lines that are too wide are cut.
+pub fn fit_sidebar(lines: &[Component]) -> Vec<Component> {
+    let mut lines: Vec<Component> = lines.iter().map(|l| layout::fit(l, SIDEBAR_WIDTH)).collect();
+    while lines.len() > SIDEBAR_LINES {
+        let at = lines
+            .iter()
+            .rposition(|l| l.plain().trim().is_empty())
+            .unwrap_or(lines.len() - 2);
+        lines.remove(at);
+    }
+    lines
 }
 
 /// Formats a UTC Unix timestamp (ms) into `YYYY.MM.DD` in `Asia/Seoul` (UTC+9).
@@ -75,7 +128,7 @@ impl BoardView {
     }
 
     pub fn update_custom(&mut self, hud: &mut Hud<'_>, title: &Component, lines: &[Component]) {
-        self.sidebar.update(hud, title, lines);
+        self.sidebar.update(hud, title, &fit_sidebar(lines));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -371,5 +424,39 @@ impl Toast {
             out.put_bool(false);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instances_have_korean_names() {
+        let named = [
+            ("lobby-1", "로비 #1"),
+            ("skywars", "스카이워즈"),
+            ("skywars-team", "스카이워즈 팀"),
+            ("skywars-lobby", "스카이워즈 로비"),
+            ("bridge-2v2", "더 브릿지 2v2"),
+            ("buildbattle-gtb", "빌드 배틀 Guess The Build"),
+            ("bw-lighthouse2", "배드워즈"),
+            ("bwlobby", "배드워즈 로비"),
+            ("tntrun", "TNT 런"),
+        ];
+        for (id, name) in named {
+            assert_eq!(instance_label(id), name);
+        }
+    }
+
+    #[test]
+    fn a_sidebar_keeps_its_footer_and_loses_blank_lines_first() {
+        let mut lines: Vec<Component> = (0..15).map(|i| Component::text(format!("{i}"))).collect();
+        lines.insert(3, Component::empty());
+        lines.push(Component::text("x".repeat(80)));
+        let fitted = fit_sidebar(&lines);
+        assert_eq!(fitted.len(), SIDEBAR_LINES);
+        assert!(fitted.iter().all(|l| !l.plain().is_empty()));
+        assert!(fitted[14].plain().starts_with("xxx") && layout::width(&fitted[14]) <= SIDEBAR_WIDTH);
     }
 }

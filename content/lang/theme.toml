@@ -1,0 +1,62 @@
+# The look of the whole network in one place: colours, names, sidebar header and footer, tables
+# and result boxes. Every other language file uses these through tags.
+
+# Colours: `tag.x` is the tag <x>.
+"tag.error" = "red"
+"tag.ok" = "green"
+"tag.info" = "yellow"
+"tag.value" = "gold"
+"tag.muted" = "gray"
+"tag.dark" = "dark_gray"
+"tag.accent" = "#FFB908"
+
+# Names: `theme.x` is the tag <x>.
+"prefix" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <dark>»</dark>"
+"brand" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"
+"theme.site" = "<yellow><bold>meteus.xgs.kr</bold></yellow>"
+"theme.dot" = "<dark_gray>·</dark_gray>"
+"theme.arrow" = "<dark_gray>»</dark_gray>"
+"theme.bedwars" = "<gradient:#FF5555:#FFB908><bold>배드워즈</bold></gradient>"
+"theme.skywars" = "<gradient:#55FFFF:#5599FF><bold>스카이워즈</bold></gradient>"
+"theme.bridge" = "<gradient:#5555FF:#FF5555><bold>더 브릿지</bold></gradient>"
+"theme.tntrun" = "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>"
+"theme.buildbattle" = "<gradient:#FFFF55:#55FF55><bold>빌드 배틀</bold></gradient>"
+
+# Server list, tab list and the sidebar of the main lobby.
+"motd.line1" = "<brand> <muted>PvP 중심 통합 게임 네트워크"
+"motd.line2" = "<white>배드워즈 · 스카이워즈 · PvP · 더 브릿지 · 빌드 배틀 · TNT 런"
+"tab.header" = """
+
+<brand>
+<white>PvP 중심 통합 게임 네트워크
+"""
+"tab.footer" = """
+
+<value><bold><online></bold></value><muted>명 접속 중 <dark>·</dark> <white><server>
+<site> <dark>|</dark> <white>/menu <dark>|</dark> <white>/party
+"""
+"sidebar.title" = "<brand>"
+"sidebar.header" = "<muted><date> <dark><server>"
+"sidebar.rank" = "<white>랭크: <rank>"
+"sidebar.coins" = "<white>코인: <value><coins>"
+"sidebar.online" = "<white>접속자: <value><online>명"
+"sidebar.footer" = "<site>"
+
+# Sidebars of the game lobbies and matches: the first and the last line.
+"board.header" = "<muted><server>"
+"board.footer" = "<site>"
+
+# Tables (rankings, results): the cells of a row. Places 1 to 3 have their own colours.
+"table.place" = "<gray><place>."
+"table.place.1" = "<gold><place>."
+"table.place.2" = "<#D8D8D8><place>."
+"table.place.3" = "<#CD7F32><place>."
+"table.name" = "<white><name>"
+"table.name.mine" = "<yellow><name>"
+"table.value" = "<green><value>"
+"table.none" = "<dark_gray>-"
+"table.divider" = "<dark_gray>|"
+"table.empty" = "<gray>아직 기록이 없습니다."
+
+# The box around the results of a match in chat; <fill> is as many spaces as fit on a line.
+"result.rule" = "<dark_gray><st><fill>"

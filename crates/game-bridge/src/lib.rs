@@ -14,7 +14,7 @@ use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, TeamTag,
+    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, Standing, TeamTag,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -167,11 +167,9 @@ impl BridgeGame {
         self.messages.get_in("bridge", key, args)
     }
 
-    /// To everyone in the match.
+    /// To everyone in the match and watching it.
     pub fn broadcast(&self, inst: &Instance, msg: &Component) {
-        for &u in &self.everyone {
-            inst.send_message(u, msg);
-        }
+        inst.broadcast_message(msg);
     }
 
     fn label(&self, base: usize) -> Placeholder {
@@ -1091,7 +1089,8 @@ fn round_notices(inst: &mut Instance, g: &BridgeGame) {
         }
     } else if matches!(g.timer, 120 | 60 | 30) {
         let title = g.msg("title.time-left", &[]);
-        let sub = g.msg("title.time-left-sub", &seconds(g.timer));
+        let left = Placeholder::Text(mg::clock(g.timer));
+        let sub = g.msg("title.time-left-sub", &[("time", left)]);
         for &u in &g.everyone {
             mg::title(inst, u, &title, &sub, (10, 70, 20));
         }
@@ -1166,7 +1165,7 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
         ],
     );
     let mut lines = vec![
-        g.msg("board.header", &[("server", text(inst.name().to_owned()))]),
+        g.msg("board.header", &[("server", mg::server_label(inst))]),
         blank(),
     ];
     match g.state {
@@ -1193,32 +1192,29 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
         BridgeMatchState::Playing | BridgeMatchState::Ending => {
             lines.push(g.msg("board.time", &[("time", text(mg::clock(g.timer)))]));
             lines.push(g.msg("board.teams", &[]));
-            for (i, members) in g.bases.iter().enumerate() {
+            let teams = g.bases.iter().enumerate().map(|(i, members)| {
                 let done = g.points[i].clamp(0, g.arena.goal) as usize;
                 let left = (g.arena.goal.max(0) as usize).saturating_sub(done);
-                let dots = g.messages.parse(
-                    &format!(
-                        "<green>{}</green><gray>{}</gray>",
-                        "●".repeat(done),
-                        "●".repeat(left)
-                    ),
-                    &[],
+                let dots = g.msg(
+                    "board.points",
+                    &[("done", text("●".repeat(done))), ("left", text("●".repeat(left)))],
                 );
                 let you = if members.contains(&player) {
                     g.msg("board.you", &[])
                 } else {
                     blank()
                 };
-                lines.push(g.msg(
+                let base = g.msg(
                     "board.base",
                     &[
                         ("base", g.label(i)),
                         ("count", text(members.len().to_string())),
                         ("you", Placeholder::Component(you)),
-                        ("dots", Placeholder::Component(dots)),
                     ],
-                ));
-            }
+                );
+                (base, dots)
+            });
+            lines.extend(platform_ui::table::pairs(teams.collect()));
             lines.push(blank());
             for (key, map) in [
                 ("board.match-kills", &g.kills),
@@ -1545,23 +1541,42 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
                 mg::finish_effect(inst, &g.messages, u, finish, &score);
             }
         }
-        let msg = match winner {
-            Some(w) => {
-                let names: Vec<&str> = g.bases[w].iter().filter_map(|&u| inst.player_name(u)).collect();
-                g.msg(
-                    "game.won",
-                    &[
-                        ("base", g.label(w)),
-                        ("names", Placeholder::Text(names.join(", "))),
-                        ("score", Placeholder::Text(score)),
-                    ],
-                )
-            }
-            None => g.msg("game.draw", &[("score", Placeholder::Text(score))]),
-        };
-        g.broadcast(inst, &msg);
+        show_result(inst, g);
         record_match(inst, g);
     });
+}
+
+/// The winning team and score with the players by goals, kills and deaths, in chat.
+fn show_result(inst: &Instance, g: &BridgeGame) {
+    let score = ("score", Placeholder::Text(g.score_line()));
+    let result = match g.winner_base {
+        Some(w) => {
+            let names: Vec<String> = g.bases[w].iter().map(|&u| mg::name_of(inst, u)).collect();
+            let names = ("names", Placeholder::Text(names.join(", ")));
+            g.msg("game.won", &[("base", g.label(w)), names, score])
+        }
+        None => g.msg("game.draw", &[score]),
+    };
+    let standings = g
+        .lineup
+        .keys()
+        .map(|&u| {
+            let count = |map: &HashMap<Uuid, i32>| i64::from(map.get(&u).copied().unwrap_or(0));
+            let (goals, kills, deaths) = (count(&g.scored), count(&g.kills), count(&g.deaths));
+            Standing {
+                ids: vec![u],
+                name: mg::name_of(inst, u),
+                key: vec![goals, kills, -deaths],
+                values: vec![
+                    format!("{goals}점"),
+                    format!("{kills}킬"),
+                    format!("{deaths}데스"),
+                ],
+            }
+        })
+        .collect();
+    let head = [g.msg("board.title", &[]), result];
+    mg::send_result(inst, &g.messages, &head, standings);
 }
 
 /// One record: the winner 1, the others 2, a draw shares 1; everyone who started counts.
@@ -1625,8 +1640,15 @@ fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
         || Component::text("Bridge"),
         |g| {
             Component::text(format!(
-                "[더 브릿지] {} ({:?}, 점수 {:?})",
-                g.arena.name, g.state, g.points
+                "[더 브릿지] {} ({}, 점수 {})",
+                g.arena.name,
+                match g.state {
+                    BridgeMatchState::Waiting => "대기 중",
+                    BridgeMatchState::Starting => "곧 시작",
+                    BridgeMatchState::Playing => "진행 중",
+                    BridgeMatchState::Ending => "종료",
+                },
+                g.score_line()
             ))
         },
     );

@@ -13,7 +13,7 @@ use mc_text::{Component, Named};
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, TeamTag,
+    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, Standing, TeamTag,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -852,6 +852,8 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
     let mut clear_cage = Vec::new();
     let mut seated = false;
+    let mut left_match = None;
+    let name = mg::name_of(inst, player);
     let check_win = inst.resource_mut::<SkyWarsGame>().and_then(|g| {
         g.boards.forget(player);
         g.hearts.remove(&player);
@@ -863,6 +865,7 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             && let Some(team) = g.team_of(player)
         {
             g.team_lost_player(team);
+            left_match = Some((name, g.alive.len()));
         }
         g.spectators.remove(&player);
         g.last_hit.remove(&player);
@@ -890,6 +893,15 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
             .is_some_and(|g| matches!(g.state, SwMatchState::Waiting | SwMatchState::Starting))
     {
         announce_count(inst, player, "game.left");
+    }
+    if let Some((name, left)) = left_match
+        && let Some(g) = inst.resource::<SkyWarsGame>()
+    {
+        let args = [
+            ("name", Placeholder::Text(name)),
+            ("left", Placeholder::text(left)),
+        ];
+        g.broadcast(inst, &g.msg("game.quit", &args));
     }
     if let Some(winner) = check_win {
         end_match(inst, winner);
@@ -1218,7 +1230,7 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
     let text = |s: String| Placeholder::Text(s);
     let map = g.msg("board.map", &[("map", text(g.map.display_name.clone()))]);
     let mut lines = vec![
-        g.msg("board.header", &[("server", text(inst.name().to_owned()))]),
+        g.msg("board.header", &[("server", mg::server_label(inst))]),
         blank(),
     ];
     match g.state {
@@ -1267,7 +1279,7 @@ fn refresh_board(inst: &mut Instance, g: &mut SkyWarsGame, player: Uuid) {
     }
     lines.push(blank());
     lines.push(g.msg("board.footer", &[]));
-    let title = g.messages.get("sidebar.title", &[]);
+    let title = g.msg("board.title", &[]);
     g.boards.show(inst, player, &title, &lines);
 }
 
@@ -1376,8 +1388,14 @@ fn start_match(inst: &mut Instance, g: &mut SkyWarsGame) {
                 .map_or_else(|| Component::text("-"), |option| option_name(g, kind, option)),
         )
     };
-    let results = VoteKind::ALL.map(|k| (k.key(), named(k)));
-    g.broadcast(inst, &g.msg("game.votes", &results));
+    let results = VoteKind::ALL.map(|k| {
+        let kind = g.msg(&format!("vote.{}", k.key()), &[]);
+        let row = [("vote", Placeholder::Component(kind)), ("option", named(k))];
+        (g.msg("game.votes.kind", &row), g.msg("game.votes.option", &row))
+    });
+    let mut lines = vec![g.msg("game.votes", &[])];
+    lines.extend(platform_ui::table::pairs(results.into()));
+    g.broadcast(inst, &mc_text::layout::join_lines(lines));
     if g.damage_off {
         let seconds = Placeholder::Text(g.pvp_remaining_s.to_string());
         g.broadcast(inst, &g.msg("game.pvp-timer", &[("seconds", seconds)]));
@@ -1681,22 +1699,7 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         cosmetics::on_win(inst, &winners);
         g.fireworks_left = 10;
         let winners: &[Uuid] = winner.map_or(&[], |t| &g.teams[t]);
-        let names: Vec<&str> = winners.iter().filter_map(|&u| inst.player_name(u)).collect();
-        let names = if names.is_empty() {
-            "-".to_owned()
-        } else {
-            names.join(", ")
-        };
-        g.broadcast(
-            inst,
-            &g.msg(
-                "game.won",
-                &[
-                    ("names", Placeholder::Text(names)),
-                    ("map", Placeholder::Text(g.map.display_name.clone())),
-                ],
-            ),
-        );
+        show_result(inst, g, winners);
         for &u in &g.everyone {
             let finish = if winners.contains(&u) {
                 Finish::Victory
@@ -1707,6 +1710,34 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         }
         record_match(inst, g);
     });
+}
+
+/// The winners and the players with the most kills, in chat.
+fn show_result(inst: &Instance, g: &SkyWarsGame, winners: &[Uuid]) {
+    let names: Vec<String> = winners.iter().map(|&u| mg::name_of(inst, u)).collect();
+    let mut head = vec![
+        g.msg("board.title", &[]),
+        if names.is_empty() {
+            g.msg("game.nobody-won", &[])
+        } else {
+            g.msg("game.won", &[("names", Placeholder::Text(names.join(", ")))])
+        },
+    ];
+    let kills: Vec<Standing> = g
+        .kills
+        .iter()
+        .filter(|(_, kills)| **kills > 0)
+        .map(|(&u, &kills)| Standing {
+            ids: vec![u],
+            name: mg::name_of(inst, u),
+            key: vec![i64::from(kills)],
+            values: vec![format!("{kills}킬")],
+        })
+        .collect();
+    if !kills.is_empty() {
+        head.push(g.msg("game.top-kills", &[]));
+    }
+    mg::send_result(inst, &g.messages, &head, kills);
 }
 
 /// One record per match: the winner first, then the teams in reverse order of elimination, with
@@ -1788,9 +1819,14 @@ fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
         || Component::text("SkyWars"),
         |g| {
             Component::text(format!(
-                "[스카이워즈] {} ({:?}, 생존 {}/{})",
+                "[스카이워즈] {} ({}, 생존 {}/{})",
                 g.map.display_name,
-                g.state,
+                match g.state {
+                    SwMatchState::Waiting => "대기 중",
+                    SwMatchState::Starting => "곧 시작",
+                    SwMatchState::Playing => "진행 중",
+                    SwMatchState::Ending => "종료",
+                },
                 g.alive.len(),
                 g.everyone.len()
             ))

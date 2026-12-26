@@ -6,6 +6,7 @@
 
 use mc_nbt::{Compound, List, Tag};
 
+pub mod layout;
 pub mod minimessage;
 
 /// First protocol with the 1.21.5 component field names.

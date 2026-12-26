@@ -30,15 +30,15 @@ fn msg(m: &Messages, key: &str, args: &[(&str, String)]) -> Component {
 }
 
 fn show(inst: &mut Instance, m: &Messages, all: Vec<(Uuid, Vec<Component>)>) {
-    let title = m.get("sidebar.title", &[]);
-    let server = inst.name().to_owned();
+    let title = m.get_in("bedwars", "board.title", &[]);
+    let server = meteus_hub::minigame::server_label(inst);
     if inst.resource::<Boards>().is_none() {
         inst.insert_resource(Boards::default());
     }
     inst.resource_scope(|inst, boards: &mut Boards| {
         for (u, body) in all {
             let mut lines = vec![
-                msg(m, "board.header", &[("server", server.clone())]),
+                m.get_in("bedwars", "board.header", &[("server", server.clone())]),
                 Component::empty(),
             ];
             lines.extend(body);
@@ -157,7 +157,7 @@ fn playing(m: &Messages, g: &BedWarsGame, u: Uuid) -> Vec<Component> {
     }
     lines.push(Component::empty());
     let mine = g.team_of.get(&u).copied();
-    for (i, t) in g.teams.iter().enumerate() {
+    let teams = g.teams.iter().enumerate().map(|(i, t)| {
         let state = if !t.bed_destroyed {
             msg(m, "board.team.bed", &[])
         } else if !t.eliminated {
@@ -165,12 +165,14 @@ fn playing(m: &Messages, g: &BedWarsGame, u: Uuid) -> Vec<Component> {
         } else {
             msg(m, "board.team.out", &[])
         };
-        let mut line = t.def.color.name().append(Component::text(" ").append(state));
-        if mine == Some(i) {
-            line = line.append(msg(m, "board.team.you", &[]));
-        }
-        lines.push(line);
-    }
+        let you = if mine == Some(i) {
+            msg(m, "board.team.you", &[])
+        } else {
+            Component::empty()
+        };
+        (t.def.color.name(), Component::empty().append(state).append(you))
+    });
+    lines.extend(platform_ui::table::pairs(teams.collect()));
     if let Some(ps) = g.players.get(&u).filter(|_| mine.is_some()) {
         lines.push(Component::empty());
         lines.push(msg(

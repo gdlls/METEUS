@@ -1,7 +1,5 @@
 # METEUS v7 TOML localization bundle (migrated from tntrun.properties)
-"board.title" = "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>"
-"board.header" = "<muted><server>"
-"board.footer" = "<yellow><bold>meteus.xgs.kr"
+"board.title" = "<tntrun>"
 "board.lobby" = "<white>발판이 무너지기 전에 달리세요!"
 "board.coins" = "<white>코인: <gold><coins>"
 "board.map" = "<white>맵: <value><map>"
@@ -14,15 +12,13 @@
 "board.spectating" = "<gray>관전 중"
 "bar.starting" = "<green>게임이 <dark_green><seconds></dark_green>초 후 시작합니다"
 "lobby.npc-count" = " <gray>(<value><count></value>명)"
-"lobby.board-line" = "<aqua><place>.</aqua> <white><name></white> <gray>-</gray> <green><n>"
-"lobby.board-empty" = "<aqua><place>.</aqua> <dark_gray>-"
 "item.play" = "<green><bold>게임 참가</bold> <gray>(우클릭)"
 "item.stats" = "<yellow><bold>내 전적</bold> <gray>(우클릭)"
 "item.cosmetics" = "<light_purple><bold>치장품</bold> <gray>(우클릭)"
 "item.lobby" = "<red><bold>메인 로비로</bold> <gray>(우클릭)"
 "item.leave" = "<red><bold>게임 나가기</bold> <gray>(우클릭)"
 "item.double-jump" = "<aqua><bold>더블점프</bold> <gray>(우클릭)"
-"menu.title" = "<gradient:#FF5555:#FFFFFF><bold>TNT 런</bold></gradient>"
+"menu.title" = "<tntrun>"
 "menu.body" = "<gray>맵을 고르거나 빠른 참가를 누르세요."
 "menu.quick" = "<green><bold>빠른 참가</bold>"
 "menu.quick.tip" = "<gray>사람이 가장 많은 대기 중인 게임에 들어갑니다."
@@ -35,11 +31,11 @@
 "join.already" = "<red>이미 게임 중입니다!"
 "leave.none" = "<red>게임 중이 아닙니다!"
 "leave.left" = "<green>게임에서 나갔습니다!"
-"stats" = """
-<gray>───── <aqua>내 전적</aqua> ─────
-<aqua><games></aqua> <blue>판 플레이
-<aqua><wins></aqua> <blue>승리
-<aqua><losses></aqua> <blue>패배"""
+"stats" = "<gold><bold>내 전적"
+"stats.games" = "  <gray>플레이"
+"stats.wins" = "  <gray>승리"
+"stats.losses" = "  <gray>패배"
+"stats.value" = "<white><n>판"
 "game.joined" = "<green>+</green> <gray><name> 님이 참가했습니다! (<yellow><count></yellow>/<yellow><max></yellow>)"
 "game.left" = "<red>-</red> <gray><name> 님이 나갔습니다! (<yellow><count></yellow>/<yellow><max></yellow>)"
 "game.spectating" = "<gray>게임이 진행 중이라 관전합니다."
@@ -51,13 +47,8 @@
 "game.air-warn" = "<red>조심하세요!</red> <green>공중에 더 오래 있으면 <red>탈락</red>할 수 있습니다!"
 "game.air-out" = "<red>공중에 너무 오래 있어 탈락했습니다!"
 "game.eliminated" = "<red><name> 님 탈락!</red> <gray>(남은 플레이어 <left>명)"
-"game.winner" = """
-<gray><st>               </st>
-
-<green><name></green> <dark_green>님이 이겼습니다!
-
-<gray><st>               </st>"""
-"game.nobody" = "<gray>아무도"
+"game.winner" = "<gold><bold>승리</bold></gold> <arrow> <yellow><name>"
+"game.nobody" = "<gray>승자 없이 게임이 끝났습니다."
 "game.to-lobby" = "<green>게임이 끝났습니다!</green> <blue>로비로 이동했습니다."
 "game.command-blocked" = "<red>게임 중에는 이 명령어를 쓸 수 없습니다."
 "title.plates" = "<red><bold><seconds>"

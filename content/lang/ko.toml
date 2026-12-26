@@ -1,13 +1,4 @@
 # METEUS v7 TOML localization bundle (migrated from ko.properties)
-"tag.error" = "red"
-"tag.ok" = "green"
-"tag.info" = "yellow"
-"tag.value" = "gold"
-"tag.muted" = "gray"
-"tag.dark" = "dark_gray"
-"tag.accent" = "#FFB908"
-"prefix" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <dark>»</dark>"
-"brand" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient>"
 "common.no-permission" = "<error>권한이 없습니다."
 "common.player-only" = "<error>플레이어만 사용할 수 있습니다."
 "common.player-not-found" = "<error>해당 플레이어를 찾을 수 없습니다."

@@ -1,5 +1,8 @@
 //! One active pairing per leased cell. Membership outlives elimination in a league.
 use super::*;
+use mc_text::minimessage::Placeholder;
+use platform_ui::lang::Messages;
+use platform_ui::table::{self, Row};
 
 pub const TEAM_RESULT_TICKS: u64 = 5 * 20;
 pub const LEAGUE_GAP_TICKS: u64 = 7 * 20;
@@ -59,6 +62,26 @@ impl PartyBattleSession {
         let mut order: Vec<_> = (0..self.teams.len()).collect();
         order.sort_by_key(|&i| (std::cmp::Reverse(self.team_scores[i]), self.losses[i], i));
         order
+    }
+
+    /// Every team with its place, wins and losses, best first.
+    fn table(&self, messages: &Messages) -> Vec<(usize, Row)> {
+        let order = self.ranking();
+        let results: Vec<_> = order
+            .iter()
+            .map(|&i| (self.team_scores[i], self.losses[i]))
+            .collect();
+        order
+            .iter()
+            .zip(table::places(&results))
+            .zip(&results)
+            .map(|((&team, place), (wins, losses))| {
+                let row = Row::new(place, format!("{}팀", team + 1))
+                    .value(messages, format!("{wins}승"))
+                    .value(messages, format!("{losses}패"));
+                (team, row)
+            })
+            .collect()
     }
 
     pub fn champions(&self) -> Vec<usize> {
@@ -229,29 +252,33 @@ impl PartyBattleSession {
     fn finish(&mut self, inst: &mut Instance, st: &mut PvpArenaState) {
         self.state = FightState::Ended;
         if self.mode == BattleMode::League {
-            for i in self.ranking() {
-                self.announce(
-                    inst,
-                    format!("{}팀 · {}승 {}패", i + 1, self.team_scores[i], self.losses[i]),
-                );
-            }
             let champions = self.champions();
             let title = if champions.len() > 1 {
                 "공동 우승"
             } else {
                 "우승"
             };
-            self.announce(
-                inst,
-                format!(
-                    "{title} · {}",
-                    champions
-                        .iter()
-                        .map(|t| format!("{}팀", t + 1))
-                        .collect::<Vec<_>>()
-                        .join(" · ")
-                ),
+            let names: Vec<String> = champions.iter().map(|t| format!("{}팀", t + 1)).collect();
+            let messages = crate::network::context(inst).messages.clone();
+            let head = messages.parse(
+                "<aqua><bold>리그전 결과</bold></aqua>\n<gold><bold><title></bold></gold> <arrow> <yellow><teams>",
+                &[
+                    ("title", Placeholder::text(title)),
+                    ("teams", Placeholder::Text(names.join(", "))),
+                ],
             );
+            let rows = self.table(&messages);
+            for p in self.members() {
+                let own = self.team_of(p);
+                let rows: Vec<Row> = rows
+                    .iter()
+                    .map(|(team, row)| row.clone().mine(own == Some(*team)))
+                    .collect();
+                inst.send_message(
+                    p,
+                    &table::result(&messages, vec![head.clone()], &rows, rows.len()),
+                );
+            }
         }
         for p in self.members() {
             if st.by_party_player.get(&p) == Some(&self.id) {

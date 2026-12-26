@@ -22,6 +22,7 @@ use platform_db::ranks::Rank;
 use platform_ui::chat::format_chat_line;
 use platform_ui::display::BoardView;
 use platform_ui::lang::Messages;
+use platform_ui::table::{self, Row};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -265,6 +266,67 @@ impl Boards {
     /// The client's copy is cleared by its mirror when it changes instance.
     pub fn forget(&mut self, player: Uuid) {
         self.views.remove(&player);
+    }
+}
+
+/// The instance's name for the first sidebar line.
+pub fn server_label(inst: &Instance) -> Placeholder {
+    Placeholder::Text(platform_ui::display::instance_label(inst.name()))
+}
+
+/// A player's name, also shortly after they left.
+pub fn name_of(inst: &Instance, player: Uuid) -> String {
+    if let Some(name) = inst.player_name(player) {
+        return name.to_owned();
+    }
+    inst.service::<SharedHub>()
+        .map(|h| h.lock().name(player).to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "알 수 없음".to_owned())
+}
+
+// ---- the result of a match ----------------------------------------------------------------------------
+
+/// Rows of the result box everyone sees.
+const RESULT_TOP: usize = 3;
+
+/// A player or team in the result of a match.
+#[derive(Clone, Debug)]
+pub struct Standing {
+    pub ids: Vec<Uuid>,
+    pub name: String,
+    /// What decides the place: more is better, earlier numbers count first.
+    pub key: Vec<i64>,
+    /// The columns, with their units (`3킬`).
+    pub values: Vec<String>,
+}
+
+/// The standings from best to worst as table rows; equal ones share a place.
+pub fn standing_rows(messages: &Messages, standings: &mut [Standing]) -> Vec<Row> {
+    standings.sort_by(|a, b| b.key.cmp(&a.key).then_with(|| a.name.cmp(&b.name)));
+    let keys: Vec<&Vec<i64>> = standings.iter().map(|s| &s.key).collect();
+    standings
+        .iter()
+        .zip(table::places(&keys))
+        .map(|(s, place)| {
+            s.values
+                .iter()
+                .fold(Row::new(place, &s.name), |row, v| row.value(messages, v))
+        })
+        .collect()
+}
+
+/// Sends the result box to everyone in the instance: the head lines, the best three and the
+/// viewer's own row.
+pub fn send_result(inst: &Instance, messages: &Messages, head: &[Component], mut standings: Vec<Standing>) {
+    let rows = standing_rows(messages, &mut standings);
+    for viewer in inst.players() {
+        let rows: Vec<Row> = rows
+            .iter()
+            .zip(&standings)
+            .map(|(r, s)| r.clone().mine(s.ids.contains(&viewer)))
+            .collect();
+        inst.send_message(viewer, &table::result(messages, head.to_vec(), &rows, RESULT_TOP));
     }
 }
 

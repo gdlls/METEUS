@@ -1,6 +1,4 @@
 # METEUS v7 TOML localization bundle (migrated from proxy.properties)
-"motd.line1" = "<gradient:#FFEB84:#FFB908><bold>METEUS</bold></gradient> <muted>PvP 중심 통합 게임 네트워크"
-"motd.line2" = "<white>배드워즈 · 스카이워즈 · PvP · 브릿지 · 빌드배틀 · TNT런"
 "login.storage-unavailable" = """
 <error>서버 데이터를 불러오지 못했습니다.
 <muted>잠시 후 다시 접속해 주세요."""

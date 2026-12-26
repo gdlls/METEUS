@@ -25,8 +25,10 @@ use crate::state::{BedWarsGame, BedWarsMatchRecord, BwMatchState, BwPlayerState,
 use mc_data::blocks::BlockState;
 use mc_proto::packets::inventory::ClickType;
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
+use meteus_hub::minigame as mg;
 use meteus_hub::runtime::SharedHub;
 use meteus_hub::social::Channel;
 use meteus_sim::commands::{CommandTree, Parser, ROOT};
@@ -66,7 +68,6 @@ pub(crate) const USED_LANG_KEYS: &[&str] = &[
     "format-chat-team",
     "game-end-game-over-title",
     "game-end-victory-title",
-    "game-end-winner-team",
     "interact-bed-destroy-chat",
     "interact-bed-destroy-subtitle",
     "interact-bed-destroy-team",
@@ -2294,6 +2295,45 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
     lobby::publish(inst);
 }
 
+/// The winning team and the players by final kills, kills and beds, in chat.
+fn announce_result(inst: &Instance, color: Option<TeamColor>, winners: &[Uuid]) {
+    let (Some(m), Some(g)) = (crate::lang::messages(inst), inst.resource::<BedWarsGame>()) else {
+        return;
+    };
+    let result = match color {
+        Some(c) => {
+            let names: Vec<String> = winners.iter().map(|&u| mg::name_of(inst, u)).collect();
+            let args = [
+                ("team", Placeholder::Component(c.name())),
+                ("names", Placeholder::Text(names.join(", "))),
+            ];
+            m.get_in("bedwars", "result.won", &args)
+        }
+        None => m.get_in("bedwars", "result.draw", &[]),
+    };
+    let standings = g
+        .teams
+        .iter()
+        .flat_map(|t| &t.roster)
+        .filter_map(|&u| {
+            let ps = g.players.get(&u)?;
+            let counts = [ps.final_kills, ps.kills, ps.beds_broken];
+            Some(mg::Standing {
+                ids: vec![u],
+                name: mg::name_of(inst, u),
+                key: counts.map(i64::from).to_vec(),
+                values: vec![
+                    format!("최종 {}킬", ps.final_kills),
+                    format!("{}킬", ps.kills),
+                    format!("침대 {}개", ps.beds_broken),
+                ],
+            })
+        })
+        .collect();
+    let head = [m.get_in("bedwars", "board.title", &[]), result];
+    mg::send_result(inst, &m, &head, standings);
+}
+
 /// Everyone sees the result and flies around until the arena restarts.
 fn show_result(inst: &mut Instance, winner: Option<usize>) {
     let Some((color, winners)) = inst.resource_mut::<BedWarsGame>().map(|g| {
@@ -2315,14 +2355,7 @@ fn show_result(inst: &mut Instance, winner: Option<usize>) {
     }) else {
         return;
     };
-    match color {
-        Some(c) => tell_all(
-            inst,
-            "game-end-winner-team",
-            &[("TeamColor", c.code()), ("TeamName", c.korean())],
-        ),
-        None => inst.broadcast_message(&Component::text("무승부로 게임이 종료되었습니다.")),
-    }
+    announce_result(inst, color, &winners);
     sounds::play_everyone(inst, "game-end");
     cosmetics::on_win(inst, &winners);
     for u in inst.players() {

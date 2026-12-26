@@ -15,8 +15,11 @@ use mc_proto::packets::play::{
     RotateHead, SetEntityData, info_action,
 };
 use mc_text::Component;
+use mc_text::layout::CHAT_WIDTH;
 use mc_text::minimessage::parse as mini;
 use meteus_sim::instance::Instance;
+use platform_ui::display::format_commas;
+use platform_ui::table::{Row, places, ranking};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -71,10 +74,6 @@ fn fixed_skin(kind: PvpNpcKind) -> Option<SignedSkin> {
 
 fn pack_degrees(deg: f32) -> u8 {
     ((deg.rem_euclid(360.0) * 256.0 / 360.0).round() as u32 & 0xFF) as u8
-}
-
-fn escape_mm(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('<', "\\<")
 }
 
 fn vec3_serializer(v: ProtocolVersion) -> i32 {
@@ -775,31 +774,26 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
     out.push(mini(title));
     out.push(mini(&tabs));
     out.push(mini(SEPARATOR));
-    for i in 0..10 {
-        if let Some((name, val, detail, is_rating)) = rows.get(i) {
-            let rank = i + 1;
-            let color = match rank {
-                1 => "gold",
-                2 => "gray",
-                3 => "yellow",
-                _ => "dark_gray",
-            };
-            let esc = escape_mm(name);
+    let values: Vec<i64> = rows.iter().map(|r| r.1).collect();
+    let table: Vec<Row> = rows
+        .iter()
+        .zip(places(&values))
+        .map(|((name, val, detail, is_rating), place)| {
+            let mut row = Row::new(place, name);
             if *is_rating {
-                out.push(mini(&format!(
-                    "<{color}>{rank}</{color}> {detail} <white>{esc}</white> <aqua>{val}</aqua>"
-                )));
+                row.values.push(mini(detail));
+                row.value(&ctx.messages, format_commas(*val))
             } else {
-                out.push(mini(&format!(
-                    "<{color}>{rank}</{color}> <white>{esc}</white> <yellow>{val}{detail}</yellow>"
-                )));
+                row.value(&ctx.messages, format!("{}{detail}", format_commas(*val)))
             }
-        } else if rows.is_empty() && i == 0 {
-            out.push(mini("<gray>아직 기록이 없습니다.</gray>"));
-        } else {
-            out.push(Component::text(""));
-        }
+        })
+        .collect();
+    if table.is_empty() {
+        out.push(mini("<gray>아직 기록이 없습니다.</gray>"));
+    } else {
+        out.extend(ranking(&ctx.messages, &table, CHAT_WIDTH));
     }
+    out.resize(3 + 10, Component::empty());
     out.push(mini(SEPARATOR));
     out.push(mini(if lb.filters.len() > 1 {
         "<gray>클릭하여 분류 변경</gray>"
