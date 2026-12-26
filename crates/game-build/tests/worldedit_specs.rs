@@ -214,6 +214,64 @@ fn clipboard_rotate_flip_and_schem_roundtrip() {
 }
 
 #[test]
+fn connections_corners_hinges_and_rails_turn_with_the_clipboard() {
+    let inst = build_instance();
+    let blocks = inst.block_table();
+    let state = |name: &str, props: &[(&str, &str)]| {
+        let props: Vec<(String, String)> = props
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        blocks.state(&format!("minecraft:{name}"), &props).unwrap()
+    };
+    let fence = state("oak_fence", &[("north", "true"), ("east", "true")]);
+    let turned = state("oak_fence", &[("east", "true"), ("south", "true")]);
+    assert_eq!(rotate_state(blocks, fence, 90), turned);
+    assert_eq!(rotate_state(blocks, fence, 360), fence);
+    let mirrored = state("oak_fence", &[("north", "true"), ("west", "true")]);
+    assert_eq!(flip_state(blocks, fence, 'x'), mirrored);
+    let wall = state("cobblestone_wall", &[("north", "tall"), ("west", "low")]);
+    let turned = state("cobblestone_wall", &[("east", "tall"), ("north", "low")]);
+    assert_eq!(rotate_state(blocks, wall, 90), turned);
+
+    let rails = [
+        ("north_south", "east_west", "north_south"),
+        ("ascending_east", "ascending_south", "ascending_west"),
+        ("south_east", "south_west", "south_west"),
+        ("north_east", "south_east", "north_west"),
+    ];
+    for (shape, turned, mirrored) in rails {
+        let rail = |shape| state("rail", &[("shape", shape)]);
+        assert_eq!(rotate_state(blocks, rail(shape), 90), rail(turned), "{shape}");
+        assert_eq!(flip_state(blocks, rail(shape), 'x'), rail(mirrored), "{shape}");
+    }
+
+    let corner = state("oak_stairs", &[("facing", "north"), ("shape", "inner_left")]);
+    let mirrored = state("oak_stairs", &[("facing", "north"), ("shape", "inner_right")]);
+    assert_eq!(flip_state(blocks, corner, 'x'), mirrored);
+    let door = state("oak_door", &[("facing", "east"), ("hinge", "left")]);
+    let mirrored = state("oak_door", &[("facing", "west"), ("hinge", "right")]);
+    assert_eq!(flip_state(blocks, door, 'x'), mirrored);
+    let sign = state("oak_sign", &[("rotation", "4")]);
+    assert_eq!(
+        flip_state(blocks, sign, 'x'),
+        state("oak_sign", &[("rotation", "12")])
+    );
+    // Turning four times or mirroring twice changes nothing, whatever the block.
+    for (n, info) in blocks.blocks.iter().enumerate() {
+        let Some(st) = blocks.state(&info.name, &[]) else {
+            continue;
+        };
+        let round = (0..4).fold(st, |s, _| rotate_state(blocks, s, 90));
+        assert_eq!(round, st, "{n} {}", info.name);
+        for axis in ['x', 'z'] {
+            let twice = flip_state(blocks, flip_state(blocks, st, axis), axis);
+            assert_eq!(twice, st, "{} along {axis}", info.name);
+        }
+    }
+}
+
+#[test]
 fn shapes_brushes_physics_toggle_and_map_save() {
     let mut inst = build_instance();
     let p = attach(&mut inst, "Builder3");

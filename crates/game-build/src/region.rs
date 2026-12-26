@@ -15,6 +15,9 @@ pub const MAX_UNDO_HISTORY: usize = 32;
 /// edits would be eight times that.
 pub const MAX_UNDO_BLOCKS: usize = 1_000_000;
 
+pub const NO_SELECTION: &str = "먼저 //pos1과 //pos2로 영역을 지정하세요.";
+pub const TOO_FAR: &str = "좌표나 크기가 너무 큽니다.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     North,
@@ -34,6 +37,17 @@ impl Direction {
             Direction::West => (-1, 0, 0),
             Direction::Up => (0, 1, 0),
             Direction::Down => (0, -1, 0),
+        }
+    }
+
+    pub fn korean(self) -> &'static str {
+        match self {
+            Direction::North => "북쪽",
+            Direction::South => "남쪽",
+            Direction::East => "동쪽",
+            Direction::West => "서쪽",
+            Direction::Up => "위쪽",
+            Direction::Down => "아래쪽",
         }
     }
 
@@ -76,7 +90,9 @@ impl Direction {
             "u" | "up" => Ok(Direction::Up),
             "d" | "down" => Ok(Direction::Down),
             "me" | "forward" => Ok(Self::from_yaw_pitch(yaw, pitch)),
-            other => Err(format!("unknown direction `{other}`")),
+            other => Err(format!(
+                "모르는 방향입니다: `{other}` (north, south, east, west, up, down)"
+            )),
         }
     }
 }
@@ -124,25 +140,25 @@ impl Cuboid {
     }
 
     pub fn expand(&mut self, amount: i32, dir: Direction) -> Result<(), String> {
-        let (mut min, mut max) = self.bounds().ok_or("selection incomplete")?;
+        let (mut min, mut max) = self.bounds().ok_or(NO_SELECTION)?;
         let (dx, dy, dz) = dir.delta();
-        let sx = amount.checked_mul(dx).ok_or("coordinate overflow")?;
-        let sy = amount.checked_mul(dy).ok_or("coordinate overflow")?;
-        let sz = amount.checked_mul(dz).ok_or("coordinate overflow")?;
+        let sx = amount.checked_mul(dx).ok_or(TOO_FAR)?;
+        let sy = amount.checked_mul(dy).ok_or(TOO_FAR)?;
+        let sz = amount.checked_mul(dz).ok_or(TOO_FAR)?;
         if dx > 0 {
-            max.x = max.x.checked_add(sx).ok_or("coordinate overflow")?;
+            max.x = max.x.checked_add(sx).ok_or(TOO_FAR)?;
         } else if dx < 0 {
-            min.x = min.x.checked_add(sx).ok_or("coordinate overflow")?;
+            min.x = min.x.checked_add(sx).ok_or(TOO_FAR)?;
         }
         if dy > 0 {
-            max.y = max.y.checked_add(sy).ok_or("coordinate overflow")?;
+            max.y = max.y.checked_add(sy).ok_or(TOO_FAR)?;
         } else if dy < 0 {
-            min.y = min.y.checked_add(sy).ok_or("coordinate overflow")?;
+            min.y = min.y.checked_add(sy).ok_or(TOO_FAR)?;
         }
         if dz > 0 {
-            max.z = max.z.checked_add(sz).ok_or("coordinate overflow")?;
+            max.z = max.z.checked_add(sz).ok_or(TOO_FAR)?;
         } else if dz < 0 {
-            min.z = min.z.checked_add(sz).ok_or("coordinate overflow")?;
+            min.z = min.z.checked_add(sz).ok_or(TOO_FAR)?;
         }
         self.pos1 = Some(BlockPos::new(
             min.x.min(max.x),
@@ -158,25 +174,25 @@ impl Cuboid {
     }
 
     pub fn contract(&mut self, amount: i32, dir: Direction) -> Result<(), String> {
-        let (mut min, mut max) = self.bounds().ok_or("selection incomplete")?;
+        let (mut min, mut max) = self.bounds().ok_or(NO_SELECTION)?;
         let (dx, dy, dz) = dir.delta();
-        let sx = amount.checked_mul(dx).ok_or("coordinate overflow")?;
-        let sy = amount.checked_mul(dy).ok_or("coordinate overflow")?;
-        let sz = amount.checked_mul(dz).ok_or("coordinate overflow")?;
+        let sx = amount.checked_mul(dx).ok_or(TOO_FAR)?;
+        let sy = amount.checked_mul(dy).ok_or(TOO_FAR)?;
+        let sz = amount.checked_mul(dz).ok_or(TOO_FAR)?;
         if dx > 0 {
-            min.x = min.x.checked_add(sx).ok_or("coordinate overflow")?;
+            min.x = min.x.checked_add(sx).ok_or(TOO_FAR)?;
         } else if dx < 0 {
-            max.x = max.x.checked_add(sx).ok_or("coordinate overflow")?;
+            max.x = max.x.checked_add(sx).ok_or(TOO_FAR)?;
         }
         if dy > 0 {
-            min.y = min.y.checked_add(sy).ok_or("coordinate overflow")?;
+            min.y = min.y.checked_add(sy).ok_or(TOO_FAR)?;
         } else if dy < 0 {
-            max.y = max.y.checked_add(sy).ok_or("coordinate overflow")?;
+            max.y = max.y.checked_add(sy).ok_or(TOO_FAR)?;
         }
         if dz > 0 {
-            min.z = min.z.checked_add(sz).ok_or("coordinate overflow")?;
+            min.z = min.z.checked_add(sz).ok_or(TOO_FAR)?;
         } else if dz < 0 {
-            max.z = max.z.checked_add(sz).ok_or("coordinate overflow")?;
+            max.z = max.z.checked_add(sz).ok_or(TOO_FAR)?;
         }
         self.pos1 = Some(BlockPos::new(
             min.x.min(max.x),
@@ -192,17 +208,17 @@ impl Cuboid {
     }
 
     pub fn shift(&mut self, amount: i32, dir: Direction) -> Result<(), String> {
-        let p1 = self.pos1.ok_or("pos1 not set")?;
-        let p2 = self.pos2.ok_or("pos2 not set")?;
+        let p1 = self.pos1.ok_or(NO_SELECTION)?;
+        let p2 = self.pos2.ok_or(NO_SELECTION)?;
         let (dx, dy, dz) = dir.delta();
-        let sx = dx.checked_mul(amount).ok_or("coordinate overflow")?;
-        let sy = dy.checked_mul(amount).ok_or("coordinate overflow")?;
-        let sz = dz.checked_mul(amount).ok_or("coordinate overflow")?;
+        let sx = dx.checked_mul(amount).ok_or(TOO_FAR)?;
+        let sy = dy.checked_mul(amount).ok_or(TOO_FAR)?;
+        let sz = dz.checked_mul(amount).ok_or(TOO_FAR)?;
         let off = |p: BlockPos| -> Result<BlockPos, String> {
             Ok(BlockPos::new(
-                p.x.checked_add(sx).ok_or("coordinate overflow")?,
-                p.y.checked_add(sy).ok_or("coordinate overflow")?,
-                p.z.checked_add(sz).ok_or("coordinate overflow")?,
+                p.x.checked_add(sx).ok_or(TOO_FAR)?,
+                p.y.checked_add(sy).ok_or(TOO_FAR)?,
+                p.z.checked_add(sz).ok_or(TOO_FAR)?,
             ))
         };
         self.pos1 = Some(off(p1)?);
@@ -278,11 +294,11 @@ impl UndoStack {
 }
 
 fn flipped_offset(offset: i32, len: usize) -> Result<i32, String> {
-    let len_i = i32::try_from(len).map_err(|_| "flip size overflow".to_owned())?;
+    let len_i = i32::try_from(len).map_err(|_| TOO_FAR.to_owned())?;
     offset
         .checked_add(len_i - 1)
         .and_then(|v| v.checked_neg())
-        .ok_or_else(|| "flip offset overflow".to_owned())
+        .ok_or_else(|| TOO_FAR.to_owned())
 }
 
 /// Relative YZX-ordered clipboard (`idx = (y * length + z) * width + x`).
@@ -305,19 +321,16 @@ impl Clipboard {
         anchor: BlockPos,
     ) -> Result<Self, String> {
         let (min, max) = bounds;
-        let [w, h, l] = checked_dims(min, max).ok_or("region overflow")?;
-        let total = w
-            .checked_mul(h)
-            .and_then(|v| v.checked_mul(l))
-            .ok_or("region overflow")?;
+        let [w, h, l] = checked_dims(min, max).ok_or(TOO_FAR)?;
+        let total = w.checked_mul(h).and_then(|v| v.checked_mul(l)).ok_or(TOO_FAR)?;
         if total > MAX_EDIT_BLOCKS {
             return Err(format!(
-                "selection exceeds max {MAX_EDIT_BLOCKS} blocks ({total})"
+                "영역이 너무 큽니다: {total}블록 (최대 {MAX_EDIT_BLOCKS})"
             ));
         }
-        let ox = min.x.checked_sub(anchor.x).ok_or("offset overflow")?;
-        let oy = min.y.checked_sub(anchor.y).ok_or("offset overflow")?;
-        let oz = min.z.checked_sub(anchor.z).ok_or("offset overflow")?;
+        let ox = min.x.checked_sub(anchor.x).ok_or(TOO_FAR)?;
+        let oy = min.y.checked_sub(anchor.y).ok_or(TOO_FAR)?;
+        let oz = min.z.checked_sub(anchor.z).ok_or(TOO_FAR)?;
         let mut blocks = Vec::with_capacity(total);
         for dy in 0..h {
             for dz in 0..l {
@@ -343,14 +356,14 @@ impl Clipboard {
         for _ in 0..steps {
             let [w, h, l] = self.size;
             let [ox, oy, oz] = self.offset;
-            let l_i = i32::try_from(l).map_err(|_| "rotate size overflow".to_owned())?;
+            let l_i = i32::try_from(l).map_err(|_| TOO_FAR.to_owned())?;
             // New bounds for (x, z) -> (-z - 1, x) shifted to positive local coords.
             // Min corner of (x in ox..ox+w, z in oz..oz+l) under (x,z)->(-z, x):
             // new_x in [-(oz + l - 1) .. -oz], new_z in [ox .. ox + w - 1]
             let new_ox = oz
                 .checked_add(l_i - 1)
                 .and_then(|v| v.checked_neg())
-                .ok_or_else(|| "rotate offset overflow".to_owned())?;
+                .ok_or_else(|| TOO_FAR.to_owned())?;
             let new_oz = ox;
             let mut next = vec![BlockState::AIR; self.blocks.len()];
             for y in 0..h {
@@ -401,35 +414,29 @@ impl Clipboard {
 
     pub fn paste(&self, inst: &mut Instance, anchor: BlockPos, skip_air: bool) -> Result<EditDelta, String> {
         let [w, h, l] = self.size;
-        let w_i = i32::try_from(w).map_err(|_| "paste size overflow".to_owned())?;
-        let h_i = i32::try_from(h).map_err(|_| "paste size overflow".to_owned())?;
-        let l_i = i32::try_from(l).map_err(|_| "paste size overflow".to_owned())?;
+        let w_i = i32::try_from(w).map_err(|_| TOO_FAR.to_owned())?;
+        let h_i = i32::try_from(h).map_err(|_| TOO_FAR.to_owned())?;
+        let l_i = i32::try_from(l).map_err(|_| TOO_FAR.to_owned())?;
         let base_x = anchor
             .x
             .checked_add(self.offset[0])
-            .ok_or_else(|| "paste offset overflow".to_owned())?;
+            .ok_or_else(|| TOO_FAR.to_owned())?;
         let base_y = anchor
             .y
             .checked_add(self.offset[1])
-            .ok_or_else(|| "paste offset overflow".to_owned())?;
+            .ok_or_else(|| TOO_FAR.to_owned())?;
         let base_z = anchor
             .z
             .checked_add(self.offset[2])
-            .ok_or_else(|| "paste offset overflow".to_owned())?;
+            .ok_or_else(|| TOO_FAR.to_owned())?;
         if w > 0 {
-            base_x
-                .checked_add(w_i - 1)
-                .ok_or_else(|| "paste coordinate overflow".to_owned())?;
+            base_x.checked_add(w_i - 1).ok_or_else(|| TOO_FAR.to_owned())?;
         }
         if h > 0 {
-            base_y
-                .checked_add(h_i - 1)
-                .ok_or_else(|| "paste coordinate overflow".to_owned())?;
+            base_y.checked_add(h_i - 1).ok_or_else(|| TOO_FAR.to_owned())?;
         }
         if l > 0 {
-            base_z
-                .checked_add(l_i - 1)
-                .ok_or_else(|| "paste coordinate overflow".to_owned())?;
+            base_z.checked_add(l_i - 1).ok_or_else(|| TOO_FAR.to_owned())?;
         }
         let mut changes = Vec::new();
         for y in 0..h {
@@ -491,7 +498,7 @@ impl Clipboard {
         let total = (s.width as usize)
             .checked_mul(s.height as usize)
             .and_then(|v| v.checked_mul(s.length as usize))
-            .ok_or("schematic dimension overflow")?;
+            .ok_or(TOO_FAR)?;
         if total > MAX_EDIT_BLOCKS {
             return Err(format!("schematic exceeds {MAX_EDIT_BLOCKS} blocks"));
         }

@@ -27,7 +27,7 @@ use ops::{
 };
 use pattern::{BlockMask, BlockPattern};
 use platform_db::ranks::Rank;
-use region::{Clipboard, Cuboid, Direction, EditDelta, UndoStack};
+use region::{Clipboard, Cuboid, Direction, EditDelta, NO_SELECTION, UndoStack};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -130,13 +130,13 @@ impl BuildState {
                 let n: i32 = args
                     .first()
                     .and_then(|s| s.parse().ok())
-                    .ok_or("usage: //expand <amount> [dir]")?;
+                    .ok_or("사용법: //expand <amount> [dir]")?;
                 let dir = Direction::parse(args.get(1).copied(), yaw, pitch)?;
                 let sel = self.selections.entry(player).or_default();
                 sel.expand(n, dir)?;
                 Ok(format!(
-                    "영역을 {:?} 방향으로 {n}칸 확장했습니다 (부피 {}블록).",
-                    dir,
+                    "영역을 {} 방향으로 {n}칸 확장했습니다 (부피 {}블록).",
+                    dir.korean(),
                     sel.volume()
                 ))
             }
@@ -144,13 +144,13 @@ impl BuildState {
                 let n: i32 = args
                     .first()
                     .and_then(|s| s.parse().ok())
-                    .ok_or("usage: //contract <amount> [dir]")?;
+                    .ok_or("사용법: //contract <amount> [dir]")?;
                 let dir = Direction::parse(args.get(1).copied(), yaw, pitch)?;
                 let sel = self.selections.entry(player).or_default();
                 sel.contract(n, dir)?;
                 Ok(format!(
-                    "영역을 {:?} 방향으로 {n}칸 축소했습니다 (부피 {}블록).",
-                    dir,
+                    "영역을 {} 방향으로 {n}칸 축소했습니다 (부피 {}블록).",
+                    dir.korean(),
                     sel.volume()
                 ))
             }
@@ -158,19 +158,19 @@ impl BuildState {
                 let n: i32 = args
                     .first()
                     .and_then(|s| s.parse().ok())
-                    .ok_or("usage: //shift <amount> [dir]")?;
+                    .ok_or("사용법: //shift <amount> [dir]")?;
                 let dir = Direction::parse(args.get(1).copied(), yaw, pitch)?;
                 let sel = self.selections.entry(player).or_default();
                 sel.shift(n, dir)?;
-                Ok(format!("영역을 {:?} 방향으로 {n}칸 이동했습니다.", dir))
+                Ok(format!("영역을 {} 방향으로 {n}칸 이동했습니다.", dir.korean()))
             }
             "set" => {
-                let pat_str = args.first().copied().ok_or("usage: //set <pattern>")?;
+                let pat_str = args.first().copied().ok_or("사용법: //set <pattern>")?;
                 let bounds = self
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let pat = BlockPattern::parse(pat_str, inst.block_table())?;
                 let delta = set_region(inst, bounds, &pat, &mut self.rng)?;
                 let n = delta.changes.len();
@@ -181,13 +181,13 @@ impl BuildState {
                 let (mask, pat_str) = match args.len() {
                     1 => (BlockMask::Existing, args[0]),
                     2.. => (BlockMask::parse(args[0], inst.block_table())?, args[1]),
-                    _ => return Err("usage: //replace [mask] <pattern>".into()),
+                    _ => return Err("사용법: //replace [mask] <pattern>".into()),
                 };
                 let bounds = self
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let pat = BlockPattern::parse(pat_str, inst.block_table())?;
                 let delta = replace_region(inst, bounds, &mask, &pat, &mut self.rng)?;
                 let n = delta.changes.len();
@@ -195,12 +195,12 @@ impl BuildState {
                 Ok(format!("{n}블록을 치환했습니다."))
             }
             "walls" | "faces" => {
-                let pat_str = args.first().copied().ok_or("usage: //walls <pattern>")?;
+                let pat_str = args.first().copied().ok_or("사용법: //walls <pattern>")?;
                 let bounds = self
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let pat = BlockPattern::parse(pat_str, inst.block_table())?;
                 let delta = walls_region(inst, bounds, &pat, cmd == "faces", &mut self.rng)?;
                 let n = delta.changes.len();
@@ -214,7 +214,7 @@ impl BuildState {
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let delta = move_region(inst, bounds, count, dir, skip_air)?;
                 let n = delta.changes.len();
                 self.push_delta(player, delta);
@@ -227,19 +227,19 @@ impl BuildState {
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let delta = stack_region(inst, bounds, count, dir, skip_air)?;
                 let n = delta.changes.len();
                 self.push_delta(player, delta);
                 Ok(format!("{n}블록을 복제했습니다."))
             }
             "count" => {
-                let mask_str = args.first().copied().ok_or("usage: //count <mask>")?;
+                let mask_str = args.first().copied().ok_or("사용법: //count <mask>")?;
                 let bounds = self
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let mask = BlockMask::parse(mask_str, inst.block_table())?;
                 let n = count_region(inst, bounds, &mask)?;
                 Ok(format!("일치하는 블록: {n}개"))
@@ -249,7 +249,7 @@ impl BuildState {
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let list = distr_region(inst, bounds)?;
                 let top: Vec<String> = list
                     .iter()
@@ -263,7 +263,7 @@ impl BuildState {
                     .selections
                     .get(&player)
                     .and_then(Cuboid::bounds)
-                    .ok_or("selection incomplete")?;
+                    .ok_or(NO_SELECTION)?;
                 let cb = Clipboard::copy_from(inst, bounds, anchor)?;
                 let total = cb.blocks.len();
                 self.clipboards.insert(player, cb);
@@ -276,7 +276,10 @@ impl BuildState {
             }
             "paste" => {
                 let skip_air = args.contains(&"-a");
-                let cb = self.clipboards.get(&player).ok_or("clipboard empty")?;
+                let cb = self
+                    .clipboards
+                    .get(&player)
+                    .ok_or("클립보드가 비어 있습니다. 먼저 //copy로 복사하세요.")?;
                 let delta = cb.paste(inst, anchor, skip_air)?;
                 let n = delta.changes.len();
                 self.push_delta(player, delta);
@@ -286,16 +289,22 @@ impl BuildState {
                 let deg: i32 = args
                     .first()
                     .and_then(|s| s.parse().ok())
-                    .ok_or("usage: //rotate <degrees>")?;
-                let cb = self.clipboards.get_mut(&player).ok_or("clipboard empty")?;
+                    .ok_or("사용법: //rotate <degrees>")?;
+                let cb = self
+                    .clipboards
+                    .get_mut(&player)
+                    .ok_or("클립보드가 비어 있습니다. 먼저 //copy로 복사하세요.")?;
                 cb.rotate(inst.block_table(), deg)?;
                 Ok(format!("클립보드를 {deg}° 회전했습니다."))
             }
             "flip" => {
                 let dir = Direction::parse(args.first().copied(), yaw, pitch)?;
-                let cb = self.clipboards.get_mut(&player).ok_or("clipboard empty")?;
+                let cb = self
+                    .clipboards
+                    .get_mut(&player)
+                    .ok_or("클립보드가 비어 있습니다. 먼저 //copy로 복사하세요.")?;
                 cb.flip(inst.block_table(), dir)?;
-                Ok(format!("클립보드를 {:?} 축으로 반전했습니다.", dir))
+                Ok(format!("클립보드를 {} 축으로 반전했습니다.", dir.korean()))
             }
             "undo" => {
                 let times: usize = args.first().and_then(|s| s.parse().ok()).unwrap_or(1);
@@ -325,11 +334,14 @@ impl BuildState {
                 let sub = args
                     .first()
                     .copied()
-                    .ok_or("usage: //schem <save|load|list> [name]")?;
+                    .ok_or("사용법: //schem <save|load|list> [name]")?;
                 match sub.to_ascii_lowercase().as_str() {
                     "save" => {
-                        let name = args.get(1).copied().ok_or("usage: //schem save <name>")?;
-                        let cb = self.clipboards.get(&player).ok_or("clipboard empty")?;
+                        let name = args.get(1).copied().ok_or("사용법: //schem save <name>")?;
+                        let cb = self
+                            .clipboards
+                            .get(&player)
+                            .ok_or("클립보드가 비어 있습니다. 먼저 //copy로 복사하세요.")?;
                         let schem = cb.to_schematic(inst.block_table())?;
                         let bytes = mc_world::schem::write(&schem).map_err(|e| e.to_string())?;
                         let safe = sanitize_name(name)?;
@@ -342,7 +354,7 @@ impl BuildState {
                         ))
                     }
                     "load" => {
-                        let name = args.get(1).copied().ok_or("usage: //schem load <name>")?;
+                        let name = args.get(1).copied().ok_or("사용법: //schem load <name>")?;
                         let safe = sanitize_name(name)?;
                         let path = self.schematic_dir.join(format!("{safe}.schem"));
                         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -367,14 +379,14 @@ impl BuildState {
                         names.sort();
                         Ok(format!("스키매틱 목록 ({}): {}", names.len(), names.join(", ")))
                     }
-                    other => Err(format!("unknown schem subcommand `{other}`")),
+                    other => Err(format!("모르는 하위 명령입니다: `{other}`")),
                 }
             }
             "sphere" | "hsphere" => {
                 let pat = BlockPattern::parse(
                     args.first()
                         .copied()
-                        .ok_or("usage: //sphere <pattern> <radius>")?,
+                        .ok_or("사용법: //sphere <pattern> <radius>")?,
                     inst.block_table(),
                 )?;
                 let r: i32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(5);
@@ -387,7 +399,7 @@ impl BuildState {
                 let pat = BlockPattern::parse(
                     args.first()
                         .copied()
-                        .ok_or("usage: //cyl <pattern> <radius> [height]")?,
+                        .ok_or("사용법: //cyl <pattern> <radius> [height]")?,
                     inst.block_table(),
                 )?;
                 let r: i32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(5);
@@ -410,7 +422,9 @@ impl BuildState {
             }
             "pyramid" | "hpyramid" => {
                 let pat = BlockPattern::parse(
-                    args.first().copied().ok_or("usage: //pyramid <pattern> <size>")?,
+                    args.first()
+                        .copied()
+                        .ok_or("사용법: //pyramid <pattern> <size>")?,
                     inst.block_table(),
                 )?;
                 let size: i32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(5);
@@ -420,11 +434,11 @@ impl BuildState {
                 Ok(format!("피라미드 생성 완료 ({n}블록)."))
             }
             "brush" | "br" => {
-                let tool = held_item_id(inst, player).ok_or("hold an item to bind brush")?;
+                let tool = held_item_id(inst, player).ok_or("브러시로 쓸 아이템을 손에 드세요.")?;
                 let sub = args
                     .first()
                     .copied()
-                    .ok_or("usage: /brush <sphere|cyl|smooth|none> ...")?;
+                    .ok_or("사용법: /brush <sphere|cyl|smooth|none> ...")?;
                 match sub.to_ascii_lowercase().as_str() {
                     "none" | "clear" => {
                         self.brushes.remove(&(player, tool));
@@ -434,7 +448,7 @@ impl BuildState {
                         let pat = BlockPattern::parse(
                             args.get(1)
                                 .copied()
-                                .ok_or("usage: /brush sphere <pattern> [radius]")?,
+                                .ok_or("사용법: /brush sphere <pattern> [radius]")?,
                             inst.block_table(),
                         )?;
                         let radius: i32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(3);
@@ -452,7 +466,7 @@ impl BuildState {
                         let pat = BlockPattern::parse(
                             args.get(1)
                                 .copied()
-                                .ok_or("usage: /brush cyl <pattern> [radius] [height]")?,
+                                .ok_or("사용법: /brush cyl <pattern> [radius] [height]")?,
                             inst.block_table(),
                         )?;
                         let radius: i32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(3);
@@ -476,7 +490,7 @@ impl BuildState {
                     "smooth" => {
                         let radius: i32 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(3);
                         if radius < 1 {
-                            return Err("radius must be >= 1".into());
+                            return Err("반지름은 1 이상이어야 합니다.".into());
                         }
                         self.brushes.insert(
                             (player, tool),
@@ -487,15 +501,15 @@ impl BuildState {
                         );
                         Ok(format!("스무스 브러시(반지름 {radius})를 장착했습니다."))
                     }
-                    other => Err(format!("unknown brush `{other}`")),
+                    other => Err(format!("모르는 브러시입니다: `{other}`")),
                 }
             }
             "mask" => {
-                let tool = held_item_id(inst, player).ok_or("hold a brush item")?;
+                let tool = held_item_id(inst, player).ok_or("브러시 아이템을 손에 드세요.")?;
                 let b = self
                     .brushes
                     .get_mut(&(player, tool))
-                    .ok_or("no brush bound to held item")?;
+                    .ok_or("손에 든 아이템에 브러시가 없습니다.")?;
                 if args.is_empty() {
                     b.mask = None;
                     Ok("브러시 마스크를 해제했습니다.".into())
@@ -505,13 +519,13 @@ impl BuildState {
                 }
             }
             "build" => {
-                let sub = args.first().copied().ok_or("usage: /build physics <on|off>")?;
+                let sub = args.first().copied().ok_or("사용법: /build physics <on|off>")?;
                 if sub.eq_ignore_ascii_case("physics") {
                     let next = match args.get(1).map(|s| s.to_ascii_lowercase()).as_deref() {
                         Some("on" | "true") => true,
                         Some("off" | "false") => false,
                         None => !inst.physics_enabled(),
-                        _ => return Err("usage: /build physics <on|off>".into()),
+                        _ => return Err("사용법: /build physics <on|off>".into()),
                     };
                     inst.set_physics_enabled(next);
                     Ok(format!(
@@ -519,21 +533,21 @@ impl BuildState {
                         if next { "켜짐" } else { "꺼짐" }
                     ))
                 } else {
-                    Err("usage: /build physics <on|off>".into())
+                    Err("사용법: /build physics <on|off>".into())
                 }
             }
             "map" => {
-                let sub = args.first().copied().ok_or("usage: /map save <name>")?;
+                let sub = args.first().copied().ok_or("사용법: /map save <name>")?;
                 if !sub.eq_ignore_ascii_case("save") {
-                    return Err("usage: /map save <name>".into());
+                    return Err("사용법: /map save <name>".into());
                 }
-                let raw_name = args.get(1).copied().ok_or("usage: /map save <name>")?;
+                let raw_name = args.get(1).copied().ok_or("사용법: /map save <name>")?;
                 let safe = sanitize_name(raw_name)?;
                 let path = self.maps_dir.join(format!("{safe}.slime"));
                 let chunks = inst.save_slime(&path)?;
                 Ok(format!("[맵 저장] `{safe}.slime` 저장 완료 ({chunks}청크)."))
             }
-            other => Err(format!("unknown build command `{other}`")),
+            other => Err(format!("모르는 명령입니다: `{other}`")),
         }
     }
 }
@@ -564,7 +578,7 @@ fn sanitize_name(raw: &str) -> Result<String, String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
     {
-        return Err(format!("invalid file name `{raw}`"));
+        return Err(format!("쓸 수 없는 이름입니다: `{raw}` (영문, 숫자, _, -)"));
     }
     Ok(trimmed.to_owned())
 }

@@ -42,9 +42,9 @@ impl BlockPattern {
                 let w: f64 = pct
                     .trim()
                     .parse()
-                    .map_err(|_| format!("invalid weight `{pct}` in pattern `{spec}`"))?;
+                    .map_err(|_| format!("비율이 숫자가 아닙니다: `{pct}` (`{spec}`)"))?;
                 if !w.is_finite() || w <= 0.0 {
-                    return Err(format!("weight must be > 0 in pattern `{spec}`"));
+                    return Err(format!("비율은 0보다 커야 합니다: `{spec}`"));
                 }
                 (w, rest.trim())
             } else {
@@ -55,7 +55,7 @@ impl BlockPattern {
             entries.push((total, st));
         }
         if entries.is_empty() {
-            return Err("empty block pattern".into());
+            return Err("블록을 적어 주세요.".into());
         }
         Ok(Self {
             entries,
@@ -106,7 +106,7 @@ impl BlockMask {
     pub fn parse(spec: &str, blocks: &BlockTable) -> Result<Self, String> {
         let trimmed = spec.trim();
         if trimmed.is_empty() {
-            return Err("empty block mask".into());
+            return Err("마스크로 쓸 블록을 적어 주세요.".into());
         }
         let mut positives = Vec::new();
         let mut negatives = Vec::new();
@@ -120,7 +120,7 @@ impl BlockMask {
                 None => (false, tok),
             };
             if body.is_empty() {
-                return Err("empty negated mask token".into());
+                return Err("`!` 뒤에 블록을 적어 주세요.".into());
             }
             let inner = match body.to_ascii_lowercase().as_str() {
                 "#air" => BlockMask::BlockName("minecraft:air".into()),
@@ -135,7 +135,7 @@ impl BlockMask {
                     // Verify the block exists in BlockTable.
                     let _ = blocks
                         .state(&norm, &[])
-                        .ok_or_else(|| format!("unknown block `{body}`"))?;
+                        .ok_or_else(|| format!("모르는 블록입니다: `{body}`"))?;
                     BlockMask::BlockName(norm)
                 }
             };
@@ -153,7 +153,7 @@ impl BlockMask {
         }
         terms.extend(negatives);
         if terms.is_empty() {
-            return Err("empty block mask".into());
+            return Err("마스크로 쓸 블록을 적어 주세요.".into());
         }
         Ok(if terms.len() == 1 {
             terms.pop().unwrap()
@@ -201,115 +201,140 @@ pub fn parse_block_state(spec: &str, blocks: &BlockTable) -> Result<BlockState, 
     let bsn = BlockStateName::parse(spec).map_err(|e| e.to_string())?;
     blocks
         .state(&bsn.name, &bsn.properties)
-        .ok_or_else(|| format!("unknown block state `{spec}`"))
+        .ok_or_else(|| format!("모르는 블록입니다: `{spec}`"))
 }
 
-/// Rotates directional block properties (`facing`, `axis`, `rotation`) clockwise in XZ by multiples of 90°.
+/// Rotates directional block properties (sides, `facing`, `axis`, `rotation`, rails) clockwise in
+/// XZ by multiples of 90°.
 pub fn rotate_state(blocks: &BlockTable, state: BlockState, degrees_cw: i32) -> BlockState {
     let steps = degrees_cw.div_euclid(90).rem_euclid(4);
-    if steps == 0 || state == BlockState::AIR {
+    if steps == 0 {
         return state;
     }
-    let Ok(mut bsn) = BlockStateName::parse(blocks.state_name(state)) else {
-        return state;
-    };
-    let mut changed = false;
-    for (k, v) in &mut bsn.properties {
-        match k.as_str() {
-            "facing" => {
-                let next = rotate_facing(v, steps);
-                if next != v.as_str() {
-                    *v = next.to_owned();
-                    changed = true;
-                }
-            }
-            "axis" if steps % 2 == 1 => {
-                if v == "x" {
-                    *v = "z".to_owned();
-                    changed = true;
-                } else if v == "z" {
-                    *v = "x".to_owned();
-                    changed = true;
-                }
-            }
-            "rotation" => {
-                if let Ok(r) = v.parse::<i32>() {
-                    *v = ((r + steps * 4).rem_euclid(16)).to_string();
-                    changed = true;
-                }
-            }
-            _ => {}
-        }
-    }
-    if !changed {
-        return state;
-    }
-    bsn.properties.sort();
-    blocks.state(&bsn.name, &bsn.properties).unwrap_or(state)
+    turn_state(
+        blocks,
+        state,
+        |side| rotate_side(side, steps),
+        |key, value| match key {
+            "axis" if steps % 2 == 1 => match value {
+                "x" => Some("z".to_owned()),
+                "z" => Some("x".to_owned()),
+                _ => None,
+            },
+            "rotation" => value
+                .parse::<i32>()
+                .ok()
+                .map(|r| (r + steps * 4).rem_euclid(16).to_string()),
+            _ => None,
+        },
+    )
 }
 
-/// Flips directional block properties along an axis (`x`, `y`, or `z`).
+/// Mirrors directional block properties along an axis (`x`, `y`, or `z`).
 pub fn flip_state(blocks: &BlockTable, state: BlockState, axis: char) -> BlockState {
+    turn_state(
+        blocks,
+        state,
+        |side| mirror_side(side, axis),
+        |key, value| match (axis, key) {
+            ('y', "half" | "type") => match value {
+                "top" => Some("bottom".to_owned()),
+                "bottom" => Some("top".to_owned()),
+                _ => None,
+            },
+            ('y', _) => None,
+            // A mirror swaps left and right: large chests, stair corners, door hinges.
+            (_, "type" | "shape" | "hinge") => {
+                match (value.strip_suffix("left"), value.strip_suffix("right")) {
+                    (Some(rest), _) => Some(format!("{rest}right")),
+                    (_, Some(rest)) => Some(format!("{rest}left")),
+                    _ => None,
+                }
+            }
+            // Sixteenths from the south over the west.
+            (_, "rotation") => value.parse::<i32>().ok().map(|r| {
+                let turned = if axis == 'x' { 16 - r } else { 8 - r };
+                turned.rem_euclid(16).to_string()
+            }),
+            _ => None,
+        },
+    )
+}
+
+/// The state with every side replaced: `facing`, the sides that fences, panes, walls, wires and
+/// vines connect to, and the ends of rails. `other` gives the new value of any other property.
+fn turn_state(
+    blocks: &BlockTable,
+    state: BlockState,
+    side: impl Fn(&str) -> &str,
+    other: impl Fn(&str, &str) -> Option<String>,
+) -> BlockState {
     if state == BlockState::AIR {
         return state;
     }
     let Ok(mut bsn) = BlockStateName::parse(blocks.state_name(state)) else {
         return state;
     };
-    let mut changed = false;
+    let before = bsn.properties.clone();
     for (k, v) in &mut bsn.properties {
-        match k.as_str() {
-            "facing" => {
-                let next = match (axis, v.as_str()) {
-                    ('x', "east") => "west",
-                    ('x', "west") => "east",
-                    ('z', "north") => "south",
-                    ('z', "south") => "north",
-                    ('y', "up") => "down",
-                    ('y', "down") => "up",
-                    (_, cur) => cur,
-                };
-                if next != v.as_str() {
-                    *v = next.to_owned();
-                    changed = true;
-                }
-            }
-            "half" if axis == 'y' => {
-                let next = match v.as_str() {
-                    "top" => "bottom",
-                    "bottom" => "top",
-                    cur => cur,
-                };
-                if next != v.as_str() {
-                    *v = next.to_owned();
-                    changed = true;
-                }
-            }
-            "type" if axis == 'y' => {
-                let next = match v.as_str() {
-                    "top" => "bottom",
-                    "bottom" => "top",
-                    cur => cur,
-                };
-                if next != v.as_str() {
-                    *v = next.to_owned();
-                    changed = true;
-                }
-            }
-            _ => {}
+        if k == "facing" {
+            *v = side(v).to_owned();
+        } else if let Some(next) = other(k, v) {
+            *v = next;
+        } else if k == "shape"
+            && let Some(next) = turn_rail(v, &side)
+        {
+            *v = next;
+        } else {
+            *k = side(k).to_owned();
         }
     }
-    if !changed {
+    bsn.properties.sort();
+    if bsn.properties == before {
         return state;
     }
-    bsn.properties.sort();
     blocks.state(&bsn.name, &bsn.properties).unwrap_or(state)
 }
 
-fn rotate_facing(facing: &str, steps_cw: i32) -> &str {
-    const RING: [&str; 4] = ["north", "east", "south", "west"];
-    let Some(idx) = RING.iter().position(|&f| f == facing) else {
-        return facing;
+/// `north_south`, `ascending_east`, `south_west`...: the names of both ends in their fixed order.
+fn turn_rail(shape: &str, side: impl Fn(&str) -> &str) -> Option<String> {
+    let (a, b) = shape.split_once('_')?;
+    if a == "ascending" {
+        return Some(format!("ascending_{}", side(b)));
+    }
+    if ![a, b].iter().all(|s| SIDES.contains(s)) {
+        return None;
+    }
+    let (a, b) = (side(a), side(b));
+    let along_z = |s: &str| matches!(s, "north" | "south");
+    let swap = match (a, b) {
+        ("south", "north") | ("west", "east") => true,
+        _ => !along_z(a) && along_z(b),
     };
-    RING[(idx + steps_cw as usize) % 4]
+    Some(if swap {
+        format!("{b}_{a}")
+    } else {
+        format!("{a}_{b}")
+    })
+}
+
+const SIDES: [&str; 4] = ["north", "east", "south", "west"];
+
+fn mirror_side(side: &str, axis: char) -> &str {
+    match (axis, side) {
+        ('x', "east") => "west",
+        ('x', "west") => "east",
+        ('z', "north") => "south",
+        ('z', "south") => "north",
+        ('y', "up") => "down",
+        ('y', "down") => "up",
+        (_, other) => other,
+    }
+}
+
+fn rotate_side(side: &str, steps_cw: i32) -> &str {
+    match SIDES.iter().position(|&f| f == side) {
+        Some(at) => SIDES[(at + steps_cw as usize) % 4],
+        None => side,
+    }
 }

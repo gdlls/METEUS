@@ -1,7 +1,7 @@
 //! WorldEdit region editing operations, procedural shapes, and raycast brushes.
 
 use crate::pattern::{BlockMask, BlockPattern};
-use crate::region::{Direction, EditDelta, MAX_EDIT_BLOCKS, checked_dims};
+use crate::region::{Direction, EditDelta, MAX_EDIT_BLOCKS, TOO_FAR, checked_dims};
 use mc_data::blocks::BlockState;
 use mc_types::BlockPos;
 use meteus_sim::instance::Instance;
@@ -33,20 +33,17 @@ fn check_shape_bounds(min: [i64; 3], max: [i64; 3]) -> Result<(), String> {
     let lo = i64::from(i32::MIN);
     let hi = i64::from(i32::MAX);
     if min.iter().chain(max.iter()).any(|&v| v < lo || v > hi) {
-        return Err("shape bounds overflow".into());
+        return Err(TOO_FAR.into());
     }
     Ok(())
 }
 
 fn check_bounds(bounds: (BlockPos, BlockPos)) -> Result<usize, String> {
     let (min, max) = bounds;
-    let [w, h, l] = checked_dims(min, max).ok_or("volume overflow")?;
-    let vol = w
-        .checked_mul(h)
-        .and_then(|v| v.checked_mul(l))
-        .ok_or("volume overflow")?;
+    let [w, h, l] = checked_dims(min, max).ok_or(TOO_FAR)?;
+    let vol = w.checked_mul(h).and_then(|v| v.checked_mul(l)).ok_or(TOO_FAR)?;
     if vol > MAX_EDIT_BLOCKS {
-        return Err(format!("selection volume {vol} exceeds max {MAX_EDIT_BLOCKS}"));
+        return Err(format!("영역이 너무 큽니다: {vol}블록 (최대 {MAX_EDIT_BLOCKS})"));
     }
     Ok(vol)
 }
@@ -143,9 +140,9 @@ pub fn move_region(
     check_bounds(bounds)?;
     let (min, max) = bounds;
     let (dx, dy, dz) = dir.delta();
-    let ox = dx.checked_mul(count).ok_or("move offset overflow")?;
-    let oy = dy.checked_mul(count).ok_or("move offset overflow")?;
-    let oz = dz.checked_mul(count).ok_or("move offset overflow")?;
+    let ox = dx.checked_mul(count).ok_or(TOO_FAR)?;
+    let oy = dy.checked_mul(count).ok_or(TOO_FAR)?;
+    let oz = dz.checked_mul(count).ok_or(TOO_FAR)?;
 
     let mut captured = Vec::new();
     for y in min.y..=max.y {
@@ -166,9 +163,9 @@ pub fn move_region(
             continue;
         }
         let dst = BlockPos::new(
-            pos.x.checked_add(ox).ok_or("move destination overflow")?,
-            pos.y.checked_add(oy).ok_or("move destination overflow")?,
-            pos.z.checked_add(oz).ok_or("move destination overflow")?,
+            pos.x.checked_add(ox).ok_or(TOO_FAR)?,
+            pos.y.checked_add(oy).ok_or(TOO_FAR)?,
+            pos.z.checked_add(oz).ok_or(TOO_FAR)?,
         );
         final_states.insert(dst, st);
     }
@@ -191,15 +188,15 @@ pub fn stack_region(
     skip_air: bool,
 ) -> Result<EditDelta, String> {
     if count <= 0 {
-        return Err("stack count must be >= 1".into());
+        return Err("복제 횟수는 1 이상이어야 합니다.".into());
     }
     let vol = check_bounds(bounds)?;
-    let total = vol.checked_mul(count as usize).ok_or("stacked volume overflow")?;
+    let total = vol.checked_mul(count as usize).ok_or(TOO_FAR)?;
     if total > MAX_EDIT_BLOCKS {
-        return Err(format!("stacked volume exceeds {MAX_EDIT_BLOCKS}"));
+        return Err(format!("복제할 블록이 너무 많습니다 (최대 {MAX_EDIT_BLOCKS})"));
     }
     let (min, max) = bounds;
-    let [sx, sy, sz] = checked_dims(min, max).ok_or("volume overflow")?;
+    let [sx, sy, sz] = checked_dims(min, max).ok_or(TOO_FAR)?;
     let (dx, dy, dz) = dir.delta();
     let step = (dx * sx as i32, dy * sy as i32, dz * sz as i32);
 
@@ -215,17 +212,17 @@ pub fn stack_region(
 
     let mut changes = Vec::new();
     for k in 1..=count {
-        let kx = step.0.checked_mul(k).ok_or("stack destination overflow")?;
-        let ky = step.1.checked_mul(k).ok_or("stack destination overflow")?;
-        let kz = step.2.checked_mul(k).ok_or("stack destination overflow")?;
+        let kx = step.0.checked_mul(k).ok_or(TOO_FAR)?;
+        let ky = step.1.checked_mul(k).ok_or(TOO_FAR)?;
+        let kz = step.2.checked_mul(k).ok_or(TOO_FAR)?;
         for &(pos, st) in &snapshot {
             if skip_air && st == BlockState::AIR {
                 continue;
             }
             let dst = BlockPos::new(
-                pos.x.checked_add(kx).ok_or("stack destination overflow")?,
-                pos.y.checked_add(ky).ok_or("stack destination overflow")?,
-                pos.z.checked_add(kz).ok_or("stack destination overflow")?,
+                pos.x.checked_add(kx).ok_or(TOO_FAR)?,
+                pos.y.checked_add(ky).ok_or(TOO_FAR)?,
+                pos.z.checked_add(kz).ok_or(TOO_FAR)?,
             );
             let old = inst.block(dst);
             if old != st && inst.place(dst, st) {
@@ -281,10 +278,10 @@ pub fn distr_region(
 
 pub fn check_sphere_limit(radius: i32, hollow: bool) -> Result<usize, String> {
     if radius < 0 {
-        return Err("radius must be >= 0".into());
+        return Err("반지름은 0 이상이어야 합니다.".into());
     }
     if radius > 64 {
-        return Err("sphere radius exceeds max 64".into());
+        return Err("구의 반지름은 최대 64입니다.".into());
     }
     let r = radius;
     let r_outer = (r as f64 + 0.5) * (r as f64 + 0.5);
@@ -299,7 +296,7 @@ pub fn check_sphere_limit(radius: i32, hollow: bool) -> Result<usize, String> {
                 }
                 count += 1;
                 if count > MAX_EDIT_BLOCKS {
-                    return Err(format!("sphere volume exceeds max {MAX_EDIT_BLOCKS}"));
+                    return Err(format!("구가 너무 큽니다 (최대 {MAX_EDIT_BLOCKS}블록)"));
                 }
             }
         }
@@ -309,13 +306,13 @@ pub fn check_sphere_limit(radius: i32, hollow: bool) -> Result<usize, String> {
 
 pub fn check_cylinder_limit(radius: i32, height: i32, hollow: bool) -> Result<usize, String> {
     if radius < 0 {
-        return Err("radius must be >= 0".into());
+        return Err("반지름은 0 이상이어야 합니다.".into());
     }
     if height < 1 {
-        return Err("height must be >= 1".into());
+        return Err("높이는 1 이상이어야 합니다.".into());
     }
     if radius > 64 || height > 128 {
-        return Err("cylinder dimensions exceed max (radius 64, height 128)".into());
+        return Err("원기둥은 반지름 64, 높이 128까지입니다.".into());
     }
     let r = radius;
     let r_outer = (r as f64 + 0.5) * (r as f64 + 0.5);
@@ -329,21 +326,21 @@ pub fn check_cylinder_limit(radius: i32, height: i32, hollow: bool) -> Result<us
             }
         }
     }
-    let total = slice
-        .checked_mul(height as usize)
-        .ok_or("cylinder volume overflow")?;
+    let total = slice.checked_mul(height as usize).ok_or(TOO_FAR)?;
     if total > MAX_EDIT_BLOCKS {
-        return Err(format!("cylinder volume {total} exceeds max {MAX_EDIT_BLOCKS}"));
+        return Err(format!(
+            "원기둥이 너무 큽니다: {total}블록 (최대 {MAX_EDIT_BLOCKS})"
+        ));
     }
     Ok(total)
 }
 
 pub fn check_pyramid_limit(size: i32, hollow: bool) -> Result<usize, String> {
     if size < 1 {
-        return Err("size must be >= 1".into());
+        return Err("크기는 1 이상이어야 합니다.".into());
     }
     if size > 64 {
-        return Err("pyramid size exceeds max 64".into());
+        return Err("피라미드 크기는 최대 64입니다.".into());
     }
     let mut total = 0usize;
     for y in 0..size {
@@ -356,7 +353,7 @@ pub fn check_pyramid_limit(size: i32, hollow: bool) -> Result<usize, String> {
         }
         total += layer;
         if total > MAX_EDIT_BLOCKS {
-            return Err(format!("pyramid volume exceeds max {MAX_EDIT_BLOCKS}"));
+            return Err(format!("피라미드가 너무 큽니다 (최대 {MAX_EDIT_BLOCKS}블록)"));
         }
     }
     Ok(total)
