@@ -661,7 +661,12 @@ fn fluid_height(sc: &Scene<'_>, entity_box: Aabb, lava: bool) -> (bool, f64) {
 
 /// `Entity.isFree`: no collision shapes and no liquid in the shifted box (`jumpOutOfFluid`).
 fn is_free(sc: &mut Scene<'_>, b: Aabb) -> bool {
-    !sc.colliding(b) && !Scene::cells(&b).any(|c| sc.ctx.blocks.info(sc.state(c)).fluid.is_some())
+    // `containsAnyLiquid` leaves out the cells the box only touches, as it does along a wall.
+    let within = |c: &Cell| (0..3).all(|i| f64::from(c[i]) < b[i + 3]);
+    !sc.colliding(b)
+        && !Scene::cells(&b)
+            .filter(within)
+            .any(|c| sc.ctx.blocks.info(sc.state(c)).fluid.is_some())
 }
 
 /// `SlimeBlock`/`BedBlock.updateEntityMovementAfterFallOn` bounce factors (players are
@@ -2426,6 +2431,29 @@ mod tests {
             "sprint water drag 0.9, got {:?}",
             st2.vel
         );
+    }
+
+    #[test]
+    fn a_waterfall_behind_the_wall_does_not_keep_a_swimmer_in() {
+        let b = table();
+        let mut w = flat_world();
+        let water = b
+            .state("minecraft:water", &[("level".into(), "0".into())])
+            .unwrap();
+        for z in 0..=3 {
+            w.set_block(0, 64, z, water, b);
+            w.set_block(1, 64, z, water, b);
+            // The player's side is open above the water; it runs down beside the box.
+            w.set_block(2, 64, z, b.state("minecraft:stone", &[]).unwrap(), b);
+            w.set_block(2, 65, z, water, b);
+            w.set_block(2, 66, z, water, b);
+        }
+        // The tick that reaches the wall ends with `jumpOutOfFluid`.
+        let mut st = state([0.1, 0.0, 0.0], 0);
+        let mut c = make_ctx(&w, [1.65, 64.5, 1.5], [1.7, 64.5, 1.5], false);
+        c.in_water = true;
+        predict_step(&mut st, &c);
+        assert_eq!(st.vel[1], 0.3_f32 as f64);
     }
 
     #[test]
