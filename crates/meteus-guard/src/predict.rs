@@ -822,6 +822,10 @@ fn apply_move(
         from[1] + movement[1],
         from[2] + movement[2],
     ];
+    // The end position is final here; a candidate that misses does not need its effects.
+    if dist(new_pos, to) > cut {
+        return None;
+    }
     let on_ground = applied[1] != movement[1] && applied[1] < 0.0;
     if applied[1] != movement[1] {
         let below = on_pos(sc, new_pos, on_ground, 0.2_f32 as f64);

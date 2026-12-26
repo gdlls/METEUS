@@ -6,6 +6,7 @@ use mc_data::blocks::BlockState;
 use mc_types::ChunkPos;
 use meteus_sim::guard::MoveContext;
 use meteus_sim::physics::Aabb;
+use std::cell::Cell as StateCell;
 
 pub type Cell = [i32; 3];
 
@@ -20,7 +21,15 @@ pub struct Scene<'a> {
     unloaded: bool,
     boxes: Vec<(Aabb, Cell)>,
     area: Aabb,
+    /// The states around `ctx.from`, read on first use: every candidate asks for the same few
+    /// cells again. `u32::MAX` = not read yet.
+    near: [StateCell<u32>; NEAR * NEAR * NEAR],
+    near_min: Cell,
 }
+
+/// Edge of the cube of remembered states.
+const NEAR: usize = 6;
+const UNREAD: u32 = u32::MAX;
 
 pub fn hull(a: &Aabb, b: &Aabb) -> Aabb {
     [
@@ -66,12 +75,20 @@ impl<'a> Scene<'a> {
         unloaded: bool,
         buffer: Vec<(Aabb, Cell)>,
     ) -> Self {
+        let at = cell(ctx.from);
         Self {
             ctx,
             overrides,
             unloaded,
             boxes: buffer,
             area: [0.0; 6],
+            near: [const { StateCell::new(UNREAD) }; NEAR * NEAR * NEAR],
+            // One block and a step below the feet, the head and a jump above them.
+            near_min: [
+                at[0].wrapping_sub(2),
+                at[1].wrapping_sub(2),
+                at[2].wrapping_sub(2),
+            ],
         }
     }
 
@@ -80,6 +97,18 @@ impl<'a> Scene<'a> {
     }
 
     pub fn state(&self, c: Cell) -> BlockState {
+        let [x, y, z] = [0, 1, 2].map(|k| c[k].wrapping_sub(self.near_min[k]) as u32 as usize);
+        if x >= NEAR || y >= NEAR || z >= NEAR {
+            return self.read(c);
+        }
+        let slot = &self.near[(y * NEAR + z) * NEAR + x];
+        if slot.get() == UNREAD {
+            slot.set(u32::from(self.read(c).0));
+        }
+        BlockState(slot.get() as _)
+    }
+
+    fn read(&self, c: Cell) -> BlockState {
         if self.unloaded {
             return BlockState::AIR;
         }
