@@ -118,6 +118,12 @@ and `tags/{block,item,entity_type,damage_type,enchantment,worldgen/biome}`. `PAC
 `mc_data::datapack` rewrites the files to the older spelling when they are loaded.
 Blast furnace and smoker recipes hold the furnace time since 26.3 (`recipes.rs` halves it).
 
+## vanilla-26.4.1/names_ko.json
+
+Korean names of the 376 items 1.20.4 lacks, sent along with ViaBackwards substitutes. Written by
+`tools/data26/names_ko.py`: 227 from the 26.4.1 language file, the 149 it has not translated yet
+(26.3 and 26.4) are ours.
+
 ## vanilla-26.4.1/extracted/
 
 Each file has a `_comment` that describes its layout. Floats are written exactly as Java holds them, so a
