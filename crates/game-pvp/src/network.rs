@@ -2,9 +2,9 @@
 //! transfers and start a match exactly once after every participant has arrived.
 use crate::duel::{BattleMode, DuelSettings, FightSession, PvpArenaState, league_teams};
 use crate::kits::{KitLayouts, KitRegistry};
-use crate::ranked::{AntiAbuseTracker, QueueTicket, RankedService, Tier, normalize_kit};
+use crate::ranked::{AntiAbuseTracker, Frozen, QueueTicket, RankedService, Tier, normalize_kit};
+use mc_text::Component;
 use mc_text::minimessage::Placeholder;
-use mc_text::{Component, Named};
 use meteus_hub::runtime::{SharedHub, now_ms};
 use meteus_hub::{
     HubService,
@@ -31,6 +31,8 @@ pub struct Stats {
     pub month: String,
     pub today: [u64; 2],
     pub monthly: [u64; 2],
+    /// The overall rating's tier state and peak ([`RankedService::overall`]).
+    pub overall: crate::ranked::OverallState,
 }
 
 impl Stats {
@@ -105,6 +107,18 @@ struct Transfer {
     quitters: HashSet<Uuid>,
 }
 
+/// Something a player sees or hears, wherever in the PvP hubs they are by then.
+#[derive(Clone, Debug)]
+pub(crate) enum Cue {
+    Bar(Component),
+    Title {
+        title: Component,
+        subtitle: Component,
+        ticks: (i32, i32, i32),
+    },
+    Sound(&'static str, f32, f32),
+}
+
 #[derive(Clone, Debug)]
 struct Invitation<T> {
     sender: Uuid,
@@ -136,6 +150,9 @@ pub struct PvpNetwork {
     duels: Vec<Invitation<DuelSettings>>,
     versus: Vec<Invitation<PartyRequest>>,
     dodge_until: HashMap<Uuid, i64>,
+    cues: HashMap<Uuid, Vec<Cue>>,
+    pings: HashMap<Uuid, i32>,
+    seats_refreshed: i64,
     pub(crate) last_calibration: Option<i64>,
     pub(crate) kill_log: crate::store::KillLog,
     /// Last known names, so boards and history can show players who are offline.
@@ -232,28 +249,26 @@ pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'s
     None
 }
 
+/// The language file of the PvP menus, commands and ranked messages.
+pub(crate) const TEXTS: &str = "pvpui";
+
+/// `1분 5초`, `45초`.
+pub fn format_seconds(seconds: i64) -> String {
+    let s = seconds.max(0);
+    if s >= 60 {
+        format!("{}분 {}초", s / 60, s % 60)
+    } else {
+        format!("{s}초")
+    }
+}
+
 pub fn kit_for_ranked(id: &str) -> &str {
     if id == "POT" { "DPOT" } else { id }
 }
 
 impl PvpNetwork {
     pub fn tier(&self, p: Uuid, kit: &str) -> Tier {
-        let key = normalize_kit(kit);
-        let Some(r) = self.ranked.profiles.get(&p).and_then(|m| m.get(&key)) else {
-            return Tier::Unranked;
-        };
-        let input = crate::ranked::TierPolicy::kit_input(r, &self.ranked.config);
-        let thresholds = self.ranked.thresholds_for(&key);
-        let seat = self.ranked.seats.get(&key).and_then(|s| s.seat_of(p));
-        crate::ranked::TierPolicy::view(
-            &input,
-            &thresholds,
-            self.ranked.config.demotion_buffer,
-            self.ranked.config.retired_after_days,
-            seat,
-            now_ms(),
-        )
-        .tier
+        self.ranked.kit_view(p, kit, now_ms()).tier
     }
     pub fn reserved(&self, p: Uuid) -> bool {
         self.reserved.contains(&p)
@@ -455,27 +470,195 @@ impl PvpNetwork {
         self.reserve(Plan::Team { mode, kit, teams }, now_ms())
     }
 
-    pub fn queue(&mut self, h: &HubService, p: Uuid, kit: &str) -> Outcome {
-        if !self.available(h, p) {
-            return Err("이미 대기 중이거나 경기에 참가 중입니다.");
+    pub(crate) fn cue(&mut self, p: Uuid, cue: Cue) {
+        self.cues.entry(p).or_default().push(cue);
+    }
+
+    /// A chat line of the PvP texts, wherever the player is.
+    pub(crate) fn chat(&self, h: &mut HubService, p: Uuid, key: &str, args: &[(&str, Placeholder)]) {
+        let line = h.messages.get_in(TEXTS, key, args);
+        h.notify(p, line);
+    }
+
+    /// Joins the ranked queue of a kit, switches to it, or leaves it when it is the same.
+    /// Returns whether the player waits for a match afterwards.
+    pub fn queue_toggle(&mut self, h: &mut HubService, p: Uuid, kit: &str) -> bool {
+        let kit = normalize_kit(kit);
+        match self.ranked.queue.ticket(p).map(|t| t.kit.clone()) {
+            Some(old) if old == kit => {
+                self.queue_leave(h, p);
+                false
+            }
+            Some(_) if self.ranked_kit(&kit).is_some() => {
+                self.queue_leave(h, p);
+                self.queue(h, p, &kit)
+            }
+            Some(_) => {
+                self.unknown_ranked_kit(h, p, &kit);
+                true
+            }
+            None => self.queue(h, p, &kit),
         }
+    }
+
+    pub fn queue_leave(&mut self, h: &mut HubService, p: Uuid) -> bool {
+        let left = self.ranked.queue.remove(p);
+        if left {
+            self.chat(h, p, "ranked.queue-left", &[]);
+            self.cue(p, Cue::Sound("minecraft:block.note_block.bass", 1.0, 0.8));
+        }
+        left
+    }
+
+    /// The kit a ranked queue id plays with.
+    pub fn ranked_kit(&self, id: &str) -> Option<&crate::kits::KitDef> {
+        self.kits.get(kit_for_ranked(id))
+    }
+
+    /// `RankedService.kitDisplay`: the queue's name with its symbol.
+    pub fn ranked_display(&self, id: &str) -> String {
+        let id = normalize_kit(id);
+        let symbol = match id.as_str() {
+            "SWORD" => return "🗡 소드".to_owned(),
+            "AXE" => return "🪓 도끼".to_owned(),
+            "UHC" => return "🪣 UHC".to_owned(),
+            "POT" => return "🧪 POT".to_owned(),
+            "NPOT" => "🧪 ",
+            _ => "",
+        };
+        let name = self.ranked_kit(&id).map_or("", |k| &k.display_name);
+        format!("{symbol}{name}")
+    }
+
+    fn unknown_ranked_kit(&self, h: &mut HubService, p: Uuid, kit: &str) {
+        self.chat(h, p, "ranked.unknown-kit", &[("kit", Placeholder::text(kit))]);
+    }
+
+    pub fn queue(&mut self, h: &mut HubService, p: Uuid, kit: &str) -> bool {
         let now = now_ms();
-        if self.dodge_until.get(&p).is_some_and(|&t| t > now) {
-            return Err("이전 랭크전 이탈로 잠시 대기해야 합니다.");
+        let refusal = if self.ranked.queue.contains(p) {
+            Some("ranked.already-queued")
+        } else if self.reserved(p) {
+            Some("ranked.already-matched")
+        } else if !self.available(h, p) {
+            Some("ranked.busy")
+        } else {
+            None
+        };
+        if let Some(key) = refusal {
+            self.chat(h, p, key, &[]);
+            return false;
+        }
+        if let Some(until) = self.dodge_until.get(&p).copied().filter(|&t| t > now) {
+            let left = format_seconds((until - now + 999) / 1000);
+            self.chat(h, p, "ranked.locked", &[("time", Placeholder::Text(left))]);
+            self.cue(p, Cue::Sound("minecraft:block.note_block.bass", 1.0, 0.6));
+            return false;
         }
         let kit = normalize_kit(kit);
-        if !self.ranked.config.is_official(&kit) {
-            return Err("공식 종목은 SWORD, AXE, UHC, POT입니다.");
+        if self.ranked_kit(&kit).is_none() {
+            self.unknown_ranked_kit(h, p, &kit);
+            return false;
         }
-        let rating = self.ranked.kit_rating(p, &kit);
+        let (rating, rd) = self.ranked.matchmaking_rating(p, &kit, now);
+        let name = self.ranked_display(&kit);
         self.ranked.queue.enqueue(QueueTicket {
             player: p,
             kit,
-            rating: rating.rating,
-            rd: rating.rd,
+            rating,
+            rd,
             joined_at_ms: now,
         });
-        Ok("랭크전 대기를 시작했습니다. /랭크 취소")
+        self.chat(h, p, "ranked.queued", &[("kit", Placeholder::Text(name))]);
+        self.cue(p, Cue::Sound("minecraft:block.note_block.pling", 1.0, 1.2));
+        true
+    }
+
+    fn match_found(&mut self, h: &mut HubService, p: Uuid, opponent: Uuid, kit: &str) {
+        let args = [
+            ("kit", Placeholder::Text(self.ranked_display(kit))),
+            ("name", Placeholder::Text(self.name(h, opponent))),
+            (
+                "ping",
+                Placeholder::text(self.pings.get(&opponent).copied().unwrap_or(0)),
+            ),
+        ];
+        self.chat(h, p, "ranked.found", &args);
+        self.cue(
+            p,
+            Cue::Title {
+                title: h.messages.get_in(TEXTS, "ranked.found-title", &[]),
+                subtitle: h.messages.get_in(TEXTS, "ranked.found-subtitle", &args),
+                ticks: (4, 32, 10),
+            },
+        );
+        self.cue(p, Cue::Sound("minecraft:entity.ender_dragon.growl", 0.7, 1.2));
+    }
+
+    /// Locks the queue for somebody who left a found match, and tells the others.
+    fn dodge(&mut self, h: &mut HubService, p: Uuid, others: &[Uuid], now: i64) {
+        let ranked = &mut self.ranked;
+        let seconds = ranked.anti_abuse.record_dodge(p, now, &ranked.config.anti_abuse);
+        self.dodge_until.insert(p, now + seconds * 1000);
+        let time = Placeholder::Text(format_seconds(seconds));
+        self.chat(h, p, "ranked.dodge-penalty", &[("time", time)]);
+        for &other in others.iter().filter(|&&o| o != p) {
+            self.chat(h, other, "ranked.dodged", &[]);
+        }
+    }
+
+    /// Tells everybody about a new first place and stores the overall states that follow a match.
+    fn announce_seats(&mut self, h: &mut HubService, before: &HashMap<String, Uuid>, now: i64) {
+        for (scope, holder) in self.ranked.new_holders(before, now) {
+            let place = if scope == crate::ranked::SCOPE_OVERALL {
+                "서버 종합".to_owned()
+            } else {
+                format!("{} 종목", self.ranked_display(&scope))
+            };
+            let tier = mc_text::minimessage::parse(&Tier::Ht1.ui_prefix());
+            let args = [
+                ("name", Placeholder::Text(self.name(h, holder))),
+                ("scope", Placeholder::Text(place)),
+                ("tier", Placeholder::Component(tier)),
+            ];
+            let online: Vec<Uuid> = h.snapshot.read().players.keys().copied().collect();
+            for p in online {
+                self.chat(h, p, "ranked.new-first", &args);
+                self.cue(p, Cue::Sound("minecraft:entity.firework_rocket.launch", 0.8, 1.2));
+            }
+        }
+    }
+
+    /// Places are recounted now and then: idle players lose theirs without anybody playing.
+    fn refresh_seats(&mut self, h: &mut HubService, now: i64) {
+        const EVERY_MS: i64 = 5 * 60_000;
+        if now - self.seats_refreshed < EVERY_MS {
+            return;
+        }
+        let first = self.seats_refreshed == 0;
+        self.seats_refreshed = now;
+        let before = self.ranked.holders();
+        self.ranked.refresh_seats(now);
+        if !first {
+            self.announce_seats(h, &before, now);
+        }
+    }
+
+    /// Once a second: what the matchmaker is doing, for the waiting players of this instance.
+    fn searching_bars(&mut self, h: &HubService, here: &[Uuid], now: i64) {
+        for &p in here {
+            let Some(t) = self.ranked.queue.ticket(p) else {
+                continue;
+            };
+            let radius = t.search_radius(now, &self.ranked.config).round() as i64;
+            let args = [
+                ("kit", Placeholder::Text(self.ranked_display(&t.kit))),
+                ("seconds", Placeholder::text(t.waited_seconds(now))),
+                ("radius", Placeholder::text(radius)),
+            ];
+            let bar = h.messages.get_in(TEXTS, "ranked.searching", &args);
+            self.cue(p, Cue::Bar(bar));
+        }
     }
 
     fn reserve(&mut self, plan: Plan, now: i64) -> Outcome {
@@ -530,14 +713,25 @@ fn maybe_run_daily_calibration(g: &mut PvpNetwork, now: i64) {
     if g.last_calibration == Some(day) {
         return;
     }
-    if g.last_calibration.is_some() {
+    {
         let before: HashMap<(Uuid, String), i32> = g
             .ranked
             .profiles
             .iter()
             .flat_map(|(&p, kits)| kits.iter().map(move |(k, r)| ((p, k.clone()), r.tier_state)))
             .collect();
+        let overall = g.ranked.overall.clone();
         g.ranked.run_daily_calibration(now);
+        let changed: Vec<Uuid> = g
+            .ranked
+            .overall
+            .iter()
+            .filter(|(p, state)| overall.get(p) != Some(state))
+            .map(|(&p, _)| p)
+            .collect();
+        for p in changed {
+            g.save_stats(p);
+        }
         for ((p, kit), state) in before {
             if g.ranked.kit_rating(p, &kit).tier_state != state {
                 g.save_rating(p, &kit);
@@ -548,9 +742,41 @@ fn maybe_run_daily_calibration(g: &mut PvpNetwork, now: i64) {
     g.save_calibration();
 }
 
+fn play(inst: &mut Instance, p: Uuid, cue: Cue) {
+    match cue {
+        Cue::Sound(name, volume, pitch) => inst.sound_to(p, name, volume, pitch),
+        Cue::Bar(text) => {
+            if let Some(mut hud) = inst.hud(p) {
+                hud.action_bar(&text);
+            }
+        }
+        Cue::Title {
+            title,
+            subtitle,
+            ticks,
+        } => {
+            if let Some(mut hud) = inst.hud(p) {
+                hud.title(&title, &subtitle, ticks);
+            }
+        }
+    }
+}
+
 fn poll(inst: &mut Instance) {
     let ctx = context(inst);
     let players = inst.players();
+    let cues: Vec<_> = {
+        let mut g = ctx.game.lock();
+        players
+            .iter()
+            .filter_map(|p| Some((*p, g.cues.remove(p)?)))
+            .collect()
+    };
+    for (p, cues) in cues {
+        for cue in cues {
+            play(inst, p, cue);
+        }
+    }
     let arena = inst.resource::<PvpArenaState>();
     let now = now_ms();
     let mut actions = Vec::new();
@@ -563,7 +789,7 @@ fn poll(inst: &mut Instance) {
                 if !st.available(p) || st.in_result(p) {
                     g.busy.insert(p);
                     if g.ranked.queue.remove(p) {
-                        h.tell(p, "다른 경기에 참가하여 랭크전 대기가 취소되었습니다.");
+                        g.chat(&mut h, p, "ranked.queue-dropped", &[]);
                     }
                 } else {
                     g.busy.remove(&p);
@@ -581,11 +807,18 @@ fn poll(inst: &mut Instance) {
             if g.ranked.queue.len() > 1 {
                 while let Some((a, b)) = {
                     let ranked = &mut g.ranked;
-                    ranked
-                        .queue
-                        .pop_allowed(now, &ranked.config, |a, b| !h.friends.blocked_either_way(a, b))
+                    let abuse = &ranked.anti_abuse;
+                    ranked.queue.pop_allowed(
+                        now,
+                        &ranked.config,
+                        |a, b| !h.friends.blocked_either_way(a, b),
+                        |a, b| abuse.last_opponent(a) == Some(b),
+                    )
                 } {
-                    let Some(kit) = g.kits.get(kit_for_ranked(&a.kit)) else {
+                    let Some(kit) = g.ranked_kit(&a.kit) else {
+                        for p in [a.player, b.player] {
+                            g.chat(&mut h, p, "ranked.missing-kit", &[]);
+                        }
                         continue;
                     };
                     let settings = DuelSettings::from_kit(kit, 2);
@@ -598,8 +831,11 @@ fn poll(inst: &mut Instance) {
                         },
                         now,
                     )
-                    .is_err()
+                    .is_ok()
                     {
+                        g.match_found(&mut h, a.player, b.player, &a.kit);
+                        g.match_found(&mut h, b.player, a.player, &a.kit);
+                    } else {
                         for ticket in [a, b] {
                             if !g.busy.contains(&ticket.player) && !g.reserved(ticket.player) {
                                 g.ranked.queue.enqueue(ticket);
@@ -609,11 +845,18 @@ fn poll(inst: &mut Instance) {
                 }
             }
             maybe_run_daily_calibration(&mut g, now);
+            g.refresh_seats(&mut h, now);
+        }
+        if inst.ticks().is_multiple_of(20) {
+            for &p in &players {
+                g.pings.insert(p, inst.latency(p).unwrap_or(0));
+            }
+            g.searching_bars(&h, &players, now);
         }
         if g.transfers.is_empty() {
             return;
         }
-        let snapshot = h.snapshot.read();
+        let snapshot = h.snapshot.read().clone();
         for mut transfer in std::mem::take(&mut g.transfers) {
             let expired = now >= transfer.expires;
             let member_bad: Vec<(Uuid, bool)> = transfer
@@ -637,11 +880,10 @@ fn poll(inst: &mut Instance) {
                     g.reserved.remove(&p);
                     if cancelled {
                         if is_ranked && bad {
-                            let ranked = &mut g.ranked;
-                            let seconds = ranked.anti_abuse.record_dodge(p, now, &ranked.config.anti_abuse);
-                            g.dodge_until.insert(p, now + seconds * 1000);
+                            g.dodge(&mut h, p, &transfer.members, now);
+                        } else if !is_ranked || expired {
+                            g.chat(&mut h, p, "match.cancelled", &[]);
                         }
-                        h.tell(p, "참가자가 이탈했거나 입장 시간이 지나 경기가 취소되었습니다.");
                     } else {
                         g.busy.insert(p);
                     }
@@ -775,15 +1017,12 @@ pub(crate) fn complete(
     quit: bool,
 ) {
     let ctx = context(inst);
+    let mut hub = ctx.hub.lock();
     let mut game = ctx.game.lock();
     let now = now_ms();
     if abort {
         if f.ranked {
-            let ranked = &mut game.ranked;
-            let seconds = ranked
-                .anti_abuse
-                .record_dodge(loser, now, &ranked.config.anti_abuse);
-            game.dodge_until.insert(loser, now + seconds * 1000);
+            game.dodge(&mut hub, loser, &[winner], now);
         }
         return;
     }
@@ -810,7 +1049,11 @@ pub(crate) fn complete(
         ranked: f.ranked,
         at: now,
     });
-    let elapsed_ms = (inst.ticks().saturating_sub(f.started_tick) as f64 / 20.0 * 1000.0) as i64;
+    // The countdown is not part of the fight.
+    let fought = inst
+        .ticks()
+        .saturating_sub(f.started_tick + crate::duel::COUNTDOWN);
+    let elapsed_ms = fought as i64 * 50;
     let started_at_ms = now.saturating_sub(elapsed_ms);
     let server = inst.name().to_owned();
     if !f.ranked {
@@ -831,38 +1074,29 @@ pub(crate) fn complete(
             winner_streak,
         });
         drop(game);
-        ctx.hub.lock().record_match(&record);
+        hub.record_match(&record);
         return;
     }
-    let before = [winner, loser].map(|p| game.ranked.kit_rating(p, &kit));
-    let loser_hits = if loser == f.p1 {
-        f.p1_total_hits
-    } else {
-        f.p2_total_hits
-    };
     let abnormal = AntiAbuseTracker::is_abnormal_match(
-        &kit,
-        inst.ticks().saturating_sub(f.started_tick) as f64 / 20.0,
-        f.current_round,
-        loser_hits,
+        kit == "SUMO" || game.ranked_kit(&kit).is_some_and(|k| k.void_elimination_enabled),
+        elapsed_ms as f64 / 1000.0,
+        a + b,
+        Some(f.p1_total_hits + f.p2_total_hits),
         &game.ranked.config.anti_abuse,
     );
-    let after = if abnormal && !quit {
-        let (w, l) = game
-            .ranked
-            .record_match_with(winner, loser, &kit, a, b, now, true);
-        [w, l]
-    } else {
-        let (w, l) = game.ranked.record_match(winner, loser, &kit, a, b, now);
-        [w, l]
-    };
-    for p in [winner, loser] {
-        game.save_rating(p, &kit);
+    let holders = game.ranked.holders();
+    let out = game
+        .ranked
+        .record_match_with(winner, loser, &kit, [a, b], now, abnormal && !quit);
+    if out.frozen.is_none() {
+        for p in [winner, loser] {
+            game.save_rating(p, &kit);
+            game.save_stats(p);
+        }
+        game.announce_seats(&mut hub, &holders, now);
     }
-    let elo = [
-        Some((before[0].rating.round() as i32, after[0].rating.round() as i32)),
-        Some((before[1].rating.round() as i32, after[1].rating.round() as i32)),
-    ];
+    let sides = [&out.winner, &out.loser];
+    let elo = sides.map(|s| Some((s.before.rating.round() as i32, s.after.rating.round() as i32)));
     let record = build_match_record(MatchMeta {
         match_id: Uuid::new_v4(),
         kit: &kit,
@@ -879,39 +1113,53 @@ pub(crate) fn complete(
         abnormal,
         winner_streak,
     });
-    drop(game);
-    ctx.hub.lock().record_match(&record);
-    for (i, p) in [winner, loser].into_iter().enumerate() {
-        if quit && p == loser {
+    let names = [
+        ("winner", Placeholder::Text(game.name(&hub, winner))),
+        ("loser", Placeholder::Text(game.name(&hub, loser))),
+    ];
+    for (won, p, side) in [(true, winner, &out.winner), (false, loser, &out.loser)] {
+        if quit && !won {
             continue;
         }
-        let promoted = i == 0 && after[i].tier_state > before[i].tier_state && after[i].tier_state >= 0;
-        let title = if promoted {
-            "승급!"
-        } else if i == 0 {
-            "승리!"
-        } else {
-            "패배"
-        };
-        let subtitle = if abnormal && !quit && i == 0 {
-            "경기 기록 검토 · 평점 변동 없음".to_owned()
-        } else {
-            format!(
-                "{kit} · {:.0} ({:+.0})",
-                after[i].rating,
-                after[i].rating - before[i].rating
+        // 이긴 쪽·진 쪽 제목과 소리, 티어가 바뀌면 그 제목.
+        let (title, stay, sound) = if side.ranked_up() {
+            (
+                "ranked.promoted",
+                50,
+                ("minecraft:entity.player.levelup", 1.0, 1.2),
             )
+        } else if side.ranked_down() {
+            ("ranked.demoted", 50, ("minecraft:entity.wither.spawn", 0.6, 0.8))
+        } else if won {
+            (
+                "ranked.victory",
+                46,
+                ("minecraft:entity.player.levelup", 1.0, 1.5),
+            )
+        } else {
+            ("ranked.defeat", 46, ("minecraft:entity.villager.no", 1.0, 0.8))
         };
-        if let Some(mut hud) = inst.hud(p) {
-            hud.title(
-                &Component::text(title)
-                    .bold(true)
-                    .color(if i == 0 { Named::Green } else { Named::Red }),
-                &Component::text(subtitle).color(Named::Gray),
-                (4, 50, 6),
-            );
+        let title = Cue::Title {
+            title: hub.messages.get_in(TEXTS, title, &[]),
+            subtitle: Component::empty(),
+            ticks: (4, stay, 10),
+        };
+        game.cue(p, title);
+        game.cue(p, Cue::Sound(sound.0, sound.1, sound.2));
+        game.chat(&mut hub, p, "ranked.result", &names);
+        if side.after.streak > 0 {
+            let streak = [("streak", Placeholder::text(side.after.streak))];
+            game.chat(&mut hub, p, "ranked.result-streak", &streak);
         }
+        let note = match out.frozen {
+            Some(Frozen::PairLimit) => "ranked.note-pair",
+            Some(Frozen::Abnormal) => "ranked.note-abnormal",
+            None => continue,
+        };
+        game.chat(&mut hub, p, note, &[]);
     }
+    drop(game);
+    hub.record_match(&record);
 }
 
 pub(crate) fn install(r: &mut Registry) {
@@ -1173,9 +1421,9 @@ mod tests {
             crate::test_support::attach_as(&mut self.ffa, name, p);
         }
 
-        fn queue(&self, p: Uuid, kit: &str) -> Outcome {
-            let h = self.ctx.hub.lock();
-            self.ctx.game.lock().queue(&h, p, kit)
+        fn queue(&self, p: Uuid, kit: &str) -> bool {
+            let mut h = self.ctx.hub.lock();
+            self.ctx.game.lock().queue(&mut h, p, kit)
         }
 
         fn ticks(&mut self, n: usize) {
@@ -1195,12 +1443,12 @@ mod tests {
     fn ranked_queue_survives_the_move_to_the_practice_hub_and_starts_once() {
         let mut n = Network::new();
         let (a, b) = (n.join("RankA"), n.join("RankB"));
-        assert!(n.queue(a, "SWORD").is_ok());
-        assert!(n.queue(a, "AXE").is_err(), "one ticket per player");
+        assert!(n.queue(a, "SWORD"));
+        assert!(!n.queue(a, "AXE"), "one ticket per player");
         n.move_to_ffa(a, "RankA");
         n.ticks(1);
         assert!(n.ctx.game.lock().ranked.queue.contains(a));
-        assert!(n.queue(b, "sword").is_ok());
+        assert!(n.queue(b, "sword"));
         n.ticks(1);
         {
             let g = n.ctx.game.lock();
@@ -1227,8 +1475,8 @@ mod tests {
         for (p, name) in [(a, "DodgeA"), (b, "DodgeB"), (c, "DodgeC")] {
             n.move_to_ffa(p, name);
         }
-        n.queue(a, "UHC").unwrap();
-        n.queue(b, "UHC").unwrap();
+        assert!(n.queue(a, "UHC"));
+        assert!(n.queue(b, "UHC"));
         n.ticks(2);
         assert!(n.ffa.resource::<PvpArenaState>().unwrap().fight(a).is_some());
         Network::drop_player(&mut n.ffa, b);
@@ -1242,8 +1490,8 @@ mod tests {
         assert!(st.by_player.is_empty() && st.cells.iter().all(|c| !c.occupied));
 
         // The same exit once the fight is on is a normal loss.
-        n.queue(a, "UHC").unwrap();
-        n.queue(c, "UHC").unwrap();
+        assert!(n.queue(a, "UHC"));
+        assert!(n.queue(c, "UHC"));
         n.ticks(70);
         assert_eq!(
             n.ffa.resource::<PvpArenaState>().unwrap().fight(c).unwrap().state,
@@ -1266,8 +1514,8 @@ mod tests {
     fn a_disconnect_during_setup_is_a_dodge_before_the_hub_forgets_the_player() {
         let mut n = Network::new();
         let (a, b) = (n.join("SetupA"), n.join("SetupB"));
-        n.queue(a, "AXE").unwrap();
-        n.queue(b, "AXE").unwrap();
+        assert!(n.queue(a, "AXE"));
+        assert!(n.queue(b, "AXE"));
         n.ffa.tick();
         assert!(n.ctx.game.lock().reserved(b));
         Network::drop_player(&mut n.lobby, b);

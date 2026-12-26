@@ -5,7 +5,7 @@ use crate::network::{MatchRecord, PvpNetwork, Stats};
 use crate::ranked::{DAY_MS, KitRating, Tier};
 use platform_db::Writer;
 use platform_db::pvp::{self as db, GlickoRow, PvpData};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 const HOUR_MS: i64 = 3_600_000;
@@ -128,7 +128,6 @@ impl PvpNetwork {
     /// Broken rows are left in the database: the player keeps playing with the default kit and
     /// [`PvpNetwork::invalid_layouts`] refuses to overwrite what could not be read.
     pub fn restore(&mut self, data: PvpData, writer: Writer, now_ms: i64) {
-        let mut kits = HashSet::new();
         for row in data.glicko {
             let sane = [row.rating, row.rd, row.volatility, row.peak_rating]
                 .iter()
@@ -141,7 +140,6 @@ impl PvpNetwork {
                 tracing::error!("ignoring a broken pvp_glicko row for {} {}", row.uuid, row.kit);
                 continue;
             }
-            kits.insert(row.kit.clone());
             self.ranked.profiles.entry(row.uuid).or_default().insert(
                 row.kit,
                 KitRating {
@@ -162,6 +160,7 @@ impl PvpNetwork {
         for (player, stats, selected) in data.players {
             match serde_json::from_value::<Stats>(stats) {
                 Ok(stats) => {
+                    self.ranked.overall.insert(player, stats.overall);
                     self.stats.insert(player, stats);
                 }
                 Err(e) => tracing::error!("ignoring broken pvp_player stats for {player}: {e}"),
@@ -218,9 +217,7 @@ impl PvpNetwork {
                     .extend(map.into_iter().filter(|(_, t)| t.iter().all(|v| v.is_finite())));
             }
         }
-        for kit in kits {
-            self.ranked.recompute_seats(&kit, now_ms);
-        }
+        self.ranked.refresh_seats(now_ms);
         self.names.extend(data.names);
         self.writer = Some(writer);
     }
@@ -248,7 +245,10 @@ impl PvpNetwork {
     pub(crate) fn save_stats(&self, player: Uuid) {
         if let Some(w) = &self.writer
             && let Some(stats) = self.stats.get(&player)
-            && let Ok(json) = serde_json::to_value(stats)
+            && let Ok(json) = serde_json::to_value(Stats {
+                overall: self.ranked.overall.get(&player).copied().unwrap_or_default(),
+                ..stats.clone()
+            })
         {
             db::write_stats(w, player, json);
         }

@@ -1,0 +1,35 @@
+# PvP menus, commands and ranked messages (the text of an icon: its name, then its lore lines).
+"ranked.queued" = """
+<gold><bold>[랭크전]</bold></gold> <yellow><kit></yellow> <white>매칭 대기열에 등록되었습니다!</white>
+<dark_gray>상대를 찾는 중... (다시 클릭하여 취소 가능)"""
+"ranked.queue-left" = "<gray>[랭크전] 랭크 큐 등록을 취소하였습니다."
+"ranked.queue-dropped" = "<red>다른 경기에 참가하여 랭크 큐에서 나왔습니다."
+"ranked.locked" = "<red>[랭크전] 최근 매치 시작 전 이탈로 랭크 큐가 잠겨 있습니다.</red> <gray>(<time> 남음)"
+"ranked.already-queued" = "<red>이미 랭크 큐에 등록되어 있습니다."
+"ranked.already-matched" = "<red>이미 진행 중인 랭크 매치가 있습니다."
+"ranked.busy" = "<red>전투 중이거나 관전 중에는 랭크 큐에 등록할 수 없습니다."
+"ranked.unknown-kit" = "<red>존재하지 않거나 지원하지 않는 랭크 종목입니다: </red><white><kit>"
+"ranked.missing-kit" = "<red>[랭크전] 대결 킷을 찾을 수 없어 매치를 시작하지 못했습니다."
+"ranked.searching" = "<gold>[랭크전]</gold> <yellow><kit> 상대 탐색 중...</yellow> <gray>(대기 <seconds>초 / 매칭 범위 ±<radius>)"
+"ranked.found-title" = "<green><bold>매치 성사!"
+"ranked.found-subtitle" = "<yellow><kit>"
+"ranked.found" = """
+<gold><bold>[랭크전]</bold></gold> <yellow><kit></yellow> <white>매치</white>
+<yellow>•</yellow> <white>상대:</white> <red><name></red>
+<yellow>•</yellow> <white>핑:</white> <red><ping> ms"""
+"ranked.dodged" = "<yellow>[랭크전] 상대가 경기 시작 전에 이탈하여 매치가 취소되었습니다. (레이팅 변동 없음)"
+"ranked.dodge-penalty" = "<red>[랭크전] 매치 시작 전 이탈로 <time> 동안 랭크 큐가 잠깁니다."
+"ranked.promoted" = "<gold><bold>승급"
+"ranked.demoted" = "<dark_red><bold>강등"
+"ranked.victory" = "<green><bold>승리"
+"ranked.defeat" = "<red><bold>패배"
+"ranked.result" = """
+<gold><bold>경기 결과</bold></gold>
+<green>🏆 승자:</green> <white><winner></white> <dark_gray>|</dark_gray> <red>☠ 패자:</red> <white><loser>"""
+"ranked.result-streak" = """
+<gold><bold>기록</bold></gold>
+<yellow>•</yellow> <white>연승:</white> <light_purple><streak></light_purple> <green>✔"""
+"ranked.note-pair" = "<red><bold>[랭크전]</bold></red> <yellow>단시간 같은 상대와의 반복 대전 한도 초과 — 이번 경기는 레이팅에 반영되지 않습니다."
+"ranked.note-abnormal" = "<red><bold>[랭크전]</bold></red> <yellow>비정상 경기(실제 교전 없음 또는 초단시간 종료) — 양측 레이팅이 반영되지 않습니다."
+"ranked.new-first" = "<gold>★ <bold>[랭크전]</bold></gold> <yellow><name></yellow> <white>님이 <scope> <tier> 자리에 올랐습니다!</white> <gold>★"
+"match.cancelled" = "<red>참가자가 이탈했거나 입장 시간이 지나 경기가 취소되었습니다."

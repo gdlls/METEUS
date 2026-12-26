@@ -274,6 +274,50 @@ impl Tier {
         format!("{}{}[{}]", c, if bold { "§l" } else { "" }, self.short_name())
     }
 
+    /// What the tier means (`Tier.tierTitle`).
+    pub fn title(self) -> &'static str {
+        match self {
+            Tier::Unranked => "미배치",
+            Tier::Lt5 => "입문",
+            Tier::Ht5 => "PvP 할 줄 앎",
+            Tier::Lt4 => "고인물 입문",
+            Tier::Ht4 => "PvP ㅈㄴ 잘함",
+            Tier::Lt3 => "고인물의 경지",
+            Tier::Ht3 => "썩은물",
+            Tier::Lt2 => "천외천",
+            Tier::Ht2 => "천외천 중의 천외천",
+            Tier::Lt1 => "정상급",
+            Tier::Ht1 => "1위",
+        }
+    }
+
+    /// Colour in menus and chat (`Tier.uiColor`); the darker [`Tier::legacy_prefix`] is for boards.
+    pub fn ui_color(self) -> &'static str {
+        match self {
+            Tier::Unranked | Tier::Lt5 => "gray",
+            Tier::Ht5 => "white",
+            Tier::Lt4 | Tier::Ht4 => "green",
+            Tier::Lt3 | Tier::Ht3 => "aqua",
+            Tier::Lt2 | Tier::Ht2 => "light_purple",
+            Tier::Lt1 => "gold",
+            Tier::Ht1 => "red",
+        }
+    }
+
+    /// `[HT3]` in MiniMessage.
+    pub fn ui_prefix(self) -> String {
+        let bright = matches!(
+            self,
+            Tier::Ht5 | Tier::Ht4 | Tier::Ht3 | Tier::Ht2 | Tier::Lt1 | Tier::Ht1
+        );
+        let (on, off) = if bright { ("<bold>", "</bold>") } else { ("", "") };
+        format!("<{0}>{on}[{1}]{off}</{0}>", self.ui_color(), self.short_name())
+    }
+
+    pub fn all() -> impl DoubleEndedIterator<Item = Tier> {
+        (0..=9).map(Tier::from_index)
+    }
+
     pub fn from_index(index: i32) -> Self {
         match index {
             0 => Tier::Lt5,
@@ -428,7 +472,7 @@ impl Default for RankedConfig {
             overall_weight_games_cap: 50,
             overall_thresholds: DEFAULT_THRESHOLDS,
             overall_demotion_buffer: 30.0,
-            matchmaking_radius: vec![(0, 100.0), (15, 200.0), (30, 350.0), (60, 600.0)],
+            matchmaking_radius: vec![(0, 100.0), (10, 175.0), (20, 275.0), (35, 400.0), (60, 600.0)],
             rd_radius_factor: 0.5,
             anti_abuse: AntiAbuseConfig {
                 pair_window_hours: 24,
@@ -510,6 +554,48 @@ impl KitRating {
     pub fn games(&self) -> i32 {
         self.wins + self.losses
     }
+
+    /// Days since the last match of this kit; 0 for a kit never played.
+    pub fn elapsed_days(&self, now_ms: i64) -> f64 {
+        if self.games() == 0 || self.last_played_ms <= 0 {
+            return 0.0;
+        }
+        (now_ms - self.last_played_ms).max(0) as f64 / DAY_MS as f64
+    }
+
+    pub fn glicko(&self) -> GlickoRating {
+        GlickoRating {
+            rating: self.rating,
+            rd: self.rd,
+            volatility: self.volatility,
+        }
+    }
+
+    pub fn after_match(&self, next: GlickoRating, won: bool, now_ms: i64) -> Self {
+        let streak = if won {
+            self.streak.max(0) + 1
+        } else {
+            self.streak.min(0) - 1
+        };
+        Self {
+            rating: next.rating,
+            rd: next.rd,
+            volatility: next.volatility,
+            wins: self.wins + i32::from(won),
+            losses: self.losses + i32::from(!won),
+            streak,
+            best_streak: self.best_streak.max(streak),
+            last_played_ms: now_ms,
+            ..self.clone()
+        }
+    }
+
+    fn raise_peak(&mut self, tier: Tier) {
+        if tier.index() > self.peak_tier.index() {
+            self.peak_tier = tier;
+        }
+        self.peak_rating = self.peak_rating.max(self.rating);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -550,6 +636,83 @@ pub struct TierView {
 }
 
 impl TierView {
+    pub fn placed(&self) -> bool {
+        self.status != TierStatus::Unplaced
+    }
+
+    pub fn retired(&self) -> bool {
+        self.status == TierStatus::Retired
+    }
+
+    /// The label in MiniMessage.
+    pub fn ui_label(&self) -> String {
+        match self.status {
+            TierStatus::Unplaced => {
+                format!(
+                    "<gray>[배치 {}/{}]</gray>",
+                    self.placement_played, self.placement_total
+                )
+            }
+            TierStatus::Retired => format!("<gray>[R{}]</gray>", self.tier.short_name()),
+            _ => self.tier.ui_prefix(),
+        }
+    }
+
+    pub fn ui_label_with_rating(&self) -> String {
+        if self.placed() {
+            format!("{} <white>{:.0}</white>", self.ui_label(), self.rating.round())
+        } else {
+            self.ui_label()
+        }
+    }
+
+    pub fn points_to_next(&self) -> Option<i64> {
+        (!self.next_threshold.is_nan()).then(|| ((self.next_threshold - self.rating).ceil() as i64).max(0))
+    }
+
+    pub fn margin_to_demotion(&self) -> Option<i64> {
+        (!self.demotion_line.is_nan()).then(|| ((self.rating - self.demotion_line).floor() as i64).max(0))
+    }
+
+    /// Progress to the next tier, `0..=1`.
+    pub fn progress(&self) -> f64 {
+        if !self.placed() {
+            return f64::from(self.placement_played) / f64::from(self.placement_total.max(1));
+        }
+        let span = self.next_threshold - self.demotion_line;
+        if span.is_nan() || span <= 0.0 {
+            return 1.0;
+        }
+        ((self.rating - self.demotion_line) / span).clamp(0.0, 1.0)
+    }
+
+    /// `RankedNotifier.progressLine`.
+    pub fn progress_line(&self) -> String {
+        if !self.placed() {
+            return format!("배치 {}/{}", self.placement_played, self.placement_total);
+        }
+        let mut parts = Vec::new();
+        if self.status == TierStatus::Verifying {
+            parts.push(format!(
+                "고티어 검증 {}/{}판",
+                self.verify_played, self.verify_total
+            ));
+        } else if self.status == TierStatus::Seat {
+            parts.push(format!("좌석 #{}", self.seat_rank));
+        } else if let Some(points) = self.points_to_next() {
+            parts.push(format!("다음 티어까지 +{points}"));
+        } else if self.tier == Tier::Lt2 {
+            parts.push("상위 좌석(HT2+) 도전 가능".to_owned());
+        }
+        if let Some(margin) = self.margin_to_demotion() {
+            parts.push(format!("강등선까지 {margin}"));
+        }
+        if self.retired() {
+            parts.push("휴면: 다음 경기에서 해제".to_owned());
+        }
+        parts.join(" · ")
+    }
+
     pub fn label(&self) -> String {
         match self.status {
             TierStatus::Unplaced => {
@@ -876,7 +1039,7 @@ impl TierCalibrator {
             };
         }
         CalibrationResult {
-            thresholds: base,
+            thresholds: *current,
             source: CalibrationSource::Kept,
             sample_size: own_sample.len(),
         }
@@ -975,9 +1138,29 @@ impl OverallRating {
     }
 }
 
+/// Overall tier state and peak of one player, kept across restarts.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverallState {
+    pub state: i32,
+    pub peak_tier: Tier,
+    pub peak_rating: f64,
+}
+
+impl Default for OverallState {
+    fn default() -> Self {
+        Self {
+            state: -1,
+            peak_tier: Tier::Unranked,
+            peak_rating: 0.0,
+        }
+    }
+}
+
 /// Pair repeat dampening, abnormal short/no-damage filter, and dodge lockout tracker.
 #[derive(Default)]
 pub struct AntiAbuseTracker {
+    last_opponent: HashMap<Uuid, Uuid>,
     pair_history: HashMap<(Uuid, Uuid), VecDeque<i64>>,
     dodge_history: HashMap<Uuid, VecDeque<i64>>,
 }
@@ -992,6 +1175,8 @@ impl AntiAbuseTracker {
         }
         let prior = q.len();
         q.push_back(now_ms);
+        self.last_opponent.insert(a, b);
+        self.last_opponent.insert(b, a);
         cfg.pair_multiplier(prior)
     }
 
@@ -1001,24 +1186,28 @@ impl AntiAbuseTracker {
         self.pair_history.entry(key).or_default().push_back(at_ms);
     }
 
-    /// `RankedService.recordMatch`'s abuse check: a match shorter than the per-round minimum, or
-    /// a loss without a single hit landed inside the no-damage window. `loser_hits < 0` means the
-    /// session is unavailable and never flags the second case.
+    /// A match nobody fought: no hits at all inside the no-damage window, or over sooner than
+    /// the rounds can take without a hit for each. Kits decided by a fall (`ultra_short`) are only
+    /// suspicious without any hit. `total_hits: None` means the session is unavailable.
     pub fn is_abnormal_match(
-        kit_id: &str,
+        ultra_short: bool,
         duration_secs: f64,
         rounds: i32,
-        loser_hits: i32,
+        total_hits: Option<i32>,
         cfg: &AntiAbuseConfig,
     ) -> bool {
-        if kit_id.eq_ignore_ascii_case("SUMO") {
-            return false;
+        let rounds = rounds.max(1);
+        if ultra_short {
+            return total_hits == Some(0) && duration_secs < cfg.min_seconds_per_round;
         }
-        let min_dur = cfg.min_seconds_per_round * rounds.max(1) as f64;
-        if duration_secs < min_dur {
-            return true;
-        }
-        loser_hits == 0 && duration_secs < cfg.no_damage_max_seconds
+        let no_combat = total_hits == Some(0) && duration_secs < cfg.no_damage_max_seconds;
+        let too_fast = duration_secs < cfg.min_seconds_per_round * f64::from(rounds)
+            && total_hits.is_none_or(|hits| hits < rounds);
+        no_combat || too_fast
+    }
+
+    pub fn last_opponent(&self, player: Uuid) -> Option<Uuid> {
+        self.last_opponent.get(&player).copied()
     }
 
     pub fn record_dodge(&mut self, player: Uuid, now_ms: i64, cfg: &AntiAbuseConfig) -> i64 {
@@ -1041,6 +1230,20 @@ pub struct QueueTicket {
     pub rd: f64,
     pub joined_at_ms: i64,
 }
+
+impl QueueTicket {
+    pub fn waited_seconds(&self, now_ms: i64) -> i64 {
+        ((now_ms - self.joined_at_ms) / 1000).max(0)
+    }
+
+    /// The rating difference this player accepts by now.
+    pub fn search_radius(&self, now_ms: i64, cfg: &RankedConfig) -> f64 {
+        cfg.matchmaking_radius_for(self.waited_seconds(now_ms)) + self.rd * cfg.rd_radius_factor
+    }
+}
+
+/// A fresh opponent is waited for this long when others are in the queue.
+const REMATCH_WAIT_SECONDS: i64 = 15;
 
 #[derive(Default)]
 pub struct RankedQueue {
@@ -1070,35 +1273,55 @@ impl RankedQueue {
     pub fn contains(&self, p: Uuid) -> bool {
         self.entries.iter().any(|t| t.player == p)
     }
-    pub fn pop_match(&mut self, now_ms: i64, cfg: &RankedConfig) -> Option<(QueueTicket, QueueTicket)> {
-        self.pop_allowed(now_ms, cfg, |_, _| true)
+    pub fn tickets(&self) -> &[QueueTicket] {
+        &self.entries
     }
+
+    pub fn ticket(&self, p: Uuid) -> Option<&QueueTicket> {
+        self.entries.iter().find(|t| t.player == p)
+    }
+
+    pub fn waiting(&self, kit: &str) -> usize {
+        let kit = normalize_kit(kit);
+        self.entries.iter().filter(|t| t.kit == kit).count()
+    }
+
+    pub fn pop_match(&mut self, now_ms: i64, cfg: &RankedConfig) -> Option<(QueueTicket, QueueTicket)> {
+        self.pop_allowed(now_ms, cfg, |_, _| true, |_, _| false)
+    }
+
+    /// The closest pair of one kit inside the wider of both search radii. `rematch` pairs, who
+    /// have just played each other, wait a little when somebody else is in the queue.
     pub fn pop_allowed(
         &mut self,
         now_ms: i64,
         cfg: &RankedConfig,
         allows: impl Fn(Uuid, Uuid) -> bool,
+        rematch: impl Fn(Uuid, Uuid) -> bool,
     ) -> Option<(QueueTicket, QueueTicket)> {
-        for i in 0..self.entries.len() {
-            for j in (i + 1)..self.entries.len() {
-                let a = &self.entries[i];
-                let b = &self.entries[j];
+        let mut best: Option<(f64, usize, usize)> = None;
+        for (i, a) in self.entries.iter().enumerate() {
+            for (j, b) in self.entries.iter().enumerate().skip(i + 1) {
                 if a.kit != b.kit || !allows(a.player, b.player) {
                     continue;
                 }
-                let wait_a = ((now_ms - a.joined_at_ms) / 1000).max(0);
-                let wait_b = ((now_ms - b.joined_at_ms) / 1000).max(0);
-                let allowed_a = cfg.matchmaking_radius_for(wait_a) + a.rd * cfg.rd_radius_factor;
-                let allowed_b = cfg.matchmaking_radius_for(wait_b) + b.rd * cfg.rd_radius_factor;
                 let diff = (a.rating - b.rating).abs();
-                if diff <= allowed_a.min(allowed_b) {
-                    let tb = self.entries.remove(j);
-                    let ta = self.entries.remove(i);
-                    return Some((ta, tb));
+                if diff > a.search_radius(now_ms, cfg).max(b.search_radius(now_ms, cfg))
+                    || best.is_some_and(|(least, ..)| diff >= least)
+                {
+                    continue;
                 }
+                let waited = a.waited_seconds(now_ms).min(b.waited_seconds(now_ms));
+                if self.entries.len() > 2 && waited < REMATCH_WAIT_SECONDS && rematch(a.player, b.player) {
+                    continue;
+                }
+                best = Some((diff, i, j));
             }
         }
-        None
+        let (_, i, j) = best?;
+        let b = self.entries.remove(j);
+        let a = self.entries.remove(i);
+        Some((a, b))
     }
 
     pub fn len(&self) -> usize {
@@ -1110,14 +1333,74 @@ impl RankedQueue {
     }
 }
 
+/// Threshold scopes beside the kits: all official kits together, and the overall rating.
+pub const SCOPE_POOLED: &str = "POOLED";
+pub const SCOPE_OVERALL: &str = "OVERALL";
+/// The same scope announces a new first place at most this often.
+const SEAT_BROADCAST_COOLDOWN_MS: i64 = 5 * 60_000;
+
+/// Why a match did not count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frozen {
+    /// The same two players met too often.
+    PairLimit,
+    /// Nobody fought.
+    Abnormal,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MatchSide {
+    pub before: KitRating,
+    pub after: KitRating,
+    pub view_before: TierView,
+    pub view: TierView,
+}
+
+impl MatchSide {
+    pub fn ranked_up(&self) -> bool {
+        self.view_before.placed() && self.view.tier.index() > self.view_before.tier.index()
+    }
+
+    pub fn ranked_down(&self) -> bool {
+        self.view_before.placed() && self.view.tier.index() < self.view_before.tier.index()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MatchOutcome {
+    pub winner: MatchSide,
+    pub loser: MatchSide,
+    pub frozen: Option<Frozen>,
+}
+
+/// One row of a rating board.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LeaderRow {
+    pub uuid: Uuid,
+    pub view: TierView,
+    pub wins: i32,
+    pub losses: i32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Distribution {
+    pub thresholds: [f64; 6],
+    pub counts: HashMap<Tier, usize>,
+    pub total: usize,
+}
+
 /// Complete ranked state for the network/instance.
 pub struct RankedService {
     pub config: RankedConfig,
     pub profiles: HashMap<Uuid, HashMap<String, KitRating>>,
+    /// Per kit, [`SCOPE_POOLED`] and [`SCOPE_OVERALL`].
     pub thresholds: HashMap<String, [f64; 6]>,
     pub seats: HashMap<String, SeatTable>,
+    pub overall: HashMap<Uuid, OverallState>,
+    pub overall_seats: SeatTable,
     pub anti_abuse: AntiAbuseTracker,
     pub queue: RankedQueue,
+    seat_broadcast_at: HashMap<String, i64>,
 }
 
 impl Default for RankedService {
@@ -1133,26 +1416,127 @@ impl RankedService {
             profiles: HashMap::new(),
             thresholds: HashMap::new(),
             seats: HashMap::new(),
+            overall: HashMap::new(),
+            overall_seats: SeatTable::default(),
             anti_abuse: AntiAbuseTracker::default(),
             queue: RankedQueue::default(),
+            seat_broadcast_at: HashMap::new(),
         }
     }
 
+    /// The player's rating in a kit; a kit never played starts from the other kits.
     pub fn kit_rating(&self, player: Uuid, kit_id: &str) -> KitRating {
         let kit = normalize_kit(kit_id);
-        self.profiles
-            .get(&player)
-            .and_then(|m| m.get(&kit))
+        let kits = self.profiles.get(&player);
+        kits.and_then(|m| m.get(&kit))
             .cloned()
-            .unwrap_or_else(|| KitRating::initial(&self.config))
+            .unwrap_or_else(|| self.prior(kits))
+    }
+
+    fn prior(&self, kits: Option<&HashMap<String, KitRating>>) -> KitRating {
+        let cfg = &self.config;
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for k in kits.into_iter().flat_map(HashMap::values) {
+            if k.games() >= cfg.placement_matches {
+                let w = f64::from(k.games().min(cfg.overall_weight_games_cap));
+                sum += w * k.rating;
+                weight += w;
+            }
+        }
+        let mut fresh = KitRating::initial(cfg);
+        if weight > 0.0 {
+            fresh.rating += cfg.new_kit_prior_weight * (sum / weight - cfg.initial_rating);
+            fresh.rd = cfg.new_kit_rd;
+        }
+        fresh.peak_rating = fresh.rating;
+        fresh
+    }
+
+    /// Rating and present uncertainty for the matchmaker.
+    pub fn matchmaking_rating(&self, player: Uuid, kit: &str, now_ms: i64) -> (f64, f64) {
+        let k = self.kit_rating(player, kit);
+        (k.rating, self.rd_now(&k, now_ms))
+    }
+
+    fn rd_now(&self, k: &KitRating, now_ms: i64) -> f64 {
+        Glicko2::current_rd(k.rd, k.volatility, k.elapsed_days(now_ms), &self.config.glicko)
     }
 
     pub fn thresholds_for(&self, kit_id: &str) -> [f64; 6] {
-        let kit = normalize_kit(kit_id);
         self.thresholds
-            .get(&kit)
+            .get(&normalize_kit(kit_id))
+            .or_else(|| self.thresholds.get(SCOPE_POOLED))
             .copied()
             .unwrap_or(self.config.default_thresholds)
+    }
+
+    pub fn overall_thresholds(&self) -> [f64; 6] {
+        self.thresholds
+            .get(SCOPE_OVERALL)
+            .copied()
+            .unwrap_or(self.config.overall_thresholds)
+    }
+
+    pub fn view_of(&self, player: Uuid, kit: &str, rating: &KitRating, now_ms: i64) -> TierView {
+        let kit = normalize_kit(kit);
+        TierPolicy::view(
+            &TierPolicy::kit_input(rating, &self.config),
+            &self.thresholds_for(&kit),
+            self.config.demotion_buffer,
+            self.config.retired_after_days,
+            self.seats.get(&kit).and_then(|s| s.seat_of(player)),
+            now_ms,
+        )
+    }
+
+    pub fn kit_view(&self, player: Uuid, kit: &str, now_ms: i64) -> TierView {
+        self.view_of(player, kit, &self.kit_rating(player, kit), now_ms)
+    }
+
+    pub fn overall_rating(&self, player: Uuid, now_ms: i64) -> OverallResult {
+        match self.profiles.get(&player) {
+            Some(kits) => OverallRating::compute(kits, &self.config, now_ms),
+            None => OverallRating::compute(&HashMap::new(), &self.config, now_ms),
+        }
+    }
+
+    pub fn overall_view(&self, player: Uuid, now_ms: i64) -> TierView {
+        let state = self.overall.get(&player).map_or(-1, |s| s.state);
+        TierPolicy::view(
+            &OverallRating::input(&self.overall_rating(player, now_ms), state, &self.config),
+            &self.overall_thresholds(),
+            self.config.overall_demotion_buffer,
+            self.config.retired_after_days,
+            self.overall_seats.seat_of(player),
+            now_ms,
+        )
+    }
+
+    /// Follows a changed kit rating; returns whether the overall state or peak changed.
+    pub fn update_overall(&mut self, player: Uuid, now_ms: i64) -> bool {
+        let rating = self.overall_rating(player, now_ms);
+        let old = self.overall.get(&player).copied().unwrap_or_default();
+        let mut next = old;
+        if rating.placed {
+            next.state = TierPolicy::resolve_state(
+                old.state,
+                rating.rating,
+                &self.overall_thresholds(),
+                self.config.overall_demotion_buffer,
+            );
+            self.overall.insert(player, next);
+            let view = self.overall_view(player, now_ms);
+            if view.placed() && !view.retired() {
+                if view.tier.index() > next.peak_tier.index() {
+                    next.peak_tier = view.tier;
+                }
+                next.peak_rating = next.peak_rating.max(rating.rating);
+            }
+        } else {
+            next.state = -1;
+        }
+        self.overall.insert(player, next);
+        next != old
     }
 
     pub fn record_match(
@@ -1164,140 +1548,109 @@ impl RankedService {
         loser_rounds: i32,
         now_ms: i64,
     ) -> (KitRating, KitRating) {
-        self.record_match_with(winner, loser, kit_id, winner_rounds, loser_rounds, now_ms, false)
+        let out = self.record_match_with(
+            winner,
+            loser,
+            kit_id,
+            [winner_rounds, loser_rounds],
+            now_ms,
+            false,
+        );
+        (out.winner.after, out.loser.after)
     }
 
-    /// `freeze_winner` mirrors `RankedService`'s abnormal-match rule: the winner keeps the old
-    /// profile ("레이팅이 얼면 승패도 기록하지 않는다") while the loser is still updated. The pair
-    /// limit freezes both and is handled by the `mult_base <= 0.0` early return.
-    #[allow(clippy::too_many_arguments)]
+    /// Rates a finished match. A frozen one, of an abnormal course or between a pair that met too
+    /// often, changes neither side's rating nor record, though it counts for the pair limit.
     pub fn record_match_with(
         &mut self,
         winner: Uuid,
         loser: Uuid,
         kit_id: &str,
-        winner_rounds: i32,
-        loser_rounds: i32,
+        [winner_rounds, loser_rounds]: [i32; 2],
         now_ms: i64,
-        freeze_winner: bool,
-    ) -> (KitRating, KitRating) {
+        abnormal: bool,
+    ) -> MatchOutcome {
         let kit = normalize_kit(kit_id);
-        let mult_base = self
+        let pair = self
             .anti_abuse
             .record_and_multiplier(winner, loser, now_ms, &self.config.anti_abuse);
-        let margin = if winner_rounds == 2 && loser_rounds == 0 {
-            self.config.margin_two_zero
-        } else if winner_rounds == 2 && loser_rounds == 1 {
-            self.config.margin_two_one
-        } else {
-            1.0
+        let margin = match (winner_rounds, loser_rounds) {
+            (2.., 0) => self.config.margin_two_zero,
+            (2.., _) => self.config.margin_two_one,
+            _ => 1.0,
         };
-        let mult = mult_base * margin;
-        if mult_base <= 0.0 {
-            let w = self.kit_rating(winner, &kit);
-            let l = self.kit_rating(loser, &kit);
-            self.recompute_seats(&kit, now_ms);
-            return (w, l);
-        }
-
-        let mut w = self.kit_rating(winner, &kit);
-        let mut l = self.kit_rating(loser, &kit);
-        let w_days = if w.last_played_ms > 0 {
-            ((now_ms - w.last_played_ms).max(0) as f64) / DAY_MS as f64
+        let frozen = if pair <= 0.0 {
+            Some(Frozen::PairLimit)
         } else {
-            0.0
+            abnormal.then_some(Frozen::Abnormal)
         };
-        let l_days = if l.last_played_ms > 0 {
-            ((now_ms - l.last_played_ms).max(0) as f64) / DAY_MS as f64
-        } else {
-            0.0
-        };
-        let w_cur_rd = Glicko2::current_rd(w.rd, w.volatility, w_days, &self.config.glicko);
-        let l_cur_rd = Glicko2::current_rd(l.rd, l.volatility, l_days, &self.config.glicko);
-
-        let w_next = Glicko2::update(
-            GlickoRating {
-                rating: w.rating,
-                rd: w.rd,
-                volatility: w.volatility,
-            },
-            w_days,
-            l.rating,
-            l_cur_rd,
-            1.0,
-            mult,
-            &self.config.glicko,
-        );
-        let l_next = Glicko2::update(
-            GlickoRating {
-                rating: l.rating,
-                rd: l.rd,
-                volatility: l.volatility,
-            },
-            l_days,
-            w.rating,
-            w_cur_rd,
-            0.0,
-            mult,
-            &self.config.glicko,
-        );
-
-        let thresholds = self.thresholds_for(&kit);
-        if !freeze_winner {
-            w.rating = w_next.rating;
-            w.rd = w_next.rd;
-            w.volatility = w_next.volatility;
-            w.wins += 1;
-            w.streak += 1;
-            w.best_streak = w.best_streak.max(w.streak);
-            w.last_played_ms = now_ms;
-
-            let w_view = TierPolicy::view(
-                &TierPolicy::kit_input(&w, &self.config),
-                &thresholds,
-                self.config.demotion_buffer,
-                self.config.retired_after_days,
-                None,
-                now_ms,
-            );
-            w.tier_state = w_view.state;
-            if w_view.tier.index() > w.peak_tier.index() {
-                w.peak_tier = w_view.tier;
+        let before = [winner, loser].map(|p| self.kit_rating(p, &kit));
+        let rd = [0, 1].map(|i| self.rd_now(&before[i], now_ms));
+        let sides = [(winner, 0usize), (loser, 1)].map(|(player, i)| {
+            let (me, other) = (&before[i], &before[1 - i]);
+            let view_before = self.view_of(player, &kit, me, now_ms);
+            if frozen.is_some() {
+                return MatchSide {
+                    before: me.clone(),
+                    after: me.clone(),
+                    view: view_before.clone(),
+                    view_before,
+                };
             }
-            w.peak_rating = w.peak_rating.max(w.rating);
+            let won = i == 0;
+            let next = Glicko2::update(
+                me.glicko(),
+                me.elapsed_days(now_ms),
+                other.rating,
+                rd[1 - i],
+                if won { 1.0 } else { 0.0 },
+                margin * pair,
+                &self.config.glicko,
+            );
+            let mut after = me.after_match(next, won, now_ms);
+            self.finalize(&kit, &mut after);
+            let view = self.view_of(player, &kit, &after, now_ms);
+            if view.placed() {
+                after.raise_peak(view.tier);
+            }
+            MatchSide {
+                before: me.clone(),
+                after,
+                view_before,
+                view,
+            }
+        });
+        if frozen.is_none() {
+            for (player, side) in [winner, loser].into_iter().zip(&sides) {
+                self.profiles
+                    .entry(player)
+                    .or_default()
+                    .insert(kit.clone(), side.after.clone());
+                self.update_overall(player, now_ms);
+            }
+            self.recompute_seats(&kit, now_ms);
+            self.recompute_overall_seats(now_ms);
         }
-
-        l.rating = l_next.rating;
-        l.rd = l_next.rd;
-        l.volatility = l_next.volatility;
-        l.losses += 1;
-        l.streak = 0;
-        l.last_played_ms = now_ms;
-
-        let l_view = TierPolicy::view(
-            &TierPolicy::kit_input(&l, &self.config),
-            &thresholds,
-            self.config.demotion_buffer,
-            self.config.retired_after_days,
-            None,
-            now_ms,
-        );
-        l.tier_state = l_view.state;
-        if l_view.tier.index() > l.peak_tier.index() {
-            l.peak_tier = l_view.tier;
+        let [winner, loser] = sides;
+        MatchOutcome {
+            winner,
+            loser,
+            frozen,
         }
-        l.peak_rating = l.peak_rating.max(l.rating);
+    }
 
-        self.profiles
-            .entry(winner)
-            .or_default()
-            .insert(kit.clone(), w.clone());
-        self.profiles
-            .entry(loser)
-            .or_default()
-            .insert(kit.clone(), l.clone());
-        self.recompute_seats(&kit, now_ms);
-        (w, l)
+    /// The tier state of a rating that has just changed; none before the placement is over.
+    fn finalize(&self, kit: &str, k: &mut KitRating) {
+        k.tier_state = if k.games() < self.config.placement_matches {
+            -1
+        } else {
+            TierPolicy::resolve_state(
+                k.tier_state,
+                k.rating,
+                &self.thresholds_for(kit),
+                self.config.demotion_buffer,
+            )
+        };
     }
 
     pub fn recompute_seats(&mut self, kit_id: &str, now_ms: i64) {
@@ -1340,49 +1693,213 @@ impl RankedService {
         self.seats.insert(kit, table);
     }
 
-    pub fn overall_thresholds_for(&self, kits: &HashMap<String, KitRating>, now_ms: i64) -> [f64; 6] {
-        let retired_ms = self.config.retired_after_days as i64 * DAY_MS;
-        let cap = self.config.overall_weight_games_cap as f64;
-        let mut active_sum = [0.0; 6];
-        let mut active_w = 0.0;
-        let mut all_sum = [0.0; 6];
-        let mut all_w = 0.0;
-        for (kit_id, kr) in kits {
-            if !self.config.is_official(kit_id) {
+    pub fn recompute_overall_seats(&mut self, now_ms: i64) {
+        let cfg = &self.config;
+        let thresholds = self.overall_thresholds();
+        let active_ms = i64::from(cfg.active_days) * DAY_MS;
+        let seat_ms = i64::from(cfg.seats.active_days) * DAY_MS;
+        let mut population = 0;
+        let mut eligible = Vec::new();
+        for (&uuid, kits) in &self.profiles {
+            let r = OverallRating::compute(kits, cfg, now_ms);
+            if !r.placed {
                 continue;
             }
-            let games = kr.games();
-            if games < self.config.placement_matches {
+            let idle = now_ms - r.last_active_ms;
+            population += usize::from(idle <= active_ms);
+            if !r.verified || idle > seat_ms || r.official_games < cfg.seats.min_matches {
                 continue;
             }
-            let w = (games as f64).min(cap);
-            let t = self.thresholds_for(kit_id);
-            for i in 0..6 {
-                all_sum[i] += w * t[i];
-            }
-            all_w += w;
-            if now_ms - kr.last_played_ms <= retired_ms {
-                for i in 0..6 {
-                    active_sum[i] += w * t[i];
-                }
-                active_w += w;
+            let state = self.overall.get(&uuid).map_or(-1, |s| s.state);
+            let state = TierPolicy::resolve_state(state, r.rating, &thresholds, cfg.overall_demotion_buffer);
+            if state == Tier::MAX_ABSOLUTE_INDEX {
+                eligible.push(SeatCandidate {
+                    uuid,
+                    rating: r.rating,
+                });
             }
         }
-        if active_w > 0.0 {
-            let mut out = [0.0; 6];
-            for i in 0..6 {
-                out[i] = active_sum[i] / active_w;
+        self.overall_seats = SeatTable::compute(&eligible, population, &cfg.seats, Some(&self.overall_seats));
+    }
+
+    /// Everyone's place follows the passing of time too: idle players lose their seats.
+    pub fn refresh_seats(&mut self, now_ms: i64) {
+        for kit in self.known_kits() {
+            self.recompute_seats(&kit, now_ms);
+        }
+        self.recompute_overall_seats(now_ms);
+    }
+
+    /// First places by scope, to tell a change with [`Self::new_holders`].
+    pub fn holders(&self) -> HashMap<String, Uuid> {
+        let overall = std::iter::once((SCOPE_OVERALL.to_owned(), &self.overall_seats));
+        self.seats
+            .iter()
+            .map(|(kit, table)| (kit.clone(), table))
+            .chain(overall)
+            .filter_map(|(scope, table)| Some((scope, table.holder_of(Tier::Ht1)?)))
+            .collect()
+    }
+
+    /// Scopes with another first place than `before`, at most one per scope and five minutes.
+    pub fn new_holders(&mut self, before: &HashMap<String, Uuid>, now_ms: i64) -> Vec<(String, Uuid)> {
+        let mut out: Vec<_> = self
+            .holders()
+            .into_iter()
+            .filter(|(scope, holder)| before.get(scope) != Some(holder))
+            .collect();
+        out.sort();
+        out.retain(|(scope, _)| {
+            let quiet = self
+                .seat_broadcast_at
+                .get(scope)
+                .is_none_or(|at| now_ms - at >= SEAT_BROADCAST_COOLDOWN_MS);
+            if quiet {
+                self.seat_broadcast_at.insert(scope.clone(), now_ms);
             }
-            out
-        } else if all_w > 0.0 {
-            let mut out = [0.0; 6];
-            for i in 0..6 {
-                out[i] = all_sum[i] / all_w;
+            quiet
+        });
+        out
+    }
+
+    /// Official kits, then every other kit somebody has a rating in.
+    fn known_kits(&self) -> Vec<String> {
+        let mut kits = self.config.official_kits.clone();
+        let mut others: Vec<_> = self
+            .profiles
+            .values()
+            .flat_map(HashMap::keys)
+            .filter(|k| !kits.contains(k))
+            .cloned()
+            .collect();
+        others.sort();
+        others.dedup();
+        kits.append(&mut others);
+        kits
+    }
+
+    /// The best active players of a kit: rating, then wins.
+    pub fn top_kit(&self, kit: &str, limit: usize, now_ms: i64) -> Vec<LeaderRow> {
+        let kit = normalize_kit(kit);
+        let rows = self.profiles.iter().filter_map(|(&uuid, kits)| {
+            let k = kits.get(&kit)?;
+            Some(LeaderRow {
+                uuid,
+                view: self.view_of(uuid, &kit, k, now_ms),
+                wins: k.wins,
+                losses: k.losses,
+            })
+        });
+        Self::top(rows, limit)
+    }
+
+    /// The best active players over the official kits.
+    pub fn top_overall(&self, limit: usize, now_ms: i64) -> Vec<LeaderRow> {
+        let rows = self.profiles.iter().map(|(&uuid, kits)| {
+            let official = || {
+                kits.iter()
+                    .filter(|(kit, _)| self.config.is_official(kit))
+                    .map(|(_, k)| k)
+            };
+            LeaderRow {
+                uuid,
+                view: self.overall_view(uuid, now_ms),
+                wins: official().map(|k| k.wins).sum(),
+                losses: official().map(|k| k.losses).sum(),
             }
-            out
+        });
+        Self::top(rows, limit)
+    }
+
+    fn top(rows: impl Iterator<Item = LeaderRow>, limit: usize) -> Vec<LeaderRow> {
+        let mut rows: Vec<_> = rows.filter(|r| r.view.placed() && !r.view.retired()).collect();
+        rows.sort_by(|a, b| {
+            (b.view.rating.total_cmp(&a.view.rating))
+                .then(b.wins.cmp(&a.wins))
+                .then(a.uuid.cmp(&b.uuid))
+        });
+        rows.truncate(limit);
+        rows
+    }
+
+    /// Players per tier among the active ones; `None` is the overall rating.
+    pub fn distribution(&self, kit: Option<&str>, now_ms: i64) -> Distribution {
+        let since = now_ms - i64::from(self.config.active_days) * DAY_MS;
+        let mut counts = HashMap::new();
+        let mut total = 0;
+        for (&uuid, kits) in &self.profiles {
+            let (view, last) = match kit.map(normalize_kit) {
+                Some(kit) => match kits.get(&kit) {
+                    Some(k) => (self.view_of(uuid, &kit, k, now_ms), k.last_played_ms),
+                    None => continue,
+                },
+                None => (
+                    self.overall_view(uuid, now_ms),
+                    self.overall_rating(uuid, now_ms).last_active_ms,
+                ),
+            };
+            if view.placed() && !view.retired() && last >= since {
+                *counts.entry(view.tier).or_default() += 1;
+                total += 1;
+            }
+        }
+        Distribution {
+            thresholds: kit.map_or_else(|| self.overall_thresholds(), |kit| self.thresholds_for(kit)),
+            counts,
+            total,
+        }
+    }
+
+    /// `/랭크 setrating`: the tier starts over from the new rating.
+    pub fn admin_set(
+        &mut self,
+        player: Uuid,
+        kit: &str,
+        rating: f64,
+        rd: Option<f64>,
+        now_ms: i64,
+    ) -> KitRating {
+        let kit = normalize_kit(kit);
+        let mut k = self.kit_rating(player, &kit);
+        k.rating = if rating.is_finite() {
+            rating.clamp(0.0, 4000.0)
         } else {
-            self.config.default_thresholds
+            self.config.initial_rating
+        };
+        if let Some(rd) = rd.filter(|rd| rd.is_finite()) {
+            k.rd = rd.clamp(self.config.glicko.min_rd, self.config.glicko.max_rd);
         }
+        k.tier_state = -1;
+        self.finalize(&kit, &mut k);
+        let view = self.view_of(player, &kit, &k, now_ms);
+        if view.placed() {
+            k.raise_peak(view.tier);
+        }
+        self.profiles
+            .entry(player)
+            .or_default()
+            .insert(kit.clone(), k.clone());
+        self.update_overall(player, now_ms);
+        self.recompute_seats(&kit, now_ms);
+        self.recompute_overall_seats(now_ms);
+        k
+    }
+
+    /// `/랭크 reset`: forgets one kit, or everything.
+    pub fn admin_reset(&mut self, player: Uuid, kit: Option<&str>, now_ms: i64) {
+        match kit.map(normalize_kit) {
+            Some(kit) => {
+                if let Some(kits) = self.profiles.get_mut(&player) {
+                    kits.remove(&kit);
+                }
+                self.update_overall(player, now_ms);
+            }
+            None => {
+                self.profiles.remove(&player);
+                self.overall.remove(&player);
+            }
+        }
+        self.refresh_seats(now_ms);
     }
 
     /// Whether the daily threshold calibration is enabled. Callers must not consume the daily
@@ -1395,57 +1912,73 @@ impl RankedService {
         if !self.config.calibration.enabled {
             return HashMap::new();
         }
-        let active_ms = self.config.calibration.sample_active_days as i64 * DAY_MS;
-        let max_rd = self.config.calibration.sample_max_rd;
-        let placement_matches = self.config.placement_matches;
-        let official_kits = self.config.official_kits.clone();
-        let mut samples: HashMap<String, Vec<f64>> = HashMap::new();
+        let cal = self.config.calibration;
+        let shares = self.config.target_top_share;
+        let active_ms = i64::from(cal.sample_active_days) * DAY_MS;
+        let placement = self.config.placement_matches;
+        let sampled = |k: &KitRating| {
+            k.games() >= placement && k.rd <= cal.sample_max_rd && now_ms - k.last_played_ms <= active_ms
+        };
         let mut pooled = Vec::new();
-        for kit_id in &official_kits {
-            let mut s = Vec::new();
-            for map in self.profiles.values() {
-                if let Some(kr) = map.get(kit_id)
-                    && kr.games() >= placement_matches
-                    && kr.rd <= max_rd
-                    && now_ms - kr.last_played_ms <= active_ms
-                {
-                    s.push(kr.rating);
-                    pooled.push(kr.rating);
+        let mut own: HashMap<String, Vec<f64>> = HashMap::new();
+        let mut overall = Vec::new();
+        for kits in self.profiles.values() {
+            let mut established = false;
+            for (kit, k) in kits.iter().filter(|(_, k)| sampled(k)) {
+                own.entry(kit.clone()).or_default().push(k.rating);
+                if self.config.is_official(kit) {
+                    pooled.push(k.rating);
+                    established = true;
                 }
             }
-            samples.insert(kit_id.clone(), s);
+            if established {
+                overall.push(OverallRating::compute(kits, &self.config, now_ms).rating);
+            }
         }
 
         let mut results = HashMap::new();
-        for kit_id in &official_kits {
-            let current = self.thresholds_for(kit_id);
-            let own = samples.get(kit_id).map(Vec::as_slice).unwrap_or(&[]);
-            let res = TierCalibrator::calibrate(
-                &current,
-                own,
-                &pooled,
-                &self.config.calibration,
-                &self.config.target_top_share,
-            );
-            self.thresholds.insert(kit_id.clone(), res.thresholds);
-            results.insert(kit_id.clone(), res);
+        let old = self.thresholds.clone();
+        let old_pooled = old
+            .get(SCOPE_POOLED)
+            .copied()
+            .unwrap_or(self.config.default_thresholds);
+        let old_overall = old
+            .get(SCOPE_OVERALL)
+            .copied()
+            .unwrap_or(self.config.overall_thresholds);
+        for (scope, current, sample) in [
+            (SCOPE_POOLED, &old_pooled, &pooled),
+            (SCOPE_OVERALL, &old_overall, &overall),
+        ] {
+            let result = TierCalibrator::calibrate(current, sample, &[], &cal, &shares);
+            self.thresholds.insert(scope.to_owned(), result.thresholds);
+            results.insert(scope.to_owned(), result);
+        }
+        for kit in self.known_kits() {
+            let sample = own.get(&kit).map_or(&[][..], Vec::as_slice);
+            // A kit has a line of its own once its own sample was large enough.
+            let current = old.get(&kit);
+            let pool = if current.is_some() { &pooled[..] } else { &[] };
+            let result =
+                TierCalibrator::calibrate(current.unwrap_or(&old_pooled), sample, pool, &cal, &shares);
+            if current.is_some() || result.source == CalibrationSource::Kit {
+                self.thresholds.insert(kit.clone(), result.thresholds);
+            }
+            results.insert(kit, result);
         }
 
-        let thresholds = self.thresholds.clone();
-        let default_thresholds = self.config.default_thresholds;
-        let demotion_buffer = self.config.demotion_buffer;
-        for map in self.profiles.values_mut() {
-            for (kit_id, kr) in map.iter_mut() {
-                if kr.games() < placement_matches {
-                    continue;
-                }
-                let t = thresholds.get(kit_id).copied().unwrap_or(default_thresholds);
-                kr.tier_state = TierPolicy::resolve_state(kr.tier_state, kr.rating, &t, demotion_buffer);
+        let mut profiles = std::mem::take(&mut self.profiles);
+        for (kit, k) in profiles.values_mut().flatten() {
+            if k.games() >= placement {
+                self.finalize(kit, k);
             }
         }
-        for kit_id in &official_kits {
-            self.recompute_seats(kit_id, now_ms);
+        let players: Vec<Uuid> = profiles.keys().copied().collect();
+        self.profiles = profiles;
+        for player in players {
+            self.update_overall(player, now_ms);
         }
+        self.refresh_seats(now_ms);
         results
     }
 }

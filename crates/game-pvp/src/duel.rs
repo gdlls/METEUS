@@ -552,7 +552,7 @@ impl BattleMode {
     }
 }
 
-const COUNTDOWN: u64 = 60;
+pub(crate) const COUNTDOWN: u64 = 60;
 pub const RESULT_TICKS: u64 = 60;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

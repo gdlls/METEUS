@@ -5,7 +5,7 @@
 
 use crate::lobby::{PvpLeaderboard, PvpNpcKind};
 use crate::network::context;
-use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy};
+use crate::ranked::Tier;
 use mc_proto::ProtocolVersion;
 use mc_proto::entity_data;
 use mc_proto::packets::play::{AddEntity, DataEntry, DataValue, RemoveEntities, SetEntityData};
@@ -488,65 +488,15 @@ pub fn build_leaderboard_lines(inst: &Instance, lb: &PvpLeaderboard, now_ms: i64
                 rows.push((name_of(u), v as i64, unit.into(), false));
             }
         }
-        "category_rating" => {
-            let kit = lb.current_filter();
-            let ranked = &game.ranked;
-            let cfg = &ranked.config;
-            let thresholds = ranked.thresholds_for(kit);
-            let mut entries: Vec<(Uuid, i64, String)> = ranked
-                .profiles
-                .iter()
-                .filter_map(|(&u, kits)| {
-                    let kr: &KitRating = kits.get(kit)?;
-                    if kr.games() == 0 {
-                        return None;
-                    }
-                    let input = TierPolicy::kit_input(kr, cfg);
-                    let seat = ranked.seats.get(kit).and_then(|s| s.seat_of(u));
-                    let view = TierPolicy::view(
-                        &input,
-                        &thresholds,
-                        cfg.demotion_buffer,
-                        cfg.retired_after_days,
-                        seat,
-                        now_ms,
-                    );
-                    Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
-                })
-                .collect();
-            entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
-            for (u, rating, badge) in entries.into_iter().take(10) {
-                rows.push((name_of(u), rating, badge, true));
-            }
-        }
-        "overall_rating" => {
-            let ranked = &game.ranked;
-            let cfg = &ranked.config;
-            let mut entries: Vec<(Uuid, i64, String)> = ranked
-                .profiles
-                .iter()
-                .filter_map(|(&u, kits)| {
-                    let total_games: i32 = kits.values().map(KitRating::games).sum();
-                    if total_games == 0 {
-                        return None;
-                    }
-                    let res = OverallRating::compute(kits, cfg, now_ms);
-                    let thresholds = ranked.overall_thresholds_for(kits, now_ms);
-                    let input = OverallRating::input(&res, 0, cfg);
-                    let view = TierPolicy::view(
-                        &input,
-                        &thresholds,
-                        cfg.demotion_buffer,
-                        cfg.retired_after_days,
-                        None,
-                        now_ms,
-                    );
-                    Some((u, view.rating.round() as i64, legacy_tier_badge(view.tier)))
-                })
-                .collect();
-            entries.sort_by_key(|e| (std::cmp::Reverse(e.1), e.0));
-            for (u, rating, badge) in entries.into_iter().take(10) {
-                rows.push((name_of(u), rating, badge, true));
+        "category_rating" | "overall_rating" => {
+            let top = if lb.id == "category_rating" {
+                game.ranked.top_kit(lb.current_filter(), 10, now_ms)
+            } else {
+                game.ranked.top_overall(10, now_ms)
+            };
+            for r in top {
+                let badge = legacy_tier_badge(r.view.tier);
+                rows.push((name_of(r.uuid), r.view.rating.round() as i64, badge, true));
             }
         }
         _ => {}

@@ -452,7 +452,10 @@ pub(super) fn act(inst: &mut Instance, p: Uuid, page: Page, action: Action) {
                 g.ranked.queue.remove(p);
                 Ok("대기를 취소했습니다.")
             }
-            (Action::Rank(kit), _) => g.queue(&h, p, &kit),
+            (Action::Rank(kit), _) => {
+                g.queue_toggle(&mut h, p, &kit);
+                return;
+            }
             _ => return,
         };
         h.report(p, outcome)

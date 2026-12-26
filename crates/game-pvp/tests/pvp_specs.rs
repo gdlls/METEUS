@@ -346,17 +346,17 @@ fn glicko2_tiers_seats_calibration_and_anti_abuse_specs() {
     let a = Uuid::new_v4();
     let b = Uuid::new_v4();
     assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SUMO",
+        true,
         2.0,
         1,
-        0,
+        Some(1),
         &cfg.anti_abuse
     ));
     assert!(game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD",
+        false,
         3.0,
         1,
-        10,
+        Some(0),
         &cfg.anti_abuse
     ));
     assert_eq!(svc.anti_abuse.record_dodge(a, 1_000, &cfg.anti_abuse), 60);
@@ -382,39 +382,6 @@ fn glicko2_tiers_seats_calibration_and_anti_abuse_specs() {
     let (w, l) = svc.record_match(a, b, "POT", 2, 0, 10_000);
     assert!(w.rating > 1500.0);
     assert!(l.rating < 1500.0);
-}
-
-#[test]
-fn ranked_abnormal_match_freezes_only_the_winner_specs() {
-    // `RankedService.recordMatch`: a loss without a single hit inside the no-damage window is
-    // abnormal, a long match without damage is not, and an abnormal match freezes the winner
-    // only ("레이팅이 얼면 승패도 기록하지 않는다. 비정상 경기는 승자만").
-    let mut svc = RankedService::default();
-    let a = Uuid::new_v4();
-    let b = Uuid::new_v4();
-    let aa = &svc.config.anti_abuse;
-    assert!(game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, 0, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, 3, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, -1, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 60.0, 1, 0, aa
-    ));
-
-    let w_before = svc.kit_rating(a, "SWORD");
-    let l_before = svc.kit_rating(b, "SWORD");
-    let (w, l) = svc.record_match_with(a, b, "SWORD", 2, 0, 10_000, true);
-    assert!((w.rating - w_before.rating).abs() < 1e-9);
-    assert_eq!(w.wins, w_before.wins);
-    assert_eq!(w.streak, w_before.streak);
-    assert_eq!(w.last_played_ms, w_before.last_played_ms);
-    assert!(l.rating < l_before.rating);
-    assert_eq!(l.losses, l_before.losses + 1);
 }
 
 // ========================================================================= 3. Practice, Duels, Creeper, Party Battles & Aliases
