@@ -99,7 +99,7 @@ properties. A new block takes its shape from a sibling and its material from its
 | freezing potions 0:45 and 1:30 | craftmc.net |
 | sounds of the new blocks and of ice, packed ice, blue ice | 26.4 `block_sound_set` files |
 | rabbit 0.49×0.6 | PrismarineJS 26.1 |
-| straw bed and shelf mushroom boxes | block models; shelf mushroom assumed breakable at once and without collision |
+| straw bed and shelf mushroom boxes | block models; shelf mushroom assumed breakable at once and as solid as it looks (it bounces like a bed) |
 | ice crystal without collision | it is not in `#blocks_motion` |
 | map colours of all new blocks, colour of the freezing effect, cushion size, sulfur cube = slime, ice ball = snowball | **guess** |
 

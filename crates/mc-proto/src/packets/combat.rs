@@ -269,6 +269,10 @@ fn modifier_uuid(id: &str) -> u128 {
     if id == "minecraft:sprinting" {
         return 0x662A_6B8D_DA3E_4C1C_8813_96EA_6097_278D;
     }
+    // `SPEED_MODIFIER_POWDER_SNOW_UUID`: the same for freezing.
+    if id == "minecraft:powder_snow" {
+        return 0x1EAF_83FF_7207_4596_B37A_D7A0_7B3E_C4CE;
+    }
     let mut a: u64 = 0xcbf2_9ce4_8422_2325;
     let mut b: u64 = 0x8422_2325_cbf2_9ce4;
     for byte in id.bytes() {

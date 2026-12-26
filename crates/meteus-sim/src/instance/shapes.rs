@@ -20,7 +20,12 @@ impl Instance {
                 continue;
             }
             // From the neighbour's view the change is on its `d.opposite()` side.
-            let Some(next) = self.update_shape(n, s, d.opposite(), p) else {
+            let next = if self.is_spike(s) {
+                self.update_spike(n, s, d.opposite())
+            } else {
+                self.update_shape(n, s, d.opposite(), p)
+            };
+            let Some(next) = next else {
                 continue;
             };
             if next == s {

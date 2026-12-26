@@ -19,6 +19,10 @@ pub(super) enum Scheduled {
     Fire,
     /// `ButtonBlock.tick`: unpower button after press.
     UnpowerButton,
+    /// Brittle ice someone stepped on.
+    Crack,
+    /// `PointedDripstoneBlock.tick`: an icicle whose ceiling is gone falls.
+    DropSpike,
 }
 
 impl Scheduled {
@@ -100,6 +104,8 @@ impl Instance {
         for (p, what) in self.due(false) {
             match what {
                 Scheduled::Fire => self.tick_fire_block(p),
+                Scheduled::Crack => self.crack_brittle_ice(p),
+                Scheduled::DropSpike => self.drop_spike(p),
                 Scheduled::UnpowerButton => {
                     let s = self.block_at(p);
                     if self.is_class(s, "ButtonBlock") {
@@ -148,6 +154,7 @@ impl Instance {
             }
             self.block_entity_removed(p, old, new);
             self.world_block_entity_removed(p, old, new);
+            self.cushion_support_changed(p, new);
             if self.physics_enabled {
                 self.fluid_neighbours(p, old, new);
                 self.fire_neighbours(p);

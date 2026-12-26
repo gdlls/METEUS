@@ -109,6 +109,9 @@ impl Instance {
         let Some(i) = self.index(ev.player) else {
             return;
         };
+        if self.click_cushion(i, pk.entity_id, attack) {
+            return;
+        }
         if pk.action != InteractAction::Attack {
             let hand = match pk.action {
                 InteractAction::Interact { hand } | InteractAction::InteractAt { hand, .. } => hand,
@@ -2068,7 +2071,8 @@ impl Instance {
             "minecraft:slime_block" if !p.sneaking => 0.0,
             "minecraft:hay_block" | "minecraft:honey_block" => 0.2,
             b if b.ends_with("_bed") => 0.5,
-            "minecraft:pointed_dripstone" => 2.0,
+            // A standing tip pierces; sulfur spikes are blunt (26.2 release notes).
+            "minecraft:pointed_dripstone" | "minecraft:icicle" => 2.0,
             _ => 1.0,
         };
         // `LivingEntity.calculateFallDamage` floors the power; the epsilon keeps an exact

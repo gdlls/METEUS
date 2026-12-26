@@ -446,6 +446,13 @@ impl Instance {
             st.set("axis", cx.face.axis());
             return Some(st);
         }
+        if has("PointedDripstoneBlock") {
+            return self.place_spike(cx, &mut st).then_some(st);
+        }
+        if has("AmethystClusterBlock") || (has("ShelfMushroomBlock") && cx.face.horizontal()) {
+            st.set("facing", cx.face.name());
+            return Some(st);
+        }
         if has("DoorBlock") {
             let max_y = self.world.dim.min_y() + self.world.dim.height() - 1;
             let above = off(pos, Dir::Up);
@@ -1096,6 +1103,9 @@ impl Instance {
     pub(super) fn can_survive_st(&self, st: &St, pos: BlockPos) -> bool {
         let classes = self.class_of(&st.name);
         let has = |c: &str| classes.iter().any(|x| x == c);
+        if has("PointedDripstoneBlock") {
+            return self.spike_survives(st, pos);
+        }
         let below = self.block_at(off(pos, Dir::Down));
         let facing = st.get("facing").and_then(Dir::parse);
         let behind = |f: Dir| self.block_at(off(pos, f.opposite()));
@@ -1111,7 +1121,12 @@ impl Instance {
             let b = self.st(below);
             return b.name == st.name && b.get("half") == Some("lower");
         }
-        if has("WallTorchBlock") || has("LadderBlock") || has("BaseCoralWallFanBlock") {
+        if has("WallTorchBlock")
+            || has("LadderBlock")
+            || has("BaseCoralWallFanBlock")
+            || has("AmethystClusterBlock")
+            || has("ShelfMushroomBlock")
+        {
             return facing.is_some_and(|f| self.sturdy(behind(f), f));
         }
         if has("WallSignBlock") || has("WallBannerBlock") {

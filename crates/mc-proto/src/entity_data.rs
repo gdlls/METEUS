@@ -35,6 +35,9 @@ pub fn vector3(v: ProtocolVersion) -> i32 {
     }
 }
 
+/// `DYE_COLOR` (cushions, 26.3+).
+pub const DYE_COLOR: i32 = 43;
+
 /// `RESOLVABLE_PROFILE` (mannequins, 1.21.9+).
 pub fn resolvable_profile(v: ProtocolVersion) -> i32 {
     if v >= ProtocolVersion::V775 {

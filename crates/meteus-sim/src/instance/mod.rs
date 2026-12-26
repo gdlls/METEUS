@@ -12,6 +12,7 @@ mod combat_tests;
 mod containers;
 pub mod cosmetic;
 mod crossbows;
+pub mod cushions;
 mod dragon;
 mod drops;
 mod experience;
@@ -20,6 +21,7 @@ mod fire;
 mod fireworks;
 mod fishing;
 mod fluids;
+pub mod frost;
 mod gliding;
 mod mobs;
 #[cfg(test)]
@@ -29,6 +31,7 @@ mod pathfinding;
 pub(crate) mod placement;
 mod shapes;
 mod signs;
+mod spikes;
 mod stations;
 #[cfg(test)]
 mod tests;
@@ -396,6 +399,8 @@ struct Player {
     /// Items shown in empty armor slots (visual only, never in the inventory).
     cosmetic_armor: Option<Box<cosmetic::CosmeticArmor>>,
     equipment_dirty: bool,
+    /// The cushion the player sits on.
+    seat: Option<i32>,
 }
 
 /// `ServerPlayerGameMode` block-breaking state.
@@ -502,6 +507,10 @@ pub struct Instance {
     orbs: Vec<experience::Orb>,
     /// Sign position -> the player and side currently authorized to submit an edit.
     sign_editors: HashMap<BlockPos, (Uuid, bool)>,
+    /// Freezing, ice balls and brittle ice.
+    frost: frost::FrostRules,
+    /// Cushions (26.3) and who sits on them.
+    cushions: Vec<cushions::Cushion>,
     weather: weather::Weather,
     lightning: Vec<weather::Lightning>,
     world_border: Option<(f64, f64, f64)>,
@@ -647,6 +656,8 @@ impl Instance {
             ender_viewers: HashMap::new(),
             orbs: Vec::new(),
             sign_editors: HashMap::new(),
+            frost: frost::FrostRules::default(),
+            cushions: Vec::new(),
             weather: weather::Weather::default(),
             lightning: Vec::new(),
             world_border: None,
@@ -1108,6 +1119,7 @@ impl Instance {
 
     fn teleport_index(&mut self, i: usize, pos: [f64; 3], rot: Option<(f32, f32)>) {
         let uuid = self.players[i].uuid();
+        self.leave_seat(i);
         let p = &mut self.players[i];
         p.pos = pos;
         p.living.fall_distance = 0.0;
@@ -1585,6 +1597,11 @@ impl Instance {
                 e.removed = true;
             }
         }
+        for e in &mut self.cushions {
+            if inside(e.pos) {
+                e.removed = true;
+            }
+        }
         for e in &mut self.orbs {
             if inside(e.pos) {
                 e.removed = true;
@@ -1875,6 +1892,7 @@ impl Instance {
             hide_armor: false,
             cosmetic_armor: None,
             equipment_dirty: false,
+            seat: None,
         };
         Self::send_abilities(&p);
         let initial_tp_id = p.next_teleport;
@@ -1945,6 +1963,9 @@ impl Instance {
         self.fire(&mut hk::PlayerLeave { player: uuid, reason });
         self.clear_sign_editor(uuid);
         self.guard.player_left(uuid);
+        if let Some(i) = self.index(uuid) {
+            self.leave_seat(i);
+        }
         // A hook may have opened another one.
         self.close_all_menus(uuid);
         let i = self.index(uuid)?;
@@ -1995,6 +2016,9 @@ impl Instance {
         }
         for e in &mut self.clouds {
             e.seen_by.remove(&uuid);
+        }
+        for e in &mut self.cushions {
+            e.forget(&uuid);
         }
         for e in &mut self.orbs {
             e.seen_by.remove(&uuid);
@@ -2098,6 +2122,19 @@ impl Instance {
                 if self.players[i].pending_teleport.is_some() {
                     return;
                 }
+                // `handleMovePlayer`: a passenger only turns its head.
+                if self.players[i].seat.is_some() {
+                    let p = &mut self.players[i];
+                    if let Some((yaw, pitch)) = m.rot
+                        && yaw.is_finite()
+                        && pitch.is_finite()
+                    {
+                        p.yaw = yaw;
+                        p.pitch = pitch.clamp(-90.0, 90.0);
+                    }
+                    p.last_move = [0.0; 3];
+                    return;
+                }
                 let from = self.players[i].pos;
                 let to = m.pos.unwrap_or(from);
                 let (req_yaw, req_pitch) = m.rot.unwrap_or((self.players[i].yaw, self.players[i].pitch));
@@ -2136,6 +2173,7 @@ impl Instance {
                     .living
                     .attrs
                     .value(self.globals.attrs.movement_speed);
+                let unfrosted_speed = self.unfrosted_speed(i, move_speed);
                 let sneaking_speed = self.players[i]
                     .living
                     .attrs
@@ -2180,6 +2218,7 @@ impl Instance {
                         sneaking_speed,
                         nearby_mobs,
                         move_speed,
+                        unfrosted_speed,
                         jump_boost_amp,
                         speed_amp,
                         slowness_amp,
@@ -2316,8 +2355,19 @@ impl Instance {
             }
             K::PlayServerboundPlayerInput => {
                 if let Ok(inp) = decode::<PlayerInput>(r, v) {
+                    let shift = inp.flags & PlayerInput::SHIFT != 0;
+                    if self.players[i].seat.is_some() {
+                        if shift {
+                            self.stand_up(uuid);
+                        }
+                    }
+                    // Older clients send this only while they sit.
+                    if v < ProtocolVersion::V768 {
+                        return;
+                    }
+                    let Some(i) = self.index(uuid) else { return };
                     self.guard.player_input(uuid, inp.flags);
-                    self.set_sneaking(i, inp.flags & PlayerInput::SHIFT != 0);
+                    self.set_sneaking(i, shift);
                 }
             }
             K::PlayServerboundCustomPayload => {
@@ -3257,6 +3307,8 @@ impl Instance {
             // Flint and steel or a fire charge lit the face.
         } else if self.use_end_crystal(i, u.hand, pos) {
             // End crystals are items, not blocks.
+        } else if self.use_cushion(i, u.hand, pos, u.face) {
+            // So are cushions.
         } else if self.use_firework_on(i, &u) {
             // A rocket launches from the clicked face.
         } else if pos.y <= max_y && self.players[i].pending_teleport.is_none() {
@@ -4239,6 +4291,9 @@ impl Instance {
             serializer: mc_proto::entity_data::pose(v),
             value: DataValue::Pose(p.pose),
         });
+        if p.living.frozen_shown > 0 {
+            entries.push(frost::frozen_entry(p.living.frozen_shown));
+        }
         Some(SetEntityData {
             entity_id: p.carry.entity_id,
             entries,
@@ -4452,6 +4507,8 @@ impl Runnable for Instance {
         self.run_scheduled_ticks();
         self.run_random_ticks();
         self.tick_effects();
+        self.tick_frost();
+        self.tick_brittle_ice();
         self.tick_gliding();
         self.update_poses();
         self.tick_living();
@@ -4465,6 +4522,7 @@ impl Runnable for Instance {
         self.tick_mobs();
         self.tick_dragons();
         self.tick_clouds();
+        self.tick_cushions();
         self.tick_lightning();
         self.tick_furnaces();
         self.check_open_containers();
@@ -4495,6 +4553,7 @@ impl Runnable for Instance {
         self.track_mobs();
         self.track_dragons();
         self.track_clouds();
+        self.track_cushions();
         self.track_lightning();
         self.track_orbs();
         self.send_chunks();

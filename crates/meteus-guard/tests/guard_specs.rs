@@ -88,6 +88,7 @@ fn make_move<'a>(
         sneaking_speed: 0.3,
         nearby_mobs: 0,
         move_speed: 0.1,
+        unfrosted_speed: None,
         jump_boost_amp: None,
         speed_amp: None,
         slowness_amp: None,

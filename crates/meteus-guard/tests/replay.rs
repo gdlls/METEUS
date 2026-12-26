@@ -1347,6 +1347,7 @@ impl Net {
                     sneaking_speed: 0.3,
                     nearby_mobs: 0,
                     move_speed: e.move_speed(),
+                    unfrosted_speed: None,
                     jump_boost_amp: e.jump,
                     speed_amp: e.speed,
                     slowness_amp: e.slowness,

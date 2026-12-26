@@ -1495,11 +1495,25 @@ impl PlayerInput {
 
 impl Packet for PlayerInput {
     const KIND: PacketKind = PacketKind::PlayServerboundPlayerInput;
-    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+    fn write(&self, out: &mut Vec<u8>, v: ProtocolVersion) -> Result<()> {
+        if v < V768 {
+            out.put_f32(0.0);
+            out.put_f32(0.0);
+            out.put_u8(self.flags >> 4 & 1 | self.flags >> 4 & 2);
+            return Ok(());
+        }
         out.put_u8(self.flags);
         Ok(())
     }
-    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+    fn read(r: &mut Reader<'_>, v: ProtocolVersion) -> Result<Self> {
+        if v < V768 {
+            // Sent by passengers only: sideways, forward, then jump 1 and leave 2.
+            let (_, _) = (r.f32()?, r.f32()?);
+            let old = r.u8()?;
+            return Ok(Self {
+                flags: (old & 1) << 4 | (old & 2) << 4,
+            });
+        }
         Ok(Self { flags: r.u8()? })
     }
 }
@@ -2356,6 +2370,29 @@ impl Packet for AddEntityMotion {
         Ok(Self {
             id: r.varint()?,
             velocity: crate::buf::lp_vec3::read(r)?,
+        })
+    }
+}
+
+/// `minecraft:set_passengers`: who rides an entity (none = everyone got off).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetPassengers {
+    pub vehicle: i32,
+    pub passengers: Vec<i32>,
+}
+
+impl Packet for SetPassengers {
+    const KIND: PacketKind = PacketKind::PlayClientboundSetPassengers;
+    fn write(&self, out: &mut Vec<u8>, _: ProtocolVersion) -> Result<()> {
+        out.put_varint(self.vehicle);
+        out.put_varint(self.passengers.len() as i32);
+        self.passengers.iter().for_each(|p| out.put_varint(*p));
+        Ok(())
+    }
+    fn read(r: &mut Reader<'_>, _: ProtocolVersion) -> Result<Self> {
+        Ok(Self {
+            vehicle: r.varint()?,
+            passengers: r.list(1 << 10, |r| r.varint())?,
         })
     }
 }

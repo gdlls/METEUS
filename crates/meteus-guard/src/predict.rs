@@ -195,6 +195,8 @@ pub struct PlayerPredictState {
     unslowed: f32,
     /// Prediction errors whose speed was accepted lately, in blocks.
     forgiven: f32,
+    /// Moves for which a freezing player may still have the full speed of the air.
+    off_block: u8,
 }
 
 impl PlayerPredictState {
@@ -248,12 +250,35 @@ impl PlayerPredictState {
                 }
             }
         }
+        // `LivingEntity.tryAddFrost` slows only above a block: off an edge, in the air and in
+        // the tick after either, a freezing player walks at full speed.
+        if let Some(speed) = ctx.unfrosted_speed
+            && (self.off_block > 0 || off_block(ctx))
+        {
+            let free: Vec<_> = out
+                .iter()
+                .map(|c| MoveContext {
+                    move_speed: speed,
+                    ..*c
+                })
+                .collect();
+            out.extend(free);
+        }
         out
     }
 
     fn may_fly_until_told(&self) -> bool {
         self.fly_until.is_some_and(|t| self.confirmed_tick < t)
     }
+}
+
+/// Whether the block under the player's middle (`getBlockStateOnLegacy`) is air at either end
+/// of the move.
+fn off_block(ctx: &MoveContext<'_>) -> bool {
+    [ctx.from, ctx.to].iter().any(|p| {
+        let c = cell([p[0], p[1] - 0.2, p[2]]);
+        ctx.blocks.info(ctx.world.block(c[0], c[1], c[2])).is_air
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -632,11 +657,12 @@ fn is_free(sc: &mut Scene<'_>, b: Aabb) -> bool {
     !sc.colliding(b) && !Scene::cells(&b).any(|c| sc.ctx.blocks.info(sc.state(c)).fluid.is_some())
 }
 
-/// `SlimeBlock`/`BedBlock.updateEntityMovementAfterFallOn` bounce factors (players are `LivingEntity`).
+/// `SlimeBlock`/`BedBlock.updateEntityMovementAfterFallOn` bounce factors (players are
+/// `LivingEntity`). Shelf mushrooms (26.3) bounce "similar to beds".
 fn fall_on_bounce(block: &str) -> Option<f64> {
     if block == "minecraft:slime_block" {
         Some(1.0)
-    } else if block.ends_with("_bed") {
+    } else if block.ends_with("_bed") || block == "minecraft:shelf_mushroom" {
         Some(0.66_f32 as f64)
     } else {
         None
@@ -2210,6 +2236,13 @@ fn finish_tick(state: &mut PlayerPredictState, ctx: &MoveContext<'_>) {
     state.prev_rot = Some((ctx.yaw, ctx.pitch));
     state.unslowed = (state.unslowed - 0.25).max(0.0);
     state.forgiven = (state.forgiven - 0.0002).max(0.0);
+    if ctx.unfrosted_speed.is_some() {
+        state.off_block = if off_block(ctx) {
+            2
+        } else {
+            state.off_block.saturating_sub(1)
+        };
+    }
 }
 
 #[cfg(test)]
@@ -2297,6 +2330,7 @@ mod tests {
             sneaking_speed: 0.3,
             nearby_mobs: 0,
             move_speed: 0.1,
+            unfrosted_speed: None,
             jump_boost_amp: None,
             speed_amp: None,
             slowness_amp: None,
