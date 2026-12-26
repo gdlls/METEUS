@@ -249,6 +249,50 @@ mod tests {
         assert_eq!(r[pale.0 as usize], None);
     }
 
+    /// Blocks newer than the extracted 1.21.11 values take them from a sibling.
+    #[test]
+    fn derived_blocks() {
+        let t = crate::blocks::BlockTable::load(&data_dir()).unwrap();
+        let get = |n: &str| {
+            let s = t.state(n, &[]).unwrap();
+            (t.info(s), t.block_of(s))
+        };
+        let (slab, block) = get("minecraft:red_wool_slab");
+        assert_eq!((block.destroy_time, slab.ignited_by_lava), (0.8, true));
+        assert_eq!(
+            t.shapes[slab.collision as usize],
+            [[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]]
+        );
+        let (sulfur, block) = get("minecraft:sulfur");
+        assert!(sulfur.requires_correct_tool && sulfur.collision_full_block);
+        assert_eq!((block.destroy_time, block.explosion_resistance), (1.5, 6.0));
+        assert_eq!(
+            t.sound_types[sulfur.sound as usize].place,
+            "minecraft:block.sulfur.place"
+        );
+        assert_eq!(get("minecraft:brittle_ice").1.friction, 0.98);
+        assert_eq!(get("minecraft:packed_ice_bricks").1.friction, 0.6);
+        assert_eq!(get("minecraft:ice_crystal").0.light_emission, 4);
+        assert!(!get("minecraft:ice_crystal").0.blocks_motion);
+    }
+
+    /// Block tags the engine asks for by name (renamed in 26.x).
+    #[test]
+    fn placement_tags_exist() {
+        let d = VersionData::load(&data_dir(), REFERENCE_PROTOCOL).unwrap();
+        let blocks = &d.tags.iter().find(|(r, _)| r == "minecraft:block").unwrap().1;
+        for tag in [
+            "minecraft:substrate_overworld",
+            "minecraft:supports_small_dripleaf",
+            "minecraft:supports_dry_vegetation",
+            "minecraft:overrides_mushroom_light_requirement",
+            "minecraft:wall_post_override",
+        ] {
+            let ids = &blocks.iter().find(|(t, _)| t == tag).expect(tag).1;
+            assert!(!ids.is_empty(), "{tag}");
+        }
+    }
+
     #[test]
     fn loads_latest() {
         let d = VersionData::load(&data_dir(), REFERENCE_PROTOCOL).unwrap();
