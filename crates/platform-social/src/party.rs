@@ -251,6 +251,12 @@ impl PartyService {
         Ok(PartyEvent::Denied { inviter, player })
     }
 
+    pub fn has_invite(&self, player: Uuid, now_ms: i64) -> bool {
+        self.invites
+            .get(&player)
+            .is_some_and(|mine| mine.values().any(|i| now_ms - i.created_ms <= INVITE_TTL_MS))
+    }
+
     pub fn invites_of(&mut self, player: Uuid, now_ms: i64) -> Vec<PartyInvite> {
         let Some(mine) = self.invites.get_mut(&player) else {
             return Vec::new();

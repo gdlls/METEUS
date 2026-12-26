@@ -80,9 +80,15 @@ pub struct InvalidDuration;
 
 /// Parses duration tokens (`30s`, `10m`, `7d`, `1d12h`, `perm`/`permanent`). Returns `Ok(None)` for permanent.
 pub fn parse_duration_ms(token: &str) -> Result<Option<i64>, InvalidDuration> {
-    let t = token.trim().to_ascii_lowercase();
-    if matches!(t.as_str(), "perm" | "permanent" | "forever" | "영구") {
+    let mut t = token.trim().to_ascii_lowercase();
+    if matches!(
+        t.as_str(),
+        "perm" | "perma" | "permanent" | "forever" | "영구" | "무기한" | "영구정지"
+    ) {
         return Ok(None);
+    }
+    for (korean, unit) in [("시간", "h"), ("분", "m"), ("초", "s"), ("일", "d"), ("주", "w")] {
+        t = t.replace(korean, unit);
     }
     if t.len() < 2 || !t.is_ascii() {
         return Err(InvalidDuration);

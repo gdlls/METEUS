@@ -385,7 +385,7 @@ Rust 재작성(계획: v7, "쓰는 것만, 쓰는 건 전부")의 구현·시험
 - `platform-db`: 정리 스키마 `V002__platform.sql`(안 쓰는 테이블 제거), 10종 랭크·만료 검사, `PlayerProfile`(`xmax = 0` 기반 `is_first_join`, 만료 안전 치장 소유/해제, `show_guild` 제거), 멱등 `CoinLedger` 및 매치 기록. 런타임 연결(기동 마이그레이션·`Db::check`·로그인 적재·제재/설정/닉/규칙/랭크/코인/차단 쓰기·DB 미설정 시 인메모리 폴백)은 D90에서 연결했고 실 DB 왕복은 미검증.
 - `content/lang/*.toml` + `platform-ui`: 9개 번들 TOML 다중 줄 변환(318 공유 키 + 6 게임 번들), `<brand>`·`<prefix>` 자동 치환, 치장 14종 256개 페이지네이션(이동 파티클 41개 2페이지 완주), 채팅 필터·3스트라이크 30분 뮤트·단어 경계 `@멘션`(`@bobby`가 `Bob`을 부르지 않음), 사이드바/탭리스트(단독 미니게임 한글명)/이름표/토스트, NPC(`Mannequin` 773+ / 가짜 플레이어), 홀로그램(ID 중복 방지·인스턴스 이동 개인 재동기화), 설정 메뉴(`show_guild` 제외·실사용 설정 연결), 파쿠르(`parkour-endless.json` 유령 월드 2종 제거), 퀘스트(서울 기준 일간/주간 키), 리더보드.
 - `platform-social`: 파티(수락/참가 단일 이벤트·`deny(None)` 만료 정리 후 최신 초대 거절·대상 오프라인/차단 시 미생성·리더 위임 시 `max_size` 갱신·D43 상태 반전 수정), 친구(허브 전역 스냅샷 온라인 판정·`/msg`/`/r`·블록), 제재(DB 실패 시 `StorageError` 통지·보호 대상 규칙·신고).
-- `meteus-hub`: 전역 스냅샷(`HubSnapshot`), 정원 채우기 라우팅·강제 호스트(`pvp.meteus.xgs.kr`)·좌석 예약 TTL·300초 리조인·전역 대기열, 실시간 랭크 만료 스윕(권한/비행/무료 치장 즉시 회수), `/discord`(`discord.gg/HgA3KrC4Z` 단일 등록)·`/lobby`·`/rejoin`.
+- `meteus-hub`: 전역 스냅샷(`HubSnapshot`), 정원 채우기 라우팅·강제 호스트(`pvp.meteus.xgs.kr`)·좌석 예약 TTL·300초 리조인·전역 대기열, 실시간 랭크 만료 스윕(권한/비행/무료 치장 즉시 회수), `/discord`(`discord.gg/E4SjTRDRk` 단일 등록)·`/lobby`·`/rejoin`.
 - `meteus-sim` + `game-lobby` + `meteus-server`: `may_fly`·`ToggleFlight` 훅·`open_custom_chest`·`spawn_firework` 소규모 추가, 로비(`lobby2`, 스폰, 낙사 복귀, 런치패드, 더블점프, 플레이어 숨기기 쿨다운·스태프 상시 표시, 보호 훅, 첫 접속 폭죽 `is_first_join` 일치, NPC 12·홀로그램 6·메뉴), `ServerConfig::lobby` 연결.
 
 40차 — P6 아케이드·미니게임 1차(TNT런·스카이워즈·브리지·빌드배틀, 2026-12-11):

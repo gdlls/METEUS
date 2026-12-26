@@ -18,6 +18,7 @@ pub mod ranked;
 pub mod store;
 pub mod uhc;
 pub mod underwater;
+pub mod vanilla;
 
 use duel::{PvpArenaState, SpawnLoc, ffa_profile, install_ffa_hooks};
 use lobby::{init_pvp_lobby, install_pvp_lobby_hooks, lobby_profile};
@@ -31,8 +32,8 @@ use std::collections::{BTreeMap, HashMap};
 use uhc::{init_uhc, install_uhc_hooks, uhc_profile};
 use uuid::Uuid;
 
-/// Decision 7: `/discord` is registered once globally in platform (`discord.gg/HgA3KrC4Z`)
-/// and MUST NOT be duplicated here.
+/// Commands of the PvP hubs. `/discord` and `/youtube` belong to the whole network and are not
+/// registered here again.
 pub const REGISTERED_COMMANDS: &[&str] = &[
     "kit",
     "duel",
@@ -67,9 +68,7 @@ pub const REGISTERED_COMMANDS: &[&str] = &[
     "agree",
     "accept",
     "규칙동의",
-    "유튜브",
-    "youtube",
-    "yt",
+    "kitadmin",
     "hubnpc",
 ];
 
@@ -174,6 +173,7 @@ impl SubCommands {
         if best_dist <= limit { best } else { None }
     }
 
+    /// MiniMessage, one line a subcommand; `command` without its slash.
     pub fn help_lines(&self, command: &str) -> Vec<String> {
         self.entries
             .iter()
@@ -188,7 +188,10 @@ impl SubCommands {
                 } else {
                     format!("{base} {}", e.args)
                 };
-                format!("{head} — {}", e.description)
+                format!(
+                    "<white>/{head}</white> <dark_gray>—</dark_gray> <gray>{}</gray>",
+                    e.description
+                )
             })
             .collect()
     }
@@ -212,64 +215,132 @@ fn levenshtein(a: &str, b: &str) -> usize {
 
 pub fn friend_subcommands() -> SubCommands {
     SubCommands::new()
-        .add("add", "추가", "[닉네임]", "친구 요청 전송", &["요청"])
-        .add("accept", "수락", "[닉네임]", "친구 요청 수락", &["승낙"])
-        .add("deny", "거절", "[닉네임]", "친구 요청 거절", &[])
+        .add("menu", "메뉴", "", "친구 메뉴 열기", &["gui"])
+        .add(
+            "add",
+            "추가",
+            "[닉네임]",
+            "친구 요청 보내기 (닉네임 생략 시 목록에서 고르기)",
+            &["request", "요청"],
+        )
+        .add(
+            "accept",
+            "수락",
+            "[닉네임]",
+            "받은 요청 수락 (생략 시 가장 최근 요청)",
+            &["a", "승낙"],
+        )
+        .add("deny", "거절", "[닉네임]", "받은 요청 거절", &["reject", "d"])
         .add("cancel", "취소", "[닉네임]", "보낸 요청 취소", &[])
-        .add("remove", "삭제", "[닉네임]", "친구 삭제", &[])
-        .add("block", "차단", "[닉네임]", "유저 차단", &[])
+        .add("remove", "삭제", "[닉네임]", "친구 삭제", &["delete", "del"])
+        .add("list", "목록", "", "채팅창에 친구 목록 보기", &[])
+        .add("block", "차단", "[닉네임]", "차단 (요청 · 파티 초대 차단)", &[])
         .add("unblock", "해제", "[닉네임]", "차단 해제", &[])
-        .add("list", "목록", "", "친구 목록 보기", &[])
-        .add("chat", "채팅", "[메시지]", "친구 채팅 전환", &[])
-        .add("menu", "메뉴", "", "친구 GUI 열기", &["gui"])
-        .add("help", "도움말", "", "도움말 보기", &["?"])
+        .add("chat", "채팅", "", "친구 전용 채팅 켜기/끄기", &[])
+        .add("help", "도움말", "", "명령어 목록 보기", &["?", "명령어"])
 }
 
 pub fn party_subcommands() -> SubCommands {
     SubCommands::new()
-        .add("create", "생성", "", "새 파티 생성", &["만들기"])
-        .add("invite", "초대", "[닉네임]", "파티원 초대", &["inv"])
-        .add("join", "참가", "[닉네임]", "공개 파티 참가", &["입장"])
-        .add("accept", "수락", "[닉네임]", "파티 초대 수락", &[])
-        .add("deny", "거절", "[닉네임]", "파티 초대 거절", &[])
-        .add("leave", "나가기", "", "파티 떠나기", &["탈퇴"])
-        .add("kick", "추방", "[닉네임]", "파티원 추방", &["강퇴"])
-        .add("transfer", "위임", "[닉네임]", "파티장 위임", &[])
-        .add("public", "공개", "", "공개 파티 설정", &[])
-        .add("private", "비공개", "", "비공개 파티 설정", &[])
-        .add("info", "정보", "", "파티 정보 확인", &[])
-        .add("disband", "해산", "", "파티 해산", &[])
-        .add("battle", "배틀", "[모드]", "파티 배틀 열기", &[])
-        .add("chat", "채팅", "[메시지]", "파티 채팅", &[])
-        .add("help", "도움말", "", "도움말 보기", &["?"])
+        .add("menu", "메뉴", "", "파티 메뉴 열기", &["gui"])
+        .add("create", "생성", "", "파티 만들기", &["new", "만들기"])
+        .add("invite", "초대", "[닉네임]", "파티원 초대 (파티장)", &["inv"])
+        .add("join", "참가", "[파티장]", "공개 파티 참가", &["입장"])
+        .add("accept", "수락", "", "받은 초대 수락", &["승낙"])
+        .add("deny", "거절", "", "받은 초대 거절", &["reject"])
+        .add("leave", "나가기", "", "파티 나가기", &["탈퇴", "quit"])
+        .add("kick", "추방", "[닉네임]", "파티원 추방 (파티장)", &["강퇴"])
+        .add(
+            "transfer",
+            "위임",
+            "[닉네임]",
+            "파티장 넘겨주기 (파티장)",
+            &["leader"],
+        )
+        .add("public", "공개", "", "공개 파티로 전환 (누구나 참가)", &["open"])
+        .add("private", "비공개", "", "비공개 파티로 전환", &["close"])
+        .add("info", "정보", "", "파티 상태 보기", &["상태"])
+        .add("disband", "해산", "", "파티 해산 (파티장)", &["해체"])
+        .add("warp", "소환", "", "로비의 파티원 부르기 (파티장)", &["부르기"])
+        .add(
+            "battle",
+            "팀전",
+            "[하위명령]",
+            "팀전 메뉴 (/pb 와 동일)",
+            &["전투", "배틀"],
+        )
+        .add("chat", "채팅", "", "파티 전용 채팅 켜기/끄기", &[])
+        .add("help", "도움말", "", "명령어 목록 보기", &["?", "명령어"])
 }
 
 pub fn battle_subcommands() -> SubCommands {
     SubCommands::new()
-        .add("random", "내전", "[킷]", "파티 내 랜덤 팀전", &["랜덤"])
-        .add("invite", "도전", "[닉네임] [킷]", "파티 대항전 신청", &["도전장"])
-        .add("accept", "수락", "", "파티 배틀 수락", &[])
-        .add("deny", "거절", "", "파티 배틀 거절", &[])
-        .add("league", "리그", "[킷]", "풀리그 팀전 시작", &["리그전"])
-        .add("leave", "이탈", "", "파티 배틀 나가기", &["나가기"])
-        .add("status", "상태", "", "현재 배틀 상태 확인", &[])
-        .add("help", "도움말", "", "도움말 보기", &["?"])
+        .add("menu", "메뉴", "", "팀전 메뉴 열기", &["gui"])
+        .add(
+            "random",
+            "내전",
+            "[킷]",
+            "파티 내전 (무작위 팀 분할)",
+            &["랜덤", "r"],
+        )
+        .add(
+            "invite",
+            "도전",
+            "[상대 파티장] [킷]",
+            "파티 대항전 도전장 보내기",
+            &["challenge", "vs", "도전장"],
+        )
+        .add("accept", "수락", "", "받은 도전장 수락", &["승낙"])
+        .add("deny", "거절", "", "받은 도전장 거절", &["reject"])
+        .add(
+            "league",
+            "리그",
+            "[팀당 인원] [킷]",
+            "풀리그 진행 (예: /팀전 리그 2 uhc)",
+            &["리그전"],
+        )
+        .add(
+            "leave",
+            "이탈",
+            "",
+            "진행 중인 팀전에서 나가기",
+            &["나가기", "quit"],
+        )
+        .add("status", "상태", "", "내 팀전 상태 보기", &["info"])
+        .add("help", "도움말", "", "명령어 목록 보기", &["?", "명령어"])
 }
 
 pub fn channel_subcommands() -> SubCommands {
     SubCommands::new()
-        .add("global", "전체", "", "전체 채팅 채널", &["g"])
-        .add("friend", "친구", "", "친구 채팅 채널", &["f"])
-        .add("party", "파티", "", "파티 채팅 채널", &["p"])
-        .add("help", "도움말", "", "도움말 보기", &["?"])
+        .add("global", "전체", "", "전체 채팅으로 되돌리기", &["g", "all"])
+        .add("friend", "친구", "", "접속 중인 친구에게만 보이기", &["f"])
+        .add("party", "파티", "", "같은 파티원에게만 보이기", &["p"])
 }
 
 pub fn ignore_subcommands() -> SubCommands {
     SubCommands::new()
-        .add("menu", "목록", "", "차단 목록 GUI", &[])
-        .add("add", "추가", "[닉네임]", "유저 차단", &["차단", "block"])
-        .add("remove", "해제", "[닉네임]", "차단 해제", &["삭제", "unblock"])
-        .add("help", "도움말", "", "도움말 보기", &["?"])
+        .add(
+            "menu",
+            "목록",
+            "",
+            "차단 목록 열기 (GUI에서 클릭하면 해제)",
+            &["list"],
+        )
+        .add(
+            "add",
+            "추가",
+            "[닉네임]",
+            "차단 — 채팅 · 귓속말 · 친구 요청 · 파티 초대",
+            &["block", "차단", "차단하기"],
+        )
+        .add(
+            "remove",
+            "해제",
+            "[닉네임]",
+            "차단 해제",
+            &["unblock", "delete", "삭제", "해제하기"],
+        )
+        .add("help", "도움말", "", "명령어 목록 보기", &["?", "명령어"])
 }
 
 pub fn subcommands_for(label: &str) -> Option<SubCommands> {
@@ -577,19 +648,6 @@ fn install_shared_commands(r: &mut Registry) {
     for name in ["동의", "agree", "accept", "규칙동의"] {
         let cmd = r.commands.literal(ROOT, name);
         r.commands.executes(cmd, agree_exec);
-    }
-
-    let yt_exec = CommandFn(|inst, player, _| {
-        inst.send_message(
-            player,
-            &mc_text::minimessage::parse(
-                "<red><bold>[YouTube]</bold></red> <white>https://www.youtube.com/@METEUS</white>",
-            ),
-        );
-    });
-    for name in ["유튜브", "youtube", "yt"] {
-        let cmd = r.commands.literal(ROOT, name);
-        r.commands.executes(cmd, yt_exec);
     }
 
     let hubnpc_exec = CommandFn(|inst, player, args| {

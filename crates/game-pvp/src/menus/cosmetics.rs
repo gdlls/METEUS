@@ -57,7 +57,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
     let profile = h.profile(p).cloned().unwrap_or_else(|| PlayerProfile::new(p, ""));
     let Some(category) = *category else {
         let menu = CosmeticCategoryMenu::build(catalog, &profile, &levels, now, panel.messages);
-        panel.custom_title = Some(menu.title);
+        panel.title = menu.title;
         for entry in &menu.entries {
             panel.set(
                 entry.slot,
@@ -76,6 +76,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
             component_icon(panel.inst, "barrier", &menu.close_title, &[]),
         );
         panel.click(menu.close_slot, Action::Close);
+        panel.border("gray");
         return;
     };
 
@@ -88,7 +89,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
         *requested,
         panel.messages,
     );
-    panel.custom_title = Some(menu.title);
+    panel.title = menu.title;
     for entry in &menu.entries {
         let mut item = component_icon(panel.inst, &entry.icon_material, &entry.title, &entry.lore);
         if entry.glint {
@@ -99,19 +100,17 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
     }
     for (slot, nav) in &menu.nav_buttons {
         match nav {
-            MenuNavAction::PrevPage(page) => panel.link(
+            MenuNavAction::PrevPage(page) => panel.turn(
                 *slot,
-                "arrow",
-                "control.previous",
+                "common.previous",
                 Page::Cosmetics {
                     category: Some(category),
                     page: *page,
                 },
             ),
-            MenuNavAction::NextPage(page) => panel.link(
+            MenuNavAction::NextPage(page) => panel.turn(
                 *slot,
-                "arrow",
-                "control.next",
+                "common.next",
                 Page::Cosmetics {
                     category: Some(category),
                     page: *page,
@@ -138,6 +137,7 @@ pub(super) fn render(panel: &mut Panel<'_>, h: &HubService, p: Uuid, page: &Page
     let close = panel.messages.get("cosmetic.menu.close", &[]);
     panel.set(SLOT_CLOSE, component_icon(panel.inst, "barrier", &close, &[]));
     panel.click(SLOT_CLOSE, Action::Close);
+    panel.border("gray");
 }
 
 pub(super) fn click(inst: &mut Instance, p: Uuid, page: Page, cosmetic_id: &str) {

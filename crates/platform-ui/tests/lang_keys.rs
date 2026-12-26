@@ -213,8 +213,11 @@ fn every_text_the_program_asks_for_exists_where_it_looks() {
             }
             for place in places {
                 let texts = bundles.get(place).unwrap_or(&empty);
+                // The menus and commands of PvP have a file of their own.
+                let menus = bundles.get("pvpui").filter(|_| place == "pvp").unwrap_or(&empty);
                 checked += 1;
-                if !matches_any(key, texts.keys().chain(shared.iter().copied())) {
+                let texts = texts.keys().chain(menus.keys());
+                if !matches_any(key, texts.chain(shared.iter().copied())) {
                     let line = code[..at].lines().count();
                     wrong.push(format!("`{key}` is not in `{place}` ({file}, code line {line})"));
                 }

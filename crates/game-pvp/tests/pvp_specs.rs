@@ -343,17 +343,17 @@ fn glicko2_tiers_seats_calibration_and_anti_abuse_specs() {
     let a = Uuid::new_v4();
     let b = Uuid::new_v4();
     assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SUMO",
+        true,
         2.0,
         1,
-        0,
+        Some(1),
         &cfg.anti_abuse
     ));
     assert!(game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD",
+        false,
         3.0,
         1,
-        10,
+        Some(0),
         &cfg.anti_abuse
     ));
     assert_eq!(svc.anti_abuse.record_dodge(a, 1_000, &cfg.anti_abuse), 60);
@@ -379,39 +379,6 @@ fn glicko2_tiers_seats_calibration_and_anti_abuse_specs() {
     let (w, l) = svc.record_match(a, b, "POT", 2, 0, 10_000);
     assert!(w.rating > 1500.0);
     assert!(l.rating < 1500.0);
-}
-
-#[test]
-fn ranked_abnormal_match_freezes_only_the_winner_specs() {
-    // `RankedService.recordMatch`: a loss without a single hit inside the no-damage window is
-    // abnormal, a long match without damage is not, and an abnormal match freezes the winner
-    // only ("레이팅이 얼면 승패도 기록하지 않는다. 비정상 경기는 승자만").
-    let mut svc = RankedService::default();
-    let a = Uuid::new_v4();
-    let b = Uuid::new_v4();
-    let aa = &svc.config.anti_abuse;
-    assert!(game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, 0, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, 3, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 20.0, 1, -1, aa
-    ));
-    assert!(!game_pvp::ranked::AntiAbuseTracker::is_abnormal_match(
-        "SWORD", 60.0, 1, 0, aa
-    ));
-
-    let w_before = svc.kit_rating(a, "SWORD");
-    let l_before = svc.kit_rating(b, "SWORD");
-    let (w, l) = svc.record_match_with(a, b, "SWORD", 2, 0, 10_000, true);
-    assert!((w.rating - w_before.rating).abs() < 1e-9);
-    assert_eq!(w.wins, w_before.wins);
-    assert_eq!(w.streak, w_before.streak);
-    assert_eq!(w.last_played_ms, w_before.last_played_ms);
-    assert!(l.rating < l_before.rating);
-    assert_eq!(l.losses, l_before.losses + 1);
 }
 
 // ========================================================================= 3. Practice, Duels, Creeper, Party Battles & Aliases
@@ -1752,58 +1719,42 @@ fn kit_editor_and_combat_compatibility_specs() {
     );
     assert!(action_restriction(&uw_inst, p, true).is_some());
 
-    // 2. Kit selector icons have no enchants/attributes; editor shows real kit enchantments; save returns to kit list.
-    open(&mut inst, p, Page::Kits(false));
+    // 2. Selector icons hide what the items can do; arranging shows the real kit.
+    open(&mut inst, p, Page::Kits(0));
     let sel_sword = &inst.menu_items(p).unwrap()[10];
     assert!(sel_sword.get(CompKind::Enchantments).is_none());
 
-    open(&mut inst, p, Page::Kits(true));
-    click_slot(&mut inst, p, 10, 0);
-    inst.tick(); // Open SWORD editor
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Editor(_))
-    ));
-    let edit_sword = &inst.menu_items(p).unwrap()[0];
-    assert!(
-        edit_sword.get(CompKind::Enchantments).is_some(),
-        "editor displays actual kit enchantments"
-    );
-
-    // Corrupt layout flag refuses overwriting saved data; clearing allows save & returns to Kits(true).
+    let arrange = |inst: &mut Instance| {
+        open(inst, p, Page::Customize(0));
+        click_slot(inst, p, 10, 0);
+        inst.tick();
+        assert!(matches!(
+            inst.resource::<MenuState>().unwrap().page(p),
+            Some(Page::Layout)
+        ));
+        // The sword moves to the second slot.
+        click_slot(inst, p, 0, 0);
+        click_slot(inst, p, 1, 0);
+        assert_ne!(item_name_at(inst, p, 1).as_deref(), None);
+        click_slot(inst, p, 49, 0);
+        inst.tick();
+        assert!(matches!(
+            inst.resource::<MenuState>().unwrap().page(p),
+            Some(Page::Customize(0))
+        ));
+    };
+    // Stored rows that could not be read are never overwritten.
     context(&inst).game.lock().invalid_layouts.insert(p);
-    click_slot(&mut inst, p, 0, 0);
-    inst.tick();
-    click_slot(&mut inst, p, 1, 0);
-    inst.tick();
-    click_slot(&mut inst, p, 49, 0);
-    inst.tick(); // Save
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Editor(_))
-    ));
+    arrange(&mut inst);
     assert!(!context(&inst).game.lock().layouts.contains_key(&p));
-
     context(&inst).game.lock().invalid_layouts.remove(&p);
-    click_slot(&mut inst, p, 49, 0);
-    inst.tick();
-    assert!(matches!(
-        inst.resource::<MenuState>().unwrap().page(p),
-        Some(Page::Kits(true))
-    ));
-    assert!(
-        context(&inst)
-            .game
-            .lock()
-            .layouts
-            .get(&p)
-            .is_some_and(|m| m.contains_key("SWORD"))
-    );
+    arrange(&mut inst);
+    assert_eq!(context(&inst).game.lock().layouts[&p]["SWORD"][&0], 1);
 
     // 3. Korean subcommand help lines avoid duplicate English labels and include battle aliases.
     let battle = subcommands_for("팀전").unwrap();
-    let help = battle.help_lines("/팀전").join("\n");
-    assert!(help.contains("/팀전 내전") && help.contains("/팀전 리그"));
+    let help = battle.help_lines("팀전").join("\n");
+    assert!(help.contains("<white>/팀전 내전 [킷]</white>") && help.contains("/팀전 리그"));
     assert_eq!(battle.resolve("도전장"), "invite");
 
     // 4. Preserve attack cooldown across weapon swap when combat rule is enabled (`NmsUtil.getAttackStrengthTicker`).

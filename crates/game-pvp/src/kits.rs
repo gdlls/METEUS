@@ -250,6 +250,11 @@ fn kit_color(id: &str) -> &'static str {
 }
 
 impl KitDef {
+    /// An empty kit, made by an administrator.
+    pub fn new(id: &str) -> Self {
+        Self::base(id, id, "minecraft:stone")
+    }
+
     fn base(id: &str, display_name: &str, icon: &str) -> Self {
         Self {
             id: id.to_owned(),
@@ -325,18 +330,9 @@ impl KitDef {
         let mut flat = self.loadout(inst.item_table(), layout);
         if self.id == "VANILLA"
             && let Some(ctx) = inst.resource::<crate::network::Context>()
+            && let Some((_, preset)) = ctx.game.lock().active_preset(player)
         {
-            let game = ctx.game.lock();
-            if let Some(changes) = game.vanilla.get(&player) {
-                let dst = completed_layout(layout.unwrap_or(&self.layout));
-                for (&source, spec) in changes {
-                    if let Some(&slot) = dst.get(source)
-                        && let Some(item) = spec.to_item_stack(inst.item_table())
-                    {
-                        flat[slot] = item;
-                    }
-                }
-            }
+            flat = preset.stacks(inst.item_table());
         }
         if let Some(inv) = inst.inventory_mut(player) {
             inv.items = flat;
@@ -786,7 +782,13 @@ impl VanillaCustomPreset {
     }
 }
 
+/// A kit of the plugin's own list, not one made with `/kitadmin`.
+pub fn is_built_in(id: &str) -> bool {
+    DISPLAY_ORDER.contains(&id) || id == "SWORD_PVP"
+}
+
 /// Complete kit registry initialized from the exact `KitRegistry.java` defaults.
+#[derive(Clone)]
 pub struct KitRegistry {
     kits: Vec<KitDef>,
     index: HashMap<String, usize>,
@@ -860,7 +862,35 @@ impl KitRegistry {
     }
 
     pub fn display_kits(&self) -> Vec<&KitDef> {
-        DISPLAY_ORDER.iter().filter_map(|id| self.get(id)).collect()
+        let made = self
+            .kits
+            .iter()
+            .filter(|k| !DISPLAY_ORDER.contains(&k.id.as_str()) && k.id != "SWORD_PVP");
+        DISPLAY_ORDER
+            .iter()
+            .filter_map(|id| self.get(id))
+            .chain(made)
+            .collect()
+    }
+
+    /// Every kit, as administrators see them.
+    pub fn all(&self) -> &[KitDef] {
+        &self.kits
+    }
+
+    /// Takes a kit made by an administrator away. The built-in ones stay: queues, arenas and
+    /// NPCs lead to them.
+    pub fn remove(&mut self, id: &str) -> bool {
+        let Some(kit) = self.get(id).filter(|k| !is_built_in(&k.id)) else {
+            return false;
+        };
+        let id = kit.id.clone();
+        self.kits.retain(|k| k.id != id);
+        self.index = (0..)
+            .zip(&self.kits)
+            .map(|(i, k)| (k.id.to_ascii_uppercase(), i))
+            .collect();
+        true
     }
 
     /// Applies a `KitAdmin` modification cleanly.

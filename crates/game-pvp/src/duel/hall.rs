@@ -401,7 +401,7 @@ pub(super) fn use_hotbar(inst: &mut Instance, p: Uuid) {
         return;
     }
     match slot {
-        0 => menus::open(inst, p, Page::Kits(false)),
+        0 => menus::open(inst, p, Page::Kits(0)),
         1 => {
             if let Some(reason) = crate::network::action_restriction(inst, p, true).or_else(|| {
                 let ctx = crate::network::context(inst);
@@ -416,7 +416,7 @@ pub(super) fn use_hotbar(inst: &mut Instance, p: Uuid) {
                 st.set_spectator(inst, p, watch);
             });
         }
-        4 => menus::open(inst, p, Page::Kits(true)),
+        4 => menus::open(inst, p, Page::Customize(0)),
         8 => menus::open(inst, p, Page::Stats(p)),
         _ => {}
     }

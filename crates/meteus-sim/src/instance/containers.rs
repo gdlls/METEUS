@@ -8,7 +8,7 @@
 use super::Instance;
 use super::placement::{Dir, off};
 use crate::item::{Comp, CompKind, ItemStack};
-use crate::menu::{Menu, MenuKind, MenuSource};
+use crate::menu::{Inventory, Menu, MenuKind, MenuSource};
 use crate::recipes::CookKind;
 use mc_data::blocks::BlockState;
 use mc_nbt::{Compound, List, Tag};
@@ -409,6 +409,32 @@ impl Instance {
         )
     }
 
+    /// Opens an editor: its chest slots and a copy of an inventory (`view`) in place of the
+    /// player's own. Clicks work as in a chest unless a hook cancels them, but nothing in it
+    /// ever reaches the real inventory, and what it throws is gone.
+    pub fn open_editor_menu(
+        &mut self,
+        u: Uuid,
+        rows: u8,
+        title: mc_text::Component,
+        items: Vec<ItemStack>,
+        view: Inventory,
+    ) -> Option<i32> {
+        let kind = MenuKind::Chest {
+            rows: rows.clamp(1, 6),
+        };
+        self.open_viewed(u, kind, title, items, true, Some(view))
+    }
+
+    /// The open editor or display with this id. The next synchronization shows the changes.
+    pub fn edit_menu(&mut self, u: Uuid, id: i32) -> Option<&mut Menu> {
+        let i = self.index(u)?;
+        self.players[i]
+            .open_menu
+            .as_mut()
+            .filter(|m| m.id == id && (m.view.is_some() || !m.interactive))
+    }
+
     pub fn open_input_anvil(
         &mut self,
         u: Uuid,
@@ -501,8 +527,20 @@ impl Instance {
         u: Uuid,
         kind: MenuKind,
         title: mc_text::Component,
+        items: Vec<ItemStack>,
+        interactive: bool,
+    ) -> Option<i32> {
+        self.open_viewed(u, kind, title, items, interactive, None)
+    }
+
+    fn open_viewed(
+        &mut self,
+        u: Uuid,
+        kind: MenuKind,
+        title: mc_text::Component,
         mut items: Vec<ItemStack>,
         interactive: bool,
+        view: Option<Inventory>,
     ) -> Option<i32> {
         let i = self.index(u)?;
         if self.players[i].open_menu.is_some() {
@@ -517,6 +555,7 @@ impl Instance {
         p.next_menu_id = p.next_menu_id % 100 + 1;
         let mut menu = Menu::new(id, kind, p.carry.version >= ProtocolVersion::V768);
         menu.interactive = interactive;
+        menu.view = view;
         items.resize(menu.boxed.len(), ItemStack::EMPTY);
         menu.boxed = items;
         menu.source = MenuSource::None;
@@ -1737,6 +1776,7 @@ mod tests {
         );
     }
 
+    use crate::menu::{CLICKED_OUTSIDE, OFFHAND, Sync};
     use mc_proto::packets::inventory::{ClickType, ClientStack, ContainerClick, Decoded};
 
     fn put(inst: &mut Instance, pos: BlockPos, name: &str) {
@@ -1909,6 +1949,47 @@ mod tests {
         assert!(inst.block_entities[&pos].viewers.is_empty());
         click(&mut inst, u, 0, 0, ClickType::QuickMove);
         assert_eq!(held(&inst, "diamond"), 0);
+    }
+
+    /// An editor works on its copy: no click, throw, close or leave moves a stack into or out
+    /// of the player's inventory, and the client gets its own items back afterwards.
+    #[test]
+    fn an_editor_never_touches_the_real_inventory() {
+        for mode in [0, 1, 3] {
+            let mut inst = test_support::instance();
+            let (u, _rx) = test_support::attach(&mut inst, "A", [2.5, 71.0, 2.5], mode);
+            let stone = item(&inst, "stone", 7);
+            inst.players[0].inventory.items[0] = stone.clone();
+            let mut view = Inventory::default();
+            view.items[0] = item(&inst, "diamond", 64);
+            let sword = item(&inst, "netherite_sword", 1);
+            let id = inst
+                .open_editor_menu(u, 1, mc_text::Component::text("e"), vec![sword], view)
+                .unwrap();
+            // Take the sword, put it over the diamonds, throw them, shift the sword around.
+            click(&mut inst, u, 0, 0, ClickType::Pickup);
+            click(&mut inst, u, 9 + 27, 0, ClickType::Pickup);
+            assert_eq!(inst.edit_menu(u, id).unwrap().carried.count, 64);
+            assert_eq!(held(&inst, "diamond"), 0, "nothing real is on the cursor");
+            click(&mut inst, u, CLICKED_OUTSIDE, 0, ClickType::Pickup);
+            click(&mut inst, u, 9 + 27, 0, ClickType::QuickMove);
+            click(&mut inst, u, 0, 40, ClickType::Swap);
+            let menu = inst.edit_menu(u, id).unwrap();
+            assert!(!menu.view.as_ref().unwrap().items[OFFHAND].is_empty());
+            menu.carried = ItemStack::new(menu.view.as_ref().unwrap().items[OFFHAND].item, 1);
+            assert!(inst.items.is_empty(), "a thrown editor stack is no item entity");
+            inst.close_inventory(u);
+            let p = &mut inst.players[0];
+            assert_eq!(p.inventory.items[0], stone);
+            assert_eq!(p.inventory.items.iter().filter(|s| !s.is_empty()).count(), 1);
+            let ip = &inst.globals.ids[&p.carry.version].items;
+            let mut out = Vec::new();
+            p.inv_menu.broadcast_changes(&p.inventory, ip, &mut out);
+            assert!(
+                out.iter()
+                    .any(|s| matches!(s, Sync::Slot { slot: 36, item, .. } if *item == stone))
+            );
+        }
     }
 
     /// Two players click at random in one shared container (and their inventories): nothing

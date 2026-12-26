@@ -1,11 +1,12 @@
 //! What PvP keeps across restarts, and the kill log behind the period leaderboards.
 
-use crate::kits::{KitItemSpec, VANILLA_CATALOG_ALLOWED, canonical_kit_id, validate_layout};
+use crate::kits::{KitDef, KitRegistry, canonical_kit_id, validate_layout};
 use crate::network::{MatchRecord, PvpNetwork, Stats};
 use crate::ranked::{DAY_MS, KitRating, Tier};
+use crate::vanilla::{PRESETS, Preset, from_changes};
 use platform_db::Writer;
 use platform_db::pvp::{self as db, GlickoRow, PvpData};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 const HOUR_MS: i64 = 3_600_000;
@@ -111,24 +112,15 @@ fn layout_from_json(value: &serde_json::Value) -> Option<BTreeMap<usize, usize>>
     validate_layout(&map).then_some(map)
 }
 
-fn vanilla_from_json(value: &serde_json::Value) -> Option<BTreeMap<usize, KitItemSpec>> {
-    let map: BTreeMap<usize, KitItemSpec> = serde_json::from_value(value.clone()).ok()?;
-    map.iter()
-        .all(|(&slot, spec)| {
-            slot < meteus_sim::menu::INV_SIZE
-                && (1..=64).contains(&spec.count)
-                && VANILLA_CATALOG_ALLOWED.contains(&spec.item.as_str())
-        })
-        .then_some(map)
-}
-
 impl PvpNetwork {
     /// Restores the state of the previous run and starts writing through `writer`.
     ///
     /// Broken rows are left in the database: the player keeps playing with the default kit and
     /// [`PvpNetwork::invalid_layouts`] refuses to overwrite what could not be read.
     pub fn restore(&mut self, data: PvpData, writer: Writer, now_ms: i64) {
-        let mut kits = HashSet::new();
+        if let Some(kits) = data.state.get("kits") {
+            self.restore_kits(kits);
+        }
         for row in data.glicko {
             let sane = [row.rating, row.rd, row.volatility, row.peak_rating]
                 .iter()
@@ -141,7 +133,6 @@ impl PvpNetwork {
                 tracing::error!("ignoring a broken pvp_glicko row for {} {}", row.uuid, row.kit);
                 continue;
             }
-            kits.insert(row.kit.clone());
             self.ranked.profiles.entry(row.uuid).or_default().insert(
                 row.kit,
                 KitRating {
@@ -162,6 +153,7 @@ impl PvpNetwork {
         for (player, stats, selected) in data.players {
             match serde_json::from_value::<Stats>(stats) {
                 Ok(stats) => {
+                    self.ranked.overall.insert(player, stats.overall);
                     self.stats.insert(player, stats);
                 }
                 Err(e) => tracing::error!("ignoring broken pvp_player stats for {player}: {e}"),
@@ -181,12 +173,21 @@ impl PvpNetwork {
                 self.invalid_layouts.insert(player);
             }
         }
-        for (player, value) in data.vanilla {
-            if let Some(map) = vanilla_from_json(&value) {
-                self.vanilla.insert(player, map);
-            } else {
-                tracing::error!("broken custom_kit row for {player}");
-                self.invalid_layouts.insert(player);
+        let mut old_editor = Vec::new();
+        if let Some(kit) = self.kits.get("VANILLA").cloned() {
+            for (player, slot, value) in data.vanilla {
+                if slot == 0 {
+                    old_editor.extend(from_changes(&value, &kit).map(|preset| (player, preset)));
+                    continue;
+                }
+                let index = usize::try_from(slot - 1).ok().filter(|i| *i < PRESETS);
+                let preset = serde_json::from_value::<Preset>(value).ok();
+                if let (Some(index), Some(preset)) = (index, preset.filter(|p| p.valid(&kit))) {
+                    self.vanilla.entry(player).or_default().insert(index, preset);
+                } else {
+                    tracing::error!("broken custom_kit row {slot} for {player}");
+                    self.invalid_layouts.insert(player);
+                }
             }
         }
         for (killer, hour, kills, streak) in data.kills {
@@ -218,11 +219,17 @@ impl PvpNetwork {
                     .extend(map.into_iter().filter(|(_, t)| t.iter().all(|v| v.is_finite())));
             }
         }
-        for kit in kits {
-            self.ranked.recompute_seats(&kit, now_ms);
-        }
+        self.ranked.refresh_seats(now_ms);
         self.names.extend(data.names);
         self.writer = Some(writer);
+        for (player, preset) in old_editor {
+            if !self.vanilla.get(&player).is_some_and(|p| p.contains_key(&0)) {
+                self.save_preset(player, 0, preset);
+            }
+            if let Some(w) = &self.writer {
+                db::delete_vanilla(w, player, 0);
+            }
+        }
     }
 
     pub(crate) fn push_history(&mut self, record: MatchRecord) {
@@ -248,7 +255,10 @@ impl PvpNetwork {
     pub(crate) fn save_stats(&self, player: Uuid) {
         if let Some(w) = &self.writer
             && let Some(stats) = self.stats.get(&player)
-            && let Ok(json) = serde_json::to_value(stats)
+            && let Ok(json) = serde_json::to_value(Stats {
+                overall: self.ranked.overall.get(&player).copied().unwrap_or_default(),
+                ..stats.clone()
+            })
         {
             db::write_stats(w, player, json);
         }
@@ -258,6 +268,35 @@ impl PvpNetwork {
         if let Some(w) = &self.writer {
             db::write_kill(w, Uuid::new_v4(), at_ms, killer, victim, streak as i32);
         }
+    }
+
+    /// Kits an administrator made or changed; the rest follow the program.
+    pub(crate) fn save_kits(&self) {
+        let Some(w) = &self.writer else {
+            return;
+        };
+        let usual = KitRegistry::new();
+        let changed: Vec<_> = self
+            .kits
+            .all()
+            .iter()
+            .filter(|k| usual.get(&k.id) != Some(k))
+            .collect();
+        match serde_json::to_value(changed) {
+            Ok(value) => db::write_state(w, "kits", value),
+            Err(e) => tracing::error!("cannot store the kits: {e}"),
+        }
+    }
+
+    fn restore_kits(&mut self, value: &serde_json::Value) {
+        for kit in value.as_array().into_iter().flatten() {
+            match serde_json::from_value::<KitDef>(kit.clone()) {
+                Ok(kit) if kit.items.len() == 36 && validate_layout(&kit.layout) => self.kits.register(kit),
+                Ok(kit) => tracing::error!("ignoring the broken kit {}", kit.id),
+                Err(e) => tracing::error!("ignoring a broken kit: {e}"),
+            }
+        }
+        self.kits_version += 1;
     }
 
     pub(crate) fn save_calibration(&self) {
@@ -276,32 +315,77 @@ impl PvpNetwork {
     }
 
     /// Stores an edited layout. Refused while the player's saved data could not be read.
-    pub fn save_layout(
-        &mut self,
-        player: Uuid,
-        kit: &str,
-        layout: BTreeMap<usize, usize>,
-        vanilla: Option<BTreeMap<usize, KitItemSpec>>,
-    ) -> bool {
+    pub fn save_layout(&mut self, player: Uuid, kit: &str, layout: BTreeMap<usize, usize>) -> bool {
         if self.invalid_layouts.contains(&player) || !validate_layout(&layout) {
             return false;
         }
-        if let Some(w) = &self.writer {
-            if let Ok(json) = serde_json::to_value(&layout) {
-                db::write_layout(w, player, kit, json);
-            }
-            if let Some(Ok(json)) = vanilla.as_ref().map(serde_json::to_value) {
-                db::write_vanilla(w, player, json);
-            }
+        if let Some(w) = &self.writer
+            && let Ok(json) = serde_json::to_value(&layout)
+        {
+            db::write_layout(w, player, kit, json);
         }
         self.layouts
             .entry(player)
             .or_default()
             .insert(kit.to_owned(), layout);
-        if let Some(changes) = vanilla {
-            self.vanilla.insert(player, changes);
-        }
         true
+    }
+
+    /// Back to the kit's common layout.
+    pub fn clear_layout(&mut self, player: Uuid, kit: &str) {
+        if let Some(layouts) = self.layouts.get_mut(&player) {
+            layouts.remove(kit);
+        }
+        if let Some(w) = &self.writer {
+            db::delete_layout(w, player, kit);
+        }
+    }
+
+    /// Stores a `VANILLA` preset. Refused while the player's saved data could not be read.
+    pub fn save_preset(&mut self, player: Uuid, index: usize, preset: Preset) -> bool {
+        let valid = self.kits.get("VANILLA").is_some_and(|kit| preset.valid(kit));
+        if index >= PRESETS || !valid || self.invalid_layouts.contains(&player) {
+            return false;
+        }
+        let known = self.vanilla.entry(player).or_default();
+        if known.get(&index) == Some(&preset) {
+            return true;
+        }
+        if let Some(w) = &self.writer
+            && let Ok(json) = serde_json::to_value(&preset)
+        {
+            db::write_vanilla(w, player, index as i32 + 1, &preset.name, json);
+        }
+        known.insert(index, preset);
+        true
+    }
+
+    pub fn delete_preset(&mut self, player: Uuid, index: usize) -> Option<Preset> {
+        let gone = self.vanilla.get_mut(&player)?.remove(&index)?;
+        if let Some(w) = &self.writer {
+            db::delete_vanilla(w, player, index as i32 + 1);
+        }
+        Some(gone)
+    }
+
+    /// The preset the player fights with; without one it is the kit itself.
+    pub fn active_preset(&self, player: Uuid) -> Option<(usize, &Preset)> {
+        let index = self.stats.get(&player).map_or(0, |s| s.vanilla_active);
+        Some((index, self.vanilla.get(&player)?.get(&index)?))
+    }
+
+    pub fn activate_preset(&mut self, player: Uuid, index: usize) {
+        let stats = self.stats.entry(player).or_default();
+        if index < PRESETS && stats.vanilla_active != index {
+            stats.vanilla_active = index;
+            self.save_stats(player);
+        }
+    }
+
+    pub(crate) fn delete_rating(&self, player: Uuid, kit: &str) {
+        if let Some(w) = &self.writer {
+            db::delete_glicko(w, player, kit);
+        }
     }
 
     /// Rows of the kill boards. `days == None` is the all-time board.
@@ -441,7 +525,7 @@ mod tests {
             assert_eq!(m, expected);
         }
         // Two sources on one slot: unreadable, so saving must not replace the stored row.
-        assert!(!g.save_layout(broken, "SWORD", BTreeMap::new(), None));
-        assert!(g.save_layout(player, "SWORD", BTreeMap::new(), None));
+        assert!(!g.save_layout(broken, "SWORD", BTreeMap::new()));
+        assert!(g.save_layout(player, "SWORD", BTreeMap::new()));
     }
 }

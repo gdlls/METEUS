@@ -2,7 +2,7 @@
 
 use crate::duel::{FightSession, PvpArenaState};
 use crate::network::context;
-use crate::ranked::{KitRating, OverallRating, Tier, TierPolicy, TierStatus, TierView};
+use crate::ranked::{Tier, TierStatus, TierView};
 use mc_proto::packets::display::{TeamParams, TeamRule};
 use mc_text::minimessage::{Placeholder, parse as mini};
 use mc_text::{Component, Named};
@@ -494,44 +494,18 @@ fn sync_tab_header_footer(inst: &mut Instance, player: Uuid) {
 fn compute_tier_line(inst: &Instance, player: Uuid, now: i64) -> Option<Component> {
     let ctx = context(inst);
     let g = ctx.game.lock();
-    let profiles = g.ranked.profiles.get(&player)?;
-    let cfg = &g.ranked.config;
-    let res = OverallRating::compute(profiles, cfg, now);
-    let thresholds = g.ranked.overall_thresholds_for(profiles, now);
-    let input = OverallRating::input(&res, 0, cfg);
-    let view = TierPolicy::view(
-        &input,
-        &thresholds,
-        cfg.demotion_buffer,
-        cfg.retired_after_days,
-        None,
-        now,
-    );
-    Some(tier_line(&view))
+    g.ranked.profiles.get(&player)?;
+    Some(tier_line(&g.ranked.overall_view(player, now)))
 }
 
 fn compute_lobby_kit_views(inst: &Instance, player: Uuid, now: i64) -> Vec<(&'static str, Option<TierView>)> {
     let ctx = context(inst);
     let g = ctx.game.lock();
-    let cfg = &g.ranked.config;
     let profiles = g.ranked.profiles.get(&player);
     LOBBY_KITS
         .iter()
         .map(|&(kit_id, label)| {
-            let view = profiles.map(|m| {
-                let kr = m.get(kit_id).cloned().unwrap_or_else(|| KitRating::initial(cfg));
-                let input = TierPolicy::kit_input(&kr, cfg);
-                let thresholds = g.ranked.thresholds_for(kit_id);
-                let seat = g.ranked.seats.get(kit_id).and_then(|s| s.seat_of(player));
-                TierPolicy::view(
-                    &input,
-                    &thresholds,
-                    cfg.demotion_buffer,
-                    cfg.retired_after_days,
-                    seat,
-                    now,
-                )
-            });
+            let view = profiles.map(|_| g.ranked.kit_view(player, kit_id, now));
             (label, view)
         })
         .collect()

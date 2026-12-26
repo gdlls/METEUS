@@ -3677,7 +3677,11 @@ impl Instance {
         let deny = ev.cancelled;
         let g = self.globals.clone();
         let p = &mut self.players[i];
-        if p.game_mode == 3 && p.open_menu.as_ref().is_none_or(|m| m.interactive) {
+        if p.game_mode == 3
+            && p.open_menu
+                .as_ref()
+                .is_none_or(|m| m.interactive && m.view.is_none())
+        {
             return; // spectators cannot click (CraftBukkit cancels; broadcastChanges resyncs)
         }
         let ip = &g.ids[&p.carry.version].items;

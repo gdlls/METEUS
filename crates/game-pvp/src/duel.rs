@@ -164,6 +164,15 @@ impl Cell {
         }
     }
 
+    /// Built for this kit as it is now: `/kitadmin` can change a kit's cell while cells stand.
+    fn fits(&self, kit: &KitDef) -> bool {
+        self.owner_kit.as_ref() == Some(&kit.id)
+            && self.radius == kit.isolation_radius.max(5)
+            && (self.floor_y, self.floor_thickness) == (kit.floor_y, kit.floor_thickness)
+            && (self.barrier_enabled, self.underwater) == (kit.barrier_enabled, kit.underwater)
+            && self.shape == kit.arena_shape
+    }
+
     pub fn compute_spawns(
         center_x: i32,
         center_z: i32,
@@ -709,11 +718,7 @@ impl PvpArenaState {
 
     fn alloc_cell(&mut self, inst: &mut Instance, kit: &KitDef) -> usize {
         // A cell is immutable terrain between leases. Never reuse a flooded cell for a dry kit.
-        if let Some(cell) = self
-            .cells
-            .iter_mut()
-            .find(|c| !c.occupied && c.owner_kit.as_ref() == Some(&kit.id))
-        {
+        if let Some(cell) = self.cells.iter_mut().find(|c| !c.occupied && c.fits(kit)) {
             cell.occupied = true;
             return cell.index;
         }
@@ -1610,4 +1615,4 @@ pub fn install_ffa_hooks(r: &mut Registry) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

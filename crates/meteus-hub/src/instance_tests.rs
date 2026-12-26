@@ -468,7 +468,7 @@ fn whispers_name_both_sides_and_stop_a_flood() {
     };
     let (sent, got) = run(a, "msg Beta 안녕 <red>");
     assert!(
-        sent.contains("나 → Beta") && got.contains("Alpha → 나"),
+        sent.contains("[나 -> Beta]") && got.contains("[Alpha -> 나]"),
         "{sent} {got}"
     );
     assert!(got.contains("안녕 <red>"), "no markup from players: {got}");
@@ -571,4 +571,67 @@ fn a_level_cosmetic_stays_when_a_title_runs_out() {
     assert_eq!(h.last_known_rank[&u], Rank::Default);
     let equipped = &h.profile(u).unwrap().equipped_cosmetics;
     assert_eq!(equipped.get(item.category.key()), Some(&item.id));
+}
+
+#[test]
+fn staff_mutes_like_the_pvp_plugin() {
+    let world = World::new(&["lobby-1"]);
+    let mut inst = world.instance("lobby-1");
+    let [staff, rude, boss] = [1, 2, 3].map(Uuid::from_u128);
+    let _s = world.join(&mut inst, staff, "Mod");
+    let _r = world.join(&mut inst, rude, "Rude");
+    let _b = world.join(&mut inst, boss, "Boss");
+    for (who, rank) in [(staff, Rank::Moderator), (boss, Rank::Owner)] {
+        let grant = RankGrant {
+            rank,
+            source: "console".into(),
+            granted_by: None,
+            expires_at_ms: None,
+        };
+        world.hub.lock().grant_rank(who, grant, now_ms());
+    }
+    for u in [staff, rude, boss] {
+        inst.set_perms(u, meteus_sim::perms::STAFF);
+    }
+    let hub = &world.hub;
+    let mut run = |u: Uuid, line: &str| {
+        mail(hub, staff);
+        mail(hub, rude);
+        inst.execute_command(u, line);
+        (mail(hub, staff), mail(hub, rude))
+    };
+    // Without a duration a mute lasts an hour, and what follows the name is the reason.
+    let (told, got) = run(staff, "staff mute Rude 욕설 반복");
+    assert!(
+        told.contains("Rude") && told.contains("사유: 욕설 반복"),
+        "{told}"
+    );
+    assert!(
+        got.contains("채팅 금지") && (got.contains("1시간 0분") || got.contains("59분")),
+        "{got}"
+    );
+    let info = run(staff, "운영 정보 Rude").0;
+    assert!(info.contains("적용 중") && info.contains("욕설 반복"), "{info}");
+    assert!(run(staff, "staff muted").0.contains("총 1명"));
+    assert!(run(staff, "staff unmute Rude").1.contains("해제되었습니다"));
+    assert!(
+        run(staff, "staff unmute Rude")
+            .0
+            .contains("채팅 금지 상태가 아닙니다")
+    );
+    assert!(run(staff, "staff muted").0.contains("없습니다"));
+    assert!(run(staff, "staff mute Rude 30분 도배").0.contains("30분"));
+    assert!(run(staff, "staff unmute Rude").1.contains("해제되었습니다"));
+    // Neither a typo in the duration, nor the wrong rank, nor a higher target mutes anybody.
+    assert!(run(staff, "staff mute Rude 30x 도배").0.contains("기간"));
+    assert!(run(staff, "staff mute Boss 1h x").0.contains("권한이 없습니다"));
+    assert!(run(rude, "staff mute Mod 1h x").1.contains("권한이 없습니다"));
+    let help = run(staff, "staff").0;
+    assert!(help.contains("/staff mute <플레이어> [기간] [사유]"), "{help}");
+    let h = hub.lock();
+    assert!(
+        [staff, rude, boss]
+            .iter()
+            .all(|&u| h.profile(u).unwrap().active_mute.is_none())
+    );
 }

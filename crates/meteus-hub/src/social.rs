@@ -12,7 +12,7 @@ use platform_db::ranks::Rank;
 use platform_db::social as db_social;
 use platform_social::friends::{DirectMessageResult, FriendRequestResult};
 use platform_social::moderation::{
-    ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target,
+    ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target, parse_duration_ms,
 };
 use platform_social::party::{PartyError, PartyEvent};
 use platform_ui::chat::{MAX_CHAT_LENGTH, cooldown_notice};
@@ -617,6 +617,138 @@ fn moderate_offline(
     true
 }
 
+/// `<player> [duration] [reason]` with the duration filled in: an hour unless one is given.
+fn with_mute_duration(args: &str) -> String {
+    let (name, rest) = args.split_once(' ').unwrap_or((args, ""));
+    let rest = rest.trim();
+    let first = rest.split(' ').next().unwrap_or("");
+    // A mistyped `10x` is an error, not a reason.
+    if first.starts_with(|c: char| c.is_ascii_digit()) || parse_duration_ms(first).is_ok() {
+        return format!("{name} {rest}");
+    }
+    format!("{name} 1h {rest}")
+}
+
+const MUTED_SHOWN: usize = 20;
+
+/// The players this process knows who may not chat now, by name.
+fn muted_players(h: &HubService, now: i64) -> Vec<&PlayerProfile> {
+    let muted = |p: &&PlayerProfile| p.active_mute.as_ref().is_some_and(|m| m.is_active(now));
+    let mut found: Vec<_> = h.profiles.values().filter(muted).collect();
+    found.sort_by_cached_key(|p| p.name.to_lowercase());
+    found
+}
+
+/// `/staff`: mutes in one place, over the same punishments as `/mute` and `/unmute`.
+fn staff_command(shared: &Arc<SharedHub>, h: &mut HubService, p: Uuid, args: &str) {
+    if !h.rank(p).is_staff() {
+        return h.notify(p, h.messages.get("common.no-permission", &[]));
+    }
+    let (sub, rest) = args.split_once(' ').unwrap_or((args, ""));
+    let now = now_ms();
+    let about = |prof: &PlayerProfile| {
+        let mute = prof.active_mute.as_ref();
+        let left = mute.and_then(|m| m.expires_at_ms).map(|t| t.saturating_sub(now));
+        [
+            ("name", Placeholder::text(&prof.name)),
+            ("remaining", Placeholder::Text(format_remaining_ms(left))),
+            (
+                "reason",
+                Placeholder::text(mute.map_or("", |m| m.reason.as_str())),
+            ),
+        ]
+    };
+    match sub.to_ascii_lowercase().as_str() {
+        "mute" | "뮤트" => moderate(Some(shared), h, p, ModerationCommand::Mute, rest),
+        "unmute" | "언뮤트" | "해제" => {
+            moderate(Some(shared), h, p, ModerationCommand::Unmute, rest);
+        }
+        "muted" | "mutelist" | "목록" | "리스트" => {
+            let muted = muted_players(h, now);
+            if muted.is_empty() {
+                return h.notify(p, h.messages.get("staff.muted.empty", &[]));
+            }
+            let count = |n: usize| [("count", Placeholder::text(n))];
+            let mut lines = vec![h.messages.get("staff.muted.header", &count(muted.len()))];
+            for prof in muted.iter().take(MUTED_SHOWN) {
+                lines.push(h.messages.get("staff.muted.line", &about(prof)));
+            }
+            if muted.len() > MUTED_SHOWN {
+                let more = count(muted.len() - MUTED_SHOWN);
+                lines.push(h.messages.get("staff.muted.more", &more));
+            }
+            for line in lines {
+                h.notify(p, line);
+            }
+        }
+        "info" | "정보" if !rest.trim().is_empty() => {
+            let target = moderation_target(h, rest.trim());
+            let Some(prof) = target.and_then(|t| h.profile(t.uuid)) else {
+                return h.tell(p, "플레이어를 찾을 수 없습니다.");
+            };
+            let args = about(prof);
+            let rank = h.rank_label(prof.active_rank(now));
+            let muted = prof.active_mute.as_ref().is_some_and(|m| m.is_active(now));
+            let mute = if muted {
+                "staff.info.muted"
+            } else {
+                "staff.info.clear"
+            };
+            let lines = [
+                h.messages.get("staff.info.header", &args),
+                h.messages.get("staff.info.rank", &[("rank", rank)]),
+                h.messages.get(mute, &args),
+            ];
+            for line in lines {
+                h.notify(p, line);
+            }
+        }
+        _ => h.notify(p, h.messages.get("staff.help", &[])),
+    }
+}
+
+/// What can follow `/staff `.
+fn suggest_staff(inst: &Instance, p: Uuid, typed: &str) -> (usize, Vec<String>) {
+    let start = typed.rfind(' ').map_or(0, |i| i + 1);
+    let prefix = typed[start..].to_lowercase();
+    let words: Vec<&str> = typed[..start].split_whitespace().collect();
+    let Some(shared) = inst.service::<SharedHub>() else {
+        return (start, Vec::new());
+    };
+    let h = shared.lock();
+    if !h.rank(p).is_staff() {
+        return (start, Vec::new());
+    }
+    let owned = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    let mut found = match words[..] {
+        [] if prefix.is_empty() => owned(&["mute", "unmute", "muted", "info", "help"]),
+        [] => owned(&[
+            "mute",
+            "unmute",
+            "muted",
+            "info",
+            "help",
+            "뮤트",
+            "언뮤트",
+            "해제",
+            "목록",
+            "정보",
+        ]),
+        ["unmute" | "언뮤트" | "해제"] => muted_players(&h, now_ms())
+            .into_iter()
+            .map(|prof| prof.name.clone())
+            .collect(),
+        ["mute" | "뮤트" | "info" | "정보"] => {
+            let snap = h.snapshot.read();
+            snap.players.values().map(|q| q.name.clone()).collect()
+        }
+        ["mute" | "뮤트", _] => owned(&["10m", "30m", "1h", "6h", "1d", "7d", "영구"]),
+        _ => Vec::new(),
+    };
+    found.retain(|s| s.to_lowercase().starts_with(&prefix));
+    (start, found)
+}
+
 /// `shared` allows a database lookup when the target is not known here.
 pub(crate) fn moderate(
     shared: Option<&Arc<SharedHub>>,
@@ -630,6 +762,13 @@ pub(crate) fn moderate(
         return;
     }
     let args = args.trim();
+    let mute_args;
+    let args = if cmd == ModerationCommand::Mute {
+        mute_args = with_mute_duration(args);
+        mute_args.as_str()
+    } else {
+        args
+    };
     let (target_name, duration, reason) = match cmd {
         ModerationCommand::Kick | ModerationCommand::Warn => {
             let (name, reason) = args.split_once(' ').unwrap_or((args, ""));
@@ -696,14 +835,15 @@ pub(crate) fn moderate(
                         prof.active_mute = None;
                     }
                 }
-                h.tell(
-                    p,
-                    if kind == PunishmentKind::Ban {
-                        "밴을 해제했습니다."
-                    } else {
-                        "채팅 제한을 해제했습니다."
-                    },
-                );
+                if kind == PunishmentKind::Ban {
+                    return h.tell(p, "밴을 해제했습니다.");
+                }
+                let name = [("name", Placeholder::text(&target.name))];
+                if !had_active {
+                    return h.notify(p, h.messages.get("mute.none", &name));
+                }
+                h.notify(p, h.messages.get("mute.lifted", &name));
+                h.notify(target.uuid, h.messages.get("mute.lifted-received", &[]));
             }
             ModerationOutcome::StorageError(_) => h.tell(
                 p,
@@ -763,8 +903,15 @@ pub(crate) fn moderate(
             }
             match kind {
                 PunishmentKind::Mute => {
-                    h.tell(p, "채팅을 제한했습니다.");
-                    h.tell(target.uuid, format!("채팅이 제한되었습니다. {reason}"));
+                    let left = record.expires_at_ms.map(|t| t.saturating_sub(now));
+                    let args = [
+                        ("name", Placeholder::text(&target.name)),
+                        ("remaining", Placeholder::Text(format_remaining_ms(left))),
+                        ("reason", Placeholder::text(reason)),
+                    ];
+                    h.notify(p, h.messages.get("mute.done", &args));
+                    h.notify(target.uuid, h.messages.get("mute.received", &args));
+                    h.notify(target.uuid, h.messages.get("mute.received-note", &[]));
                 }
                 PunishmentKind::Ban => {
                     h.tell(p, "플레이어를 밴했습니다.");
@@ -957,6 +1104,7 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
     match label {
         "report" => return file_report(&mut h, p, args, inst.name()),
         "reports" => return reports(&shared, &mut h, p, args),
+        "staff" => return staff_command(&shared, &mut h, p, args),
         _ => {}
     }
     let (sub, rest) = args.split_once(' ').unwrap_or((args, ""));
@@ -1121,6 +1269,10 @@ pub fn install(r: &mut Registry) {
                 r.commands.executes(root,handler);
                 let args=r.commands.argument(root,"args",Parser::Greedy);
                 r.commands.executes(args,handler);
+                if $label == "staff" {
+                    r.commands.ask_server(args);
+                    r.suggest.insert(args, suggest_staff);
+                }
             }
         };
     }
@@ -1132,6 +1284,7 @@ pub fn install(r: &mut Registry) {
     bind!("channel", "채널", "ch", "채팅", "챗");
     bind!("msg", "m", "w", "tell", "귓", "귓속말");
     bind!("reply", "r", "답장");
+    bind!(@ STAFF, "staff", "운영", "운영진");
     bind!(@ STAFF, "mute", "뮤트");
     bind!(@ STAFF, "unmute", "언뮤트");
     bind!(@ STAFF, "ban", "밴");

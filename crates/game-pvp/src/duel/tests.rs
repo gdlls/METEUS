@@ -9,7 +9,7 @@ use meteus_sim::item::ItemStack;
 /// The countdown of a duel and the moment both still wait after it.
 const DUEL_START: usize = 60 + 10;
 
-fn arena() -> Instance {
+pub(crate) fn arena() -> Instance {
     spawn_instance("pvp_ffa", crate::setup_ffa(), (HALL_SPAWN.pos(), 0.0))
 }
 
@@ -266,13 +266,13 @@ fn waiting_players_hold_a_locked_hotbar_that_opens_the_menus() {
     );
     ticks(&mut inst, 20);
     right_click(&mut inst, p, 0);
-    assert!(matches!(menus::current_page(&inst, p), Some(Page::Kits(false))));
+    assert!(matches!(menus::current_page(&inst, p), Some(Page::Kits(0))));
     for (slot, page) in [(4, "edit"), (8, "stats")] {
         ticks(&mut inst, 5);
         right_click(&mut inst, p, slot);
         let open = menus::current_page(&inst, p);
         let ok = match page {
-            "edit" => matches!(open, Some(Page::Kits(true))),
+            "edit" => matches!(open, Some(Page::Customize(0))),
             _ => matches!(open, Some(Page::Stats(q)) if q == p),
         };
         assert!(ok, "slot {slot}: {open:?}");

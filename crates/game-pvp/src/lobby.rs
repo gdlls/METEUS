@@ -24,7 +24,7 @@ pub const VOID_RECOVERY_Y: f64 = 50.0;
 pub const LAUNCH_TRAIL_MAX_TICKS: u64 = 24;
 pub const LAUNCH_TRAIL_GROUND_DELAY_TICKS: u64 = 3;
 /// Commands a player may use before agreeing: the rules themselves and the way out.
-const RULE_GATE_COMMANDS: [&str; 14] = [
+const RULE_GATE_COMMANDS: [&str; 18] = [
     "rules",
     "rule",
     "규칙",
@@ -37,17 +37,23 @@ const RULE_GATE_COMMANDS: [&str; 14] = [
     "로비",
     "discord",
     "디스코드",
+    "dc",
+    "youtube",
+    "유튜브",
+    "yt",
     "rejoin",
     "재접속",
 ];
-const RULE_REMINDER_INTERVAL_TICKS: u64 = 160; // 8s
+const RULE_REMINDER_INTERVAL_TICKS: u64 = 80; // 4s
 
-pub const DEFAULT_RULES_LIST: [&str; 5] = [
-    "비인가 프로그램(핵/매크로/ESP 등) 사용을 엄격히 금지합니다.",
-    "타인에 대한 욕설, 비방, 도배 및 분란 조장을 금지합니다.",
-    "버그 악용 및 시스템 어뷰징(어뷰징 킬/레이팅 조작 등)을 금지합니다.",
-    "서버 내 홍보 및 개인정보 유포 행위를 금지합니다.",
-    "관리자의 정당한 지시에 협조하며 공정한 PvP 문화를 만들어갑니다.",
+pub const DEFAULT_RULES_LIST: [&str; 7] = [
+    "서버에 들어오면 규칙에 동의한 것으로 간주됩니다.",
+    "욕설, 무단홍보, 차별적 발언 등 서버 내 분쟁을 조장할 만한 발언 및 행동은 금지됩니다.",
+    "티밍과 러닝, 트롤링 등 플레이를 고의적으로 방해하고 해치는 행동은 금지됩니다.",
+    "버그를 악용하는 것 또한 금지됩니다. 바로 신고해주십시오.",
+    "핵을 포함한 비인가 프로그램의 사용은 금지됩니다.",
+    "상대방의 동의 없이 지속적으로 공격하는 무단공격은 금지됩니다.",
+    "운영진은 합당한 증거나 이유 없이 합리적 판단을 통해 처벌할 권한이 있습니다.",
 ];
 
 pub const HUB_SPAWN: [f64; 3] = [10.5, 101.0, -90.0];
@@ -637,13 +643,28 @@ fn apply_rule_restrictions(inst: &mut Instance, player: Uuid) {
     let _ = inst.add_effect(player, "minecraft:slowness", 4, 1200);
 }
 
+/// A line of the rules' texts.
+fn rule_line(inst: &Instance, player: Uuid, key: &str) {
+    let line = context(inst)
+        .messages
+        .get_in(crate::network::TEXTS, &format!("rules.{key}"), &[]);
+    inst.send_message(player, &line);
+}
+
+fn agree_button(inst: &Instance) -> Component {
+    let text = |key: &str| context(inst).messages.get_in(crate::network::TEXTS, key, &[]);
+    Component::text("  ").append(
+        text("rules.agree-button")
+            .click(ClickEvent::RunCommand("/동의".into()))
+            .hover(text("rules.agree-hover")),
+    )
+}
+
 pub fn send_rules_chat(inst: &mut Instance, player: Uuid) {
-    inst.send_message(player, &Component::empty());
-    inst.send_message(
-        player,
-        &mini("<gold><bold>━━━━━━━━━━━━━ [ METEUS 서버 규칙 ] ━━━━━━━━━━━━━</bold></gold>"),
-    );
-    inst.send_message(player, &Component::empty());
+    let gap = Component::empty();
+    inst.send_message(player, &gap);
+    rule_line(inst, player, "header");
+    inst.send_message(player, &gap);
     for (i, line) in DEFAULT_RULES_LIST.iter().enumerate() {
         inst.send_message(
             player,
@@ -653,29 +674,37 @@ pub fn send_rules_chat(inst: &mut Instance, player: Uuid) {
             )),
         );
     }
-    inst.send_message(player, &Component::empty());
-    inst.send_message(
-        player,
-        &mini("<gold><bold>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</bold></gold>"),
-    );
-    let needs_accept = inst
-        .resource::<PvpLobbyState>()
-        .is_some_and(|st| st.rules.enabled && !st.rules.is_accepted(player));
-    if needs_accept {
-        let agree_btn = mini("<green><bold>[ ✔ 규칙에 동의합니다 ]</bold></green>")
-            .click(ClickEvent::RunCommand("/동의".into()))
-            .hover(mini("<green>클릭하여 서버 이용 규칙에 동의합니다.</green>"));
-        let gui_btn = mini("<gray>[ <yellow><underlined>규칙 확인 GUI 열기</underlined></yellow> ]</gray>")
-            .click(ClickEvent::RunCommand("/규칙 gui".into()))
-            .hover(mini("<yellow>클릭하여 규칙 확인 GUI를 엽니다.</yellow>"));
-        inst.send_message(
-            player,
-            &Component::text("  ")
-                .append(agree_btn)
-                .append(Component::text("   "))
-                .append(gui_btn),
-        );
-        inst.send_message(player, &Component::empty());
+    inst.send_message(player, &gap);
+    rule_line(inst, player, "footer");
+    inst.send_message(player, &gap);
+    if needs_rules(inst, player) {
+        inst.send_message(player, &agree_button(inst));
+        inst.send_message(player, &gap);
+    }
+}
+
+/// Asks a player who has to agree again.
+fn send_rules_prompt(inst: &mut Instance, player: Uuid) {
+    let gap = Component::empty();
+    let messages = context(inst).messages;
+    let text = |key: &str| messages.get_in(crate::network::TEXTS, key, &[]);
+    inst.send_message(player, &gap);
+    rule_line(inst, player, "header");
+    inst.send_message(player, &gap);
+    rule_line(inst, player, "prompt");
+    rule_line(inst, player, "prompt-how");
+    inst.send_message(player, &gap);
+    let gui = text("rules.gui-button")
+        .click(ClickEvent::RunCommand("/규칙 gui".into()))
+        .hover(text("rules.gui-hover"));
+    let buttons = agree_button(inst).append(Component::text("   ")).append(gui);
+    inst.send_message(player, &buttons);
+    inst.send_message(player, &gap);
+    rule_line(inst, player, "footer");
+    inst.send_message(player, &gap);
+    let (title, subtitle) = (text("rules.needed-title"), text("rules.needed-subtitle"));
+    if let Some(mut hud) = inst.hud(player) {
+        hud.title(&title, &subtitle, (4, 30, 6));
     }
 }
 
@@ -707,10 +736,7 @@ pub fn accept_rules(inst: &mut Instance, player: Uuid) {
         menus::close(inst, player);
     }
     if was_accepted {
-        inst.send_message(
-            player,
-            &mini("<gray>이미 서버 이용 규칙에 동의하셨습니다.</gray>"),
-        );
+        rule_line(inst, player, "already");
         return;
     }
     if let Some(mut hud) = inst.hud(player) {
@@ -720,10 +746,7 @@ pub fn accept_rules(inst: &mut Instance, player: Uuid) {
             (4, 40, 10),
         );
     }
-    inst.send_message(
-        player,
-        &mini("<green><bold>[규칙]</bold> <white>서버 이용 규칙에 동의하셨습니다. 즐거운 플레이 되세요!</white></green>"),
-    );
+    rule_line(inst, player, "accepted");
 }
 
 pub fn decline_rules(inst: &mut Instance, player: Uuid) {
@@ -735,7 +758,7 @@ pub fn decline_rules(inst: &mut Instance, player: Uuid) {
     }
     inst.kick_player(
         player,
-        &mini("<red>서버 이용 규칙에 동의하지 않아 접속이 종료되었습니다.\n다시 접속하여 /규칙 에 동의해 주세요.</red>"),
+        &mini("<red><bold>서버 이용 규칙에 동의하지 않아 접속이 종료되었습니다.</bold>\n<gray>다시 접속하여 규칙에 동의하신 후 서버를 이용하실 수 있습니다.</gray></red>"),
     );
 }
 
@@ -752,7 +775,7 @@ pub fn reset_rules(inst: &mut Instance, player: Uuid) {
     if enabled && inst.is_alive(player) {
         apply_lobby_player_state(inst, player, give_hotbar, allow_flight);
         apply_rule_restrictions(inst, player);
-        send_rules_chat(inst, player);
+        send_rules_prompt(inst, player);
         menus::open(inst, player, Page::Rules);
     }
 }
@@ -790,7 +813,6 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
         apply_lobby_player_state(inst, p, give_hotbar, allow_flight);
         if needs_rules {
             apply_rule_restrictions(inst, p);
-            send_rules_chat(inst, p);
             menus::open(inst, p, Page::Rules);
         } else {
             inst.send_message(
@@ -926,10 +948,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             .is_some_and(|st| st.rules.enabled && !st.rules.is_accepted(ev.player))
         {
             ev.cancelled = true;
-            inst.send_message(
-                ev.player,
-                &mini("<red>서버 규칙에 동의한 후 채팅할 수 있습니다. (/동의)</red>"),
-            );
+            rule_line(inst, ev.player, "chat-blocked");
         }
     });
 
@@ -947,10 +966,7 @@ pub fn install_pvp_lobby_hooks(r: &mut Registry) {
             .to_lowercase();
         if !RULE_GATE_COMMANDS.contains(&cmd.as_str()) {
             ev.cancelled = true;
-            inst.send_message(
-                ev.player,
-                &mini("<red>먼저 서버 규칙에 동의해 주세요. (/동의)</red>"),
-            );
+            rule_line(inst, ev.player, "command-blocked");
         }
     });
 
