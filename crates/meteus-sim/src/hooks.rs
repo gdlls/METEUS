@@ -17,6 +17,8 @@
 //! | `BlockDamage` | `BlockDamageEvent` | digging starts (survival) |
 //! | `BlockBreak` | `BlockBreakEvent` | `ServerPlayerGameMode.destroyBlock` |
 //! | `BlockPlace` | `BlockPlaceEvent` | after `BlockItem.place` decided the state, before setting it |
+//! | `BucketUse` | `PlayerBucketEmptyEvent` / `PlayerBucketFillEvent` | before the fluid changes |
+//! | `ItemConsume` | `PlayerItemConsumeEvent` | eating/drinking finished, before the effects |
 //! | `SignChange` | `SignChangeEvent` | a player submits four edited sign lines |
 //! | `ItemDrop` | `PlayerDropItemEvent` | Q / clicking outside / overflow |
 //! | `ItemPickup` | `EntityPickupItemEvent` | an item touches a player |
@@ -205,6 +207,30 @@ pub struct BlockPlace {
     pub pos: BlockPos,
     pub state: BlockState,
     pub against: BlockPos,
+    pub hand: i32,
+    pub cancelled: bool,
+}
+
+/// `PlayerBucketEmptyEvent` (`fill == false`) and `PlayerBucketFillEvent` (`fill == true`).
+#[derive(Clone, Debug)]
+pub struct BucketUse {
+    pub player: Uuid,
+    /// The block that will hold the fluid, or the source picked up.
+    pub pos: BlockPos,
+    pub fill: bool,
+    pub lava: bool,
+    pub hand: i32,
+    /// Emptying leaves the empty bucket in the hand (vanilla); games may take it instead.
+    pub keep_bucket: bool,
+    pub cancelled: bool,
+}
+
+/// `PlayerItemConsumeEvent`: eating or drinking finished. Cancelling skips the effects, the
+/// consumption and the remainder, so a game can apply its own.
+#[derive(Clone, Debug)]
+pub struct ItemConsume {
+    pub player: Uuid,
+    pub item: ItemStack,
     pub hand: i32,
     pub cancelled: bool,
 }
@@ -521,6 +547,8 @@ events! {
     block_damage: BlockDamage cancel cancelled;
     block_break: BlockBreak cancel cancelled;
     block_place: BlockPlace cancel cancelled;
+    bucket_use: BucketUse cancel cancelled;
+    item_consume: ItemConsume cancel cancelled;
     sign_change: SignChange cancel cancelled;
     item_drop: ItemDrop cancel cancelled;
     item_pickup: ItemPickup cancel cancelled;

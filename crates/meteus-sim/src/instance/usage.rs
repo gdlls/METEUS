@@ -283,6 +283,18 @@ impl Instance {
         };
         self.players[i].data_dirty = true;
         let uuid = self.players[i].uuid();
+        let mut ev = crate::hooks::ItemConsume {
+            player: uuid,
+            item: u.item.clone(),
+            hand: u.hand,
+            cancelled: false,
+        };
+        self.fire(&mut ev);
+        let Some(i) = self.index(uuid) else { return };
+        if ev.cancelled {
+            self.force_held_slot(i);
+            return;
+        }
         let item = u.item.item;
         let pos = self.players[i].pos;
         if let Some(f) = g.uses.food.get(&item) {

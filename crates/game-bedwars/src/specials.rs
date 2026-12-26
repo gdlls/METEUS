@@ -1,11 +1,16 @@
 //! BedWars special items (Pop-Up Tower, Egg Bridge, Bed Bug, Dream Defender, Fireball)
 //! and network addons (GenSplit, Sponge, AntiDrop, TeamSelector, Compass).
 
-use crate::content::TeamColor;
+use crate::content::{Currency, TeamColor};
+use crate::lang::{lang, messages};
+use crate::npc::Body;
 use crate::state::{
-    BedWarsGame, BwMatchState, EggBridgeTask, MenuKind, SpongeTask, TempMob, TowerFacing, TowerTask,
+    BedWarsGame, BwMatchState, EggBridgeTask, MenuKind, SpongeTask, TempMob, ThrownTask, TowerFacing,
+    TowerTask,
 };
+use crate::{is_living_participant, open_game_menu, sounds, tell};
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
@@ -223,6 +228,7 @@ pub fn tick_towers(inst: &mut Instance) {
             &[("facing".to_owned(), ladder_dir.to_owned())],
         );
 
+        let mut placed = false;
         for _ in 0..2 {
             if t.step >= TOWER_NORTH_BLOCKS.len() {
                 break;
@@ -236,19 +242,22 @@ pub fn tick_towers(inst: &mut Instance) {
                 TowerFacing::West => (dz, -dx),
             };
             let pos = BlockPos::new(t.origin.x + rx, t.origin.y + dy, t.origin.z + rz);
-            let allowed = inst
-                .resource::<BedWarsGame>()
-                .is_some_and(|g| pos.y < g.arena.max_build_y && !g.is_region_protected(pos));
+            let allowed = inst.resource::<BedWarsGame>().is_some_and(|g| g.may_build(pos));
             if !allowed || !inst.block_table().info(inst.block(pos)).is_air {
                 continue;
             }
             let st = if is_ladder { ladder_state } else { wool_state };
             if let Some(st) = st {
                 inst.place(pos, st);
+                placed = true;
                 if let Some(g) = inst.resource_mut::<BedWarsGame>() {
                     g.placed_blocks.insert(pos);
                 }
             }
+        }
+        if placed {
+            let at = [t.origin.x, t.origin.y, t.origin.z].map(|v| f64::from(v) + 0.5);
+            sounds::play_at(inst, at, "pop-up-tower-build");
         }
         if t.step < TOWER_NORTH_BLOCKS.len() {
             kept.push(t);
@@ -320,11 +329,10 @@ pub fn tick_egg_bridges(inst: &mut Instance) {
                     (egg_pos[1] + off[1]).floor() as i32,
                     (egg_pos[2] + off[2]).floor() as i32,
                 );
-                let ok = inst
-                    .resource::<BedWarsGame>()
-                    .is_some_and(|g| bp.y < g.arena.max_build_y && !g.is_region_protected(bp));
+                let ok = inst.resource::<BedWarsGame>().is_some_and(|g| g.may_build(bp));
                 if ok && inst.block_table().info(inst.block(bp)).is_air {
                     inst.place(bp, wool);
+                    sounds::play(inst, task.player, "egg-bridge-block");
                     if let Some(g) = inst.resource_mut::<BedWarsGame>() {
                         g.placed_blocks.insert(bp);
                     }
@@ -335,6 +343,52 @@ pub fn tick_egg_bridges(inst: &mut Instance) {
     }
     if let Some(g) = inst.resource_mut::<BedWarsGame>() {
         g.egg_bridges = kept;
+    }
+}
+
+/// Follows a thrown snowball (bed bug) or ender pearl to where it lands.
+pub fn track_thrown(inst: &mut Instance, player: Uuid, projectile_id: i32, bed_bug: bool) {
+    let Some(pos) = inst.position(player) else {
+        return;
+    };
+    if is_living_participant(inst, player)
+        && let Some(g) = inst.resource_mut::<BedWarsGame>()
+    {
+        g.thrown.push(ThrownTask {
+            player,
+            projectile_id,
+            pos,
+            bed_bug,
+        });
+    }
+}
+
+pub fn tick_thrown(inst: &mut Instance) {
+    let tasks = match inst.resource_mut::<BedWarsGame>() {
+        Some(g) if !g.thrown.is_empty() => std::mem::take(&mut g.thrown),
+        _ => return,
+    };
+    let (mut flying, mut landed) = (Vec::new(), Vec::new());
+    for mut t in tasks {
+        match inst.entity_position(t.projectile_id) {
+            Some(pos) => {
+                t.pos = pos;
+                flying.push(t);
+            }
+            None => landed.push(t),
+        }
+    }
+    let floor = inst.resource_mut::<BedWarsGame>().map_or(0.0, |g| {
+        g.thrown = flying;
+        g.arena.y_kill_height
+    });
+    // What fell into the void never landed.
+    for t in landed.into_iter().filter(|t| t.pos[1] > floor) {
+        if t.bed_bug {
+            spawn_bed_bug(inst, t.player, t.pos);
+        } else {
+            sounds::play_everyone(inst, "ender-pearl-landed");
+        }
     }
 }
 
@@ -522,8 +576,13 @@ pub fn assign_teams(inst: &mut Instance, g: &mut BedWarsGame, parties: &[Vec<Uui
     let mut assigned = std::collections::HashSet::new();
     let max_in_team = g.arena.max_in_team;
 
-    // 1. Honor explicit team selector choices within capacity.
-    for &u in &g.join_order {
+    // 1. Honor explicit team selector choices within capacity, but never an all-in-one-team match.
+    let one_sided = {
+        let mut chosen = g.join_order.iter().map(|u| g.team_choices.get(u));
+        let first = chosen.next().flatten();
+        g.join_order.len() > 1 && first.is_some() && chosen.all(|c| c == first)
+    };
+    for &u in g.join_order.iter().filter(|_| !one_sided) {
         if let Some(&ti) = g.team_choices.get(&u)
             && ti < g.teams.len()
             && g.teams[ti].members.len() < max_in_team
@@ -544,15 +603,22 @@ pub fn assign_teams(inst: &mut Instance, g: &mut BedWarsGame, parties: &[Vec<Uui
                 .copied()
                 .filter(|u| g.everyone.contains(u) && !assigned.contains(u))
                 .collect();
-            if free.len() < 2 {
+            // A party that would leave nobody to play against is spread like everyone else.
+            if free.len() < 2 || free.len() == g.everyone.len() {
                 continue;
             }
-            if let Some(ti) = g
-                .teams
-                .iter()
-                .position(|t| max_in_team - t.members.len() >= free.len())
-            {
-                for u in free {
+            // A party larger than a team fills whole teams.
+            for free in free.chunks(max_in_team) {
+                let Some((ti, _)) = g
+                    .teams
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, t)| max_in_team - t.members.len() >= free.len())
+                    .min_by_key(|(_, t)| t.members.len())
+                else {
+                    continue;
+                };
+                for &u in free {
                     g.teams[ti].members.insert(u);
                     g.teams[ti].alive.insert(u);
                     g.team_of.insert(u, ti);
@@ -587,55 +653,259 @@ pub fn assign_teams(inst: &mut Instance, g: &mut BedWarsGame, parties: &[Vec<Uui
     }
 }
 
+/// The team selector item (`MeteusTeamSelector.giveItem`): wool of the chosen team.
+pub fn give_team_selector(inst: &mut Instance, player: Uuid) {
+    let Some(color) = inst
+        .resource::<BedWarsGame>()
+        .filter(|g| g.arena.max_in_team >= 2)
+        .map(|g| g.team_choices.get(&player).map(|&t| g.teams[t].def.color))
+    else {
+        return;
+    };
+    let wool = color.map_or("minecraft:white_wool", TeamColor::wool_block);
+    let (name, lore) = match messages(inst) {
+        Some(m) => (
+            m.get_in("bedwars", "team.item", &[]),
+            vec![m.get_in("bedwars", "team.item.lore", &[])],
+        ),
+        None => (Component::text("팀 선택"), Vec::new()),
+    };
+    if let Some(id) = inst.item_table().get(wool)
+        && let Some(inv) = inst.inventory_mut(player)
+    {
+        let mut st = ItemStack::new(id, 1);
+        st.set(Comp::ItemName(name));
+        st.set(Comp::Lore(lore));
+        inv.items[4] = st;
+    }
+}
+
+const FIRST_TEAM_SLOT: usize = 10;
+
 pub fn open_team_selector(inst: &mut Instance, player: Uuid) {
-    let items = {
-        let Some(g) = inst.resource::<BedWarsGame>() else {
-            return;
+    let (Some(g), Some(m)) = (inst.resource::<BedWarsGame>(), messages(inst)) else {
+        return;
+    };
+    let mut slots = vec![ItemStack::EMPTY; 27];
+    for (idx, t) in g.teams.iter().enumerate() {
+        let mine = g.team_choices.get(&player) == Some(&idx);
+        let count = g.team_choices.values().filter(|&&c| c == idx).count();
+        let name = m.get_in(
+            "bedwars",
+            if mine { "team.entry.mine" } else { "team.entry" },
+            &[
+                ("team", Placeholder::Component(t.def.color.name())),
+                ("count", Placeholder::text(count)),
+                ("max", Placeholder::text(g.arena.max_in_team)),
+            ],
+        );
+        slots[FIRST_TEAM_SLOT + idx] = icon(inst, t.def.color.wool_block(), name);
+    }
+    let title = m.get_in("bedwars", "team.title", &[]);
+    open_game_menu(inst, player, MenuKind::TeamSelector, title, slots);
+}
+
+/// `MeteusTeamSelector.choose`: teams fill evenly, so nobody can pile everyone into one.
+pub fn choose_team(inst: &mut Instance, player: Uuid, slot: usize) {
+    let Some(m) = messages(inst) else { return };
+    let Some((key, color)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+        let ti = slot.checked_sub(FIRST_TEAM_SLOT).filter(|&t| t < g.teams.len())?;
+        let waiting = matches!(g.state, BwMatchState::Waiting | BwMatchState::Starting);
+        if !waiting || !g.everyone.contains(&player) {
+            return None;
+        }
+        let count = |t: usize| {
+            let others = g.team_choices.iter().filter(|(u, _)| **u != player);
+            others.filter(|(_, c)| **c == t).count()
         };
-        let mut slots = vec![ItemStack::EMPTY; 27];
-        for (idx, t) in g.teams.iter().enumerate() {
-            let slot = 10 + idx;
-            if slot < 27
-                && let Some(id) = inst.item_table().get(t.def.color.wool_block())
-            {
-                let mut st = ItemStack::new(id, 1);
-                st.set(Comp::ItemName(Component::text(format!(
-                    "{} ({}/{})",
-                    t.def.name,
-                    g.team_choices.values().filter(|&&c| c == idx).count(),
-                    g.arena.max_in_team
-                ))));
-                slots[slot] = st;
+        let least = (0..g.teams.len()).map(count).min().unwrap_or(0);
+        let key = if count(ti) >= g.arena.max_in_team {
+            "team.full"
+        } else if count(ti) > least {
+            "team.unbalanced"
+        } else {
+            g.team_choices.insert(player, ti);
+            "team.chosen"
+        };
+        Some((key, g.teams[ti].def.color))
+    }) else {
+        return;
+    };
+    let team = ("team", Placeholder::Component(color.name()));
+    inst.send_message(player, &m.get_in("bedwars", key, &[team]));
+    if key == "team.chosen" {
+        give_team_selector(inst, player);
+        open_team_selector(inst, player);
+    }
+}
+
+fn icon(inst: &Instance, item: &str, name: Component) -> ItemStack {
+    let Some(id) = inst.item_table().get(item) else {
+        return ItemStack::EMPTY;
+    };
+    let mut st = ItemStack::new(id, 1);
+    st.set(Comp::ItemName(name));
+    st
+}
+
+/// Shop and upgrade keepers of every team (`disable-npcs-for-empty-teams: false`).
+pub fn spawn_keepers(g: &mut BedWarsGame) {
+    let kind = if g.arena.max_in_team > 1 { "team" } else { "solo" };
+    for t in &g.teams {
+        for (at, what, menu) in [
+            (t.def.shop, "shop", MenuKind::ShopMain),
+            (t.def.upgrade, "upgrades", MenuKind::UpgradesMain),
+        ] {
+            let id = g.npcs.add_npc(
+                &format!("{}:{what}", t.def.name),
+                at.pos(),
+                at.yaw,
+                Body::Villager,
+            );
+            g.npc_menus.insert(id, menu);
+            let lines = lang().text(&format!("npc-{kind}-{what}"), &[]);
+            for (i, line) in lines.split(',').rev().enumerate() {
+                let pos = [at.x, at.y + 2.05 + 0.3 * i as f64, at.z];
+                g.npcs.add_text(pos, crate::lang::legacy(line));
             }
         }
-        slots
-    };
-    if let Some(g) = inst.resource_mut::<BedWarsGame>()
-        && let Some(ps) = g.players.get_mut(&player)
-    {
-        ps.active_menu = Some(MenuKind::TeamSelector);
     }
-    inst.open_custom_chest(player, 3, Component::text("팀 선택"), items);
+}
+
+const COMPASS: &str = "addons.compass";
+const RESOURCES: [Currency; 4] = [
+    Currency::Iron,
+    Currency::Gold,
+    Currency::Diamond,
+    Currency::Emerald,
+];
+
+fn resource_name(c: Currency) -> String {
+    let id = c
+        .item_id()
+        .trim_start_matches("minecraft:")
+        .trim_end_matches("_ingot");
+    lang().text(
+        &format!("{COMPASS}.communication-menus.resources.{id}.resource-name"),
+        &[],
+    )
 }
 
 pub fn open_compass_menu(inst: &mut Instance, player: Uuid) {
     let mut slots = vec![ItemStack::EMPTY; 27];
-    if let Some(id) = inst.item_table().get("minecraft:paper") {
-        let mut st = ItemStack::new(id, 1);
-        st.set(Comp::ItemName(Component::text("팀 빠른 소통")));
-        slots[11] = st;
+    let main = |key: &str| lang().get(&format!("{COMPASS}.menus.main-menu.{key}"), &[]);
+    slots[11] = icon(inst, "minecraft:paper", main("communications.display-name"));
+    slots[15] = icon(inst, "minecraft:compass", main("tracker.display-name"));
+    open_game_menu(inst, player, MenuKind::CompassMain, main("title"), slots);
+}
+
+/// Enemy teams that still have players here, for the tracker and quick messages.
+fn enemy_teams(inst: &Instance, player: Uuid) -> Vec<usize> {
+    inst.resource::<BedWarsGame>().map_or_else(Vec::new, |g| {
+        let own = g.team_of.get(&player).copied();
+        (0..g.teams.len())
+            .filter(|&i| Some(i) != own && !g.teams[i].alive.is_empty())
+            .collect()
+    })
+}
+
+fn team_icons(inst: &Instance, player: Uuid) -> Vec<ItemStack> {
+    let mut slots = vec![ItemStack::EMPTY; 27];
+    if let Some(g) = inst.resource::<BedWarsGame>() {
+        for (i, ti) in enemy_teams(inst, player).into_iter().enumerate() {
+            let color = g.teams[ti].def.color;
+            slots[FIRST_TEAM_SLOT + i] = icon(inst, color.wool_block(), color.name());
+        }
     }
-    if let Some(id) = inst.item_table().get("minecraft:compass") {
-        let mut st = ItemStack::new(id, 1);
-        st.set(Comp::ItemName(Component::text("적 추적기 (에메랄드 2개)")));
-        slots[15] = st;
+    slots
+}
+
+pub fn handle_compass_click(inst: &mut Instance, player: Uuid, menu: MenuKind, slot: usize) {
+    let picked = slot.checked_sub(FIRST_TEAM_SLOT);
+    match menu {
+        MenuKind::CompassMain if slot == 11 => {
+            let mut slots = vec![ItemStack::EMPTY; 27];
+            for n in 1..=12usize {
+                let key = format!("{COMPASS}.menus.communications.items.{n}.display-name");
+                slots[quick_message_slot(n)] = icon(inst, "minecraft:paper", lang().get(&key, &[]));
+            }
+            let title = lang().get(&format!("{COMPASS}.menus.communications.title"), &[]);
+            open_game_menu(inst, player, MenuKind::CompassComms, title, slots);
+        }
+        MenuKind::CompassMain if slot == 15 => {
+            let slots = team_icons(inst, player);
+            let title = lang().get(&format!("{COMPASS}.menus.tracker-menu.title"), &[]);
+            open_game_menu(inst, player, MenuKind::CompassTracker, title, slots);
+        }
+        MenuKind::CompassTracker => {
+            if let Some(&ti) = picked
+                .and_then(|i| enemy_teams(inst, player).get(i).copied())
+                .as_ref()
+                && buy_tracker(inst, player, ti)
+            {
+                inst.close_inventory(player);
+            }
+        }
+        MenuKind::CompassComms => {
+            let Some(n) = (1..=12).find(|&n| quick_message_slot(n) == slot) else {
+                return;
+            };
+            let slots = match n {
+                4 | 10 => team_icons(inst, player),
+                5 | 6 | 11 => {
+                    let mut slots = vec![ItemStack::EMPTY; 27];
+                    for (i, c) in RESOURCES.into_iter().enumerate() {
+                        let name = crate::lang::legacy(&resource_name(c));
+                        slots[FIRST_TEAM_SLOT + i] = icon(inst, c.item_id(), name);
+                    }
+                    slots
+                }
+                _ => return send_quick_message(inst, player, n, ""),
+            };
+            let title = lang().get(&format!("{COMPASS}.communication-menus.teams.title"), &[]);
+            open_game_menu(inst, player, MenuKind::CompassPick(n), title, slots);
+        }
+        MenuKind::CompassPick(n) => {
+            let arg = picked.and_then(|i| match n {
+                4 | 10 => {
+                    let ti = enemy_teams(inst, player).get(i).copied()?;
+                    let color = inst.resource::<BedWarsGame>()?.teams[ti].def.color;
+                    Some(format!("{}{}&a", color.code(), color.korean()))
+                }
+                _ => RESOURCES.get(i).map(|&c| format!("{}&a", resource_name(c))),
+            });
+            if let Some(arg) = arg {
+                send_quick_message(inst, player, n, &arg);
+            }
+        }
+        _ => {}
     }
-    if let Some(g) = inst.resource_mut::<BedWarsGame>()
-        && let Some(ps) = g.players.get_mut(&player)
-    {
-        ps.active_menu = Some(MenuKind::CompassMain);
+}
+
+/// Twelve messages in two rows of six.
+fn quick_message_slot(n: usize) -> usize {
+    let i = n - 1;
+    (i / 6) * 9 + 1 + i % 6
+}
+
+fn send_quick_message(inst: &mut Instance, player: Uuid, n: usize, arg: &str) {
+    inst.close_inventory(player);
+    let args = [("team", arg), ("resource", arg)];
+    let text = lang().text(
+        &format!("{COMPASS}.menus.communications.items.{n}.message"),
+        &args,
+    );
+    let Some((members, name)) = inst.resource::<BedWarsGame>().and_then(|g| {
+        let team = &g.teams[*g.team_of.get(&player)?];
+        Some((team.members.clone(), g.players.get(&player)?.name.clone()))
+    }) else {
+        return;
+    };
+    let line = [("player", name.as_str()), ("message", text.as_str())];
+    for u in members {
+        tell(inst, u, &format!("{COMPASS}.team-message-format"), &line);
+        inst.sound_to(u, "minecraft:entity.arrow.hit_player", 1.0, 1.0);
     }
-    inst.open_custom_chest(player, 3, Component::text("추적 및 소통"), slots);
 }
 
 pub fn buy_tracker(inst: &mut Instance, player: Uuid, target_team_idx: usize) -> bool {
@@ -643,23 +913,32 @@ pub fn buy_tracker(inst: &mut Instance, player: Uuid, target_team_idx: usize) ->
         Some(id) => id,
         None => return false,
     };
+    let tracking = inst
+        .resource::<BedWarsGame>()
+        .and_then(|g| g.players.get(&player)?.tracker_team);
+    if tracking == Some(target_team_idx) {
+        tell(inst, player, "addons.compass.messages.already-tracking", &[]);
+        return false;
+    }
     let all_enemy_beds_gone = inst.resource::<BedWarsGame>().is_some_and(|g| {
         let own = g.team_of.get(&player).copied();
         g.teams
             .iter()
             .enumerate()
-            .filter(|(i, t)| Some(*i) != own && !t.eliminated)
+            .filter(|(i, _)| Some(*i) != own)
             .all(|(_, t)| t.bed_destroyed)
     });
     if !all_enemy_beds_gone {
-        inst.send_message(
+        tell(
+            inst,
             player,
-            &Component::text("모든 적의 침대가 파괴된 후 사용할 수 있습니다."),
+            "addons.compass.messages.not-all-beds-destroyed",
+            &[],
         );
         return false;
     }
     if !crate::shop::take_currency(inst, player, emerald_id, 2) {
-        inst.send_message(player, &Component::text("에메랄드가 부족합니다."));
+        tell(inst, player, "addons.compass.messages.not-enough-resource", &[]);
         return false;
     }
     if let Some(g) = inst.resource_mut::<BedWarsGame>()
@@ -667,6 +946,7 @@ pub fn buy_tracker(inst: &mut Instance, player: Uuid, target_team_idx: usize) ->
     {
         ps.tracker_team = Some(target_team_idx);
     }
+    tell(inst, player, "addons.compass.messages.purchase-message", &[]);
     true
 }
 

@@ -28,6 +28,25 @@ impl ArenaGroup {
         }
     }
 
+    /// A group typed by a player (`/bw join <group>`).
+    pub fn by_name(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase();
+        let known = [
+            "1v1", "solo", "doubles", "duo", "3v3v3v3", "trio", "4v4v4v4", "squad",
+        ];
+        known.contains(&s.as_str()).then(|| Self::from_name(&s))
+    }
+
+    pub fn korean(self) -> &'static str {
+        match self {
+            Self::OneVsOne => "1대1",
+            Self::Solo => "솔로",
+            Self::Doubles => "듀오",
+            Self::ThreeVThree => "트리오",
+            Self::FourVFour => "스쿼드",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::OneVsOne => "1v1",
@@ -94,6 +113,37 @@ impl TeamColor {
             Self::Pink => "pink",
             Self::Gray => "gray",
         }
+    }
+
+    pub fn korean(self) -> &'static str {
+        match self {
+            Self::Red => "빨강",
+            Self::Blue => "파랑",
+            Self::Green => "초록",
+            Self::Yellow => "노랑",
+            Self::Aqua => "하늘",
+            Self::White => "하양",
+            Self::Pink => "분홍",
+            Self::Gray => "회색",
+        }
+    }
+
+    /// Legacy color code for `{TeamColor}` in the language file.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Red => "&c",
+            Self::Blue => "&9",
+            Self::Green => "&a",
+            Self::Yellow => "&e",
+            Self::Aqua => "&b",
+            Self::White => "&f",
+            Self::Pink => "&d",
+            Self::Gray => "&8",
+        }
+    }
+
+    pub fn name(self) -> mc_text::Component {
+        crate::lang::legacy(&format!("{}{}", self.code(), self.korean()))
     }
 
     pub fn wool_block(self) -> &'static str {
@@ -229,8 +279,8 @@ pub struct ArenaDef {
     pub max_build_y: i32,
     pub allow_map_break: bool,
     pub waiting: LocationDef,
-    pub waiting_pos1: LocationDef,
-    pub waiting_pos2: LocationDef,
+    /// Corners of the waiting room, which disappears when the match starts.
+    pub waiting_room: Option<(BlockPos, BlockPos)>,
     pub teams: Vec<TeamDef>,
     pub diamond_gens: Vec<LocationDef>,
     pub emerald_gens: Vec<LocationDef>,
@@ -264,10 +314,20 @@ pub struct LobbyNpcDef {
     pub skin_signature: String,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct LobbyBoardDef {
+    pub board: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub title: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct LobbyContent {
     pub world: String,
     pub npcs: Vec<LobbyNpcDef>,
+    pub boards: Vec<LobbyBoardDef>,
 }
 
 #[derive(Clone, Debug)]
@@ -297,6 +357,7 @@ pub struct BedWarsConfig {
     pub fireball_damage_enemy: f32,
     pub fireball_damage_teammate: f32,
     pub enable_gen_split: bool,
+    pub lobby_spawn: LocationDef,
     pub lobby_void_tp: bool,
     pub lobby_void_height: f64,
     pub blast_endstone: f32,
@@ -334,6 +395,13 @@ impl Default for BedWarsConfig {
             fireball_damage_enemy: 2.0,
             fireball_damage_teammate: 0.0,
             enable_gen_split: true,
+            lobby_spawn: LocationDef {
+                x: 223.5,
+                y: 115.0,
+                z: 248.5,
+                yaw: 90.0,
+                pitch: 0.0,
+            },
             lobby_void_tp: true,
             lobby_void_height: 0.0,
             blast_endstone: 69.0,
@@ -477,6 +545,7 @@ pub struct BedWarsContent {
     pub upgrades: UpgradesConfig,
     pub xp_rewards: XpRewards,
     pub money_rewards: MoneyRewards,
+    pub sounds: crate::sounds::Sounds,
 }
 
 impl BedWarsContent {
@@ -511,6 +580,7 @@ impl BedWarsContent {
         let upgrades = load_upgrades(&data.join("upgrades2.yml"))?;
         let xp_rewards = load_levels(&data.join("levels.yml"))?;
         let money_rewards = load_rewards(&data.join("rewards.yml"))?;
+        let sounds = crate::sounds::load(&data.join("sounds.yml"))?;
         Ok(Self {
             lobby,
             config,
@@ -519,6 +589,7 @@ impl BedWarsContent {
             upgrades,
             xp_rewards,
             money_rewards,
+            sounds,
         })
     }
 }
@@ -558,7 +629,11 @@ fn load_lobby(path: &Path) -> Result<LobbyContent> {
             });
         }
     }
-    Ok(LobbyContent { world, npcs })
+    let boards = match v.get("boards") {
+        Some(b) => serde_json::from_value(b.clone())?,
+        None => Vec::new(),
+    };
+    Ok(LobbyContent { world, npcs, boards })
 }
 
 fn load_config(path: &Path) -> Result<BedWarsConfig> {
@@ -628,6 +703,9 @@ fn load_config(path: &Path) -> Result<BedWarsConfig> {
             .unwrap_or(0.0) as f32;
     }
     cfg.enable_gen_split = v.get("enable-gen-split").and_then(Value::as_bool).unwrap_or(true);
+    if let Some(s) = v.get("lobbyLoc").and_then(Value::as_str) {
+        cfg.lobby_spawn = LocationDef::parse(s)?;
+    }
     cfg.lobby_void_tp = v
         .pointer("/lobby-settings/void-tp")
         .and_then(Value::as_bool)
@@ -691,16 +769,13 @@ fn parse_arena(id: &str, v: &Value) -> Result<ArenaDef> {
             .and_then(Value::as_str)
             .unwrap_or("0,100,0,0,0"),
     )?;
-    let waiting_pos1 = LocationDef::parse(
-        v.pointer("/waiting/Pos1")
+    let corner = |key: &str| -> Result<Option<BlockPos>> {
+        v.pointer(key)
             .and_then(Value::as_str)
-            .unwrap_or("0,100,0"),
-    )?;
-    let waiting_pos2 = LocationDef::parse(
-        v.pointer("/waiting/Pos2")
-            .and_then(Value::as_str)
-            .unwrap_or("0,100,0"),
-    )?;
+            .map(|s| Ok(LocationDef::parse(s)?.block_pos()))
+            .transpose()
+    };
+    let waiting_room = corner("/waiting/Pos1")?.zip(corner("/waiting/Pos2")?);
     let mut teams = Vec::new();
     if let Some(tm) = v.get("Team").and_then(Value::as_object) {
         for (name, tv) in tm {
@@ -741,8 +816,7 @@ fn parse_arena(id: &str, v: &Value) -> Result<ArenaDef> {
         max_build_y: v.get("max-build-y").and_then(Value::as_i64).unwrap_or(100) as i32,
         allow_map_break: v.get("allow-map-break").and_then(Value::as_bool).unwrap_or(false),
         waiting,
-        waiting_pos1,
-        waiting_pos2,
+        waiting_room,
         teams,
         diamond_gens: loc_list(v.pointer("/generator/Diamond"))?,
         emerald_gens: loc_list(v.pointer("/generator/Emerald"))?,

@@ -72,6 +72,15 @@ impl Instance {
         let beside = off(hit.pos, SIDES[hit.face as usize]);
         match content {
             None => {
+                if self.fluid_of(state).is_some_and(|f| f.source) {
+                    let lava = self.fluid_of(state).is_some_and(|f| f.lava);
+                    let ev = self.bucket_event(uuid, hit.pos, true, lava, hand);
+                    if ev.cancelled {
+                        self.send_block(i, hit.pos);
+                        return true;
+                    }
+                }
+                let Some(i) = self.index(uuid) else { return true };
                 // `BucketPickup.pickupBlock`.
                 let flag = self.maps.state_flags.get(state.0 as usize).copied().unwrap_or(0);
                 let name = self.maps.blocks.block_of(state).name.clone();
@@ -117,17 +126,50 @@ impl Instance {
                         & flags::WATERLOGGABLE
                         != 0;
                 let target = if water_into_container { hit.pos } else { beside };
+                let ev = self.bucket_event(uuid, target, false, lava, hand);
+                let Some(i) = self.index(uuid) else { return true };
+                if ev.cancelled {
+                    self.send_block(i, hit.pos);
+                    self.send_block(i, beside);
+                    self.force_held_slot(i);
+                    return true;
+                }
                 if !self.empty_bucket(lava, target, Some(beside)) {
                     self.send_block(i, hit.pos);
                     self.send_block(i, beside);
                     return true;
                 }
                 if !creative && let Some(id) = g.items.get("minecraft:bucket") {
-                    self.players[i].inventory.items[slot] = ItemStack::new(id, 1);
+                    self.players[i].inventory.items[slot] = if ev.keep_bucket {
+                        ItemStack::new(id, 1)
+                    } else {
+                        ItemStack::EMPTY
+                    };
                 }
             }
         }
         true
+    }
+
+    fn bucket_event(
+        &mut self,
+        player: uuid::Uuid,
+        pos: BlockPos,
+        fill: bool,
+        lava: bool,
+        hand: i32,
+    ) -> crate::hooks::BucketUse {
+        let mut ev = crate::hooks::BucketUse {
+            player,
+            pos,
+            fill,
+            lava,
+            hand,
+            keep_bucket: true,
+            cancelled: false,
+        };
+        self.fire(&mut ev);
+        ev
     }
 
     /// `ItemUtils.createFilledResult`.

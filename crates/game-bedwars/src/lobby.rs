@@ -1,0 +1,581 @@
+//! The BedWars lobby (`MeteusLobby`): mode NPCs opening the map choice of their group, quick join
+//! into the fullest open arena, `/bw join`, the quests and main-lobby NPCs and the top-10 boards.
+//!
+//! Arenas are separate instances; they publish their state to a process-wide directory that the
+//! lobby reads.
+
+use crate::board;
+use crate::content::ArenaGroup;
+use crate::lang::{lang, messages};
+use crate::npc::{Body, NpcSet};
+use crate::sounds;
+use crate::state::{BedWarsGame, BwMatchState};
+use mc_text::Component;
+use mc_text::minimessage::Placeholder;
+use meteus_hub::runtime::SharedHub;
+use meteus_sim::commands::Parsed;
+use meteus_sim::hooks::{self as hk, CommandFn};
+use meteus_sim::instance::Instance;
+use meteus_sim::item::{Comp, ItemStack};
+use platform_ui::npc::SkinTexture;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, PoisonError};
+use uuid::Uuid;
+
+const QUICK_SLOT: usize = 4;
+const FIRST_MAP_SLOT: usize = 9;
+const BOARD_ROWS: usize = 10;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArenaStatus {
+    pub arena_id: String,
+    pub display_name: String,
+    pub group: ArenaGroup,
+    pub state: BwMatchState,
+    pub players: usize,
+    pub max: usize,
+    pub allow_spectate: bool,
+}
+
+impl ArenaStatus {
+    fn joinable(&self, seats: usize) -> bool {
+        matches!(self.state, BwMatchState::Waiting | BwMatchState::Starting)
+            && self.players + seats <= self.max
+    }
+}
+
+/// Instance name to the arena running in it.
+static DIRECTORY: Mutex<BTreeMap<String, ArenaStatus>> = Mutex::new(BTreeMap::new());
+
+/// Publishes an arena instance's current state for the lobby.
+pub(crate) fn publish(inst: &Instance) {
+    if !inst.name().starts_with("bw-") {
+        return;
+    }
+    let Some(status) = inst.resource::<BedWarsGame>().map(|g| ArenaStatus {
+        arena_id: g.arena.id.clone(),
+        display_name: g.arena.display_name.clone(),
+        group: g.arena.group,
+        state: g.state,
+        players: g.everyone.len(),
+        max: g.teams.len() * g.arena.max_in_team,
+        allow_spectate: g.arena.allow_spectate,
+    }) else {
+        return;
+    };
+    let mut dir = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
+    if dir.get(inst.name()) != Some(&status) {
+        dir.insert(inst.name().to_owned(), status);
+    }
+}
+
+pub(crate) fn arenas(group: ArenaGroup) -> Vec<(String, ArenaStatus)> {
+    let dir = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut out: Vec<_> = dir
+        .iter()
+        .filter(|(_, s)| s.group == group)
+        .map(|(n, s)| (n.clone(), s.clone()))
+        .collect();
+    out.sort_by(|a, b| a.1.display_name.cmp(&b.1.display_name).then(a.0.cmp(&b.0)));
+    out
+}
+
+/// `Arena.joinRandomFromGroup`: the fullest arena with room for the party; empty ones at random.
+pub(crate) fn quick_pick(list: &[(String, ArenaStatus)], seats: usize, seed: u64) -> Option<String> {
+    let open: Vec<_> = list.iter().filter(|(_, s)| s.joinable(seats)).collect();
+    let most = open.iter().map(|(_, s)| s.players).max()?;
+    let best: Vec<_> = open.into_iter().filter(|(_, s)| s.players == most).collect();
+    best.get(seed as usize % best.len().max(1))
+        .map(|(n, _)| n.clone())
+}
+
+struct MapMenu {
+    container: i32,
+    group: ArenaGroup,
+    slots: Vec<(usize, String)>,
+}
+
+enum NpcAct {
+    Group(ArenaGroup),
+    Quests,
+    MainLobby,
+}
+
+pub(crate) struct LobbyState {
+    npcs: NpcSet,
+    acts: HashMap<i32, NpcAct>,
+    /// Title text entity, group and base title of each mode NPC (live player count).
+    counts: Vec<(i32, ArenaGroup, String)>,
+    /// Board id to its line entities.
+    tops: Vec<(String, Vec<i32>)>,
+    menus: HashMap<Uuid, MapMenu>,
+}
+
+pub(crate) fn init(inst: &mut Instance) {
+    let Some(c) = crate::cached_content() else {
+        return;
+    };
+    if let Err(e) = inst.use_map(&c.lobby.world) {
+        tracing::error!("bedwars lobby map: {e}");
+    }
+    let mini = |s: &str| mc_text::minimessage::parse(&s.replace("\\<", "‹").replace(">>", "››"));
+    let mut state = LobbyState {
+        npcs: NpcSet::default(),
+        acts: HashMap::new(),
+        counts: Vec::new(),
+        tops: Vec::new(),
+        menus: HashMap::new(),
+    };
+    for n in &c.lobby.npcs {
+        let pos = [n.x, n.y, n.z];
+        let skin = (!n.skin_value.is_empty()).then(|| SkinTexture {
+            value: n.skin_value.clone(),
+            signature: (!n.skin_signature.is_empty()).then(|| n.skin_signature.clone()),
+        });
+        let id = state
+            .npcs
+            .add_npc(&format!("bw:{}", n.id), pos, n.yaw, Body::Player(skin));
+        let title = state
+            .npcs
+            .add_text([pos[0], pos[1] + 2.35, pos[2]], mini(&n.title));
+        state
+            .npcs
+            .add_text([pos[0], pos[1] + 2.05, pos[2]], mini(&n.subtitle));
+        let act = match n.action.kind.as_str() {
+            "group" => {
+                let group = ArenaGroup::from_name(&n.action.group);
+                state.counts.push((title, group, n.title.clone()));
+                NpcAct::Group(group)
+            }
+            "quests" => NpcAct::Quests,
+            _ => NpcAct::MainLobby,
+        };
+        state.acts.insert(id, act);
+    }
+    for b in &c.lobby.boards {
+        let mut y = b.y;
+        state.npcs.add_text([b.x, y, b.z], mini(&b.title));
+        y -= 0.3;
+        let lines = (0..BOARD_ROWS)
+            .map(|_| {
+                y -= 0.27;
+                state.npcs.add_text([b.x, y, b.z], Component::empty())
+            })
+            .collect();
+        state.tops.push((b.board.clone(), lines));
+    }
+    inst.insert_resource(state);
+}
+
+pub(crate) fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+    let Some(at) = crate::cached_content().map(|c| c.config.lobby_spawn) else {
+        return;
+    };
+    inst.set_game_mode_of(ev.player, 2);
+    inst.replace_ender_chest(ev.player, Vec::new());
+    inst.teleport(ev.player, at.pos(), Some((at.yaw, at.pitch)));
+}
+
+pub(crate) fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
+    if let Some(s) = inst.resource_mut::<LobbyState>() {
+        s.npcs.forget(ev.player);
+        s.menus.remove(&ev.player);
+    }
+    board::forget(inst, ev.player);
+}
+
+pub(crate) fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
+    let Some(c) = crate::cached_content() else {
+        return;
+    };
+    if c.config.lobby_void_tp && ev.to[1] < c.config.lobby_void_height {
+        let at = c.config.lobby_spawn;
+        inst.teleport(ev.player, at.pos(), Some((at.yaw, at.pitch)));
+    }
+}
+
+pub(crate) fn on_tick(inst: &mut Instance, _: &mut hk::Tick) {
+    let tick = inst.ticks();
+    inst.resource_scope(|inst, s: &mut LobbyState| {
+        if tick % 40 == 1 {
+            refresh_counts(inst, s);
+        }
+        if tick % 1200 == 1 {
+            refresh_tops(inst, s);
+        }
+        s.npcs.sync(inst);
+    });
+    if tick.is_multiple_of(20) {
+        board::update_lobby(inst);
+    }
+}
+
+fn refresh_counts(inst: &Instance, s: &mut LobbyState) {
+    let Some(m) = messages(inst) else { return };
+    for (id, group, title) in &s.counts {
+        let n: usize = arenas(*group).iter().map(|(_, a)| a.players).sum();
+        let text = mc_text::minimessage::parse(title).append(m.get_in(
+            "bedwars",
+            "lobby.npc-count",
+            &[("count", Placeholder::text(n))],
+        ));
+        s.npcs.set_text(inst, *id, text);
+    }
+}
+
+fn refresh_tops(inst: &Instance, s: &mut LobbyState) {
+    let (Some(m), Some(hub)) = (messages(inst), inst.service::<SharedHub>()) else {
+        return;
+    };
+    for (board, lines) in &s.tops {
+        let rows = {
+            let hub = hub.lock();
+            let boards = hub.leaderboard_by_game("bedwars");
+            let Some(def) = boards.iter().find(|b| &b.id == board) else {
+                continue;
+            };
+            hub.leaderboard_rows(def, BOARD_ROWS)
+        };
+        for (i, id) in lines.iter().enumerate() {
+            let place = ("place", Placeholder::text(i + 1));
+            let text = match rows.get(i) {
+                Some(r) => m.get_in(
+                    "bedwars",
+                    "lobby.board-line",
+                    &[
+                        place,
+                        ("name", Placeholder::text(&r.player_name)),
+                        (
+                            "value",
+                            Placeholder::text(platform_ui::display::format_commas(r.value as i64)),
+                        ),
+                    ],
+                ),
+                None => m.get_in("bedwars", "lobby.board-empty", &[place]),
+            };
+            s.npcs.set_text(inst, *id, text);
+        }
+    }
+}
+
+pub(crate) fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
+    let tick = inst.ticks();
+    let Some(s) = inst.resource_mut::<LobbyState>() else {
+        return;
+    };
+    let Some(act) = s.acts.get(&ev.entity_id) else {
+        return;
+    };
+    ev.cancelled = true;
+    let act = match act {
+        NpcAct::Group(g) => NpcAct::Group(*g),
+        NpcAct::Quests => NpcAct::Quests,
+        NpcAct::MainLobby => NpcAct::MainLobby,
+    };
+    if !s.npcs.click(ev.player, tick) {
+        return;
+    }
+    match act {
+        NpcAct::Group(g) => open_maps(inst, ev.player, g),
+        NpcAct::Quests => meteus_hub::quests_ui::open(inst, ev.player, "bedwars"),
+        NpcAct::MainLobby => inst.transfer(ev.player, "lobby-1"),
+    }
+}
+
+/// The map choice of a mode: quick join on top, then every arena of the group with its state.
+pub(crate) fn open_maps(inst: &mut Instance, player: Uuid, group: ArenaGroup) {
+    let Some(m) = messages(inst) else { return };
+    let list = arenas(group);
+    let icon = |inst: &Instance, item: &str, name: Component, lore: Vec<Component>| {
+        let Some(id) = inst.item_table().get(item) else {
+            return ItemStack::EMPTY;
+        };
+        let mut st = ItemStack::new(id, 1);
+        st.set(Comp::ItemName(name));
+        if !lore.is_empty() {
+            st.set(Comp::Lore(lore));
+        }
+        st
+    };
+    let mut items = vec![ItemStack::EMPTY; 27];
+    items[QUICK_SLOT] = icon(
+        inst,
+        "minecraft:nether_star",
+        m.get_in("bedwars", "lobby.maps.quick", &[]),
+        vec![m.get_in("bedwars", "lobby.maps.quick.tip", &[])],
+    );
+    let mut slots = Vec::new();
+    for (i, (name, a)) in list.iter().enumerate().take(18) {
+        let (key, pane) = match a.state {
+            BwMatchState::Waiting => ("waiting", "minecraft:lime_stained_glass_pane"),
+            BwMatchState::Starting => ("starting", "minecraft:yellow_stained_glass_pane"),
+            _ => ("playing", "minecraft:red_stained_glass_pane"),
+        };
+        let slot = FIRST_MAP_SLOT + i;
+        items[slot] = icon(
+            inst,
+            pane,
+            m.get_in(
+                "bedwars",
+                &format!("lobby.maps.entry.{key}"),
+                &[
+                    ("map", Placeholder::text(&a.display_name)),
+                    ("count", Placeholder::text(a.players)),
+                    ("max", Placeholder::text(a.max)),
+                ],
+            ),
+            Vec::new(),
+        );
+        slots.push((slot, name.clone()));
+    }
+    let title = m.get_in(
+        "bedwars",
+        "lobby.maps.title",
+        &[("mode", Placeholder::text(group.korean()))],
+    );
+    if let Some(container) = inst.open_display_menu(player, 3, title, items)
+        && let Some(s) = inst.resource_mut::<LobbyState>()
+    {
+        s.menus.insert(
+            player,
+            MapMenu {
+                container,
+                group,
+                slots,
+            },
+        );
+        sounds::play(inst, player, "arena-selector-open");
+    }
+}
+
+pub(crate) fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
+    let Some((group, target)) = inst.resource::<LobbyState>().and_then(|s| {
+        let menu = s.menus.get(&ev.player).filter(|m| m.container == ev.container)?;
+        let target = menu.slots.iter().find(|(slot, _)| *slot as i16 == ev.slot);
+        Some((menu.group, target.map(|(_, n)| n.clone())))
+    }) else {
+        return;
+    };
+    ev.cancelled = true;
+    if !crate::shop::is_buy_click(ev.click) {
+        return;
+    }
+    if ev.slot == QUICK_SLOT as i16 {
+        join_group(inst, ev.player, group);
+    } else if let Some(name) = target {
+        join_arena(inst, ev.player, &name);
+    }
+}
+
+pub(crate) fn on_inventory_close(inst: &mut Instance, ev: &mut hk::InventoryClose) {
+    if let Some(s) = inst.resource_mut::<LobbyState>()
+        && s.menus
+            .get(&ev.player)
+            .is_some_and(|m| m.container == ev.container)
+    {
+        s.menus.remove(&ev.player);
+    }
+}
+
+/// Who moves together: the leader brings the members in this lobby; other members may not choose.
+/// `None` after telling the player why.
+fn travelers(inst: &Instance, player: Uuid) -> Option<Vec<Uuid>> {
+    let Some(hub) = inst.service::<SharedHub>() else {
+        return Some(vec![player]);
+    };
+    let party = hub.lock().parties.party_of(player).cloned();
+    let Some(party) = party.filter(|p| p.members.len() > 1) else {
+        return Some(vec![player]);
+    };
+    if party.leader != player {
+        deny(inst, player, lang().get("cmd-join-not-leader", &[]));
+        return None;
+    }
+    let mut out = vec![player];
+    out.extend(
+        party
+            .members
+            .iter()
+            .copied()
+            .filter(|&m| m != player && inst.position(m).is_some()),
+    );
+    Some(out)
+}
+
+fn deny(inst: &Instance, player: Uuid, msg: Component) {
+    inst.send_message(player, &msg);
+    sounds::play(inst, player, "join-denied");
+}
+
+pub(crate) fn join_group(inst: &mut Instance, player: Uuid, group: ArenaGroup) {
+    let Some(who) = travelers(inst, player) else {
+        return;
+    };
+    let seed = inst.ticks() ^ player.as_u64_pair().1;
+    match quick_pick(&arenas(group), who.len(), seed) {
+        Some(target) => send(inst, &who, &target),
+        None => {
+            if let Some(m) = messages(inst) {
+                deny(inst, player, m.get_in("bedwars", "lobby.maps.none", &[]));
+            }
+        }
+    }
+}
+
+/// Joins one arena, or watches it when its match is running (`arena-selector` click).
+pub(crate) fn join_arena(inst: &mut Instance, player: Uuid, name: &str) {
+    let status = {
+        let dir = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.get(name).cloned()
+    };
+    let Some(status) = status else {
+        deny(inst, player, lang().get("cmd-join-arenas-full", &[]));
+        return;
+    };
+    match status.state {
+        BwMatchState::Waiting | BwMatchState::Starting => {
+            let Some(who) = travelers(inst, player) else {
+                return;
+            };
+            if status.joinable(who.len()) {
+                send(inst, &who, name);
+            } else if who.len() > 1 {
+                deny(inst, player, lang().get("cmd-join-party-big", &[]));
+            } else {
+                deny(inst, player, lang().get("cmd-join-arena-full", &[]));
+            }
+        }
+        BwMatchState::Playing if status.allow_spectate => {
+            sounds::play(inst, player, "spectate-allowed");
+            inst.send_message(
+                player,
+                &lang().get("cmd-join-spectate", &[("arena", &status.display_name)]),
+            );
+            inst.transfer(player, name);
+        }
+        _ => {
+            inst.send_message(player, &lang().get("cmd-join-spectate-denied", &[]));
+            sounds::play(inst, player, "spectate-denied");
+        }
+    }
+}
+
+fn send(inst: &mut Instance, who: &[Uuid], target: &str) {
+    sounds::play_all(inst, who, "join-allowed");
+    for &u in who {
+        inst.transfer(u, target);
+    }
+}
+
+/// `/bw join <arena|group>`.
+pub(crate) fn cmd_join(inst: &mut Instance, player: Uuid, args: &Parsed<CommandFn>) {
+    let name = args.str("target").trim().to_owned();
+    if inst.resource::<LobbyState>().is_none() {
+        inst.send_message(player, &lang().get("cmd-blocked-in-game", &[]));
+        return;
+    }
+    if let Some(group) = ArenaGroup::by_name(&name) {
+        join_group(inst, player, group);
+        return;
+    }
+    let target = {
+        let dir = DIRECTORY.lock().unwrap_or_else(PoisonError::into_inner);
+        dir.iter()
+            .find(|(_, s)| {
+                s.arena_id.eq_ignore_ascii_case(&name) || s.display_name.eq_ignore_ascii_case(&name)
+            })
+            .map(|(n, _)| n.clone())
+    };
+    match target {
+        Some(t) => join_arena(inst, player, &t),
+        None => deny(inst, player, lang().get("cmd-join-not-found", &[("name", &name)])),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(state: BwMatchState, players: usize) -> ArenaStatus {
+        ArenaStatus {
+            arena_id: "x".into(),
+            display_name: "X".into(),
+            group: ArenaGroup::Doubles,
+            state,
+            players,
+            max: 8,
+            allow_spectate: true,
+        }
+    }
+
+    #[test]
+    fn quick_join_takes_the_fullest_open_arena_with_room_for_the_party() {
+        let list = vec![
+            ("bw-a".to_owned(), status(BwMatchState::Waiting, 0)),
+            ("bw-b".to_owned(), status(BwMatchState::Starting, 7)),
+            ("bw-c".to_owned(), status(BwMatchState::Starting, 5)),
+            ("bw-d".to_owned(), status(BwMatchState::Playing, 6)),
+            ("bw-e".to_owned(), status(BwMatchState::Ending, 0)),
+        ];
+        assert_eq!(quick_pick(&list, 1, 3).as_deref(), Some("bw-b"));
+        assert_eq!(quick_pick(&list, 2, 3).as_deref(), Some("bw-c"));
+        assert_eq!(quick_pick(&list, 5, 3).as_deref(), Some("bw-a"));
+        assert_eq!(quick_pick(&list[3..], 1, 3), None);
+    }
+
+    /// The lobby as the server builds it: solid ground at the spawn, NPCs, and the map choice.
+    #[test]
+    fn the_lobby_npcs_offer_the_running_arenas() {
+        use crate::tests::{attach, sim_ctx, test_hub, void_template};
+        use std::sync::Arc;
+        let mut services = meteus_sim::Services::default();
+        services.insert(test_hub());
+        let services = Arc::new(services);
+        let build = |name: &str, setup| {
+            Instance::new_with_services(
+                sim_ctx(),
+                name,
+                void_template(),
+                ([0.5, 70.0, 0.5], 0.0),
+                &setup,
+                services.clone(),
+            )
+        };
+        let _arena = build("bw-lighthouse_1", crate::arena_setup_default());
+        let mut inst = build("bwlobby", crate::lobby_setup_default());
+        let u = Uuid::from_u128(0xA00);
+        attach(&mut inst, u, "Visitor");
+        let at = crate::cached_content().unwrap().config.lobby_spawn.pos();
+        assert_eq!(inst.position(u), Some(at));
+        let floor = (0..4).any(|d| {
+            let p = mc_types::BlockPos::new(at[0] as i32, at[1] as i32 - d, at[2] as i32);
+            inst.block_table().info(inst.block(p)).blocks_motion
+        });
+        assert!(floor, "the lobby spawn is over the void");
+        let mut fall = hk::PlayerMove {
+            player: u,
+            from: at,
+            to: [at[0], -5.0, at[2]],
+            cancelled: false,
+        };
+        inst.teleport(u, [0.0, -5.0, 0.0], None);
+        inst.fire(&mut fall);
+        assert_eq!(inst.position(u), Some(at));
+
+        let state = inst.resource::<LobbyState>().unwrap();
+        assert_eq!(state.acts.len(), 7);
+        let group = ArenaGroup::OneVsOne;
+        let act = |a: &NpcAct| matches!(a, NpcAct::Group(g) if *g == group);
+        let id = *state.acts.iter().find(|(_, a)| act(a)).unwrap().0;
+        inst.fire(&mut hk::EntityInteract {
+            player: u,
+            entity_id: id,
+            attack: false,
+            hand: 0,
+            cancelled: false,
+        });
+        let menu = &inst.resource::<LobbyState>().unwrap().menus[&u];
+        assert!(menu.slots.iter().any(|(_, n)| n == "bw-lighthouse_1"));
+        assert_eq!(inst.menu_id(u), Some(menu.container));
+    }
+}

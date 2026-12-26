@@ -476,6 +476,26 @@ impl Instance {
         }
     }
 
+    /// `Player.closeInventory`: closes the open menu and returns cursor and crafting-grid items.
+    pub fn close_inventory(&mut self, u: Uuid) {
+        if let Some(id) = self.menu_id(u) {
+            self.close_display(u, id);
+        }
+        if let Some(i) = self.index(u) {
+            self.close_menu(i, 0);
+        }
+    }
+
+    /// Swaps the player's ender chest contents (they follow the player between instances) and
+    /// returns the previous ones.
+    pub fn replace_ender_chest(&mut self, u: Uuid, mut items: Vec<ItemStack>) -> Vec<ItemStack> {
+        let Some(i) = self.index(u) else {
+            return Vec::new();
+        };
+        items.resize(27, ItemStack::EMPTY);
+        std::mem::replace(&mut self.players[i].carry.ender, items)
+    }
+
     fn open_virtual(
         &mut self,
         u: Uuid,
@@ -1421,6 +1441,77 @@ mod tests {
         );
         assert!(data_packets.contains(&(menu_id, 2, 3)));
         assert!(data_packets.contains(&(menu_id, 3, 200)));
+    }
+
+    #[test]
+    fn a_reset_empties_filled_chests_and_closing_returns_the_cursor() {
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "Looter", [4.5, 70.0, 4.5], 0);
+        let i = inst.index(u).unwrap();
+        let stone = inst.globals.items.get("stone").unwrap();
+        // A chest filled without any block change in its chunk since the last reset.
+        let pos = BlockPos::new(20, 70, 4);
+        let chest = inst.maps.blocks.state("minecraft:chest", &[]).unwrap();
+        inst.set_block(pos, chest);
+        inst.container_at(pos).unwrap().items[0] = ItemStack::new(stone, 9);
+        let cp = mc_types::ChunkPos::new(1, 0);
+        let chunk = inst.world.chunks[&cp].clone();
+        let mut template = (*inst.template).clone();
+        let mut chunks = (*template.chunks).clone();
+        chunks.insert(cp, chunk);
+        template.chunks = std::sync::Arc::new(chunks);
+        inst.template = std::sync::Arc::new(template);
+        assert_eq!(inst.reset_sections_to_template(), 0);
+        assert!(inst.block_entities.is_empty());
+
+        inst.players[i].inv_menu.carried = ItemStack::new(stone, 3);
+        inst.close_inventory(u);
+        let held: i32 = inst.inventory(u).unwrap().items.iter().map(|s| s.count).sum();
+        assert_eq!(held, 3);
+
+        let old = inst.replace_ender_chest(u, vec![ItemStack::new(stone, 2)]);
+        assert!(old.iter().all(ItemStack::is_empty));
+        let old = inst.replace_ender_chest(u, Vec::new());
+        assert_eq!((old.len(), old[0].count), (27, 2));
+    }
+
+    /// Games decide about drinks and buckets before anything changes.
+    #[test]
+    fn consume_and_bucket_events_can_cancel_or_take_the_container() {
+        use crate::hooks::Registry;
+        let mut inst = test_support::instance();
+        let (u, _rx) = test_support::attach(&mut inst, "Drinker", [4.5, 70.0, 4.5], 0);
+        let i = inst.index(u).unwrap();
+        let mut reg = Registry::default();
+        reg.hooks.item_consume.on(|_, ev| ev.cancelled = true);
+        reg.hooks.bucket_use.on(|_, ev| {
+            ev.cancelled = ev.pos.x == 4;
+            ev.keep_bucket = false;
+        });
+        inst.registry = std::sync::Arc::new(reg);
+
+        let apple = inst.globals.items.get("golden_apple").unwrap();
+        inst.players[i].inventory.items[0] = ItemStack::new(apple, 1);
+        inst.players[i].inventory.selected = 0;
+        assert!(inst.start_using(i, 0));
+        for _ in 0..40 {
+            inst.tick_using();
+        }
+        assert_eq!(inst.players[i].inventory.items[0].count, 1);
+        assert!(!inst.has_effect(u, "minecraft:absorption"));
+
+        let water = inst.globals.items.get("water_bucket").unwrap();
+        let stone = inst.maps.blocks.state("minecraft:stone", &[]).unwrap();
+        for (x, placed) in [(4, false), (6, true)] {
+            inst.set_block(BlockPos::new(x, 68, 4), stone);
+            inst.players[i].pos = [f64::from(x) + 0.5, 70.0, 4.5];
+            inst.players[i].pitch = 90.0;
+            inst.players[i].inventory.items[0] = ItemStack::new(water, 1);
+            assert!(inst.use_bucket(i, 0));
+            let wet = inst.block_at(BlockPos::new(x, 69, 4)) != BlockState::AIR;
+            assert_eq!(wet, placed, "x={x}");
+            assert_eq!(inst.players[i].inventory.items[0].is_empty(), placed);
+        }
     }
 
     #[test]

@@ -212,7 +212,7 @@ spectator-items:
     data: 0
     enchanted: false
     slot: 8
-lobbyLoc: 0.5,100.0,0.5,0.0,0.0,bwlobby
+lobbyLoc: 223.5,115.0,248.5,90.0,0.0,bwlobby
 arenaGroups:
 - Solo
 - 1v1

@@ -1,158 +1,183 @@
 //! BedWars Team Upgrades menu, Forge/Sharpness/Protection/Haste/HealPool/DragonBuff,
 //! Base Traps (queue limit 3, escalating cost 1/2/3 diamonds, 30s trigger cooldown).
 
+use crate::content::Currency;
 use crate::generators::forge_cost;
-use crate::shop::take_currency;
-use crate::state::{BedWarsGame, BwMatchState, MenuKind};
+use crate::lang::lang;
+use crate::shop::{take_payment, takes_sharpness};
+use crate::state::{BedWarsGame, BwMatchState, MenuKind, TeamState};
+use crate::{open_game_menu, sounds, tell};
 use mc_text::Component;
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, ItemStack};
 use uuid::Uuid;
 
-pub fn open_upgrades_menu(inst: &mut Instance, player: Uuid) {
-    let mut slots = vec![ItemStack::EMPTY; 45];
-    let add = |slots: &mut [ItemStack], inst: &Instance, slot: usize, mat: &str, name: &str| {
-        if let Some(id) = inst.item_table().get(mat) {
-            let mut st = ItemStack::new(id, 1);
-            st.set(Comp::ItemName(Component::text(name)));
-            slots[slot] = st;
-        }
+/// `(slot, id, icon)` of the upgrades menu.
+const UPGRADES: [(usize, &str, &str); 6] = [
+    (10, "upgrade-swords", "minecraft:iron_sword"),
+    (11, "upgrade-armor", "minecraft:iron_chestplate"),
+    (12, "upgrade-miner", "minecraft:golden_pickaxe"),
+    (13, "upgrade-forge", "minecraft:furnace"),
+    (14, "upgrade-heal-pool", "minecraft:beacon"),
+    (15, "upgrade-dragon", "minecraft:dragon_egg"),
+];
+const TRAPS_SLOT: usize = 16;
+const TRAPS: [(usize, &str, &str); 4] = [
+    (10, "base-trap-1", "minecraft:tripwire_hook"),
+    (11, "base-trap-2", "minecraft:feather"),
+    (12, "base-trap-3", "minecraft:redstone_torch"),
+    (13, "base-trap-4", "minecraft:iron_pickaxe"),
+];
+const BACK_SLOT: usize = 31;
+
+fn upgrade_name(id: &str, level: u8) -> String {
+    let short = id.trim_start_matches("upgrade-");
+    let key = format!("upgrades-upgrade-name-{short}-tier-{level}");
+    lang().text(&key, &[("color", "")])
+}
+
+fn trap_name(id: &str) -> String {
+    let n = id.trim_start_matches("base-trap-");
+    lang().text(&format!("upgrades-base-trap-name-{n}"), &[("color", "")])
+}
+
+fn menu_item(inst: &Instance, icon: &str, name: Component, lore: Vec<Component>) -> ItemStack {
+    let Some(id) = inst.item_table().get(icon) else {
+        return ItemStack::EMPTY;
     };
-    add(&mut slots, inst, 10, "minecraft:iron_sword", "날카로움 I");
-    add(&mut slots, inst, 11, "minecraft:iron_chestplate", "강화된 갑옷");
-    add(&mut slots, inst, 12, "minecraft:golden_pickaxe", "미치광이 광부");
-    add(&mut slots, inst, 13, "minecraft:furnace", "제련소 강화");
-    add(&mut slots, inst, 14, "minecraft:beacon", "치유의 웅덩이");
-    add(&mut slots, inst, 15, "minecraft:dragon_egg", "드래곤 버프");
-    add(&mut slots, inst, 16, "minecraft:leather", "함정 구매");
-    if inst
-        .open_display_menu(player, 5, Component::text("팀 업그레이드"), slots)
-        .is_some()
-        && let Some(g) = inst.resource_mut::<BedWarsGame>()
-        && let Some(ps) = g.players.get_mut(&player)
-    {
-        ps.active_menu = Some(MenuKind::UpgradesMain);
+    let mut st = ItemStack::new(id, 1);
+    st.set(Comp::CustomName(name.italic(false)));
+    if !lore.is_empty() {
+        st.set(Comp::Lore(lore.into_iter().map(|l| l.italic(false)).collect()));
     }
+    st
+}
+
+fn price_line(cost: i32) -> Component {
+    let diamond = crate::shop::currency_name(Currency::Diamond);
+    crate::lang::legacy(&format!("&7가격: &b{cost} {diamond}"))
+}
+
+pub fn open_upgrades_menu(inst: &mut Instance, player: Uuid) {
+    let Some(slots) = inst.resource::<BedWarsGame>().and_then(|g| {
+        let t = &g.teams[*g.team_of.get(&player)?];
+        let mut slots = vec![ItemStack::EMPTY; 45];
+        for (slot, id, icon) in UPGRADES {
+            let (level, max, cost) = upgrade_state(g, t, id)?;
+            let shown = upgrade_name(id, (level + 1).min(max));
+            let (code, lore) = if level >= max {
+                ("&a", lang().get("upgrades-lore-unlocked", &[("color", "&a")]))
+            } else {
+                ("&e", price_line(cost))
+            };
+            let name = crate::lang::legacy(&format!("{code}{shown}"));
+            slots[slot] = menu_item(inst, icon, name, vec![lore]);
+        }
+        let queue = t.traps.iter().enumerate();
+        let queue = queue.map(|(i, id)| crate::lang::legacy(&format!("&7#{} {}", i + 1, trap_name(id))));
+        slots[TRAPS_SLOT] = menu_item(
+            inst,
+            "minecraft:leather",
+            lang().get("upgrades-category-item-name-traps", &[]),
+            queue.collect(),
+        );
+        Some(slots)
+    }) else {
+        return;
+    };
+    let title = Component::text("팀 업그레이드");
+    open_game_menu(inst, player, MenuKind::UpgradesMain, title, slots);
 }
 
 pub fn open_traps_menu(inst: &mut Instance, player: Uuid) {
-    let mut slots = vec![ItemStack::EMPTY; 36];
-    let add = |slots: &mut [ItemStack], inst: &Instance, slot: usize, mat: &str, name: &str| {
-        if let Some(id) = inst.item_table().get(mat) {
-            let mut st = ItemStack::new(id, 1);
-            st.set(Comp::ItemName(Component::text(name)));
-            slots[slot] = st;
+    let Some(slots) = inst.resource::<BedWarsGame>().and_then(|g| {
+        let t = &g.teams[*g.team_of.get(&player)?];
+        let mut slots = vec![ItemStack::EMPTY; 36];
+        for (slot, id, icon) in TRAPS {
+            let name = crate::lang::legacy(&format!("&e{}", trap_name(id)));
+            slots[slot] = menu_item(inst, icon, name, vec![price_line(trap_price(g, t))]);
         }
+        slots[BACK_SLOT] = menu_item(inst, "minecraft:arrow", Component::text("뒤로"), Vec::new());
+        Some(slots)
+    }) else {
+        return;
     };
-    add(
-        &mut slots,
-        inst,
-        10,
-        "minecraft:tripwire_hook",
-        "함정이다! (실명/구속)",
-    );
-    add(&mut slots, inst, 11, "minecraft:feather", "역습 함정 (신속)");
-    add(
-        &mut slots,
-        inst,
-        12,
-        "minecraft:redstone_torch",
-        "경보 함정 (투명 해제/발광)",
-    );
-    add(&mut slots, inst, 13, "minecraft:iron_pickaxe", "채굴 피로 함정");
-    add(&mut slots, inst, 31, "minecraft:arrow", "뒤로");
-    if inst
-        .open_display_menu(player, 4, Component::text("함정 대기열"), slots)
-        .is_some()
-        && let Some(g) = inst.resource_mut::<BedWarsGame>()
-        && let Some(ps) = g.players.get_mut(&player)
-    {
-        ps.active_menu = Some(MenuKind::Traps);
-    }
+    open_game_menu(inst, player, MenuKind::Traps, Component::text("함정 구매"), slots);
 }
 
 pub fn handle_upgrades_click(inst: &mut Instance, player: Uuid, slot: usize) {
-    match slot {
-        10 => buy_upgrade(inst, player, "upgrade-swords"),
-        11 => buy_upgrade(inst, player, "upgrade-armor"),
-        12 => buy_upgrade(inst, player, "upgrade-miner"),
-        13 => buy_upgrade(inst, player, "upgrade-forge"),
-        14 => buy_upgrade(inst, player, "upgrade-heal-pool"),
-        15 => buy_upgrade(inst, player, "upgrade-dragon"),
-        16 => {
-            open_traps_menu(inst, player);
-            return;
-        }
-        _ => return,
-    };
-    open_upgrades_menu(inst, player);
-}
-
-pub fn handle_traps_click(inst: &mut Instance, player: Uuid, slot: usize) {
-    match slot {
-        10 => {
-            buy_trap(inst, player, "base-trap-1");
-            open_upgrades_menu(inst, player);
-        }
-        11 => {
-            buy_trap(inst, player, "base-trap-2");
-            open_upgrades_menu(inst, player);
-        }
-        12 => {
-            buy_trap(inst, player, "base-trap-3");
-            open_upgrades_menu(inst, player);
-        }
-        13 => {
-            buy_trap(inst, player, "base-trap-4");
-            open_upgrades_menu(inst, player);
-        }
-        31 => open_upgrades_menu(inst, player),
-        _ => {}
+    if slot == TRAPS_SLOT {
+        open_traps_menu(inst, player);
+    } else if let Some((_, id, _)) = UPGRADES.iter().find(|u| u.0 == slot)
+        && buy_upgrade(inst, player, id)
+    {
+        open_upgrades_menu(inst, player);
     }
 }
 
+pub fn handle_traps_click(inst: &mut Instance, player: Uuid, slot: usize) {
+    if slot == BACK_SLOT {
+        open_upgrades_menu(inst, player);
+    } else if let Some((_, id, _)) = TRAPS.iter().find(|t| t.0 == slot)
+        && buy_trap(inst, player, id)
+    {
+        open_upgrades_menu(inst, player);
+    }
+}
+
+/// `(owned level, highest level, diamonds for the next one)`.
+fn upgrade_state(g: &BedWarsGame, t: &TeamState, id: &str) -> Option<(u8, u8, i32)> {
+    let four = g.arena.group.is_four_team();
+    let next = |costs: &[i32], level: u8| costs[(level as usize).min(costs.len() - 1)];
+    Some(match id {
+        "upgrade-swords" => (t.sharpness, 1, if four { 8 } else { 4 }),
+        "upgrade-armor" => (t.protection, 4, next(&[2, 4, 8, 16], t.protection)),
+        "upgrade-miner" => (t.haste, 2, next(&[2, 4], t.haste)),
+        "upgrade-forge" => (t.forge, 4, forge_cost(g.arena.group, t.forge + 1)),
+        "upgrade-heal-pool" => (u8::from(t.heal_pool), 1, if four { 3 } else { 1 }),
+        "upgrade-dragon" => (u8::from(t.dragon_buff), 1, 5),
+        _ => return None,
+    })
+}
+
+fn trap_price(g: &BedWarsGame, t: &TeamState) -> i32 {
+    g.upgrades.trap_start_price + (t.traps.len() as i32) * g.upgrades.trap_increment_price
+}
+
+/// Tells the team who bought what.
+fn announce_purchase(inst: &Instance, player: Uuid, team: usize, what: &str) {
+    let Some((members, name)) = inst.resource::<BedWarsGame>().and_then(|g| {
+        let name = g.players.get(&player)?.name.clone();
+        Some((g.teams[team].members.clone(), name))
+    }) else {
+        return;
+    };
+    for u in members {
+        let args = [("player", name.as_str()), ("upgradeName", what)];
+        tell(inst, u, "upgrades-new-purchase", &args);
+    }
+    sounds::play(inst, player, "shop-bought");
+}
+
 pub fn buy_upgrade(inst: &mut Instance, player: Uuid, id: &str) -> bool {
-    let Some((ti, cost, group_four, next_level, members)) = inst.resource::<BedWarsGame>().and_then(|g| {
+    let Some((ti, level, max, cost, members)) = inst.resource::<BedWarsGame>().and_then(|g| {
         let ti = *g.team_of.get(&player)?;
         let t = &g.teams[ti];
-        let is_four = g.arena.group.is_four_team();
-        let (cur, max, default_cost) = match id {
-            "upgrade-swords" => (t.sharpness, 1, if is_four { 8 } else { 4 }),
-            "upgrade-armor" => {
-                let costs = [2, 4, 8, 16];
-                (t.protection, 4, *costs.get(t.protection as usize).unwrap_or(&16))
-            }
-            "upgrade-miner" => {
-                let costs = [2, 4];
-                (t.haste, 2, *costs.get(t.haste as usize).unwrap_or(&4))
-            }
-            "upgrade-forge" => {
-                let next = t.forge + 1;
-                (t.forge, 4, forge_cost(g.arena.group, next))
-            }
-            "upgrade-heal-pool" => (u8::from(t.heal_pool), 1, if is_four { 3 } else { 1 }),
-            "upgrade-dragon" => (u8::from(t.dragon_buff), 1, 5),
-            _ => return None,
-        };
-        if cur >= max {
-            return None;
-        }
-        Some((
-            ti,
-            default_cost,
-            is_four,
-            cur + 1,
-            t.alive.iter().copied().collect::<Vec<_>>(),
-        ))
+        let (level, max, cost) = upgrade_state(g, t, id)?;
+        Some((ti, level, max, cost, t.alive.iter().copied().collect::<Vec<_>>()))
     }) else {
         return false;
     };
-    let _ = group_four;
+    if level >= max {
+        tell(inst, player, "shop-already-bought", &[]);
+        sounds::play(inst, player, "shop-insufficient-money");
+        return false;
+    }
+    let next_level = level + 1;
     let Some(diamond_id) = inst.item_table().get("minecraft:diamond") else {
         return false;
     };
-    if !take_currency(inst, player, diamond_id, cost) {
-        inst.send_message(player, &Component::text("다이아몬드가 부족합니다!"));
+    if !take_payment(inst, player, Currency::Diamond, diamond_id, cost) {
         return false;
     }
 
@@ -179,31 +204,34 @@ pub fn buy_upgrade(inst: &mut Instance, player: Uuid, id: &str) -> bool {
             _ => {}
         }
     }
+    announce_purchase(inst, player, ti, &upgrade_name(id, next_level));
     true
 }
 
 pub fn buy_trap(inst: &mut Instance, player: Uuid, trap_id: &str) -> bool {
-    let Some((ti, cost)) = inst.resource::<BedWarsGame>().and_then(|g| {
+    let Some((ti, cost, full)) = inst.resource::<BedWarsGame>().and_then(|g| {
         let ti = *g.team_of.get(&player)?;
         let t = &g.teams[ti];
-        if t.traps.len() >= g.upgrades.trap_queue_limit {
-            return None;
-        }
-        let price = g.upgrades.trap_start_price + (t.traps.len() as i32) * g.upgrades.trap_increment_price;
-        Some((ti, price))
+        let full = t.traps.len() >= g.upgrades.trap_queue_limit;
+        Some((ti, trap_price(g, t), full))
     }) else {
         return false;
     };
+    if full {
+        tell(inst, player, "upgrades-trap-queue-full", &[]);
+        sounds::play(inst, player, "shop-insufficient-money");
+        return false;
+    }
     let Some(diamond_id) = inst.item_table().get("minecraft:diamond") else {
         return false;
     };
-    if !take_currency(inst, player, diamond_id, cost) {
-        inst.send_message(player, &Component::text("다이아몬드가 부족합니다!"));
+    if !take_payment(inst, player, Currency::Diamond, diamond_id, cost) {
         return false;
     }
     if let Some(g) = inst.resource_mut::<BedWarsGame>() {
         g.teams[ti].traps.push_back(trap_id.to_owned());
     }
+    announce_purchase(inst, player, ti, &trap_name(trap_id));
     true
 }
 
@@ -216,7 +244,7 @@ pub fn sync_team_enchants(inst: &mut Instance, player: Uuid, sharpness: Option<u
         inv.items
             .iter()
             .enumerate()
-            .filter(|(_, s)| !s.is_empty() && table.info(s.item).name.ends_with("_sword"))
+            .filter(|(_, s)| !s.is_empty() && takes_sharpness(&table.info(s.item).name))
             .map(|(i, _)| i)
             .collect()
     };
@@ -288,7 +316,9 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
                     }
                 }
             }
-            if !t.traps.is_empty() && t.last_trap_secs.is_none_or(|prev| now >= prev + 30) {
+            // Without a bed there is no base left to guard.
+            if !t.traps.is_empty() && !t.bed_destroyed && t.last_trap_secs.is_none_or(|prev| now >= prev + 30)
+            {
                 for (oi, other) in g.teams.iter().enumerate() {
                     if oi == ti || other.eliminated {
                         continue;
@@ -330,7 +360,14 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
             let t = &mut g.teams[ti];
             let trap = t.traps.pop_front()?;
             t.last_trap_secs = Some(now);
-            let defs: Vec<Uuid> = t.alive.iter().copied().collect();
+            let bed = [t.def.bed.x, t.def.bed.y, t.def.bed.z].map(|v| f64::from(v) + 0.5);
+            let r2 = g.arena.island_radius * g.arena.island_radius;
+            let in_base = |u: &Uuid| {
+                positions
+                    .get(u)
+                    .is_some_and(|p| (0..3).map(|a| (p[a] - bed[a]).powi(2)).sum::<f64>() <= r2)
+            };
+            let defs: Vec<(Uuid, bool)> = t.alive.iter().map(|&u| (u, in_base(&u))).collect();
             Some((trap, defs))
         }) else {
             continue;
@@ -341,7 +378,7 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
                 inst.add_effect(enemy, "minecraft:slowness", 1, 5 * 20);
             }
             "base-trap-2" => {
-                for d in &defenders {
+                for (d, _) in defenders.iter().filter(|(_, in_base)| *in_base) {
                     inst.add_effect(*d, "minecraft:speed", 1, 15 * 20);
                 }
             }
@@ -360,11 +397,18 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
             }
             _ => {}
         }
-        for d in defenders {
-            inst.send_message(
+        let name = trap_name(&trap_id);
+        for (d, _) in defenders {
+            let args = [("trap", name.as_str())];
+            tell(inst, d, "upgrades-trap-default-msg", &args);
+            crate::title(
+                inst,
                 d,
-                &Component::text(format!("기지 함정({trap_id})이 발동되었습니다!")),
+                ("upgrades-trap-default-title", &[]),
+                ("upgrades-trap-default-subtitle", &args),
+                (0, 40, 10),
             );
+            sounds::play(inst, d, "trap-sound");
         }
     }
 }

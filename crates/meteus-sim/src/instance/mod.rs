@@ -1279,6 +1279,9 @@ impl Instance {
         self.block_entities.clear();
         self.world_ticks = ticks::WorldTicks::default();
         self.sign_editors.clear();
+        // Contents live outside the chunks: a chest somebody filled is stale even where no block
+        // changed. Untouched ones are read from the template again when opened.
+        self.block_entities.clear();
         let mut reset_cps: HashSet<ChunkPos> = HashSet::new();
         for (&cp, ch) in &mut self.world.chunks {
             if let Some(tpl) = self.template.chunks.get(&cp)
