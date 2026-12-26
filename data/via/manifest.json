@@ -7,17 +7,33 @@
     "size": 35148,
     "sha1": "7bc5474bacf20ef085e04ded37c5e604c197cf07"
    },
+   "block-sound-set-registry-26.4.nbt": {
+    "size": 26301,
+    "sha1": "cec482cfd8e33b1bdf06e59300ac9e276dc5c875",
+    "from": "commit_26"
+   },
+   "block-transformer-registry-26.3.nbt": {
+    "size": 31851,
+    "sha1": "57c986bbaddfe28b243b45ebf0a6fa3a4894c1aa",
+    "from": "commit_26"
+   },
    "damage-types-1.20.3.nbt": {
     "size": 4490,
     "sha1": "1ff6486557fc29bc6102117f4554f7518a48f37e"
+   },
+   "dispense-behavior-registry-26.4.nbt": {
+    "size": 2061,
+    "sha1": "e431fce8b04f3dac094abe4436e33fe7e88606c3",
+    "from": "commit_26"
    },
    "enchantments-1.21.nbt": {
     "size": 45633,
     "sha1": "feabfd384afa8fb8c0238bbb2ab0233f9324a4dd"
    },
    "identifier-table.nbt": {
-    "size": 119153,
-    "sha1": "efbec9b8c0b6a84654fcb4e9c2a9f128dbb780c8"
+    "size": 123845,
+    "sha1": "dbf109444e67b2b35982691d1e7f8eede34d3edf",
+    "from": "commit_26"
    },
    "identifiers-1.20.3.nbt": {
     "size": 944,
@@ -59,6 +75,26 @@
     "size": 847,
     "sha1": "c8a158a99b384fc0821bbc75a328dfdd831ccde5"
    },
+   "identifiers-26.1.nbt": {
+    "size": 991,
+    "sha1": "5c52116f5e87424fff8837d2830710e0c16731c3",
+    "from": "commit_26"
+   },
+   "identifiers-26.2.nbt": {
+    "size": 1282,
+    "sha1": "52b922d216dc42c8daafc76c128cbf45bda1b34c",
+    "from": "commit_26"
+   },
+   "identifiers-26.3.nbt": {
+    "size": 1679,
+    "sha1": "b8d4281071cd16dfee29d309a52ce689e74beeac",
+    "from": "commit_26"
+   },
+   "identifiers-26.4.nbt": {
+    "size": 3026,
+    "sha1": "3ad73bd5e35626f5bfa9c6c50a495dd085d5e6e3",
+    "from": "commit_26"
+   },
    "jukebox-songs-1.21.nbt": {
     "size": 2473,
     "sha1": "8dd24b2c92e24c5c65187d80ba6c03ae34459aa3"
@@ -70,6 +106,11 @@
    "mappings-1.20.5to1.21.nbt": {
     "size": 443,
     "sha1": "64c7763d66779136a41b79aa96ccc5f79141aa25"
+   },
+   "mappings-1.21.11to26.1.nbt": {
+    "size": 3026,
+    "sha1": "453e1566d7a4b5f1ce16e830446fa7c5f5cf07de",
+    "from": "commit_26"
    },
    "mappings-1.21.2to1.21.4.nbt": {
     "size": 440,
@@ -99,11 +140,32 @@
     "size": 903,
     "sha1": "4724d07a19391f55a6d090ada77a5de5d3a4af79"
    },
+   "mappings-26.1to26.2.nbt": {
+    "size": 1011,
+    "sha1": "855dac71106898252fa8d5e906e9b57c9efe0fe3",
+    "from": "commit_26"
+   },
+   "mappings-26.2to26.3.nbt": {
+    "size": 1853,
+    "sha1": "78014547d31b3594fc488becf9bf5db39c18a30b",
+    "from": "commit_26"
+   },
+   "mappings-26.3to26.4.nbt": {
+    "size": 2372,
+    "sha1": "3cc5c61122b91299889e8da1ec96b00b3f2847c2",
+    "from": "commit_26"
+   },
+   "sound-variant-registries-26.1.nbt": {
+    "size": 4721,
+    "sha1": "4cdeed8dd58d69a6a5ec9212055af514c7d5ea00",
+    "from": "commit_26"
+   },
    "timeline-registry-1.21.11.nbt": {
     "size": 3704,
     "sha1": "1f2dd60c74a788a52bd1520416d5a629cb44aaa3"
    }
-  }
+  },
+  "commit_26": "8698116e2391d09f25da7dcfaf2cf4d37d5c6aaf"
  },
  "viabackwards": {
   "tag": "5.11.0",
@@ -149,10 +211,32 @@
     "size": 519,
     "sha1": "3b1adb4a7428e054dc5fbf71bce123b6d396f15e"
    },
+   "mappings-26.1to1.21.11.nbt": {
+    "size": 966,
+    "sha1": "41e86574f5148d30ec99301284c7a0a7b82a002c",
+    "from": "commit_26"
+   },
+   "mappings-26.2to26.1.nbt": {
+    "size": 1744,
+    "sha1": "ecce66beeb01f5b713f550b8fcb46cd68d074c49",
+    "from": "commit_26"
+   },
+   "mappings-26.3to26.2.nbt": {
+    "size": 3562,
+    "sha1": "ecc96f967d54db6d77229bf26fc8fdcdecb963b8",
+    "from": "commit_26"
+   },
+   "mappings-26.4to26.3.nbt": {
+    "size": 2913,
+    "sha1": "c531b3590b646fc433ebfb038ecf60e1ec1ec74a",
+    "from": "commit_26"
+   },
    "translation-mappings.json": {
-    "size": 407796,
-    "sha1": "dc6a184209528d7e9e0462e019e02ec85de4e7f6"
+    "size": 445969,
+    "sha1": "9657270aa4f2445c781b0de5f664f57446381db8",
+    "from": "commit_26"
    }
-  }
+  },
+  "commit_26": "5816e39e18e6da6a8295f945cbfe26cace6b038a"
  }
 }
