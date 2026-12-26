@@ -7,6 +7,7 @@ mod db_tests;
 pub mod elo;
 #[cfg(test)]
 mod instance_tests;
+pub mod matchflow;
 pub mod minigame;
 pub mod progress;
 pub mod quests_ui;

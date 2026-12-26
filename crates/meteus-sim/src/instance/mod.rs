@@ -1208,13 +1208,21 @@ impl Instance {
         Ok(chunk_count)
     }
 
-    /// Selects the game's template while nobody is inside (before the first player, or between
-    /// two matches).
+    /// Selects the game's template (before the first player, or between two matches). Players
+    /// who stay for the next match get the new chunks where they are; the game moves them.
     pub fn use_map(&mut self, name: &str) -> Result<(), String> {
+        let template = self.maps.template(name)?;
         if !self.players.is_empty() {
-            return Err("map already in use".into());
+            let (old, new) = (self.template.dim, template.dim);
+            if (old.min_section, old.sections) != (new.min_section, new.sections) {
+                return Err("the players' world has another height".into());
+            }
+            self.close_block_menus();
+            for p in &mut self.players {
+                p.view.pending.extend(p.view.sent.drain());
+            }
         }
-        self.template = self.maps.template(name)?;
+        self.template = template;
         self.world = self.template.instantiate();
         // Containers, signs and scheduled ticks belong to the world that was just replaced.
         self.block_entities.clear();

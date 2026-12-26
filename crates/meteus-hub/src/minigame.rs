@@ -5,6 +5,7 @@
 
 use crate::HubService;
 use crate::elo;
+use crate::matchflow;
 use crate::routing::InstanceRole;
 use crate::runtime::{SharedHub, now_ms};
 use crate::social::Channel;
@@ -68,6 +69,8 @@ const NETWORK_COMMANDS: &[&str] = &[
     "reports",
     "server",
     "leave",
+    "again",
+    "다시하기",
 ];
 
 const TAG_ACTION: &str = "meteus_action";
@@ -193,13 +196,15 @@ pub fn clicked_button(inst: &Instance, ev: &hk::InventoryClick) -> Option<String
 
 // ---- arenas between matches -------------------------------------------------------------------------
 
-/// The arenas an instance plays in turn. The next one is loaded once everybody has left, so every
-/// match starts on an untouched copy of its map.
+/// The arenas an instance plays in turn. The next one is loaded once everybody who goes to the
+/// lobby has left, so every match starts on an untouched copy of its map.
 #[derive(Debug, Default)]
 pub struct Rotation {
     arenas: Vec<String>,
     index: usize,
     due: bool,
+    /// Seconds the next arena has waited for players on their way out.
+    waited: i32,
     strays: HashMap<Uuid, i32>,
 }
 
@@ -220,11 +225,22 @@ impl Rotation {
     /// A match ended: the next idle moment moves on to the next arena.
     pub fn match_over(&mut self) {
         self.due = !self.arenas.is_empty();
+        self.waited = 0;
     }
 
-    /// The arena to load now, once per ended match and only while nobody is inside.
+    /// Between two matches: nobody is seated until the next arena stands.
+    pub fn due(&self) -> bool {
+        self.due
+    }
+
+    /// The arena to load now, once per ended match: called once a second, it waits a moment for
+    /// those on their way to the lobby. Whoever plays again (or could not leave) stays inside.
     pub fn next_arena(&mut self, inst: &Instance) -> Option<String> {
-        if !self.due || !inst.players().is_empty() {
+        if !self.due {
+            return None;
+        }
+        self.waited += 1;
+        if self.waited <= STRAY_SECONDS && !inst.players().iter().all(|&u| matchflow::wants_again(inst, u)) {
             return None;
         }
         self.due = false;
@@ -233,11 +249,22 @@ impl Rotation {
     }
 
     /// Called once a second while the arena waits, with the players who have no seat: those to seat
-    /// now (left over from the last match, or turned away while it was full).
-    pub fn strays(&mut self, unseated: &[Uuid]) -> Vec<Uuid> {
+    /// now. Players who chose to play again come at once; the others were left over from the last
+    /// match or turned away while it was full, and only come while there is `room`.
+    pub fn strays(&mut self, inst: &Instance, unseated: &[Uuid], room: usize) -> Vec<Uuid> {
         self.strays.retain(|u, _| unseated.contains(u));
-        let mut ready = Vec::new();
+        if self.due {
+            return Vec::new();
+        }
+        let mut ready: Vec<Uuid> = unseated
+            .iter()
+            .copied()
+            .filter(|&u| matchflow::wants_again(inst, u))
+            .collect();
         for &u in unseated {
+            if ready.len() >= room || matchflow::wants_again(inst, u) {
+                continue;
+            }
             let seconds = self.strays.entry(u).or_insert(0);
             *seconds += 1;
             if *seconds > STRAY_SECONDS {
@@ -628,6 +655,23 @@ pub fn party_members(inst: &Instance, player: Uuid) -> Vec<Uuid> {
     inst.service::<SharedHub>()
         .and_then(|h| h.lock().parties.party_of(player).map(|p| p.members.clone()))
         .unwrap_or_default()
+}
+
+/// The players in groups that belong together: each party, and everyone else alone. The largest
+/// groups come first, otherwise in the order given.
+pub fn party_groups(inst: &Instance, players: &[Uuid]) -> Vec<Vec<Uuid>> {
+    let mut groups: Vec<Vec<Uuid>> = Vec::new();
+    for &u in players {
+        if groups.iter().any(|g| g.contains(&u)) {
+            continue;
+        }
+        let party = party_members(inst, u);
+        let mut group = vec![u];
+        group.extend(players.iter().filter(|p| **p != u && party.contains(p)));
+        groups.push(group);
+    }
+    groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+    groups
 }
 
 /// Whether a running match lets this command line through: the game's list (whole lines such as

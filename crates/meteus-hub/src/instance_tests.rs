@@ -270,3 +270,42 @@ fn staff_tools_need_the_rank_and_leave_with_it() {
     inst.execute_command(dev, "gamemode spectator");
     assert_eq!(inst.game_mode(dev), Some(3));
 }
+
+#[test]
+fn an_absent_player_gives_the_seat_back_after_a_warning() {
+    use crate::matchflow;
+    use mc_proto::packets::play::SystemChat;
+    use meteus_sim::hub::HubMsg;
+    let mut world = World::new(&["skywars", "skywars-lobby"]);
+    let (tx, moves) = crossbeam_channel::unbounded();
+    world.ctx.hub = tx;
+    let mut inst = world.instance("skywars");
+    let (away, here) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    let mut rx = world.join(&mut inst, away, "Away");
+    let _here = world.join(&mut inst, here, "Here");
+    let messages = world.hub.lock().messages.clone();
+    received::<SystemChat>(&mut rx);
+    let gone = || -> Vec<Uuid> {
+        moves
+            .try_iter()
+            .filter_map(|m| match m {
+                HubMsg::Transfer { player, target } if target == "skywars-lobby" => Some(player),
+                _ => None,
+            })
+            .collect()
+    };
+    for second in 0..80 {
+        // One of the two only looks around.
+        let at = inst.position(here).unwrap();
+        inst.teleport(here, at, Some((second as f32, 0.0)));
+        matchflow::idle_second(&mut inst, &messages, &[away, here], 60);
+        if second < 40 {
+            assert_eq!(received::<SystemChat>(&mut rx).0, 0, "second {second}");
+        }
+        if second < 59 {
+            assert!(gone().is_empty(), "second {second}");
+        }
+    }
+    assert_eq!(gone(), vec![away]);
+    assert_eq!(received::<SystemChat>(&mut rx).0, 2, "a warning and the reason");
+}

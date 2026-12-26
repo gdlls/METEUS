@@ -11,7 +11,7 @@ use mc_proto::packets::display::SLOT_BELOW_NAME;
 use mc_text::minimessage::Placeholder;
 use mc_text::{Component, Named};
 use mc_types::BlockPos;
-use meteus_hub::cosmetics;
+use meteus_hub::{cosmetics, matchflow};
 use meteus_hub::minigame::{
     self as mg, Boards, Button, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
     TeamTag,
@@ -90,7 +90,18 @@ pub struct SkyWarsGame {
     /// Teams in the order they were knocked out.
     eliminated: Vec<usize>,
     fireworks_left: i32,
+    /// Those who left while they were still alive: no share in their team's win.
+    quit: HashSet<Uuid>,
 }
+
+/// A hit counts for the kill this long.
+const KILL_CREDIT_TICKS: u64 = 200;
+/// Without a border of its own a map closes in from this second on: a match always ends.
+const LAST_BORDER_S: i32 = 600;
+/// Seconds without a move or a look around: in a full countdown, waiting for players, playing.
+const IDLE_STARTING: i32 = 90;
+const IDLE_WAITING: i32 = 300;
+const IDLE_PLAYING: i32 = 120;
 
 /// Team colours of team maps in SkyWarsReloaded's order: Korean name, text colour, cage wool.
 const TEAMS: [(&str, Named, &str); 12] = [
@@ -161,6 +172,7 @@ impl SkyWarsGame {
             lineup: Vec::new(),
             eliminated: Vec::new(),
             fireworks_left: 0,
+            quit: HashSet::new(),
         })
     }
 
@@ -205,6 +217,23 @@ impl SkyWarsGame {
         self.scheduled_events
             .entry("BreezeSupplyEvent".to_owned())
             .or_insert(270);
+        self.scheduled_events
+            .entry("ShrinkingBorderEvent".to_owned())
+            .or_insert(LAST_BORDER_S);
+    }
+
+    /// Wide enough for every island: the border of maps that do not name a size.
+    fn island_span(&self) -> f64 {
+        let [cx, _, cz] = self.map.spectate;
+        let far = self
+            .map
+            .teams
+            .iter()
+            .flatten()
+            .map(|p| (p[0] - cx).abs().max((p[2] - cz).abs()))
+            .max()
+            .unwrap_or(140);
+        f64::from(2 * far + 20)
     }
 
     /// The next event of the running match and the seconds until it.
@@ -225,6 +254,15 @@ impl SkyWarsGame {
 
     pub fn team_of(&self, player: Uuid) -> Option<usize> {
         self.teams.iter().position(|t| t.contains(&player))
+    }
+
+    /// Whoever hit the victim last, if that was not long ago, gets the kill.
+    fn credit_kill(&mut self, victim: Uuid, now: u64) -> Option<Uuid> {
+        let (killer, _) = self.last_hit.remove(&victim).filter(|&(k, tick)| {
+            k != victim && self.everyone.contains(&k) && now.saturating_sub(tick) <= KILL_CREDIT_TICKS
+        })?;
+        *self.kills.entry(killer).or_insert(0) += 1;
+        Some(killer)
     }
 
     /// Notes a team as knocked out once its last player is.
@@ -291,6 +329,7 @@ impl SkyWarsGame {
         self.eliminated.clear();
         self.scheduled_events.clear();
         self.hearts.clear();
+        self.quit.clear();
         self.rotation.match_over();
     }
 }
@@ -369,6 +408,7 @@ pub fn load_map(content_dir: &Path, map_id: &str) -> Result<SkyWarsGame, String>
 }
 
 pub fn install(reg: &mut Registry) {
+    matchflow::install(reg);
     reg.hooks.join.on(on_join);
     reg.hooks.leave.on(on_leave);
     reg.hooks.player_move.on(on_move);
@@ -671,6 +711,16 @@ fn admit(inst: &mut Instance, player: Uuid) {
         Play([i32; 3]),
         Spectate([f64; 3]),
     }
+    // Between two matches the next map is not there yet: they take their seat with it.
+    if let Some(messages) = inst
+        .resource::<SkyWarsGame>()
+        .filter(|g| g.rotation.due())
+        .map(|g| g.messages.clone())
+    {
+        matchflow::keep(inst, &messages, player);
+        matchflow::make_ghost(inst, &messages, player);
+        return;
+    }
     let Some(mode) = inst.resource_mut::<SkyWarsGame>().map(|g| {
         if matches!(g.state, SwMatchState::Waiting | SwMatchState::Starting)
             && let Some(team_idx) = {
@@ -710,6 +760,7 @@ fn admit(inst: &mut Instance, player: Uuid) {
 
     match mode {
         JoinMode::Play(spawn_block) => {
+            matchflow::seat(inst, player);
             prepare(inst, player, 20.0);
             build_cage(inst, player, spawn_block);
             inst.set_game_mode_of(player, 2);
@@ -727,10 +778,13 @@ fn admit(inst: &mut Instance, player: Uuid) {
             mg::join_sound(inst, player);
         }
         JoinMode::Spectate(spec_pos) => {
-            inst.set_game_mode_of(player, 3);
             inst.teleport(player, spec_pos, None);
-            if let Some(g) = inst.resource::<SkyWarsGame>() {
-                inst.send_message(player, &g.msg("game.spectating", &[]));
+            if let Some((messages, watching)) = inst
+                .resource::<SkyWarsGame>()
+                .map(|g| (g.messages.clone(), g.msg("game.spectating", &[])))
+            {
+                matchflow::make_ghost(inst, &messages, player);
+                inst.send_message(player, &watching);
             }
         }
     }
@@ -854,6 +908,19 @@ fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let mut clear_cage = Vec::new();
     let mut seated = false;
     let mut left_match = None;
+    let now = inst.ticks();
+    // Leaving a fight is no way out of it: the last attacker gets the kill, the items stay.
+    if in_play(inst, player) {
+        let killer = inst
+            .resource_mut::<SkyWarsGame>()
+            .and_then(|g| g.credit_kill(player, now));
+        cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
+        kill_feedback(inst, killer, player);
+        drop_inventory(inst, player);
+        if let Some(g) = inst.resource_mut::<SkyWarsGame>() {
+            g.quit.insert(player);
+        }
+    }
     let name = mg::name_of(inst, player);
     let check_win = inst.resource_mut::<SkyWarsGame>().and_then(|g| {
         g.boards.forget(player);
@@ -1058,6 +1125,7 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
                     announce(inst, g, "", "title.pvp-on", "game.pvp-on");
                 });
             }
+            let _ = inst.resource_scope(|inst, g: &mut SkyWarsGame| warn_second(inst, g));
             let (events_due, border_spec) = {
                 let g = inst.resource_mut::<SkyWarsGame>().unwrap();
                 g.elapsed_s += 1;
@@ -1127,10 +1195,14 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
             for u in winners {
                 mg::victory_firework(inst, u);
             }
+            if let Some((messages, left)) = inst
+                .resource::<SkyWarsGame>()
+                .map(|g| (g.messages.clone(), g.timer))
+            {
+                matchflow::ending_second(inst, &messages, left);
+            }
             if finish_now {
-                for u in inst.players() {
-                    mg::send_to_lobby(inst, u);
-                }
+                matchflow::go_home(inst);
                 inst.resource_scope(|inst, g: &mut SkyWarsGame| {
                     g.reset_for_next_match(inst);
                 });
@@ -1138,12 +1210,50 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
         }
         _ => {}
     }
+    idle_second(inst);
     let _ = inst.resource_scope(|inst, g: &mut SkyWarsGame| {
         for u in inst.players() {
             refresh_board(inst, g, u);
         }
         refresh_hearts(inst, g);
     });
+}
+
+/// Above the hotbar: how long nobody can be hurt, and who stands outside the border.
+fn warn_second(inst: &mut Instance, g: &SkyWarsGame) {
+    let grace = (g.damage_off && g.pvp_remaining_s > 0).then(|| {
+        let seconds = Placeholder::text(g.pvp_remaining_s);
+        g.msg("bar.grace", &[("seconds", seconds)])
+    });
+    for &u in &g.alive {
+        if let Some(line) = &grace {
+            mg::action_bar(inst, u, line);
+            if g.pvp_remaining_s <= 3 {
+                mg::countdown_sound(inst, u, g.pvp_remaining_s);
+            }
+        } else if let (Some(b), Some(pos)) = (&g.border, inst.position(u))
+            && (pos[0] - b.center_x).abs().max((pos[2] - b.center_z).abs()) > b.size / 2.0
+        {
+            mg::action_bar(inst, u, &g.msg("bar.outside", &[]));
+            inst.sound_to(u, "minecraft:block.note_block.bass", 0.8, 0.7);
+        }
+    }
+}
+
+/// Seats and matches do not wait for players who are away.
+fn idle_second(inst: &mut Instance) {
+    let Some((messages, players, limit)) = inst.resource::<SkyWarsGame>().map(|g| {
+        let (players, limit) = match g.state {
+            SwMatchState::Waiting => (&g.everyone, IDLE_WAITING),
+            SwMatchState::Starting => (&g.everyone, IDLE_STARTING),
+            SwMatchState::Playing => (&g.alive, IDLE_PLAYING),
+            SwMatchState::Ending => return (g.messages.clone(), Vec::new(), 0),
+        };
+        (g.messages.clone(), players.iter().copied().collect::<Vec<_>>(), limit)
+    }) else {
+        return;
+    };
+    matchflow::idle_second(inst, &messages, &players, limit);
 }
 
 /// Waiting: the next map once everyone from the last match is gone, then the countdown.
@@ -1164,14 +1274,14 @@ fn wait_second(inst: &mut Instance) {
     });
     let Some((room, unseated)) = inst.resource_mut::<SkyWarsGame>().map(|g| {
         let unseated: Vec<Uuid> = players.into_iter().filter(|u| !g.everyone.contains(u)).collect();
-        (
-            g.map.slots().saturating_sub(g.everyone.len()),
-            g.rotation.strays(&unseated),
-        )
+        (g.map.slots().saturating_sub(g.everyone.len()), unseated)
     }) else {
         return;
     };
-    for u in unseated.into_iter().take(room) {
+    let ready = inst
+        .resource_scope(|inst, g: &mut SkyWarsGame| g.rotation.strays(inst, &unseated, room))
+        .unwrap_or_default();
+    for u in ready {
         admit(inst, u);
     }
     if let Some(g) = inst.resource_mut::<SkyWarsGame>()
@@ -1584,7 +1694,9 @@ fn fire_event(inst: &mut Instance, g: &mut SkyWarsGame, name: &str) {
         }
         "ShrinkingBorderEvent" => {
             let ev = g.map.events.get(name);
-            let start = ev.and_then(|e| e.starting_border_size).unwrap_or(300.0);
+            let start = ev
+                .and_then(|e| e.starting_border_size)
+                .unwrap_or_else(|| g.island_span());
             let delay = ev.and_then(|e| e.shrink_repeat_delay).unwrap_or(1);
             let cx = g.map.spectate[0] as f64 + 0.5;
             let cz = g.map.spectate[2] as f64 + 0.5;
@@ -1622,14 +1734,7 @@ fn eliminate(inst: &mut Instance, player: Uuid) {
         if let Some(team) = g.team_of(player) {
             g.team_lost_player(team);
         }
-        let killer = g
-            .last_hit
-            .remove(&player)
-            .filter(|&(k, tick)| k != player && now.saturating_sub(tick) <= 200)
-            .map(|(k, _)| k);
-        if let Some(k) = killer.filter(|k| g.everyone.contains(k)) {
-            *g.kills.entry(k).or_insert(0) += 1;
-        }
+        let killer = g.credit_kill(player, now);
         let teams = g.alive_teams();
         let winner = (teams.len() <= 1).then(|| teams.first().copied()).flatten();
         Some((
@@ -1646,31 +1751,22 @@ fn eliminate(inst: &mut Instance, player: Uuid) {
     };
     cosmetics::on_kill(inst, killer, player, cosmetics::KillLine::Everyone);
     // DECISIONS 76: original SkyWars drops the victim's items where they died.
-    if let Some(pos) = inst.position(player) {
-        let stacks: Vec<ItemStack> = inst
-            .inventory(player)
-            .map(|inv| inv.items.iter().filter(|s| !s.is_empty()).cloned().collect())
-            .unwrap_or_default();
-        for st in stacks {
-            inst.spawn_item(pos, [0.0; 3], st, 40);
-        }
-    }
-    if let Some(inv) = inst.inventory_mut(player) {
-        inv.items.fill(ItemStack::EMPTY);
-    }
-    inst.clear_player_effects(player);
-    inst.set_game_mode_of(player, 3);
+    drop_inventory(inst, player);
+    kill_feedback(inst, killer, player);
     inst.teleport(player, spec_pos, None);
-    if let Some(k) = killer {
-        inst.sound_to(k, "minecraft:entity.player.levelup", 0.9, 1.4);
-    }
-    if let Some((title, sub, watching)) = inst.resource::<SkyWarsGame>().map(|g| {
+    let killer_name = killer.map(|k| mg::name_of(inst, k));
+    if let Some((messages, title, sub, watching)) = inst.resource::<SkyWarsGame>().map(|g| {
         (
+            g.messages.clone(),
             g.msg("title.died", &[]),
-            g.msg("title.died-sub", &[]),
+            match killer_name {
+                Some(name) => g.msg("title.died-by", &[("killer", Placeholder::Text(name))]),
+                None => g.msg("title.died-sub", &[]),
+            },
             g.msg("game.spectating", &[]),
         )
     }) {
+        matchflow::make_ghost(inst, &messages, player);
         mg::title(inst, player, &title, &sub, (10, 70, 20));
         inst.send_message(player, &watching);
     }
@@ -1679,6 +1775,47 @@ fn eliminate(inst: &mut Instance, player: Uuid) {
         .is_some_and(|g| g.alive_teams().len() <= 1)
     {
         end_match(inst, winner_team);
+    }
+}
+
+/// Everything the player carries, the cursor and the crafting grid included, falls where they are.
+fn drop_inventory(inst: &mut Instance, player: Uuid) {
+    inst.close_inventory(player);
+    let Some(pos) = inst.position(player) else { return };
+    let stacks: Vec<ItemStack> = inst
+        .inventory_mut(player)
+        .map(|inv| {
+            let held = inv.items.iter().filter(|s| !s.is_empty()).cloned().collect();
+            inv.items.fill(ItemStack::EMPTY);
+            held
+        })
+        .unwrap_or_default();
+    for st in stacks {
+        inst.spawn_item(pos, [0.0; 3], st, 40);
+    }
+}
+
+/// The killer hears and reads it; a death nobody caused has a line of its own (the kill line of
+/// the killer's style is already out).
+fn kill_feedback(inst: &mut Instance, killer: Option<Uuid>, victim: Uuid) {
+    let name = Placeholder::Text(mg::name_of(inst, victim));
+    let key = if killer.is_some() { "game.kill-bar" } else { "game.died" };
+    let Some(line) = inst
+        .resource::<SkyWarsGame>()
+        .map(|g| g.msg(key, &[("name", name)]))
+    else {
+        return;
+    };
+    match killer {
+        Some(k) => {
+            inst.sound_to(k, "minecraft:entity.player.levelup", 0.9, 1.4);
+            mg::action_bar(inst, k, &line);
+        }
+        None => {
+            if let Some(g) = inst.resource::<SkyWarsGame>() {
+                g.broadcast(inst, &line);
+            }
+        }
     }
 }
 
@@ -1694,6 +1831,7 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
         let winners = winner.map(|w| g.teams[w].clone()).unwrap_or_default();
         cosmetics::on_win(inst, &winners);
         g.fireworks_left = 10;
+        matchflow::finish(inst, &g.messages);
         let winners: &[Uuid] = winner.map_or(&[], |t| &g.teams[t]);
         result(inst, g, winners).send(inst, &g.messages);
         for &u in &g.everyone {
@@ -1759,11 +1897,12 @@ fn record_match(inst: &Instance, g: &SkyWarsGame) {
         .iter()
         .enumerate()
         .map(|(i, &team)| {
-            let won = g.winning_team == Some(team);
+            let team_won = g.winning_team == Some(team);
             let members = g.lineup[team]
                 .iter()
                 .map(|&uuid| {
                     let kills = i64::from(g.kills.get(&uuid).copied().unwrap_or(0));
+                    let won = team_won && !g.quit.contains(&uuid);
                     let win = i64::from(won);
                     MemberResult {
                         uuid,
@@ -2108,7 +2247,7 @@ mod tests {
             assert!(!g.alive.contains(&p1));
             assert!(g.spectators.contains(&p1));
         }
-        assert_eq!(inst.game_mode(p1), Some(3));
+        assert!(inst.allow_flight(p1), "out, and the match is over");
         assert_eq!(inst.count_nearby_items(death_pos, 3.0, "minecraft:diamond"), 3);
 
         // Match reset clears the border back to the vanilla default.
@@ -2365,7 +2504,7 @@ mod tests {
             }
             assert!(hit(&mut inst, ids[0], ids[1]));
             drop_into_void(&mut inst, ids[1]);
-            assert_eq!(inst.game_mode(ids[1]), Some(3));
+            assert!(matchflow::is_ghost(&inst, ids[1]));
             assert_eq!(game(&inst).kills[&ids[0]], 1);
             // Someone who is out hits nobody and touches nothing.
             assert!(!hit(&mut inst, ids[1], ids[0]));
@@ -2388,6 +2527,140 @@ mod tests {
             }
         }
         assert_ne!(maps[0], maps[1]);
+    }
+
+    fn hit(inst: &mut Instance, attacker: Uuid, victim: Uuid) {
+        inst.resource_mut::<SkyWarsGame>().unwrap().damage_off = false;
+        let mut ev = hk::EntityDamage {
+            victim,
+            attacker: Some(attacker),
+            damage_type: "minecraft:player_attack".into(),
+            damage: 1.0,
+            final_damage: 1.0,
+            cancelled: false,
+        };
+        inst.fire(&mut ev);
+        assert!(!ev.cancelled);
+    }
+
+    fn start(inst: &mut Instance) {
+        inst.resource_scope(|inst, g: &mut SkyWarsGame| g.start_now(inst));
+    }
+
+    #[test]
+    fn who_leaves_a_fight_leaves_the_kill_and_the_items() {
+        let (mut inst, hub) = hub_instance("skywars");
+        let ids: Vec<Uuid> = (31..34).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["Hunter", "Runner", "Other"]) {
+            attach(&mut inst, *u, n);
+        }
+        start(&mut inst);
+        let diamond = inst.item_table().get("minecraft:diamond").unwrap();
+        inst.give(ids[1], ItemStack::new(diamond, 5));
+        let at = inst.position(ids[1]).unwrap();
+        hit(&mut inst, ids[0], ids[1]);
+        leave(&mut inst, ids[1]);
+        assert_eq!(game(&inst).kills.get(&ids[0]), Some(&1));
+        assert_eq!(inst.count_nearby_items(at, 3.0, "minecraft:diamond"), 5);
+        // Nobody hit the last opponent: they are out, but it is nobody's kill.
+        leave(&mut inst, ids[2]);
+        assert_eq!(game(&inst).state, SwMatchState::Ending);
+        assert_eq!(hub.lock().stat_counter(ids[0], "skywars", "kills"), 1);
+    }
+
+    #[test]
+    fn a_player_who_quits_alive_does_not_win_with_the_team() {
+        let (mut inst, hub) = hub_instance("skywars-team");
+        let ids: Vec<Uuid> = (41..44).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["A1", "A2", "B1"]) {
+            attach(&mut inst, *u, n);
+        }
+        start(&mut inst);
+        leave(&mut inst, ids[0]);
+        drop_into_void(&mut inst, ids[2]);
+        assert_eq!(game(&inst).winning_team, Some(0));
+        let h = hub.lock();
+        assert_eq!(h.stat_counter(ids[1], "skywars", "wins"), 1);
+        assert_eq!(h.stat_counter(ids[0], "skywars", "wins"), 0);
+        assert_eq!(h.stat_counter(ids[0], "skywars", "losses"), 1);
+    }
+
+    #[test]
+    fn every_map_closes_in_at_last() {
+        for name in ["skywars", "skywars-team"] {
+            let (mut inst, _hub) = hub_instance(name);
+            for (id, map) in game(&inst).maps.clone() {
+                inst.resource_scope(|inst, g: &mut SkyWarsGame| {
+                    g.map = map.clone();
+                    g.fired_events.clear();
+                    g.schedule_events();
+                    assert!(g.scheduled_events["ShrinkingBorderEvent"] <= 600, "{id}");
+                    g.trigger_event_now(inst, "ShrinkingBorderEvent");
+                });
+                let (x, z, size) = inst.world_border().unwrap();
+                for p in map.teams.iter().flatten() {
+                    let far = (f64::from(p[0]) - x).abs().max((f64::from(p[2]) - z).abs());
+                    assert!(far < size / 2.0, "{id}: an island starts outside the border");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ghosts_find_players_and_play_again_on_the_next_map() {
+        let (mut inst, _hub) = hub_instance("skywars");
+        let ids: Vec<Uuid> = (51..54).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["Ghost", "Alive", "Last"]) {
+            attach(&mut inst, *u, n);
+        }
+        start(&mut inst);
+        let first = game(&inst).map.id.clone();
+        inst.execute_command(ids[0], "again");
+        assert!(!matchflow::wants_again(&inst, ids[0]), "not while playing");
+        drop_into_void(&mut inst, ids[0]);
+        assert!(matchflow::is_ghost(&inst, ids[0]));
+        assert!(inst.allow_flight(ids[0]));
+        assert!(!inst.can_see(ids[1], ids[0]) && inst.can_see(ids[0], ids[1]));
+        // The compass shows the two who still play and takes the ghost to one of them.
+        use_slot(&mut inst, ids[0], 0);
+        assert_eq!(inst.menu_items(ids[0]).unwrap().iter().filter(|s| !s.is_empty()).count(), 2);
+        inst.teleport(ids[1], [20.0, 90.0, 20.0], None);
+        click(&mut inst, ids[0], &format!("watch:{}", ids[1]));
+        let at = inst.position(ids[0]).unwrap();
+        assert!((at[0] - 20.0).abs() < 0.1 && (at[2] - 20.0).abs() < 0.1, "{at:?}");
+        // A ghost picks nothing up.
+        let mut pick = hk::ItemPickup {
+            player: ids[0],
+            item_entity: 1,
+            stack: ItemStack::EMPTY,
+            cancelled: false,
+        };
+        inst.fire(&mut pick);
+        assert!(pick.cancelled);
+        // One click on a block arrives twice and counts once.
+        use_slot(&mut inst, ids[0], 4);
+        use_slot(&mut inst, ids[0], 4);
+        assert!(matchflow::wants_again(&inst, ids[0]));
+
+        drop_into_void(&mut inst, ids[1]);
+        assert_eq!(game(&inst).state, SwMatchState::Ending);
+        assert!(!matchflow::is_ghost(&inst, ids[0]) && inst.can_see(ids[2], ids[0]));
+        inst.execute_command(ids[1], "again");
+        run_until(&mut inst, SwMatchState::Waiting, 15 * 20 + 40);
+        // The winner is on the way to the lobby; the seats come with the next map.
+        inst.tick();
+        assert!(game(&inst).everyone.is_empty());
+        leave(&mut inst, ids[2]);
+        run_until(&mut inst, SwMatchState::Starting, 60);
+        assert_ne!(game(&inst).map.id, first);
+        for u in &ids[..2] {
+            assert!(game(&inst).cages.contains_key(u));
+            assert!(!matchflow::is_ghost(&inst, *u) && !inst.allow_flight(*u));
+            let (at, cage) = (inst.position(*u).unwrap(), game(&inst).cages[u]);
+            assert!((at[0] - f64::from(cage[0]) - 0.5).abs() < 0.01);
+            let floor = BlockPos::new(cage[0], cage[1] - 1, cage[2]);
+            assert!(!inst.block_table().info(inst.block(floor)).is_air);
+        }
     }
 
     #[test]

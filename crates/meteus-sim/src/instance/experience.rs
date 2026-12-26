@@ -265,13 +265,18 @@ impl Instance {
             let following = self.orbs[k].following;
             let keep = following.and_then(|u| self.index(u)).filter(|&i| {
                 let p = &self.players[i];
-                p.game_mode != 3 && dist2(p.pos, pos) <= 64.0
+                p.game_mode != 3 && !p.invisible_override && dist2(p.pos, pos) <= 64.0
             });
             let target = keep.or_else(|| {
                 self.players
                     .iter()
                     .enumerate()
-                    .filter(|(_, p)| p.game_mode != 3 && !p.living.dead && dist2(p.pos, pos) < 64.0)
+                    .filter(|(_, p)| {
+                        p.game_mode != 3
+                            && !p.invisible_override
+                            && !p.living.dead
+                            && dist2(p.pos, pos) < 64.0
+                    })
                     .min_by(|a, b| dist2(a.1.pos, pos).total_cmp(&dist2(b.1.pos, pos)))
                     .map(|(i, _)| i)
             });
@@ -387,7 +392,7 @@ impl Instance {
     pub(super) fn pickup_orbs(&mut self) {
         for i in 0..self.players.len() {
             let p = &self.players[i];
-            if p.game_mode == 3 || p.living.dead {
+            if p.game_mode == 3 || p.invisible_override || p.living.dead {
                 continue;
             }
             let h = p.height();
