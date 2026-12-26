@@ -286,7 +286,16 @@ fn batched_output_equals_the_unbatched_reference() {
     let compressed = FrameFormat {
         compression: Some((64, 2)),
     };
-    let want = scenario(true, None);
+    let mut want = scenario(true, None);
+    // A real queue closes behind a disconnect; the reference channel goes on recording.
+    for (_, v, _, got) in &mut want.clients {
+        let is_disconnect = |p: &Vec<u8>| {
+            split(p, *v, State::Play, Direction::Clientbound).unwrap().0 == K::PlayClientboundDisconnect
+        };
+        if let Some(at) = got.iter().position(is_disconnect) {
+            got.truncate(at + 1);
+        }
+    }
     let total: usize = want.clients.iter().map(|c| c.3.len()).sum();
     assert!(total > 200_000, "the scenario must be busy: {total}");
     let mut kinds_seen = HashSet::new();

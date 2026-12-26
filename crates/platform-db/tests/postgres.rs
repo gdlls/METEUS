@@ -147,7 +147,8 @@ async fn migrations_apply_once_even_when_two_processes_start_together() {
     a.extend(b);
     a.extend(c);
     a.sort_unstable();
-    assert_eq!(a, vec![1, 2, 3], "each migration ran in exactly one of them");
+    let versions: Vec<i32> = MIGRATIONS.iter().map(|m| m.version).collect();
+    assert_eq!(a, versions, "each migration ran in exactly one of them");
     db.check(RUNTIME_SQL).await.unwrap();
     db.client()
         .batch_execute(&format!("DROP SCHEMA \"{}\" CASCADE", cfg.schema))

@@ -2244,10 +2244,20 @@ impl Instance {
                     saturation: p.living.saturation,
                 });
             }
-            let changed = p.living.attribute_changes(&g.combat);
+            let mut changed = p.living.attribute_changes(&g.combat);
+            // The client replaces all modifiers of an attribute it receives, its own sprint boost
+            // included, so the update has to carry the boost (vanilla keeps it on the attribute).
+            let speed = g.attrs.movement_speed;
+            p.speed_in_flight = p.speed_in_flight.saturating_sub(1);
+            if changed.contains(&speed) {
+                p.speed_in_flight = 20;
+                p.speed_crossed = false;
+            } else if std::mem::take(&mut p.speed_crossed) {
+                changed.push(speed);
+            }
             if !changed.is_empty() {
                 let p = &self.players[i];
-                let pk = |v: ProtocolVersion| UpdateAttributes {
+                let pk = |v: ProtocolVersion, sprint: bool| UpdateAttributes {
                     entity_id: p.carry.entity_id,
                     attributes: changed
                         .iter()
@@ -2263,15 +2273,19 @@ impl Instance {
                                     .modifiers(*a)
                                     .iter()
                                     .map(|m| (m.id.clone(), m.amount, m.op.id()))
+                                    .chain((sprint && *a == speed).then(|| {
+                                        let op = vanilla_combat::attributes::Op::AddMultipliedTotal;
+                                        ("minecraft:sprinting".into(), f64::from(0.3_f32), op.id())
+                                    }))
                                     .collect(),
                             })
                         })
                         .collect(),
                 };
-                p.send(&pk(p.carry.version));
+                p.send(&pk(p.carry.version, p.client_sprinting));
                 for o in &self.players {
                     if p.seen_by.contains(&o.uuid()) {
-                        o.send(&pk(o.carry.version));
+                        o.send(&pk(o.carry.version, false));
                     }
                 }
             }

@@ -1666,6 +1666,8 @@ fn pathfinding_routes_around_wall_and_steps_up() {
 fn creeper_combat_drops_loot_xp_and_lingering_cloud() {
     use mc_proto::packets::combat::{InteractAction, InteractEntity};
     let mut d = Driver::new(ProtocolVersion::LATEST);
+    // The default seed depends on the process id, and about 1 roll in 60 drops nothing.
+    d.instance.rng = Rng(1);
     let stone = d.instance.maps.blocks.state("minecraft:stone", &[]).unwrap();
     for x in -3..=3 {
         for z in -3..=3 {
@@ -2949,4 +2951,63 @@ fn a_new_map_forgets_the_old_ones_containers_and_biomes_can_be_painted() {
     assert_ne!(biome(&inst, 20, 64, 8), snowy);
     assert_ne!(biome(&inst, 0, 60, 0), snowy);
     assert!(!inst.fill_biome(min, max, "minecraft:no_such_biome"));
+}
+
+/// A speed potion must not take the client's sprint boost away: it replaces every modifier of
+/// the attribute with the ones in the packet.
+#[test]
+fn a_speed_change_keeps_the_sprint_boost_of_the_client() {
+    let mut d = Driver::new(ProtocolVersion::LATEST);
+    let me = d.instance.players[0].carry.entity_id;
+    for _ in 0..30 {
+        d.instance.tick();
+    }
+    // Whether each movement speed update carried the boost.
+    let speed = d.instance.globals.attrs.movement_speed;
+    let id = d.instance.globals.ids[&d.version].attributes[speed.0]
+        .clone()
+        .unwrap()
+        .0;
+    let boosts = |d: &mut Driver| -> Vec<bool> {
+        let v = d.version;
+        d.take()
+            .into_iter()
+            .filter(|(k, _)| *k == K::PlayClientboundUpdateAttributes)
+            .filter_map(|(_, body)| {
+                let (_, mut r) = split(&body, v, State::Play, Direction::Clientbound).unwrap();
+                let packet = mc_proto::packets::combat::UpdateAttributes::read(&mut r, v).unwrap();
+                let mine = packet.entity_id == me;
+                let a = packet.attributes.into_iter().find(|a| mine && a.id == id)?;
+                Some(a.modifiers.iter().any(|m| m.0 == "minecraft:sprinting"))
+            })
+            .collect()
+    };
+    boosts(&mut d);
+    let player = d.player;
+    d.instance.players[0].client_sprinting = true;
+    d.instance.add_effect(player, "minecraft:speed", 1, 200);
+    d.instance.tick();
+    assert_eq!(boosts(&mut d), [true]);
+    // The client stopped before it saw that update: it is repeated, once.
+    d.send(&PlayerCommand {
+        entity_id: me,
+        action: PlayerAction::StopSprinting,
+        data: 0,
+    });
+    d.instance.tick();
+    d.instance.tick();
+    assert_eq!(boosts(&mut d), [false]);
+    for _ in 0..25 {
+        d.instance.tick();
+    }
+    d.send(&PlayerCommand {
+        entity_id: me,
+        action: PlayerAction::StartSprinting,
+        data: 0,
+    });
+    d.instance.tick();
+    assert!(
+        boosts(&mut d).is_empty(),
+        "an ordinary sprint change sends nothing"
+    );
 }

@@ -179,6 +179,10 @@ pub struct AttributeSnapshot {
 
 /// Stable UUID for a modifier id (1.20.3-1.20.6 send UUIDs).
 fn modifier_uuid(id: &str) -> u128 {
+    // `LivingEntity.SPEED_MODIFIER_SPRINTING_UUID`: the client adds and removes this one itself.
+    if id == "minecraft:sprinting" {
+        return 0x662A_6B8D_DA3E_4C1C_8813_96EA_6097_278D;
+    }
     let mut a: u64 = 0xcbf2_9ce4_8422_2325;
     let mut b: u64 = 0x8422_2325_cbf2_9ce4;
     for byte in id.bytes() {

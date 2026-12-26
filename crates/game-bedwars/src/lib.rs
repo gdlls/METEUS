@@ -28,6 +28,7 @@ use mc_text::Component;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::runtime::SharedHub;
+use meteus_hub::social::Channel;
 use meteus_sim::commands::{CommandTree, Parser, ROOT};
 use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
 use meteus_sim::instance::Instance;
@@ -412,7 +413,14 @@ fn cmd_shout(inst: &mut Instance, player: Uuid, parsed: &meteus_sim::commands::P
         );
         return;
     }
-    inst.broadcast_message(&chat_line("format-chat-global", Some(color), &name, &msg));
+    let line = chat_line("format-chat-global", Some(color), &name, &msg);
+    // The network's mute, filter and block rules apply to a shout, too.
+    match inst.service::<SharedHub>() {
+        Some(hub) => hub
+            .lock()
+            .send_chat(player, &msg, Channel::Global, &inst.players(), Some(line)),
+        None => inst.broadcast_message(&line),
+    }
 }
 
 /// A chat line of the language file. The message itself is appended as plain text, so players

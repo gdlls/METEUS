@@ -332,6 +332,10 @@ struct Player {
     /// The client's own sprint state. The server clears `sprinting` after a sprint hit
     /// without the client necessarily stopping (`Player.attack`).
     client_sprinting: bool,
+    /// Ticks during which a sprint change of the client may have crossed a movement speed update,
+    /// and whether one did, so the update has to be repeated.
+    speed_in_flight: u8,
+    speed_crossed: bool,
     invisible: bool,
     invisible_override: bool,
     glowing: bool,
@@ -1821,6 +1825,8 @@ impl Instance {
             sneaking: false,
             sprinting: false,
             client_sprinting: false,
+            speed_in_flight: 0,
+            speed_crossed: false,
             invisible: false,
             invisible_override: false,
             glowing: false,
@@ -2313,6 +2319,13 @@ impl Instance {
                         return;
                     };
                     let p = &mut self.players[i];
+                    if matches!(
+                        c.action,
+                        PlayerAction::StartSprinting | PlayerAction::StopSprinting
+                    ) && p.speed_in_flight > 0
+                    {
+                        p.speed_crossed = true;
+                    }
                     match c.action {
                         PlayerAction::StartSprinting => {
                             p.sprinting = true;
