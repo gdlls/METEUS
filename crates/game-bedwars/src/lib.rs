@@ -61,7 +61,6 @@ pub(crate) const USED_LANG_KEYS: &[&str] = &[
     "cmd-join-spectate-denied",
     "cmd-join-success",
     "cmd-rejoin-allowed",
-    "cmd-rejoin-denied",
     "cmd-rejoin-player-reconnected",
     "cmd-start-no-perm",
     "format-chat-global",
@@ -250,8 +249,6 @@ fn register_common_commands(tree: &mut CommandTree<CommandFn>) {
     }
     let leave = tree.literal(ROOT, "leave");
     tree.executes(leave, CommandFn(cmd_leave));
-    let rejoin = tree.literal(ROOT, "rejoin");
-    tree.executes(rejoin, CommandFn(cmd_rejoin));
     let shout = tree.literal(ROOT, "shout");
     let msg = tree.argument(shout, "message", Parser::Greedy);
     tree.executes(msg, CommandFn(cmd_shout));
@@ -292,13 +289,6 @@ fn report_quest_event_for(inst: &mut Instance, player: Uuid, event: &str, amount
 
 fn cmd_leave(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
     inst.transfer(player, "lobby-1");
-}
-
-fn cmd_rejoin(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
-    if !try_rejoin_player(inst, player) {
-        tell(inst, player, "cmd-rejoin-denied", &[]);
-        sounds::play(inst, player, "rejoin-denied");
-    }
 }
 
 fn cmd_start(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
@@ -372,14 +362,32 @@ pub(crate) fn is_living_participant(inst: &Instance, player: Uuid) -> bool {
         })
 }
 
+/// How far from a keeper its menu works (vanilla's `stillValid` distance).
+const KEEPER_RANGE: f64 = 8.0;
+
+/// Whether the player stands at a shop or upgrade keeper of any team. The keepers are packets
+/// only, so nothing else stops a modified client from trading across the map.
+pub(crate) fn near_keeper(inst: &Instance, player: Uuid, menu: MenuKind) -> bool {
+    let (Some(p), Some(g)) = (inst.position(player), inst.resource::<BedWarsGame>()) else {
+        return false;
+    };
+    g.teams.iter().any(|t| {
+        let at = match menu {
+            MenuKind::UpgradesMain | MenuKind::Traps => t.def.upgrade.pos(),
+            _ => t.def.shop.pos(),
+        };
+        (0..3).map(|a| (p[a] - at[a]).powi(2)).sum::<f64>() <= KEEPER_RANGE * KEEPER_RANGE
+    })
+}
+
 fn cmd_shop(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
-    if is_living_participant(inst, player) {
+    if is_living_participant(inst, player) && near_keeper(inst, player, MenuKind::ShopMain) {
         shop::open_shop_menu(inst, player, None);
     }
 }
 
 fn cmd_upgrades(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
-    if is_living_participant(inst, player) {
+    if is_living_participant(inst, player) && near_keeper(inst, player, MenuKind::UpgradesMain) {
         upgrades::open_upgrades_menu(inst, player);
     }
 }
@@ -471,13 +479,20 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
         return;
     }
 
+    let quick_buy = shop::saved_quick_buy(inst, player);
     let Some((wait_loc, participant, on, max)) = inst.resource_mut::<BedWarsGame>().map(|g| {
         let max_players = g.teams.len() * g.arena.max_in_team;
         let participant = matches!(g.state, BwMatchState::Waiting | BwMatchState::Starting)
             && (max_players == 0 || g.everyone.len() < max_players);
         g.players
             .entry(player)
-            .or_insert_with(|| BwPlayerState::new(name.clone(), &g.shop));
+            .or_insert_with(|| {
+                let mut ps = BwPlayerState::new(name.clone(), &g.shop);
+                if let Some(saved) = &quick_buy {
+                    ps.quick_buy = shop::read_quick_buy(saved, &g.shop);
+                }
+                ps
+            });
         if participant {
             g.everyone.insert(player);
             if !g.join_order.contains(&player) {
@@ -680,7 +695,7 @@ fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
         return;
     };
     ev.cancelled = true;
-    if !fresh || !is_living_participant(inst, ev.player) {
+    if !fresh || !is_living_participant(inst, ev.player) || !near_keeper(inst, ev.player, menu) {
         return;
     }
     if menu == MenuKind::UpgradesMain {
@@ -708,6 +723,10 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
     if state != BwMatchState::Playing {
         return;
     }
+    // Party and friend chat stay what they are during a match.
+    if !mg::in_local_chat(inst, player) {
+        return;
+    }
     ev.cancelled = true;
     if is_living_participant(inst, player) {
         let recipients: Vec<Uuid> = inst.resource::<BedWarsGame>().map_or_else(Vec::new, |g| {
@@ -715,18 +734,24 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
                 .map(|t| t.members.iter().copied().collect())
                 .unwrap_or_default()
         });
-        let msg = chat_line("format-chat-team", color, &pname, &ev.message);
-        for r in recipients {
-            inst.send_message(r, &msg);
-        }
+        let line = chat_line("format-chat-team", color, &pname, &ev.message);
+        say_to(inst, player, &ev.message, line, &recipients);
         return;
     }
     // Dead / eliminated / reconnecting participants talk with spectators only.
-    let msg = chat_line("format-chat-spectator", None, &pname, &ev.message);
-    for u in inst.players() {
-        if inst.game_mode(u) == Some(3) {
-            inst.send_message(u, &msg);
-        }
+    let line = chat_line("format-chat-spectator", None, &pname, &ev.message);
+    let mut watching = inst.players();
+    watching.retain(|&u| inst.game_mode(u) == Some(3));
+    say_to(inst, player, &ev.message, line, &watching);
+}
+
+/// Match chat for some of the players here. The network's mute, filter and block rules hold.
+fn say_to(inst: &Instance, player: Uuid, message: &str, line: Component, to: &[Uuid]) {
+    match inst.service::<SharedHub>() {
+        Some(hub) => hub
+            .lock()
+            .send_chat(player, message, Channel::Team, to, Some(line)),
+        None => to.iter().for_each(|&u| inst.send_message(u, &line)),
     }
 }
 
@@ -1024,7 +1049,8 @@ fn destroy_bed_at(inst: &mut Instance, breaker: Option<Uuid>, team_idx: usize, p
             return None;
         }
         let t = g.teams.get_mut(team_idx)?;
-        if t.bed_destroyed {
+        // The bed of a team that ran out of time to come back is worth nothing.
+        if t.bed_destroyed || t.eliminated {
             return None;
         }
         t.bed_destroyed = true;
@@ -1189,12 +1215,23 @@ fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
     if !shop::is_buy_click(ev.click) || slot >= inst.menu_items(ev.player).map_or(0, <[_]>::len) {
         return;
     }
-    let player = ev.player;
+    let (player, shift) = (ev.player, ev.click == ClickType::QuickMove);
     match kind {
         MenuKind::TeamSelector => specials::choose_team(inst, player, slot),
         _ if !is_living_participant(inst, player) => {}
-        MenuKind::ShopMain => shop::handle_shop_click(inst, player, slot, None),
-        MenuKind::ShopCategory(ci) => shop::handle_shop_click(inst, player, slot, Some(ci)),
+        // Knocked away (or walked off) with the menu still open.
+        MenuKind::ShopMain
+        | MenuKind::ShopCategory(_)
+        | MenuKind::QuickBuyAdd
+        | MenuKind::UpgradesMain
+        | MenuKind::Traps
+            if !near_keeper(inst, player, kind) =>
+        {
+            inst.close_inventory(player);
+        }
+        MenuKind::ShopMain => shop::handle_shop_click(inst, player, slot, None, shift),
+        MenuKind::ShopCategory(ci) => shop::handle_shop_click(inst, player, slot, Some(ci), shift),
+        MenuKind::QuickBuyAdd => shop::handle_add_click(inst, player, slot),
         MenuKind::UpgradesMain => upgrades::handle_upgrades_click(inst, player, slot),
         MenuKind::Traps => upgrades::handle_traps_click(inst, player, slot),
         _ => specials::handle_compass_click(inst, player, kind, slot),
@@ -1240,18 +1277,23 @@ fn on_inventory_close(inst: &mut Instance, ev: &mut hk::InventoryClose) {
 
 fn on_player_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
     let player = ev.player;
-    let Some((state, waiting)) = inst
+    let Some(back) = inst
         .resource::<BedWarsGame>()
         .filter(|g| ev.to[1] <= g.arena.y_kill_height)
-        .map(|g| (g.state, g.arena.waiting))
+        .map(|g| {
+            let home = (g.state == BwMatchState::Ending)
+                .then(|| Some(g.teams[*g.team_of.get(&player)?].def.spawn))
+                .flatten();
+            home.unwrap_or(g.arena.waiting)
+        })
     else {
         return;
     };
     if is_living_participant(inst, player) {
         handle_player_killed(inst, player, None, Death::Void);
-    } else if state != BwMatchState::Ending {
-        // The waiting room and spectators have no floor either.
-        inst.teleport(player, waiting.pos(), Some((waiting.yaw, waiting.pitch)));
+    } else {
+        // The waiting room and spectators have no floor either; after the match it is gone.
+        inst.teleport(player, back.pos(), Some((back.yaw, back.pitch)));
     }
 }
 
@@ -2506,6 +2548,8 @@ fn build_match_record(
 
 // ========================================================================= Tests
 
+#[cfg(test)]
+mod arena_audit;
 #[cfg(test)]
 mod match_tests;
 

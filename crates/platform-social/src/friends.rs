@@ -57,6 +57,8 @@ pub struct FriendService {
     last_partner: HashMap<Uuid, Uuid>,
     /// Known player display names when offline.
     known_names: HashMap<Uuid, String>,
+    /// Lower-case name to the player seen with it last: names change hands.
+    by_name: HashMap<String, Uuid>,
 }
 
 impl FriendService {
@@ -64,8 +66,25 @@ impl FriendService {
         Self::default()
     }
 
+    /// The player has this name now; whoever had it before is no longer found by it.
     pub fn remember_name(&mut self, uuid: Uuid, name: impl Into<String>) {
-        self.known_names.insert(uuid, name.into());
+        let name = name.into();
+        self.by_name.insert(name.to_ascii_lowercase(), uuid);
+        if let Some(old) = self.known_names.insert(uuid, name.clone())
+            && !old.eq_ignore_ascii_case(&name)
+            && self.by_name.get(&old.to_ascii_lowercase()) == Some(&uuid)
+        {
+            self.by_name.remove(&old.to_ascii_lowercase());
+        }
+    }
+
+    /// A name read from storage: it may be out of date, so it never takes one from somebody.
+    pub fn learn_name(&mut self, uuid: Uuid, name: &str) {
+        if self.known_names.contains_key(&uuid) {
+            return;
+        }
+        self.known_names.insert(uuid, name.to_owned());
+        self.by_name.entry(name.to_ascii_lowercase()).or_insert(uuid);
     }
 
     /// Replaces what is held for a player with the stored state (login).
@@ -83,7 +102,7 @@ impl FriendService {
                     .map(|r| (&r.uuid, &r.name)),
             );
         for (&id, name) in known {
-            self.known_names.insert(id, name.clone());
+            self.learn_name(id, name);
         }
         self.forget(player);
         for &(friend, _) in &relations.friends {
@@ -130,10 +149,7 @@ impl FriendService {
 
     /// A player known on this network by (case-insensitive) name.
     pub fn id_by_name(&self, name: &str) -> Option<Uuid> {
-        self.known_names
-            .iter()
-            .find(|(_, known)| known.eq_ignore_ascii_case(name))
-            .map(|(&id, _)| id)
+        self.by_name.get(&name.to_ascii_lowercase()).copied()
     }
 
     pub fn seed_friends(&mut self, a: Uuid, b: Uuid) {

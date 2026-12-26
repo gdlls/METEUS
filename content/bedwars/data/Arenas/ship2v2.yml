@@ -7,7 +7,7 @@ spawn-protection: 3
 shop-protection: 1
 upgrades-protection: 1
 generator-protection: 1
-island-radius: 17
+island-radius: 24
 worldBorder: 300
 y-kill-height: -1
 max-build-y: 180
@@ -25,8 +25,8 @@ game-rules:
 - doFireTick:false
 waiting:
   Loc: -0.14246276056757545,125.0,-1.25086352833757,94.20016479492188,28.649843215942383
-  Pos1: 13.799818797448161,122.84375546920425,17.189694382655404,138.90086364746094,42.44999313354492
-  Pos2: -18.056271347082905,113.10436987615947,-17.842903264869257,326.5506591796875,29.54999351501465
+  Pos1: 15.0,129.0,12.0,0.0,0.0
+  Pos2: -17.0,123.0,-16.0,0.0,0.0
 Team:
   Gray:
     Color: GRAY

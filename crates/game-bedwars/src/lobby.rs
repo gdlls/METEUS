@@ -396,7 +396,8 @@ pub(crate) fn on_inventory_close(inst: &mut Instance, ev: &mut hk::InventoryClos
     }
 }
 
-/// Who moves together: the leader brings the members in this lobby; other members may not choose.
+/// Who moves together: the leader brings the members who are in a lobby; other members may not
+/// choose.
 /// `None` after telling the player why.
 fn travelers(inst: &Instance, player: Uuid) -> Option<Vec<Uuid>> {
     let Some(hub) = inst.service::<SharedHub>() else {
@@ -411,13 +412,7 @@ fn travelers(inst: &Instance, player: Uuid) -> Option<Vec<Uuid>> {
         return None;
     }
     let mut out = vec![player];
-    out.extend(
-        party
-            .members
-            .iter()
-            .copied()
-            .filter(|&m| m != player && inst.position(m).is_some()),
-    );
+    out.extend(hub.lock().party_followers(player));
     Some(out)
 }
 
@@ -482,8 +477,14 @@ pub(crate) fn join_arena(inst: &mut Instance, player: Uuid, name: &str) {
 fn send(inst: &mut Instance, who: &[Uuid], target: &str) {
     sounds::play_all(inst, who, "join-allowed");
     expect_players(target, who);
-    for &u in who {
-        inst.transfer(u, target);
+    let Some((&leader, followers)) = who.split_first() else {
+        return;
+    };
+    inst.transfer(leader, target);
+    if let Some(hub) = inst.service::<SharedHub>()
+        && !followers.is_empty()
+    {
+        hub.lock().bring_followers(leader, followers, target);
     }
 }
 

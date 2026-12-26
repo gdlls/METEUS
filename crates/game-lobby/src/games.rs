@@ -143,6 +143,12 @@ pub fn join(inst: &mut Instance, player: Uuid, game: &GameDef, mode: Option<&str
     }
     if let Some(id) = target {
         inst.transfer(player, id);
+        // A party leader takes the members along who are not in a game.
+        if let Some(hub) = inst.service::<SharedHub>() {
+            let mut hub = hub.lock();
+            let followers = hub.party_followers(player);
+            hub.bring_followers(player, &followers, id);
+        }
     }
 }
 

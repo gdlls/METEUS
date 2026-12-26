@@ -350,8 +350,11 @@ pub fn tick_upgrades_second(inst: &mut Instance) {
     }) else {
         return;
     };
+    // Renewing a running effect restarts its rhythm and would heal twice as fast.
     for u in heal_targets {
-        inst.add_effect(u, "minecraft:regeneration", 0, 60);
+        if !inst.has_effect(u, "minecraft:regeneration") {
+            inst.add_effect(u, "minecraft:regeneration", 0, 101);
+        }
     }
 
     for (ti, enemy) in triggers {

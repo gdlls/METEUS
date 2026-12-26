@@ -14,7 +14,8 @@ use platform_social::friends::{DirectMessageResult, FriendRequestResult};
 use platform_social::moderation::{
     ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target,
 };
-use platform_social::party::PartyError;
+use platform_social::party::{PartyError, PartyEvent};
+use platform_ui::chat::{MAX_CHAT_LENGTH, cooldown_notice};
 use platform_ui::display::instance_label;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -25,7 +26,12 @@ pub enum Channel {
     Global,
     Friend,
     Party,
+    /// A team or the spectators of a running match: the game says who hears it.
+    Team,
 }
+
+/// Somebody who asks the same player again and again is only announced this often.
+const ASK_AGAIN_MS: i64 = 15_000;
 
 pub fn allowed(audience: Audience, friends: bool) -> bool {
     audience == Audience::All || audience == Audience::Friends && friends
@@ -93,10 +99,7 @@ impl HubService {
                         if let Some(db) = self.stored_change(p) {
                             db_social::write_friend_request(db.writer(), p, q);
                         }
-                        self.tell(
-                            q,
-                            format!("{name} 님의 친구 요청  /친구 수락 {name}  ·  /친구 거절 {name}"),
-                        );
+                        self.announce_ask(p, q, "friend.received", "친구", now);
                         Ok("친구 요청을 보냈습니다.")
                     }
                     FriendRequestResult::AcceptedMutual => {
@@ -208,10 +211,7 @@ impl HubService {
                         now,
                     )
                     .map_err(party_error)?;
-                self.tell(
-                    q,
-                    format!("{name} 님의 파티 초대  /파티 수락 {name}  ·  /파티 거절 {name}"),
-                );
+                self.announce_ask(p, q, "party.invite", "파티", now);
                 Ok("파티 초대를 보냈습니다.")
             }
             "party.accept" | "party.join" => {
@@ -243,11 +243,29 @@ impl HubService {
                 }
                 Ok("파티에 참가했습니다.")
             }
-            "party.deny" => self
-                .parties
-                .deny(p, target, now)
-                .map(|_| "파티 초대를 거절했습니다.")
-                .map_err(party_error),
+            "party.deny" => {
+                let denied = self.parties.deny(p, target, now).map_err(party_error)?;
+                if let PartyEvent::Denied { inviter, .. } = denied {
+                    let args = [("name", Placeholder::Text(name))];
+                    self.notify(inviter, self.messages.get("party.was-denied", &args));
+                }
+                Ok("파티 초대를 거절했습니다.")
+            }
+            "party.warp" => {
+                let party = self.parties.party_of(p).ok_or("파티에 속해 있지 않습니다.")?;
+                if party.leader != p {
+                    return Err("파티장만 할 수 있습니다.");
+                }
+                let here = snap.players.get(&p).map_or("", |o| o.instance.as_str());
+                if !is_lobby(here) {
+                    return Err("로비에서만 파티원을 부를 수 있습니다.");
+                }
+                let (here, followers) = (here.to_owned(), self.party_followers(p));
+                if self.bring_followers(p, &followers, &here) == 0 {
+                    return Err("부를 수 있는 파티원이 없습니다. 게임 중인 파티원은 부를 수 없습니다.");
+                }
+                Ok("파티원을 불렀습니다.")
+            }
             "party.leave" => {
                 if !self.leave_party(p) {
                     return Err("파티에 속해 있지 않습니다.");
@@ -319,6 +337,56 @@ impl HubService {
         }
     }
 
+    /// The members a party leader takes along: everyone online who is in a lobby, not in a game.
+    pub fn party_followers(&self, leader: Uuid) -> Vec<Uuid> {
+        let Some(party) = self.parties.party_of(leader).filter(|p| p.leader == leader) else {
+            return Vec::new();
+        };
+        let online = self.snapshot.read();
+        let in_lobby = |m: &Uuid| online.players.get(m).is_some_and(|o| is_lobby(&o.instance));
+        let members = party.members.iter().copied();
+        members.filter(|m| *m != leader && in_lobby(m)).collect()
+    }
+
+    /// Queues the followers for `target` and tells them why; their instances move them. Returns
+    /// how many are not there yet.
+    pub fn bring_followers(&mut self, leader: Uuid, followers: &[Uuid], target: &str) -> usize {
+        let args = [("name", Placeholder::Text(self.name(leader).to_owned()))];
+        let line = self.messages.get("party.following", &args);
+        let online = self.snapshot.read();
+        let mut moved = 0;
+        for &m in followers {
+            if online.players.get(&m).is_none_or(|o| o.instance == target) {
+                continue;
+            }
+            self.notify(m, line.clone());
+            self.follows.insert(m, target.to_owned());
+            moved += 1;
+        }
+        moved
+    }
+
+    /// Shows a request with buttons to answer it, unless the same one was shown a moment ago.
+    fn announce_ask(&mut self, from: Uuid, to: Uuid, key: &str, command: &str, now: i64) {
+        self.asked.retain(|_, at| (0..ASK_AGAIN_MS).contains(&(now - *at)));
+        if self.asked.insert((from, to), now).is_some() {
+            return;
+        }
+        let name = self.name(from).to_owned();
+        let mut text = self.messages.raw(key).unwrap_or("<name>").to_owned();
+        for (tag, verb) in [("accept", "수락"), ("deny", "거절")] {
+            let run = format!("/{command} {verb} {name}");
+            text = text
+                .replace(
+                    &format!("<{tag}>"),
+                    &format!("<click:run_command:'{run}'><hover:show_text:'<gray>{run}'>"),
+                )
+                .replace(&format!("</{tag}>"), "</hover></click>");
+        }
+        let line = self.messages.parse(&text, &[("name", Placeholder::Text(name))]);
+        self.notify(to, line);
+    }
+
     fn store_friendship(&mut self, a: Uuid, b: Uuid) {
         if let Some(db) = self.stored_change(a) {
             db_social::write_friendship(db.writer(), a, b);
@@ -333,10 +401,21 @@ impl HubService {
     }
 
     pub fn report(&mut self, p: Uuid, outcome: Outcome) -> bool {
-        let ok = outcome.is_ok();
-        self.tell(p, outcome.unwrap_or_else(|e| e));
-        ok
+        let (color, text) = match outcome {
+            Ok(text) => ("<ok>", text),
+            Err(text) => ("<error>", text),
+        };
+        let line = self
+            .messages
+            .parse(&format!("{color}<text>"), &[("text", Placeholder::text(text))]);
+        self.notify(p, line);
+        outcome.is_ok()
     }
+}
+
+/// A main lobby or the lobby of a game, by the instance's name.
+fn is_lobby(instance: &str) -> bool {
+    instance.starts_with("lobby-") || instance.ends_with("lobby")
 }
 
 fn direct(h: &mut HubService, p: Uuid, reply: bool, args: &str) {
@@ -346,29 +425,51 @@ fn direct(h: &mut HubService, p: Uuid, reply: bool, args: &str) {
         let (who, msg) = args.split_once(' ').unwrap_or_default();
         (h.online_id(who), msg)
     };
-    let Some(q) = target.filter(|id| h.snapshot.read().players.contains_key(id) && !msg.trim().is_empty())
-    else {
+    let msg = msg.trim();
+    if reply && target.is_none() {
+        return h.notify(p, h.messages.get("msg.no-reply", &[]));
+    }
+    let Some(q) = target.filter(|id| h.snapshot.read().players.contains_key(id) && !msg.is_empty()) else {
         h.tell(p, "귓속말을 보낼 플레이어와 내용을 확인해 주세요.");
         return;
     };
+    let now = now_ms();
+    if msg.chars().count() > MAX_CHAT_LENGTH {
+        let max = [("max", Placeholder::text(MAX_CHAT_LENGTH))];
+        return h.notify(p, h.messages.get("chat.too-long", &max));
+    }
+    if !h.rank(p).is_staff()
+        && let Some(left) = h.chat_guard.private_line(p, now)
+    {
+        return h.notify(p, cooldown_notice(&h.messages, left));
+    }
     let Some(settings) = h.profile(q).map(|prof| prof.settings.clone()) else {
         return;
     };
+    let name = |h: &HubService, u: Uuid| ("name", Placeholder::Text(h.name(u).to_owned()));
     match h
         .friends
         .send_direct_message(p, h.rank(p), h.muted(p), q, &settings, msg)
     {
         DirectMessageResult::Delivered { text, .. } => {
-            let line = format!("{} → {}  {text}", h.name(p), h.name(q));
-            h.tell(p, line.clone());
-            h.tell(q, line);
+            let text = ("message", Placeholder::Text(text));
+            let sent = h.messages.get("msg.to", &[name(h, q), text.clone()]);
+            let received = h.messages.get("msg.from", &[name(h, p), text]);
+            h.notify(p, sent);
+            h.notify(q, received);
         }
-        DirectMessageResult::RefusedKey(k) => {
-            if h.messages.has(k) {
-                h.notify(p, h.messages.get(k, &[]));
-            } else {
-                h.tell(p, "귓속말을 보낼 수 없습니다.");
-            }
+        DirectMessageResult::RefusedKey(key) => {
+            let mute = h.profile(p).and_then(|prof| prof.active_mute.as_ref());
+            let (left, reason) = mute.map_or_else(Default::default, |m| {
+                let left = format_remaining_ms(m.expires_at_ms.map(|t| t.saturating_sub(now)));
+                (left, m.reason.clone())
+            });
+            let args = [
+                name(h, q),
+                ("remaining", Placeholder::Text(left)),
+                ("reason", Placeholder::Text(reason)),
+            ];
+            h.notify(p, h.messages.get(key, &args));
         }
     }
 }
@@ -427,13 +528,10 @@ fn moderation_target(h: &HubService, name: &str) -> Option<ModerationTarget> {
             online: true,
         });
     }
-    let profile = h.profiles.values().find(|prof| {
-        prof.name.eq_ignore_ascii_case(name)
-            || prof
-                .nick
-                .as_deref()
-                .is_some_and(|nick| nick.eq_ignore_ascii_case(name))
-    })?;
+    // By name only, and only its current owner: a nickname or a name given up must not get
+    // somebody else punished. The database knows the rest.
+    let owner = h.friends.id_by_name(name)?;
+    let profile = h.profiles.get(&owner)?;
     Some(ModerationTarget {
         uuid: profile.uuid,
         name: profile.name.clone(),
@@ -473,6 +571,7 @@ fn moderate_offline(
             Ok(Some(profile)) => {
                 // By the stored name: the argument may be a nickname.
                 let args = format!("{} {rest}", profile.name);
+                h.friends.remember_name(profile.uuid, &profile.name);
                 if h.profile(profile.uuid).is_none() {
                     h.cache_profile(profile);
                 }
@@ -862,6 +961,7 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
         ("party", "public" | "공개") => "party.public",
         ("party", "private" | "비공개") => "party.private",
         ("party", "disband" | "해산") => "party.disband",
+        ("party", "warp" | "소환" | "부르기") => "party.warp",
         ("channel", key) => {
             let channel = match key {
                 "party" | "p" | "파티" if h.parties.party_of(p).is_some() => Channel::Party,
@@ -904,7 +1004,7 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
         _ => {
             h.tell(p,match label {
                 "friend"=>"/친구 추가 · 수락 · 거절 · 삭제 · 취소 · 목록 · 채팅",
-                "party"=>"/파티 생성 · 초대 · 수락 · 거절 · 참가 · 나가기 · 정보 · 위임 · 추방 · 공개 · 비공개 · 해산 · 채팅",
+                "party"=>"/파티 생성 · 초대 · 수락 · 거절 · 참가 · 나가기 · 정보 · 위임 · 추방 · 소환 · 공개 · 비공개 · 해산 · 채팅",
                 _=>"/차단 추가 · 해제 · 목록",
             });
             return;
@@ -927,13 +1027,7 @@ fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
     let target = if name.is_empty() {
         None
     } else {
-        let id = h.online_id(name).or_else(|| {
-            h.profiles
-                .values()
-                .find(|prof| prof.name.eq_ignore_ascii_case(name))
-                .map(|prof| prof.uuid)
-                .or_else(|| h.friends.id_by_name(name))
-        });
+        let id = h.online_id(name).or_else(|| h.friends.id_by_name(name));
         if id.is_none() {
             h.tell(p, "플레이어를 찾을 수 없습니다.");
             return;
