@@ -808,7 +808,7 @@ async fn writer_and_logins_survive_a_dropped_connection() {
         assert_eq!(data.profile.coins, 10 * round);
         // Each connection ends itself, so other tests on the same server are not disturbed.
         handle
-            .read(async |db| {
+            .read(|db| async move {
                 db.client()
                     .execute("SELECT pg_terminate_backend(pg_backend_pid())", &[])
                     .await?;

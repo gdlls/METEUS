@@ -217,4 +217,77 @@ mod tests {
         ps.join_public(friend, leader, Some("secret")).unwrap();
         assert!(ps.invites_of(friend, 1_000).is_empty());
     }
+
+    #[test]
+    fn durations_combine_units() {
+        let parse = super::moderation::parse_duration_ms;
+        assert_eq!(parse("30s"), Ok(Some(30_000)));
+        assert_eq!(parse("1d12h"), Ok(Some(36 * 3_600_000)));
+        assert_eq!(parse("영구"), Ok(None));
+        for bad in [
+            "",
+            "5",
+            "d",
+            "0m",
+            "-5m",
+            "1d12",
+            "1x",
+            "5 m",
+            "99999999999999w",
+            "3é",
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn stored_relations_replace_memory_and_leave_nothing_behind() {
+        use platform_db::social::{Relation, Relations};
+        let ids: Vec<Uuid> = (1..=5).map(Uuid::from_u128).collect();
+        let (me, friend, asks, asked, blocked) = (ids[0], ids[1], ids[2], ids[3], ids[4]);
+        let request = |uuid, name: &str| Relation {
+            uuid,
+            name: name.into(),
+            created_ms: 5,
+        };
+        let stored = Relations {
+            friends: vec![(friend, "Friend".into())],
+            incoming: vec![request(asks, "Asks")],
+            outgoing: vec![request(asked, "Asked")],
+        };
+        let mut fs = FriendService::new();
+        fs.seed_friends(me, asks);
+        for _ in 0..2 {
+            fs.restore(me, &stored, &[(blocked, "Blocked".into())]);
+        }
+        assert_eq!(fs.friend_ids(me), vec![friend]);
+        assert!(fs.are_friends(friend, me) && !fs.are_friends(asks, me));
+        assert_eq!(fs.pending_requests(me), vec![asks]);
+        assert_eq!(fs.outgoing_requests(me), vec![asked]);
+        assert!(fs.blocks(me, blocked));
+        assert_eq!(fs.id_by_name("blocked"), Some(blocked));
+        assert_eq!(fs.accept_request(me, None), Some(asks));
+        fs.forget(me);
+        assert!(fs.friend_ids(friend).is_empty() && fs.friend_ids(me).is_empty());
+        assert!(fs.outgoing_requests(me).is_empty() && !fs.blocks(me, blocked));
+    }
+
+    #[test]
+    fn a_new_party_can_invite_again_after_the_old_one_ended() {
+        let mut ps = PartyService::new();
+        let (a, b, c) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
+        ps.invite(a, Rank::Default, b, true, false, true, 0).unwrap();
+        assert_eq!(
+            ps.invite(a, Rank::Default, b, true, false, true, 1),
+            Err(PartyError::Cooldown)
+        );
+        ps.leave(a, &|_| Rank::Default);
+        ps.invite(a, Rank::Default, b, true, false, true, 2).unwrap();
+        ps.accept(b, a, 3).unwrap();
+        ps.invite(a, Rank::Default, c, true, false, true, 4).unwrap();
+        // The leader disconnects: the next member leads and the leader's invites are gone.
+        ps.remove_player(a, &|_| Rank::Default);
+        assert_eq!(ps.party_of(b).unwrap().leader, b);
+        assert_eq!(ps.accept(c, a, 5), Err(PartyError::NoInvite));
+    }
 }

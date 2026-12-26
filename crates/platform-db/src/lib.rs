@@ -312,11 +312,14 @@ impl DbHandle {
 
     /// Runs a read on the shared connection. A connection the server closed meanwhile is replaced
     /// once, and one that does not answer is given up so the next read opens a new one.
-    pub async fn read<T>(&self, query: impl AsyncFn(&Db) -> Result<T, DbError>) -> Result<T, DbError> {
+    pub async fn read<T, F>(&self, query: impl Fn(Arc<Db>) -> F) -> Result<T, DbError>
+    where
+        F: Future<Output = Result<T, DbError>>,
+    {
         let mut retried = false;
         loop {
             let db = self.reader().await?;
-            match tokio::time::timeout(READ_TIMEOUT, query(&db)).await {
+            match tokio::time::timeout(READ_TIMEOUT, query(db.clone())).await {
                 Ok(Ok(v)) => return Ok(v),
                 Ok(Err(e)) => {
                     // The driver may notice the closed socket a moment after the failed query.
@@ -339,6 +342,11 @@ impl DbHandle {
         }
     }
 
+    /// Reads every leaderboard row. Runs once at startup, so it may take longer than a login.
+    pub async fn load_boards(&self) -> Result<progress::BoardData, DbError> {
+        progress::load_boards(&*self.reader().await?).await
+    }
+
     /// Everything a login needs, including writes this process queued moments ago (a player who
     /// reconnects at once must not get the balance from before their last match).
     pub async fn load_login(&self, login: &profiles::Login<'_>) -> Result<profiles::LoginData, DbError> {
@@ -348,7 +356,7 @@ impl DbHandle {
             Ok(Ok(Durability::Database))
         );
         let mut data = self
-            .read(async |db| profiles::load_login(db, login).await)
+            .read(|db| async move { profiles::load_login(&db, login).await })
             .await?;
         data.settled = settled;
         Ok(data)
