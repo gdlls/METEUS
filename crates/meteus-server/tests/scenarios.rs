@@ -219,7 +219,7 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stage_b_bedwars_and_lobby() {
     let mut cfg = ServerConfig::dev(any_loopback(), data_dir(), false);
-    let mut bw = game_bedwars::setups();
+    let mut bw = ServerConfig::bedwars_setups();
     let mut instances = vec![("lobby-1".into(), game_lobby::setup())];
     instances.push(bw.remove(0)); // bwlobby
     if let Some(arena) = bw.into_iter().next() {
@@ -240,6 +240,14 @@ async fn stage_b_bedwars_and_lobby() {
         got.iter()
             .any(|(k, _)| *k == K::PlayClientboundLevelChunkWithLight)
     );
+    // The course on the lobby's map runs: its plate has a name and there is a way to leave.
+    bot.command("parkour leave").await.unwrap();
+    let more = bot.collect(Duration::from_millis(500)).await.unwrap();
+    let sent = |text: &str| {
+        let mut bodies = got.iter().chain(&more).map(|(_, body)| body);
+        bodies.any(|b| b.windows(text.len()).any(|w| w == text.as_bytes()))
+    };
+    assert!(sent("배드워즈 파쿠르") && sent("파쿠르를 하고 있지 않습니다."));
 
     // Decision 6: Hypixel generator rates verified.
     let one = island_spec(ArenaGroup::OneVsOne, 0);

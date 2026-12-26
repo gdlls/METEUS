@@ -238,8 +238,15 @@ pub(crate) fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
     give_tools(inst, ev.player);
 }
 
+/// A text that stands in the lobby, such as over a parkour's plates.
+pub fn add_text(inst: &mut Instance, pos: [f64; 3], text: Component) {
+    if let Some(s) = inst.resource_mut::<LobbyState>() {
+        s.npcs.add_text(pos, text);
+    }
+}
+
 /// The hotbar: the modes, the quests and the way back to the main lobby.
-fn give_tools(inst: &mut Instance, player: Uuid) {
+pub fn give_tools(inst: &mut Instance, player: Uuid) {
     let Some(m) = messages(inst) else { return };
     let tools = [
         (0, "compass", "modes"),

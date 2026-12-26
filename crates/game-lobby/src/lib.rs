@@ -313,14 +313,7 @@ pub fn install(reg: &mut Registry) {
     });
 
     // Parkour (`Parkours.java` / `Endless.java`).
-    reg.hooks.player_move.on(parkour::on_move);
-    reg.hooks
-        .interact
-        .add(Priority::Normal, false, parkour::on_interact);
-    reg.hooks.inventory_click.on(parkour::on_inventory_click);
-    reg.hooks.leave.on(parkour::on_leave);
-    reg.hooks.toggle_flight.on(parkour::on_toggle_flight);
-    reg.hooks.tick.on(parkour::on_tick);
+    parkour::install(reg);
 
     // Commands.
     let t = &mut reg.commands;
@@ -344,28 +337,6 @@ pub fn install(reg: &mut Registry) {
     ] {
         let node = t.literal(ROOT, name);
         t.executes(node, f);
-    }
-
-    // `/parkour` (alias `파쿠르`) — course checkpoint/reset/leave, endless parkour, leaderboard.
-    for name in ["parkour", "파쿠르"] {
-        let root = t.literal(ROOT, name);
-        t.executes(root, CommandFn(parkour::cmd_help));
-        for (sub, f) in [
-            (
-                "checkpoint",
-                CommandFn(parkour::cmd_checkpoint as fn(&mut Instance, Uuid, &Parsed<CommandFn>)),
-            ),
-            ("reset", CommandFn(parkour::cmd_reset)),
-            ("leave", CommandFn(parkour::cmd_leave)),
-            ("leaderboard", CommandFn(parkour::cmd_leaderboard)),
-        ] {
-            let node = t.literal(root, sub);
-            t.executes(node, f);
-        }
-        let endless = t.literal(root, "endless");
-        t.executes(endless, CommandFn(parkour::cmd_endless));
-        let area = t.argument(endless, "area", meteus_sim::commands::Parser::Word);
-        t.executes(area, CommandFn(parkour::cmd_endless_area));
     }
 }
 
@@ -2525,7 +2496,7 @@ mod tests {
         let Some(Comp::ItemName(label)) = items[slot].get(CompKind::ItemName) else {
             panic!("cosmetic entry item name");
         };
-        assert!(label.plain().contains("장착중"), "{}", label.plain());
+        assert!(label.plain().contains("장착 중"), "{}", label.plain());
         let Some(Comp::ItemName(coin_label)) = items[SLOT_COINS].get(CompKind::ItemName) else {
             panic!("coin display item name");
         };
@@ -2947,8 +2918,7 @@ mod tests {
         assert!(!inst.allow_flight(p));
         let pkts = parse_play_packets(&mut rx, ProtocolVersion::LATEST);
         let chat = plain_chat(&pkts);
-        assert!(chat.contains("테스트 코스"), "{chat}");
-        assert!(chat.contains("파쿠르를 시작했습니다"), "{chat}");
+        assert!(chat.contains("테스트 코스를 시작했습니다"), "{chat}");
         let sounds = lobby_sounds(&pkts);
         assert!(has_sound(&sounds, 0.9, 1.5), "{sounds:?}");
 

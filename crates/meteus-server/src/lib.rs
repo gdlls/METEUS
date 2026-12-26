@@ -140,6 +140,25 @@ pub struct ServerConfig {
     pub skins: Option<skins::SkinConfig>,
 }
 
+/// The BedWars lobby with the parkour course that its map holds.
+fn bedwars_lobby_setup() -> meteus_sim::hooks::Setup {
+    use game_lobby::parkour;
+    meteus_sim::hooks::Setup {
+        install: |reg| {
+            (game_bedwars::lobby_setup_default().install)(reg);
+            parkour::install(reg);
+        },
+        init: |inst| {
+            (game_bedwars::lobby_setup_default().init)(inst);
+            parkour::furnish(inst, "bwlobby", game_bedwars::lobby::give_tools);
+            for (pos, text) in parkour::labels(inst) {
+                game_bedwars::lobby::add_text(inst, pos, text);
+            }
+        },
+        ..game_bedwars::lobby_setup_default()
+    }
+}
+
 impl ServerConfig {
     pub fn dev(bind: SocketAddr, data_dir: PathBuf, online_mode: bool) -> Self {
         Self {
@@ -181,7 +200,7 @@ impl ServerConfig {
         // The main lobbies first (players arrive in the first instance), then the game lobbies.
         let mut instances = game_lobby::setups(4);
         instances.extend(game_pvp::setups());
-        instances.extend(game_bedwars::setups());
+        instances.extend(Self::bedwars_setups());
         instances.extend(game_skywars::setups());
         instances.extend(game_bridge::setups());
         instances.extend(game_buildbattle::setups());
@@ -201,13 +220,17 @@ impl ServerConfig {
             ("skywars", game_skywars::setup()),
             ("bridge", game_bridge::setup()),
             ("buildbattle", game_buildbattle::setup()),
-            ("bwlobby", game_bedwars::lobby_setup_default()),
+            ("bwlobby", bedwars_lobby_setup()),
         ]
     }
 
     /// BedWars setups (`bwlobby` + all 32 arenas across 5 groups).
     pub fn bedwars_setups() -> Vec<(String, meteus_sim::hooks::Setup)> {
-        game_bedwars::setups()
+        let mut setups = game_bedwars::setups();
+        for (_, setup) in setups.iter_mut().filter(|(name, _)| name == "bwlobby") {
+            *setup = bedwars_lobby_setup();
+        }
+        setups
     }
 
     /// PvP setups (`pvp_lobby`, `pvp_ffa`, `pvp_uhc`, `pvp_pot`, `pvp_underwater`).

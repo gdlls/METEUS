@@ -7,18 +7,20 @@ use crate::LobbyState;
 use mc_data::blocks::BlockState;
 use mc_nbt::{Compound, Tag};
 use mc_proto::packets::inventory::ClickType;
-use mc_text::Component;
 use mc_text::minimessage::Placeholder;
+use mc_text::{Component, Named};
 use mc_types::BlockPos;
 use meteus_hub::runtime::{SharedHub, now_ms};
-use meteus_sim::commands::Parsed;
-use meteus_sim::hooks::{self as hk, CommandFn};
+use meteus_sim::commands::{Parsed, Parser, ROOT};
+use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, CompKind, ItemStack};
+use platform_ui::lang::Messages;
 use platform_ui::parkour::{
     EndlessArea, EndlessConfig, ParkourCourse, ParkourPoint, ParkourService, format_seconds,
 };
 use std::collections::HashMap;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// `Parkours.FALL`: falling this far below the last checkpoint sends the player back.
@@ -79,6 +81,8 @@ pub struct ParkourRuntime {
     notice: HashMap<Uuid, i64>,
     stepped_off: HashMap<Uuid, [i32; 3]>,
     blocks_menu: HashMap<Uuid, i32>,
+    /// Gives the lobby's own hotbar back after a run (`None`: the one of this crate's lobbies).
+    pub hotbar: Option<fn(&mut Instance, Uuid)>,
 }
 
 impl ParkourRuntime {
@@ -89,6 +93,81 @@ impl ParkourRuntime {
             world: world.to_owned(),
             ..Self::default()
         })
+    }
+}
+
+/// The parkour of a lobby that another game runs: its courses with their plates, without the
+/// holograms, which [`labels`] lists.
+pub fn furnish(inst: &mut Instance, world: &str, hotbar: fn(&mut Instance, Uuid)) {
+    match ParkourRuntime::load(&crate::find_content_dir(), world) {
+        Ok(rt) => {
+            let hotbar = Some(hotbar);
+            inst.insert_resource(ParkourRuntime { hotbar, ..rt });
+        }
+        Err(e) => tracing::warn!("failed to load parkour configs: {e}"),
+    }
+}
+
+/// The texts over the plates of the courses here.
+pub fn labels(inst: &Instance) -> Vec<([f64; 3], Component)> {
+    let (Some(rt), Some(m)) = (inst.resource::<ParkourRuntime>(), messages(inst)) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for c in rt.service.courses.iter().filter(|c| c.world == rt.world) {
+        let mut over = |p: &ParkourPoint, key: &str, args: &[(&str, Placeholder)]| {
+            let name = Component::text(c.name.as_str()).color(Named::Blue).bold(true);
+            let text = name.append(Component::text("\n")).append(m.get(key, args));
+            let at = [f64::from(p.x) + 0.5, f64::from(p.y) + 2.2, f64::from(p.z) + 0.5];
+            out.push((at, text));
+        };
+        over(&c.start, "parkour.holo.start", &[]);
+        over(&c.end, "parkour.holo.end", &[]);
+        for (i, p) in c.checkpoints.iter().enumerate() {
+            let n = [("n", Placeholder::Text((i + 1).to_string()))];
+            over(p, "parkour.holo.checkpoint", &n);
+        }
+    }
+    out
+}
+
+pub fn install(reg: &mut Registry) {
+    reg.hooks.player_move.on(on_move);
+    reg.hooks.interact.add(Priority::Normal, false, on_interact);
+    reg.hooks.inventory_click.on(on_inventory_click);
+    reg.hooks.leave.on(on_leave);
+    reg.hooks.toggle_flight.on(on_toggle_flight);
+    reg.hooks.tick.on(on_tick);
+
+    let t = &mut reg.commands;
+    // `/parkour` (alias `파쿠르`) — course checkpoint/reset/leave, endless parkour, leaderboard.
+    for name in ["parkour", "파쿠르"] {
+        let root = t.literal(ROOT, name);
+        t.executes(root, CommandFn(cmd_help));
+        for (sub, f) in [
+            (
+                "checkpoint",
+                CommandFn(cmd_checkpoint as fn(&mut Instance, Uuid, &Parsed<CommandFn>)),
+            ),
+            ("reset", CommandFn(cmd_reset)),
+            ("leave", CommandFn(cmd_leave)),
+            ("leaderboard", CommandFn(cmd_leaderboard)),
+        ] {
+            let node = t.literal(root, sub);
+            t.executes(node, f);
+        }
+        let endless = t.literal(root, "endless");
+        t.executes(endless, CommandFn(cmd_endless));
+        let area = t.argument(endless, "area", Parser::Word);
+        t.executes(area, CommandFn(cmd_endless_area));
+    }
+}
+
+/// The texts of the lobby, else of the network.
+fn messages(inst: &Instance) -> Option<Arc<Messages>> {
+    match inst.resource::<LobbyState>() {
+        Some(state) => Some(state.messages.clone()),
+        None => inst.service::<SharedHub>().map(|h| h.lock().messages.clone()),
     }
 }
 
@@ -113,13 +192,13 @@ fn block_name(inst: &Instance, pos: [i32; 3]) -> String {
 }
 
 fn say(inst: &Instance, player: Uuid, key: &str, args: &[(&str, Placeholder)]) {
-    if let Some(state) = inst.resource::<LobbyState>() {
-        inst.send_message(player, &state.messages.get(key, args));
+    if let Some(m) = messages(inst) {
+        inst.send_message(player, &m.get(key, args));
     }
 }
 
 fn hud_text(inst: &mut Instance, player: Uuid, key: &str, args: &[(&str, Placeholder)]) {
-    let Some(text) = inst.resource::<LobbyState>().map(|s| s.messages.get(key, args)) else {
+    let Some(text) = messages(inst).map(|m| m.get(key, args)) else {
         return;
     };
     if let Some(mut hud) = inst.hud(player) {
@@ -285,7 +364,7 @@ fn start_course(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, cour
 }
 
 fn give_course_items(inst: &mut Instance, player: Uuid) {
-    let Some(messages) = inst.resource::<LobbyState>().map(|s| s.messages.clone()) else {
+    let Some(messages) = messages(inst) else {
         return;
     };
     let items = [
@@ -427,7 +506,7 @@ fn end_course(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, course
             ],
         );
     }
-    if let Some(messages) = inst.resource::<LobbyState>().map(|s| s.messages.clone()) {
+    if let Some(messages) = messages(inst) {
         let title = messages.get("parkour.title", &[]);
         let subtitle = messages.get("parkour.subtitle", &[("time", Placeholder::Text(time))]);
         if let Some(mut hud) = inst.hud(player) {
@@ -479,7 +558,7 @@ pub fn leave_course(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid) 
     if let Some(mut hud) = inst.hud(player) {
         hud.action_bar(&Component::empty());
     }
-    crate::give_hotbar(inst, player);
+    rt.hotbar.unwrap_or(crate::give_hotbar)(inst, player);
 }
 
 fn to_checkpoint(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid) {
@@ -715,7 +794,7 @@ fn place_jump(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, pos: [
 }
 
 fn give_endless_items(inst: &mut Instance, player: Uuid) {
-    let Some(messages) = inst.resource::<LobbyState>().map(|s| s.messages.clone()) else {
+    let Some(messages) = messages(inst) else {
         return;
     };
     let blocks = tagged_item(
@@ -1054,7 +1133,7 @@ fn choose_palette(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid, pa
 }
 
 fn open_blocks_menu(inst: &mut Instance, rt: &mut ParkourRuntime, player: Uuid) {
-    let Some(messages) = inst.resource::<LobbyState>().map(|s| s.messages.clone()) else {
+    let Some(messages) = messages(inst) else {
         return;
     };
     let Some(cfg) = rt.service.endless.clone() else {

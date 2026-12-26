@@ -9,7 +9,7 @@ mod board;
 pub mod content;
 pub mod generators;
 pub mod lang;
-mod lobby;
+pub mod lobby;
 pub mod npc;
 pub mod shop;
 pub mod sounds;
