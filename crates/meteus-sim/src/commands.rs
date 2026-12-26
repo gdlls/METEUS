@@ -1059,6 +1059,27 @@ mod tests {
     }
 
     #[test]
+    fn string_arguments_have_their_own_types_since_26_4() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        for v in mc_proto::ProtocolVersion::ALL {
+            let d = mc_data::VersionData::load(&data, v.number()).unwrap();
+            let ids = ArgTypeIds::load(&d).unwrap();
+            let sent: Vec<_> = [Parser::Word, Parser::Phrase, Parser::Greedy]
+                .map(|p| encode_parser(p, &ids))
+                .into();
+            if v.number() < 778 {
+                let id = sent[0].0;
+                assert_eq!(sent, [(id, vec![0]), (id, vec![1]), (id, vec![2])], "{v:?}");
+            } else {
+                let types = &d.static_ids["minecraft:command_argument_type"];
+                for (sent, name) in sent.iter().zip(["word", "quoted_string", "greedy_string"]) {
+                    assert_eq!(*sent, (types[&format!("minecraft:{name}")], vec![]), "{v:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn packet_filters_by_permission() {
         let t = tree();
         let ids = ArgTypeIds {

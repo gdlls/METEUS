@@ -3011,3 +3011,138 @@ fn a_speed_change_keeps_the_sprint_boost_of_the_client() {
         "an ordinary sprint change sends nothing"
     );
 }
+
+/// What 26.3 and 26.4 leave to the server and older clients do themselves.
+#[test]
+fn swings_mining_effects_splashes_and_pushes_go_to_the_clients_that_wait_for_them() {
+    use mc_proto::packets::decode;
+    for version in ProtocolVersion::ALL {
+        let mut d = Driver::new(version);
+        let (watcher, mut seen) = d.attach_player("Watcher", [0.5, 70.0, 2.5]);
+        for _ in 0..3 {
+            d.instance.tick();
+        }
+        let new = version >= ProtocolVersion::V777;
+        let own = d.instance.players[0].carry.entity_id;
+        let mut watch = |only: K| -> Vec<Vec<u8>> {
+            let mut out = Vec::new();
+            while let Ok(message) = seen.try_recv() {
+                if let OutMsg::Body(body) = message
+                    && let Ok((kind, _)) = split(&body, version, State::Play, Direction::Clientbound)
+                    && kind == only
+                {
+                    out.push(body.as_ref().clone());
+                }
+            }
+            out
+        };
+        let swing_kind = if new {
+            K::PlayClientboundSwingAnimation
+        } else {
+            K::PlayClientboundAnimate
+        };
+        let encoded = |hand: i32, kind: i32, duration: i32| {
+            if new {
+                let swing = SwingAnimation {
+                    entity_id: own,
+                    hand,
+                    kind,
+                    duration,
+                };
+                encode_to_vec(&swing, version).unwrap()
+            } else {
+                let action = if hand == 1 { 3 } else { 0 };
+                let animate = Animate {
+                    entity_id: own,
+                    action,
+                };
+                encode_to_vec(&animate, version).unwrap()
+            }
+        };
+
+        // A punch, and a punch with a spear.
+        watch(swing_kind);
+        d.send(&Swing { hand: 0 });
+        assert_eq!(watch(swing_kind), [encoded(0, 1, 6)], "{version:?}");
+        let spear = d.instance.globals.items.get("diamond_spear").unwrap();
+        d.instance.players[0].inventory.items[0] = ItemStack::new(spear, 1);
+        d.instance.players[0].inventory.selected = 0;
+        d.send(&Swing { hand: 0 });
+        assert_eq!(watch(swing_kind), [encoded(0, 2, 21)], "{version:?}");
+
+        // Placing a block: older clients report that swing themselves.
+        let stone_item = d.instance.globals.items.get("stone").unwrap();
+        d.instance.players[0].inventory.items[0] = ItemStack::new(stone_item, 4);
+        let stone = d.instance.maps.blocks.state("minecraft:stone", &[]).unwrap();
+        let base = BlockPos::new(2, 70, 0);
+        d.instance.place(base, stone);
+        let click = UseItemOn {
+            hand: 0,
+            pos: base,
+            face: 1,
+            cursor: [0.5, 1.0, 0.5],
+            inside: false,
+            world_border_hit: false,
+            sequence: 1,
+        };
+        d.send(&click);
+        assert_eq!(d.instance.block(BlockPos::new(2, 71, 0)), stone);
+        assert_eq!(watch(swing_kind).len(), usize::from(new), "{version:?}");
+        // Nothing happened: the arm stays still.
+        d.instance.players[0].inventory.items[0] = ItemStack::EMPTY;
+        d.send(&UseItemOn { sequence: 2, ..click });
+        assert!(watch(swing_kind).is_empty(), "{version:?}");
+
+        // Mining: particles every tick, the sound every fourth.
+        d.take();
+        d.send(&PlayerActionIn {
+            action: DigAction::StartDestroy,
+            pos: base,
+            face: 4,
+            sequence: 3,
+        });
+        for _ in 0..8 {
+            d.instance.tick();
+        }
+        let events: Vec<LevelEvent> = d
+            .take()
+            .into_iter()
+            .filter(|(kind, _)| *kind == K::PlayClientboundLevelEvent)
+            .map(|(_, body)| {
+                let (_, r) = split(&body, version, State::Play, Direction::Clientbound).unwrap();
+                decode::<LevelEvent>(r, version).unwrap()
+            })
+            .filter(|e| matches!(e.event, 2019 | 2020))
+            .collect();
+        if new {
+            assert_eq!(events.len(), 8, "{version:?}");
+            assert_eq!(events.iter().filter(|e| e.event == 2020).count(), 2);
+            assert!(events.iter().all(|e| e.data == 4 && e.pos == base));
+        } else {
+            assert!(events.is_empty(), "{version:?}");
+        }
+
+        // An explosion pushes: in its own packet since 26.4.
+        d.take();
+        let at = d.instance.players[0].pos;
+        d.instance
+            .explode(explosion::Explosion::new([at[0] + 1.5, at[1], at[2]], 2.0));
+        let sent = d.take();
+        let motion = sent
+            .iter()
+            .position(|(k, _)| *k == K::PlayClientboundAddEntityMotion);
+        let explode = sent
+            .iter()
+            .position(|(k, _)| *k == K::PlayClientboundExplode)
+            .unwrap();
+        if version >= ProtocolVersion::V778 {
+            assert!(motion.unwrap() < explode, "{version:?}");
+        } else {
+            assert_eq!(motion, None);
+        }
+        let (_, r) = split(&sent[explode].1, version, State::Play, Direction::Clientbound).unwrap();
+        let pushed = decode::<Explode>(r, version).unwrap().knockback.is_some();
+        assert_eq!(pushed, version < ProtocolVersion::V778, "{version:?}");
+        assert!(d.instance.index(watcher).is_some());
+    }
+}

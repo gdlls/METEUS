@@ -1347,12 +1347,66 @@ mod tests {
                     protocol.comp_id(CompKind::ChargedProjectiles).unwrap()
                 );
                 assert_eq!(reader.varint().unwrap(), 1);
-                assert_eq!(reader.varint().unwrap(), 1, "nested slot count: {version:?}");
-                assert_eq!(reader.varint().unwrap(), protocol.item_id(arrow.item));
+                // Stacks are count then id; the templates of 26.1 are id then count.
+                let nested = (reader.varint().unwrap(), reader.varint().unwrap());
+                let id = protocol.item_id(arrow.item);
+                let want = if version >= ProtocolVersion::V775 {
+                    (id, 1)
+                } else {
+                    (1, id)
+                };
+                assert_eq!(nested, want, "{version:?}");
                 assert_eq!(reader.varint().unwrap(), 0);
                 assert_eq!(reader.varint().unwrap(), 0);
                 reader.finish().unwrap();
             }
+        }
+    }
+
+    #[test]
+    fn named_items_keep_their_lines_whole_on_26_4() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let table = ItemTable::load(&data).unwrap();
+        let plain = ItemStack::new(table.get("stone").unwrap(), 1);
+        let named = plain
+            .clone()
+            .with(Comp::Lore(vec![Component::text("a long line")]));
+        for version in ProtocolVersion::ALL {
+            if version < ProtocolVersion::V770 {
+                continue; // no component hashes
+            }
+            let vd = VersionData::load(&data, version.number()).unwrap();
+            let protocol = ItemProtocol::new(&table, &vd, version);
+            assert_eq!(protocol.encode(&plain).unwrap().data, [0, 0]);
+            let wire = protocol.encode(&named).unwrap();
+            let split = version >= ProtocolVersion::V778;
+            assert_eq!(wire.data[0], 1 + u8::from(split), "{version:?}");
+            let lore = Comp::Lore(vec![Component::text("a long line")]);
+            let mut added = vec![(
+                protocol.comp_id(CompKind::Lore).unwrap(),
+                hash_comp(&lore, &protocol.item_names, version),
+            )];
+            if split {
+                assert!(wire.data.ends_with(&[0, 0, 0]));
+                let id = vd
+                    .static_id("minecraft:data_component_type", "minecraft:tooltip_display")
+                    .unwrap();
+                // Via's hash of `{split_lines: false}`: a map of one string and one boolean.
+                let mut bytes = vec![2];
+                bytes.extend(hash::string("split_lines").to_le_bytes());
+                bytes.extend(hash::boolean(false).to_le_bytes());
+                bytes.push(3);
+                added.push((id, crc32c::crc32c(&bytes) as i32));
+            }
+            let client = ClientStack::Item {
+                id: wire.id,
+                count: 1,
+                patch: ClientPatch::Hashed {
+                    added,
+                    removed: Vec::new(),
+                },
+            };
+            assert!(protocol.matches(&client, &named), "{version:?}");
         }
     }
 
