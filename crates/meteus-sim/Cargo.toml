@@ -1,0 +1,30 @@
+[package]
+name = "meteus-sim"
+description = "Instance runtime: worlds, players, tracking, chat, commands, the Hub and instance moves (L4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-types.workspace = true
+mc-nbt.workspace = true
+mc-data.workspace = true
+mc-text.workspace = true
+vanilla-combat.workspace = true
+vanilla-loot.workspace = true
+mc-proto.workspace = true
+meteus-net.workspace = true
+meteus-runtime.workspace = true
+mc-world.workspace = true
+serde_json.workspace = true
+crossbeam-channel = "0.5"
+crossbeam-queue = "0.3"
+parking_lot = "0.12"
+tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
+tracing = "0.1"
+crc32c = "0.6"
+uuid = "1"
+
+[lints]
+workspace = true

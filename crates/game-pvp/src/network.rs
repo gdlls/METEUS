@@ -1,0 +1,1004 @@
+//! Per-server PvP coordinator. Commands only reserve players. Simulation ticks perform
+//! transfers and start a match exactly once after every participant has arrived.
+use crate::duel::{BattleMode, DuelSettings, FightSession, PvpArenaState, league_teams};
+use crate::kits::{KitLayouts, KitRegistry};
+use crate::ranked::{AntiAbuseTracker, QueueTicket, RankedService, Tier, normalize_kit};
+use mc_text::{Component, Named};
+use meteus_hub::runtime::{SharedHub, now_ms};
+use meteus_hub::{
+    HubService,
+    social::{Outcome, allowed},
+};
+use meteus_sim::hooks::{LeaveReason, Priority, Registry};
+use meteus_sim::instance::Instance;
+use parking_lot::Mutex;
+use platform_ui::lang::Messages;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
+use uuid::Uuid;
+
+#[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Stats {
+    pub kills: u64,
+    pub deaths: u64,
+    pub streak: u64,
+    pub best_streak: u64,
+    pub day: String,
+    pub month: String,
+    pub today: [u64; 2],
+    pub monthly: [u64; 2],
+}
+
+impl Stats {
+    pub fn rollover(&mut self, now: i64) {
+        let date = platform_ui::display::seoul_date_string(now);
+        if self.day != date {
+            self.today = [0, 0];
+            self.day = date.clone();
+        }
+        if !date.starts_with(&self.month) || self.month.is_empty() {
+            self.monthly = [0, 0];
+            self.month = date[..7].into();
+        }
+    }
+    fn record(&mut self, kill: bool, now: i64) {
+        self.rollover(now);
+        let i = usize::from(!kill);
+        self.today[i] += 1;
+        self.monthly[i] += 1;
+        if kill {
+            self.kills += 1;
+            self.streak += 1;
+            self.best_streak = self.best_streak.max(self.streak);
+        } else {
+            self.deaths += 1;
+            self.streak = 0;
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct MatchRecord {
+    pub winner: Uuid,
+    pub loser: Uuid,
+    pub kit: String,
+    pub score: [i32; 2],
+    pub ranked: bool,
+    pub at: i64,
+}
+
+#[derive(Clone, Debug)]
+pub enum Plan {
+    Duel {
+        a: Uuid,
+        b: Uuid,
+        settings: DuelSettings,
+        ranked: bool,
+    },
+    Team {
+        mode: BattleMode,
+        kit: String,
+        teams: Vec<Vec<Uuid>>,
+    },
+}
+
+impl Plan {
+    pub fn members(&self) -> Vec<Uuid> {
+        match self {
+            Self::Duel { a, b, .. } => vec![*a, *b],
+            Self::Team { teams, .. } => teams.iter().flatten().copied().collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Transfer {
+    expires: i64,
+    plan: Plan,
+    members: Vec<Uuid>,
+    sent: HashSet<Uuid>,
+}
+
+#[derive(Clone, Debug)]
+struct Invitation<T> {
+    sender: Uuid,
+    target: Uuid,
+    expires: i64,
+    payload: T,
+}
+
+#[derive(Clone, Debug)]
+struct PartyRequest {
+    from: Uuid,
+    to: Uuid,
+    kit: String,
+}
+
+#[derive(Default)]
+pub struct PvpNetwork {
+    pub kits: KitRegistry,
+    pub ranked: RankedService,
+    pub stats: HashMap<Uuid, Stats>,
+    pub layouts: HashMap<Uuid, KitLayouts>,
+    pub vanilla: HashMap<Uuid, std::collections::BTreeMap<usize, crate::kits::KitItemSpec>>,
+    pub invalid_layouts: HashSet<Uuid>,
+    pub selected: HashMap<Uuid, String>,
+    pub history: Vec<MatchRecord>,
+    pub busy: HashSet<Uuid>,
+    reserved: HashSet<Uuid>,
+    transfers: Vec<Transfer>,
+    duels: Vec<Invitation<DuelSettings>>,
+    versus: Vec<Invitation<PartyRequest>>,
+    dodge_until: HashMap<Uuid, i64>,
+    last_calibration: Option<i64>,
+}
+
+#[derive(Clone)]
+pub struct Context {
+    pub hub: Arc<SharedHub>,
+    pub game: Arc<Mutex<PvpNetwork>>,
+    pub messages: Arc<Messages>,
+    local: bool,
+}
+
+pub fn register(services: &mut meteus_sim::Services) {
+    services.insert(Arc::new(Mutex::new(PvpNetwork::default())));
+}
+
+pub fn context(inst: &Instance) -> Context {
+    inst.resource::<Context>().expect("PvP context").clone()
+}
+
+pub(crate) fn init(inst: &mut Instance) {
+    let shared = inst.service::<SharedHub>();
+    let local = shared.is_none();
+    let hub = shared.unwrap_or_else(|| {
+        static MESSAGES: OnceLock<Arc<Messages>> = OnceLock::new();
+        let msgs = MESSAGES.get_or_init(|| {
+            let dir = std::env::var("METEUS_CONTENT")
+                .ok()
+                .map(|p| std::path::PathBuf::from(p).join("lang"))
+                .filter(|p| p.is_dir())
+                .or_else(|| {
+                    let direct = std::path::PathBuf::from("content/lang");
+                    direct.is_dir().then_some(direct)
+                })
+                .unwrap_or_else(|| {
+                    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")
+                });
+            Arc::new(Messages::load_dir(&dir).expect("PvP language"))
+        });
+        Arc::new(Mutex::new(HubService::new(msgs.clone())))
+    });
+    let messages = hub.lock().messages.clone();
+    let game = inst.service::<Mutex<PvpNetwork>>().unwrap_or_default();
+    inst.insert_resource(Context {
+        hub,
+        game,
+        messages,
+        local,
+    });
+    inst.insert_resource(crate::menus::MenuState::default());
+    inst.insert_resource(crate::hud::HudState::default());
+}
+
+pub fn action_restriction(inst: &Instance, p: Uuid, editing: bool) -> Option<&'static str> {
+    if crate::arena::tag_time(inst, p) > 0 {
+        return Some("전투 중에는 이 작업을 할 수 없습니다.");
+    }
+    if editing && matches!(inst.name(), "pvp_uhc" | "pvp_pot" | "pvp_underwater") {
+        return Some("킷 편집은 로비나 연습장에서만 할 수 있습니다.");
+    }
+    if let Some(st) = inst.resource::<PvpArenaState>() {
+        if st.by_party_player.contains_key(&p) {
+            return Some("팀전이 진행 중입니다. 팀전 메뉴에서 이탈할 수 있습니다.");
+        }
+        if st.by_player.contains_key(&p) {
+            return Some("대전이 진행 중입니다.");
+        }
+        if st.in_result(p) {
+            return Some("경기 결과를 확인한 뒤 다시 시도해 주세요.");
+        }
+        if !editing && st.spectators.contains(&p) {
+            return Some("관전을 종료한 뒤 다시 시도해 주세요.");
+        }
+    }
+    None
+}
+
+pub fn kit_for_ranked(id: &str) -> &str {
+    if id == "POT" { "DPOT" } else { id }
+}
+
+impl PvpNetwork {
+    pub fn tier(&self, p: Uuid, kit: &str) -> Tier {
+        let key = normalize_kit(kit);
+        let Some(r) = self.ranked.profiles.get(&p).and_then(|m| m.get(&key)) else {
+            return Tier::Unranked;
+        };
+        let input = crate::ranked::TierPolicy::kit_input(r, &self.ranked.config);
+        let thresholds = self.ranked.thresholds_for(&key);
+        let seat = self.ranked.seats.get(&key).and_then(|s| s.seat_of(p));
+        crate::ranked::TierPolicy::view(
+            &input,
+            &thresholds,
+            self.ranked.config.demotion_buffer,
+            self.ranked.config.retired_after_days,
+            seat,
+            now_ms(),
+        )
+        .tier
+    }
+    pub fn reserved(&self, p: Uuid) -> bool {
+        self.reserved.contains(&p)
+    }
+    pub fn available(&self, h: &HubService, p: Uuid) -> bool {
+        h.snapshot
+            .read()
+            .players
+            .get(&p)
+            .is_some_and(|who| matches!(who.instance.as_str(), "pvp_lobby" | "pvp_ffa"))
+            && !self.busy.contains(&p)
+            && !self.reserved(p)
+            && !self.ranked.queue.contains(p)
+    }
+
+    pub fn can_duel(&self, h: &HubService, a: Uuid, b: Uuid) -> bool {
+        a != b
+            && self.available(h, a)
+            && self.available(h, b)
+            && !h.friends.blocked_either_way(a, b)
+            && h.profile(b)
+                .is_some_and(|prof| allowed(prof.settings.duel_requests, h.friends.are_friends(a, b)))
+    }
+
+    pub fn eligible(&self, h: &HubService, leader: Uuid) -> Vec<Uuid> {
+        h.parties
+            .party_of(leader)
+            .filter(|g| g.leader == leader)
+            .map_or_else(Vec::new, |party| {
+                party
+                    .members
+                    .iter()
+                    .copied()
+                    .filter(|&p| self.available(h, p) && !h.friends.blocked_either_way(p, leader))
+                    .collect()
+            })
+    }
+
+    pub fn duel_request(&mut self, h: &mut HubService, a: Uuid, b: Uuid, settings: DuelSettings) -> Outcome {
+        if !self.can_duel(h, a, b) {
+            return Err("지금은 상대에게 결투를 신청할 수 없습니다.");
+        }
+        if self.kits.get(&settings.kit_id).is_none() || !(1..=10).contains(&settings.target_wins) {
+            return Err("킷과 승수를 확인해 주세요.");
+        }
+        let now = now_ms();
+        self.duels.retain(|d| d.expires > now && d.sender != a);
+        let name = h.name(a);
+        h.tell(
+            b,
+            format!(
+                "{name} 님의 결투 요청 · {} {}선승  /결투 수락 {name}  ·  /결투 거절 {name}",
+                settings.kit_id, settings.target_wins
+            ),
+        );
+        self.duels.push(Invitation {
+            sender: a,
+            target: b,
+            expires: now + 60_000,
+            payload: settings,
+        });
+        Ok("결투 요청을 보냈습니다.")
+    }
+
+    pub fn duel_reply(&mut self, h: &mut HubService, p: Uuid, sender: Option<Uuid>, accept: bool) -> Outcome {
+        let now = now_ms();
+        let i = self
+            .duels
+            .iter()
+            .rposition(|d| d.target == p && d.expires > now && sender.is_none_or(|s| s == d.sender))
+            .ok_or("받은 결투 요청이 없습니다.")?;
+        let d = self.duels.remove(i);
+        if !accept {
+            h.tell(d.sender, "결투 요청이 거절되었습니다.");
+            return Ok("결투 요청을 거절했습니다.");
+        }
+        if !self.can_duel(h, d.sender, p) {
+            return Err("지금은 결투를 시작할 수 없습니다.");
+        }
+        self.reserve(
+            Plan::Duel {
+                a: d.sender,
+                b: p,
+                settings: d.payload,
+                ranked: false,
+            },
+            now,
+        )
+    }
+
+    pub fn challenge(&mut self, h: &mut HubService, from: Uuid, to: Uuid, kit: &str) -> Outcome {
+        if !self.can_versus(h, from, to) {
+            return Err("출전 가능한 다른 파티장을 선택하세요.");
+        }
+        let from_id = h.parties.party_of(from).ok_or("파티가 없습니다.")?.id;
+        let to_id = h.parties.party_of(to).ok_or("상대 파티가 없습니다.")?.id;
+        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?.id.clone();
+        let now = now_ms();
+        self.versus.retain(|v| v.target != to && v.expires > now);
+        self.versus.push(Invitation {
+            sender: from,
+            target: to,
+            expires: now + 60_000,
+            payload: PartyRequest {
+                from: from_id,
+                to: to_id,
+                kit: kit.clone(),
+            },
+        });
+        h.tell(
+            to,
+            format!(
+                "{} 님의 파티 대항전 · {kit}  /팀전 수락  ·  /팀전 거절",
+                h.name(from)
+            ),
+        );
+        Ok("파티 대항전을 신청했습니다.")
+    }
+    pub fn can_versus(&self, h: &HubService, a: Uuid, b: Uuid) -> bool {
+        a != b
+            && self.available(h, a)
+            && self.available(h, b)
+            && !h.friends.blocked_either_way(a, b)
+            && [a, b]
+                .iter()
+                .all(|&u| h.parties.party_of(u).is_some_and(|party| party.leader == u))
+    }
+    pub fn pending_versus(&self, p: Uuid) -> bool {
+        self.versus.iter().any(|v| v.target == p && v.expires > now_ms())
+    }
+
+    pub fn challenge_reply(&mut self, h: &mut HubService, p: Uuid, accept: bool) -> Outcome {
+        let now = now_ms();
+        let i = self
+            .versus
+            .iter()
+            .position(|v| v.target == p && v.expires > now)
+            .ok_or("받은 대항전 요청이 없습니다.")?;
+        let v = self.versus.remove(i);
+        if !accept {
+            h.tell(v.sender, "파티 대항전 신청이 거절되었습니다.");
+            return Ok("신청을 거절했습니다.");
+        }
+        if !self.can_versus(h, v.sender, p)
+            || h.parties.party_of(v.sender).map(|g| g.id) != Some(v.payload.from)
+            || h.parties.party_of(p).map(|g| g.id) != Some(v.payload.to)
+        {
+            return Err("파티 또는 파티장이 변경되었습니다.");
+        }
+        let teams = vec![self.eligible(h, v.sender), self.eligible(h, p)];
+        self.reserve(
+            Plan::Team {
+                mode: BattleMode::Versus,
+                kit: v.payload.kit,
+                teams,
+            },
+            now,
+        )
+    }
+
+    pub fn start_team(
+        &mut self,
+        h: &HubService,
+        p: Uuid,
+        mode: BattleMode,
+        kit: &str,
+        size: usize,
+    ) -> Outcome {
+        let mut players = self.eligible(h, p);
+        if !players.contains(&p) || players.len() < 2 {
+            return Err("파티장과 출전 가능한 멤버가 필요합니다.");
+        }
+        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?.id.clone();
+        players.sort_by_cached_key(|_| Uuid::new_v4());
+        let teams = match mode {
+            BattleMode::Random => {
+                let second = players.split_off(players.len().div_ceil(2));
+                vec![players, second]
+            }
+            BattleMode::League => league_teams(&players, size).ok_or("리그는 2~8팀으로 구성해 주세요.")?,
+            BattleMode::Versus => return Err("상대 파티장을 선택해 주세요."),
+        };
+        self.reserve(Plan::Team { mode, kit, teams }, now_ms())
+    }
+
+    pub fn queue(&mut self, h: &HubService, p: Uuid, kit: &str) -> Outcome {
+        if !self.available(h, p) {
+            return Err("이미 대기 중이거나 경기에 참가 중입니다.");
+        }
+        let now = now_ms();
+        if self.dodge_until.get(&p).is_some_and(|&t| t > now) {
+            return Err("이전 랭크전 이탈로 잠시 대기해야 합니다.");
+        }
+        let kit = normalize_kit(kit);
+        if !self.ranked.config.is_official(&kit) {
+            return Err("공식 종목은 SWORD, AXE, UHC, POT입니다.");
+        }
+        let rating = self.ranked.kit_rating(p, &kit);
+        self.ranked.queue.enqueue(QueueTicket {
+            player: p,
+            kit,
+            rating: rating.rating,
+            rd: rating.rd,
+            joined_at_ms: now,
+        });
+        Ok("랭크전 대기를 시작했습니다. /랭크 취소")
+    }
+
+    fn reserve(&mut self, plan: Plan, now: i64) -> Outcome {
+        let members = plan.members();
+        let ids: HashSet<_> = members.iter().copied().collect();
+        if ids.len() != members.len()
+            || members
+                .iter()
+                .any(|p| self.reserved.contains(p) || self.busy.contains(p))
+        {
+            return Err("이미 다른 경기에 참가 중인 멤버가 있습니다.");
+        }
+        self.reserved.extend(&members);
+        self.duels
+            .retain(|d| !ids.contains(&d.sender) && !ids.contains(&d.target));
+        self.versus
+            .retain(|d| !ids.contains(&d.sender) && !ids.contains(&d.target));
+        self.transfers.push(Transfer {
+            expires: now + 15_000,
+            plan,
+            members,
+            sent: HashSet::new(),
+        });
+        Ok("경기장으로 이동합니다.")
+    }
+
+    pub fn record(&mut self, victim: Uuid, killer: Option<Uuid>) {
+        let now = now_ms();
+        self.stats.entry(victim).or_default().record(false, now);
+        if let Some(k) = killer {
+            self.stats.entry(k).or_default().record(true, now);
+        }
+    }
+}
+
+/// Runs the daily threshold calibration at most once per KST 05:00 day boundary.
+///
+/// A disabled calibration must not mark the day as processed: consuming the daily slot while it
+/// is off would make a later enable skip that whole day.
+fn maybe_run_daily_calibration(g: &mut PvpNetwork, now: i64) {
+    if !g.ranked.calibration_enabled() {
+        return;
+    }
+    let day = (now + 4 * 3_600_000).div_euclid(crate::ranked::DAY_MS);
+    if g.last_calibration == Some(day) {
+        return;
+    }
+    if g.last_calibration.is_some() {
+        g.ranked.run_daily_calibration(now);
+    }
+    g.last_calibration = Some(day);
+}
+
+fn poll(inst: &mut Instance) {
+    let ctx = context(inst);
+    let players = inst.players();
+    let arena = inst.resource::<PvpArenaState>();
+    let now = now_ms();
+    let mut actions = Vec::new();
+    let mut move_to_ffa = Vec::new();
+    {
+        let mut h = ctx.hub.lock();
+        let mut g = ctx.game.lock();
+        if let Some(st) = arena {
+            for &p in &players {
+                if !st.available(p) || st.in_result(p) {
+                    g.busy.insert(p);
+                    g.ranked.queue.remove(p);
+                } else {
+                    g.busy.remove(&p);
+                }
+            }
+            if g.ranked.queue.len() > 1 {
+                while let Some((a, b)) = {
+                    let ranked = &mut g.ranked;
+                    ranked
+                        .queue
+                        .pop_allowed(now, &ranked.config, |a, b| !h.friends.blocked_either_way(a, b))
+                } {
+                    let Some(kit) = g.kits.get(kit_for_ranked(&a.kit)) else {
+                        continue;
+                    };
+                    let settings = DuelSettings::from_kit(kit, 2);
+                    if g.reserve(
+                        Plan::Duel {
+                            a: a.player,
+                            b: b.player,
+                            settings,
+                            ranked: true,
+                        },
+                        now,
+                    )
+                    .is_err()
+                    {
+                        for ticket in [a, b] {
+                            if !g.busy.contains(&ticket.player) && !g.reserved(ticket.player) {
+                                g.ranked.queue.enqueue(ticket);
+                            }
+                        }
+                    }
+                }
+            }
+            maybe_run_daily_calibration(&mut g, now);
+        }
+        if g.transfers.is_empty() {
+            return;
+        }
+        let snapshot = h.snapshot.read();
+        for mut transfer in std::mem::take(&mut g.transfers) {
+            let expired = now >= transfer.expires;
+            let member_bad: Vec<(Uuid, bool)> = transfer
+                .members
+                .iter()
+                .map(|&p| {
+                    let bad = snapshot
+                        .players
+                        .get(&p)
+                        .is_none_or(|who| !matches!(who.instance.as_str(), "pvp_lobby" | "pvp_ffa"))
+                        || g.busy.contains(&p);
+                    (p, bad)
+                })
+                .collect();
+            let cancelled = expired || member_bad.iter().any(|&(_, bad)| bad);
+            let ready = arena.is_some() && transfer.members.iter().all(|&p| inst.is_alive(p));
+            if cancelled || ready {
+                let is_ranked = matches!(transfer.plan, Plan::Duel { ranked: true, .. });
+                for &(p, bad) in &member_bad {
+                    g.reserved.remove(&p);
+                    if cancelled {
+                        if is_ranked && bad {
+                            let ranked = &mut g.ranked;
+                            let seconds = ranked.anti_abuse.record_dodge(p, now, &ranked.config.anti_abuse);
+                            g.dodge_until.insert(p, now + seconds * 1000);
+                        }
+                        h.tell(p, "참가자가 이탈했거나 입장 시간이 지나 경기가 취소되었습니다.");
+                    } else {
+                        g.busy.insert(p);
+                    }
+                }
+                if !cancelled {
+                    actions.push(transfer.plan);
+                }
+            } else {
+                if arena.is_none() {
+                    for &p in &transfer.members {
+                        if inst.is_alive(p) && transfer.sent.insert(p) {
+                            move_to_ffa.push(p);
+                        }
+                    }
+                }
+                g.transfers.push(transfer);
+            }
+        }
+    }
+    for p in move_to_ffa {
+        inst.transfer(p, "pvp_ffa");
+    }
+    for plan in actions {
+        let ids = plan.members();
+        let started = inst
+            .resource_scope(|inst, st: &mut PvpArenaState| match plan {
+                Plan::Duel {
+                    a,
+                    b,
+                    settings,
+                    ranked,
+                } => {
+                    let id = st.start_fight(inst, a, b, settings, false)?;
+                    st.fights.get_mut(&id)?.ranked = ranked;
+                    Some(id)
+                }
+                Plan::Team { mode, kit, teams } => st.start_party_battle(inst, mode, &kit, teams),
+            })
+            .flatten();
+        if started.is_none() {
+            let mut g = ctx.game.lock();
+            for p in ids {
+                g.busy.remove(&p);
+                inst.send_message(p, &Component::text("경기를 시작하지 못했습니다."));
+            }
+        }
+    }
+}
+
+struct MatchMeta<'a> {
+    match_id: Uuid,
+    kit: &'a str,
+    server: &'a str,
+    ranked: bool,
+    practice: bool,
+    quit: bool,
+    score: [i32; 2],
+    started_at_ms: i64,
+    ended_at_ms: i64,
+    winner: Uuid,
+    loser: Uuid,
+    /// `[(elo_before, elo_after)]` for winner then loser; `None` when unranked.
+    elo: [Option<(i32, i32)>; 2],
+    abnormal: bool,
+}
+
+fn build_match_record(meta: MatchMeta<'_>) -> platform_db::economy::MatchRecord {
+    let participant = |uuid: Uuid, placement: i32, won: bool, elo: Option<(i32, i32)>| {
+        platform_db::economy::MatchParticipant {
+            uuid,
+            team: None,
+            placement,
+            elo_before: elo.map(|(before, _)| before),
+            elo_after: elo.map(|(_, after)| after),
+            won,
+            coins: 0,
+            counters: Vec::new(),
+        }
+    };
+    platform_db::economy::MatchRecord {
+        match_id: meta.match_id,
+        mode: meta.kit.to_owned(),
+        map: None,
+        server: meta.server.to_owned(),
+        started_at_ms: meta.started_at_ms,
+        ended_at_ms: meta.ended_at_ms,
+        data: serde_json::json!({
+            "kit": meta.kit,
+            "ranked": meta.ranked,
+            "practice": meta.practice,
+            "quit": meta.quit,
+            "score": meta.score,
+            "abnormal": meta.abnormal,
+            "winner": meta.winner.to_string(),
+            "loser": meta.loser.to_string(),
+        }),
+        participants: vec![
+            participant(meta.winner, 1, true, meta.elo[0]),
+            participant(meta.loser, 2, false, meta.elo[1]),
+        ],
+    }
+}
+
+pub(crate) fn complete(
+    inst: &mut Instance,
+    f: &FightSession,
+    winner: Uuid,
+    loser: Uuid,
+    abort: bool,
+    quit: bool,
+) {
+    let ctx = context(inst);
+    let mut game = ctx.game.lock();
+    let now = now_ms();
+    if abort {
+        if f.ranked {
+            let ranked = &mut game.ranked;
+            let seconds = ranked
+                .anti_abuse
+                .record_dodge(loser, now, &ranked.config.anti_abuse);
+            game.dodge_until.insert(loser, now + seconds * 1000);
+        }
+        return;
+    }
+    let kit = if f.ranked {
+        normalize_kit(&f.settings.kit_id)
+    } else {
+        f.settings.kit_id.clone()
+    };
+    let (mut a, b) = if f.p1 == winner {
+        (f.p1_wins, f.p2_wins)
+    } else {
+        (f.p2_wins, f.p1_wins)
+    };
+    if quit {
+        a = f.settings.target_wins;
+    }
+    game.record(loser, Some(winner));
+    game.history.push(MatchRecord {
+        winner,
+        loser,
+        kit: kit.clone(),
+        score: [a, b],
+        ranked: f.ranked,
+        at: now,
+    });
+    let elapsed_ms = (inst.ticks().saturating_sub(f.started_tick) as f64 / 20.0 * 1000.0) as i64;
+    let started_at_ms = now.saturating_sub(elapsed_ms);
+    let server = inst.name().to_owned();
+    if !f.ranked {
+        let record = build_match_record(MatchMeta {
+            match_id: Uuid::new_v4(),
+            kit: &kit,
+            server: &server,
+            ranked: false,
+            practice: f.practice,
+            quit,
+            score: [a, b],
+            started_at_ms,
+            ended_at_ms: now,
+            winner,
+            loser,
+            elo: [None, None],
+            abnormal: false,
+        });
+        drop(game);
+        ctx.hub.lock().record_match(&record);
+        return;
+    }
+    let before = [winner, loser].map(|p| game.ranked.kit_rating(p, &kit));
+    let loser_hits = if loser == f.p1 {
+        f.p1_total_hits
+    } else {
+        f.p2_total_hits
+    };
+    let abnormal = AntiAbuseTracker::is_abnormal_match(
+        &kit,
+        inst.ticks().saturating_sub(f.started_tick) as f64 / 20.0,
+        f.current_round,
+        loser_hits,
+        &game.ranked.config.anti_abuse,
+    );
+    let after = if abnormal && !quit {
+        let (w, l) = game
+            .ranked
+            .record_match_with(winner, loser, &kit, a, b, now, true);
+        [w, l]
+    } else {
+        let (w, l) = game.ranked.record_match(winner, loser, &kit, a, b, now);
+        [w, l]
+    };
+    let elo = [
+        Some((before[0].rating.round() as i32, after[0].rating.round() as i32)),
+        Some((before[1].rating.round() as i32, after[1].rating.round() as i32)),
+    ];
+    let record = build_match_record(MatchMeta {
+        match_id: Uuid::new_v4(),
+        kit: &kit,
+        server: &server,
+        ranked: true,
+        practice: f.practice,
+        quit,
+        score: [a, b],
+        started_at_ms,
+        ended_at_ms: now,
+        winner,
+        loser,
+        elo,
+        abnormal,
+    });
+    drop(game);
+    ctx.hub.lock().record_match(&record);
+    for (i, p) in [winner, loser].into_iter().enumerate() {
+        if quit && p == loser {
+            continue;
+        }
+        let promoted = i == 0 && after[i].tier_state > before[i].tier_state && after[i].tier_state >= 0;
+        let title = if promoted {
+            "승급!"
+        } else if i == 0 {
+            "승리!"
+        } else {
+            "패배"
+        };
+        let subtitle = if abnormal && !quit && i == 0 {
+            "경기 기록 검토 · 평점 변동 없음".to_owned()
+        } else {
+            format!(
+                "{kit} · {:.0} ({:+.0})",
+                after[i].rating,
+                after[i].rating - before[i].rating
+            )
+        };
+        if let Some(mut hud) = inst.hud(p) {
+            hud.title(
+                &Component::text(title)
+                    .bold(true)
+                    .color(if i == 0 { Named::Green } else { Named::Red }),
+                &Component::text(subtitle).color(Named::Gray),
+                (4, 50, 6),
+            );
+        }
+    }
+}
+
+pub(crate) fn install(r: &mut Registry) {
+    r.hooks.join.add(Priority::Low, false, |inst, ev| {
+        let p = ev.player;
+        let ctx = context(inst);
+        if ctx.local {
+            ctx.hub
+                .lock()
+                .attach(p, inst.player_name(p).unwrap_or_default(), inst.name());
+        }
+        let mut g = ctx.game.lock();
+        g.busy.remove(&p);
+        let now = now_ms();
+        g.stats.entry(p).or_default().rollover(now);
+        if let Some(state) = inst.resource_mut::<PvpArenaState>() {
+            if let Some(layouts) = g.layouts.get(&p) {
+                state.custom_layouts.insert(p, layouts.clone());
+            }
+            if let Some(kit) = g.selected.get(&p) {
+                state.selected_kits.insert(p, kit.clone());
+            }
+        } else if let Some(pot) = inst.resource_mut::<crate::pot::PotState>() {
+            if let Some(kit) = g.selected.get(&p)
+                && matches!(kit.as_str(), "NPOT" | "DPOT")
+            {
+                pot.selected_kit.insert(p, kit.clone());
+            }
+        } else if inst.name() != "pvp_lobby" {
+            g.busy.insert(p);
+            g.ranked.queue.remove(p);
+        }
+    });
+    r.hooks.leave.add(Priority::Highest, false, |inst, ev| {
+        let ctx = context(inst);
+        let p = ev.player;
+        let mut g = ctx.game.lock();
+        g.busy.remove(&p);
+        g.ranked.queue.remove(p);
+        if ev.reason == LeaveReason::Disconnect {
+            g.duels.retain(|r| r.sender != p && r.target != p);
+            g.versus.retain(|r| r.sender != p && r.target != p);
+            for transfer in &mut g.transfers {
+                if transfer.members.contains(&p) {
+                    transfer.expires = 0;
+                }
+            }
+            drop(g);
+            if ctx.local {
+                ctx.hub.lock().remove_online_player(p);
+            }
+        }
+    });
+    r.hooks.tick.add(Priority::High, false, |inst, _| {
+        if matches!(inst.name(), "pvp_lobby" | "pvp_ffa") {
+            poll(inst);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_calibration_does_not_consume_the_daily_slot() {
+        let mut g = PvpNetwork::default();
+        let now = 1_700_000_000_000i64;
+        let day = (now + 4 * 3_600_000).div_euclid(crate::ranked::DAY_MS);
+
+        g.ranked.config.calibration.enabled = false;
+        maybe_run_daily_calibration(&mut g, now);
+        assert!(
+            g.last_calibration.is_none(),
+            "a disabled calibration must not mark the day as processed"
+        );
+
+        g.ranked.config.calibration.enabled = true;
+        maybe_run_daily_calibration(&mut g, now);
+        assert_eq!(g.last_calibration, Some(day));
+
+        maybe_run_daily_calibration(&mut g, now + 1_000);
+        assert_eq!(g.last_calibration, Some(day), "the same day must not run twice");
+
+        let next = now + crate::ranked::DAY_MS;
+        maybe_run_daily_calibration(&mut g, next);
+        assert_eq!(
+            g.last_calibration,
+            Some((next + 4 * 3_600_000).div_euclid(crate::ranked::DAY_MS))
+        );
+    }
+
+    #[test]
+    fn match_record_maps_kit_score_elo_and_participants() {
+        let winner = Uuid::from_u128(1);
+        let loser = Uuid::from_u128(2);
+        let match_id = Uuid::from_u128(9);
+        let record = build_match_record(MatchMeta {
+            match_id,
+            kit: "SWORD",
+            server: "pvp_ffa",
+            ranked: true,
+            practice: false,
+            quit: false,
+            score: [2, 1],
+            started_at_ms: 1_000,
+            ended_at_ms: 61_000,
+            winner,
+            loser,
+            elo: [Some((1500, 1516)), Some((1500, 1484))],
+            abnormal: false,
+        });
+        assert_eq!(record.match_id, match_id);
+        assert_eq!(record.mode, "SWORD");
+        assert_eq!(record.map, None);
+        assert_eq!(record.server, "pvp_ffa");
+        assert_eq!(record.started_at_ms, 1_000);
+        assert_eq!(record.ended_at_ms, 61_000);
+        assert_eq!(record.data["kit"], "SWORD");
+        assert_eq!(record.data["score"], serde_json::json!([2, 1]));
+        assert_eq!(record.data["ranked"], true);
+        assert_eq!(record.participants.len(), 2);
+        let w = &record.participants[0];
+        assert_eq!((w.uuid, w.placement, w.won), (winner, 1, true));
+        assert_eq!((w.elo_before, w.elo_after), (Some(1500), Some(1516)));
+        let l = &record.participants[1];
+        assert_eq!((l.uuid, l.placement, l.won), (loser, 2, false));
+        assert_eq!((l.elo_before, l.elo_after), (Some(1500), Some(1484)));
+
+        let unranked = build_match_record(MatchMeta {
+            match_id,
+            kit: "AXE",
+            server: "pvp_lobby",
+            ranked: false,
+            practice: true,
+            quit: true,
+            score: [1, 0],
+            started_at_ms: 2_000,
+            ended_at_ms: 3_000,
+            winner,
+            loser,
+            elo: [None, None],
+            abnormal: false,
+        });
+        assert!(
+            unranked
+                .participants
+                .iter()
+                .all(|p| p.elo_before.is_none() && p.elo_after.is_none())
+        );
+        assert_eq!(unranked.data["practice"], true);
+        assert_eq!(unranked.data["quit"], true);
+    }
+
+    #[test]
+    fn completing_a_duel_records_history_without_database() {
+        use crate::duel::{DuelSettings, PvpArenaState};
+        use crate::test_support::{attach, spawn_instance};
+        use meteus_runtime::Runnable;
+
+        let mut inst = spawn_instance("pvp_ffa", crate::setup_ffa(), ([311.5, 65.0, 497.5], 0.0));
+        let p1 = attach(&mut inst, "MatchOne");
+        let p2 = attach(&mut inst, "MatchTwo");
+        let settings = {
+            let ctx = context(&inst);
+            let g = ctx.game.lock();
+            DuelSettings::from_kit(g.kits.get("SWORD").expect("SWORD kit"), 1)
+        };
+        let started = inst
+            .resource_scope(|inst, st: &mut PvpArenaState| st.start_fight(inst, p1, p2, settings, false))
+            .flatten();
+        assert!(started.is_some(), "duel starts");
+        for _ in 0..61 {
+            inst.tick();
+        }
+        let winner = inst
+            .resource_scope(|inst, st: &mut PvpArenaState| st.end_round_or_match(inst, p2))
+            .flatten();
+        assert_eq!(winner, Some(p1));
+        let ctx = context(&inst);
+        let g = ctx.game.lock();
+        let last = g.history.last().expect("match history entry");
+        assert_eq!((last.winner, last.loser), (p1, p2));
+        assert_eq!(last.kit, "SWORD");
+        assert_eq!(last.score, [1, 0]);
+        assert!(!last.ranked);
+    }
+}

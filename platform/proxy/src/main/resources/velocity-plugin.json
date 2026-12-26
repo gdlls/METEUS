@@ -1,9 +1,0 @@
-{
-  "id": "meteus",
-  "name": "MeteusProxy",
-  "version": "${version}",
-  "description": "METEUS network coordinator: routing, friends, messages, moderation, ranks",
-  "authors": ["METEUS"],
-  "dependencies": [],
-  "main": "kr.meteus.proxy.MeteusProxy"
-}

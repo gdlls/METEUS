@@ -1,0 +1,17 @@
+[package]
+name = "mc-proto"
+description = "Minecraft protocol: buffers, framing, compression, encryption and packets for protocols 765-774 (L2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-types.workspace = true
+mc-nbt.workspace = true
+aes = "0.8"
+libdeflater = "1.25"
+uuid = "1"
+
+[lints]
+workspace = true

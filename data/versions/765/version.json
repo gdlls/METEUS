@@ -1,0 +1,20 @@
+{
+ "minecraft_version": "1.20.4",
+ "protocol": 765,
+ "server_jar_sha1": "8dd1a28015f51b1803213892b50b7b4fc76e594d",
+ "server_jar_url": "https://piston-data.mojang.com/v1/objects/8dd1a28015f51b1803213892b50b7b4fc76e594d/server.jar",
+ "reports": [
+  "blocks.json",
+  "registries.json"
+ ],
+ "synced_registries": [
+  "minecraft:worldgen/biome",
+  "minecraft:chat_type",
+  "minecraft:trim_pattern",
+  "minecraft:trim_material",
+  "minecraft:dimension_type",
+  "minecraft:damage_type"
+ ],
+ "packets_source": "derived by tools/extractor/derive_packets.py from ViaVersion 5.11.0 packet enums + the 767 vanilla report (no vanilla packets report before 1.21)",
+ "packets_names_not_in_767": []
+}

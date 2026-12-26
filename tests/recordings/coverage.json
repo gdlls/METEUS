@@ -1,0 +1,9343 @@
+{
+ "765": {
+  "version": "1.20.4",
+  "connections": 2,
+  "packets": 1219,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 2,
+    "bytes": 51,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 2,
+    "bytes": 53,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 2,
+    "bytes": 26,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 2,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 0,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 92,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 2,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 5,
+    "name": "registry_data",
+    "count": 2,
+    "bytes": 74206,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 8,
+    "name": "feature_flags",
+    "count": 2,
+    "bytes": 160,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 9,
+    "name": "tags",
+    "count": 2,
+    "bytes": 57732,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 4,
+    "name": "chat_command",
+    "count": 1,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 9,
+    "name": "settings",
+    "count": 2,
+    "bytes": 26,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 14,
+    "name": "close_window",
+    "count": 1,
+    "bytes": 1,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 16,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 21,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 23,
+    "name": "position",
+    "count": 16,
+    "bytes": 400,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 24,
+    "name": "position_look",
+    "count": 5,
+    "bytes": 165,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 26,
+    "name": "flying",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 36,
+    "name": "pong",
+    "count": 4,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 44,
+    "name": "held_item_slot",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 158,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 95,
+    "bytes": 4997,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 11,
+    "name": "difficulty",
+    "count": 3,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 15,
+    "name": "clear_titles",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "declare_commands",
+    "count": 5,
+    "bytes": 9881,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "close_window",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 19,
+    "name": "window_items",
+    "count": 8,
+    "bytes": 16104,
+    "compressed": 3,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 21,
+    "name": "set_slot",
+    "count": 145,
+    "bytes": 2532,
+    "compressed": 3,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 22,
+    "name": "set_cooldown",
+    "count": 10,
+    "bytes": 30,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 24,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 194,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 29,
+    "name": "entity_status",
+    "count": 4,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 32,
+    "name": "game_state_change",
+    "count": 8,
+    "bytes": 40,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 35,
+    "name": "initialize_world_border",
+    "count": 5,
+    "bytes": 200,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 36,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 37,
+    "name": "map_chunk",
+    "count": 169,
+    "bytes": 4407440,
+    "compressed": 169,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 41,
+    "name": "login",
+    "count": 2,
+    "bytes": 280,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 44,
+    "name": "rel_entity_move",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 49,
+    "name": "open_window",
+    "count": 2,
+    "bytes": 127,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 51,
+    "name": "ping",
+    "count": 4,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 54,
+    "name": "abilities",
+    "count": 9,
+    "bytes": 81,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 59,
+    "name": "player_remove",
+    "count": 20,
+    "bytes": 340,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 60,
+    "name": "player_info",
+    "count": 56,
+    "bytes": 29177,
+    "compressed": 22,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 62,
+    "name": "position",
+    "count": 4,
+    "bytes": 136,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "unlock_recipes",
+    "count": 2,
+    "bytes": 3580,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 64,
+    "name": "entity_destroy",
+    "count": 20,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 69,
+    "name": "respawn",
+    "count": 1,
+    "bytes": 42,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "entity_head_rotation",
+    "count": 20,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 73,
+    "name": "server_data",
+    "count": 2,
+    "bytes": 850,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 74,
+    "name": "action_bar",
+    "count": 1,
+    "bytes": 119,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 81,
+    "name": "held_item_slot",
+    "count": 3,
+    "bytes": 3,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 82,
+    "name": "update_view_position",
+    "count": 3,
+    "bytes": 14,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 83,
+    "name": "update_view_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 84,
+    "name": "spawn_position",
+    "count": 5,
+    "bytes": 60,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 85,
+    "name": "scoreboard_display_objective",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 86,
+    "name": "entity_metadata",
+    "count": 147,
+    "bytes": 19078,
+    "compressed": 12,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 88,
+    "name": "entity_velocity",
+    "count": 5,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 90,
+    "name": "experience",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 91,
+    "name": "update_health",
+    "count": 3,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "scoreboard_objective",
+    "count": 2,
+    "bytes": 427,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 94,
+    "name": "teams",
+    "count": 54,
+    "bytes": 9876,
+    "compressed": 12,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 95,
+    "name": "scoreboard_score",
+    "count": 24,
+    "bytes": 1748,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 96,
+    "name": "simulation_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "set_title_subtitle",
+    "count": 1,
+    "bytes": 34,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 98,
+    "name": "update_time",
+    "count": 8,
+    "bytes": 128,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "set_title_text",
+    "count": 1,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 100,
+    "name": "set_title_time",
+    "count": 1,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "sound_effect",
+    "count": 2,
+    "bytes": 62,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 105,
+    "name": "system_chat",
+    "count": 2,
+    "bytes": 845,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "playerlist_header",
+    "count": 7,
+    "bytes": 3804,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 109,
+    "name": "entity_teleport",
+    "count": 75,
+    "bytes": 2149,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 110,
+    "name": "set_ticking_state",
+    "count": 5,
+    "bytes": 25,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 111,
+    "name": "step_tick",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 113,
+    "name": "entity_update_attributes",
+    "count": 22,
+    "bytes": 821,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 114,
+    "name": "entity_effect",
+    "count": 4,
+    "bytes": 32,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "declare_recipes",
+    "count": 2,
+    "bytes": 23948,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x00 disconnect",
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 custom_payload",
+     "0x03 keep_alive",
+     "0x04 pong",
+     "0x05 resource_pack_receive"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x01 disconnect",
+     "0x03 keep_alive",
+     "0x04 ping",
+     "0x06 remove_resource_pack",
+     "0x07 add_resource_pack"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 set_difficulty",
+     "0x03 message_acknowledgement",
+     "0x05 chat_message",
+     "0x06 chat_session_update",
+     "0x07 chunk_batch_received",
+     "0x08 client_command",
+     "0x0a tab_complete",
+     "0x0b configuration_acknowledged",
+     "0x0c enchant_item",
+     "0x0d window_click",
+     "0x0f set_slot_state",
+     "0x11 edit_book",
+     "0x12 query_entity_nbt",
+     "0x13 use_entity",
+     "0x14 generate_structure",
+     "0x16 lock_difficulty",
+     "0x19 look",
+     "0x1b vehicle_move",
+     "0x1c steer_boat",
+     "0x1d pick_item",
+     "0x1e ping_request",
+     "0x1f craft_recipe_request",
+     "0x20 abilities",
+     "0x21 block_dig",
+     "0x22 entity_action",
+     "0x23 steer_vehicle",
+     "0x25 recipe_book",
+     "0x26 displayed_recipe",
+     "0x27 name_item",
+     "0x28 resource_pack_receive",
+     "0x29 advancement_tab",
+     "0x2a select_trade",
+     "0x2b set_beacon_effect",
+     "0x2d update_command_block",
+     "0x2e update_command_block_minecart",
+     "0x2f set_creative_slot",
+     "0x30 update_jigsaw_block",
+     "0x31 update_structure_block",
+     "0x32 update_sign",
+     "0x33 arm_animation",
+     "0x34 spectate",
+     "0x35 block_place",
+     "0x36 use_item"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x02 spawn_entity_experience_orb",
+     "0x03 animation",
+     "0x04 statistics",
+     "0x05 acknowledge_player_digging",
+     "0x06 block_break_animation",
+     "0x07 tile_entity_data",
+     "0x08 block_action",
+     "0x09 block_change",
+     "0x0a boss_bar",
+     "0x0c chunk_batch_finished",
+     "0x0d chunk_batch_start",
+     "0x0e chunk_biomes",
+     "0x10 tab_complete",
+     "0x14 craft_progress_bar",
+     "0x17 chat_suggestions",
+     "0x19 damage_event",
+     "0x1a hide_message",
+     "0x1b kick_disconnect",
+     "0x1c profileless_chat",
+     "0x1e explosion",
+     "0x1f unload_chunk",
+     "0x21 open_horse_window",
+     "0x22 hurt_animation",
+     "0x26 world_event",
+     "0x27 world_particles",
+     "0x28 update_light",
+     "0x2a map",
+     "0x2b trade_list",
+     "0x2d entity_move_look",
+     "0x2e entity_look",
+     "0x2f vehicle_move",
+     "0x30 open_book",
+     "0x32 open_sign_entity",
+     "0x34 ping_response",
+     "0x35 craft_recipe_response",
+     "0x37 player_chat",
+     "0x38 end_combat_event",
+     "0x39 enter_combat_event",
+     "0x3a death_combat_event",
+     "0x3d face_player",
+     "0x41 remove_entity_effect",
+     "0x42 reset_score",
+     "0x43 remove_resource_pack",
+     "0x44 add_resource_pack",
+     "0x47 multi_block_change",
+     "0x48 select_advancement_tab",
+     "0x4b world_border_center",
+     "0x4c world_border_lerp_size",
+     "0x4d world_border_size",
+     "0x4e world_border_warning_delay",
+     "0x4f world_border_warning_reach",
+     "0x50 camera",
+     "0x57 attach_entity",
+     "0x59 entity_equipment",
+     "0x5d set_passengers",
+     "0x65 entity_sound_effect",
+     "0x67 start_configuration",
+     "0x68 stop_sound",
+     "0x6b nbt_query_response",
+     "0x6c collect",
+     "0x70 advancements",
+     "0x74 tags"
+    ]
+   }
+  ]
+ },
+ "769": {
+  "version": "1.21.4",
+  "connections": 2,
+  "packets": 1111,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 2,
+    "bytes": 51,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 2,
+    "bytes": 53,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 7,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 1,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 92,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 7,
+    "name": "registry_data",
+    "count": 24,
+    "bytes": 172472,
+    "compressed": 24,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 12,
+    "name": "feature_flags",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 13,
+    "name": "tags",
+    "count": 2,
+    "bytes": 58184,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 14,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 5,
+    "name": "chat_command",
+    "count": 1,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 12,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 17,
+    "name": "close_window",
+    "count": 1,
+    "bytes": 1,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 20,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 26,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 28,
+    "name": "position",
+    "count": 15,
+    "bytes": 375,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 29,
+    "name": "position_look",
+    "count": 5,
+    "bytes": 165,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 31,
+    "name": "flying",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 42,
+    "name": "player_loaded",
+    "count": 3,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 43,
+    "name": "pong",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 51,
+    "name": "held_item_slot",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 118,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 75,
+    "bytes": 3970,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 11,
+    "name": "difficulty",
+    "count": 3,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 15,
+    "name": "clear_titles",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "declare_commands",
+    "count": 5,
+    "bytes": 9881,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "close_window",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 19,
+    "name": "window_items",
+    "count": 8,
+    "bytes": 9186,
+    "compressed": 3,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 21,
+    "name": "set_slot",
+    "count": 137,
+    "bytes": 1726,
+    "compressed": 3,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 23,
+    "name": "set_cooldown",
+    "count": 10,
+    "bytes": 222,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 25,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 194,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 31,
+    "name": "entity_status",
+    "count": 4,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 32,
+    "name": "sync_entity_position",
+    "count": 59,
+    "bytes": 3455,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 35,
+    "name": "game_state_change",
+    "count": 8,
+    "bytes": 40,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 38,
+    "name": "initialize_world_border",
+    "count": 5,
+    "bytes": 200,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 39,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 40,
+    "name": "map_chunk",
+    "count": 155,
+    "bytes": 4078513,
+    "compressed": 155,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 44,
+    "name": "login",
+    "count": 2,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 47,
+    "name": "rel_entity_move",
+    "count": 20,
+    "bytes": 160,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 53,
+    "name": "open_window",
+    "count": 2,
+    "bytes": 127,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 55,
+    "name": "ping",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 58,
+    "name": "abilities",
+    "count": 9,
+    "bytes": 81,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "player_remove",
+    "count": 16,
+    "bytes": 272,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 64,
+    "name": "player_info",
+    "count": 53,
+    "bytes": 24361,
+    "compressed": 19,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 66,
+    "name": "position",
+    "count": 4,
+    "bytes": 244,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 68,
+    "name": "recipe_book_add",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "recipe_book_settings",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 71,
+    "name": "entity_destroy",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 76,
+    "name": "respawn",
+    "count": 1,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 77,
+    "name": "entity_head_rotation",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 80,
+    "name": "server_data",
+    "count": 2,
+    "bytes": 848,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 81,
+    "name": "action_bar",
+    "count": 1,
+    "bytes": 119,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 88,
+    "name": "update_view_position",
+    "count": 3,
+    "bytes": 14,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 89,
+    "name": "update_view_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 90,
+    "name": "set_cursor_item",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 91,
+    "name": "spawn_position",
+    "count": 5,
+    "bytes": 60,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "scoreboard_display_objective",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 93,
+    "name": "entity_metadata",
+    "count": 79,
+    "bytes": 14217,
+    "compressed": 10,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 95,
+    "name": "entity_velocity",
+    "count": 1,
+    "bytes": 8,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "experience",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 98,
+    "name": "update_health",
+    "count": 3,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "held_item_slot",
+    "count": 3,
+    "bytes": 3,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 100,
+    "name": "scoreboard_objective",
+    "count": 2,
+    "bytes": 427,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "set_player_inventory",
+    "count": 6,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 103,
+    "name": "teams",
+    "count": 51,
+    "bytes": 10305,
+    "compressed": 13,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 104,
+    "name": "scoreboard_score",
+    "count": 24,
+    "bytes": 1748,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 105,
+    "name": "simulation_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "set_title_subtitle",
+    "count": 1,
+    "bytes": 34,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 107,
+    "name": "update_time",
+    "count": 9,
+    "bytes": 153,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 108,
+    "name": "set_title_text",
+    "count": 1,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 109,
+    "name": "set_title_time",
+    "count": 1,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 111,
+    "name": "sound_effect",
+    "count": 2,
+    "bytes": 62,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "system_chat",
+    "count": 2,
+    "bytes": 845,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 116,
+    "name": "playerlist_header",
+    "count": 6,
+    "bytes": 3115,
+    "compressed": 4,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 120,
+    "name": "set_ticking_state",
+    "count": 5,
+    "bytes": 25,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 121,
+    "name": "step_tick",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 124,
+    "name": "entity_update_attributes",
+    "count": 22,
+    "bytes": 365,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 125,
+    "name": "entity_effect",
+    "count": 4,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 126,
+    "name": "declare_recipes",
+    "count": 2,
+    "bytes": 5638,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response",
+     "0x04 cookie_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x00 disconnect",
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request",
+     "0x05 cookie_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 cookie_response",
+     "0x02 custom_payload",
+     "0x04 keep_alive",
+     "0x05 pong",
+     "0x06 resource_pack_receive",
+     "0x08 custom_report_details",
+     "0x09 server_links"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x00 cookie_request",
+     "0x02 disconnect",
+     "0x04 keep_alive",
+     "0x05 ping",
+     "0x06 reset_chat",
+     "0x08 remove_resource_pack",
+     "0x09 add_resource_pack",
+     "0x0a store_cookie",
+     "0x0b transfer",
+     "0x0f custom_report_details",
+     "0x10 server_links"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 select_bundle_item",
+     "0x03 set_difficulty",
+     "0x04 message_acknowledgement",
+     "0x06 chat_command_signed",
+     "0x07 chat_message",
+     "0x08 chat_session_update",
+     "0x09 chunk_batch_received",
+     "0x0a client_command",
+     "0x0b tick_end",
+     "0x0d tab_complete",
+     "0x0e configuration_acknowledged",
+     "0x0f enchant_item",
+     "0x10 window_click",
+     "0x12 set_slot_state",
+     "0x13 cookie_response",
+     "0x15 debug_sample_subscription",
+     "0x16 edit_book",
+     "0x17 query_entity_nbt",
+     "0x18 use_entity",
+     "0x19 generate_structure",
+     "0x1b lock_difficulty",
+     "0x1e look",
+     "0x20 vehicle_move",
+     "0x21 steer_boat",
+     "0x22 pick_item_from_block",
+     "0x23 pick_item_from_entity",
+     "0x24 ping_request",
+     "0x25 craft_recipe_request",
+     "0x26 abilities",
+     "0x27 block_dig",
+     "0x28 entity_action",
+     "0x29 player_input",
+     "0x2c recipe_book",
+     "0x2d displayed_recipe",
+     "0x2e name_item",
+     "0x2f resource_pack_receive",
+     "0x30 advancement_tab",
+     "0x31 select_trade",
+     "0x32 set_beacon_effect",
+     "0x34 update_command_block",
+     "0x35 update_command_block_minecart",
+     "0x36 set_creative_slot",
+     "0x37 update_jigsaw_block",
+     "0x38 update_structure_block",
+     "0x39 update_sign",
+     "0x3a arm_animation",
+     "0x3b spectate",
+     "0x3c block_place",
+     "0x3d use_item"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x02 spawn_entity_experience_orb",
+     "0x03 animation",
+     "0x04 statistics",
+     "0x05 acknowledge_player_digging",
+     "0x06 block_break_animation",
+     "0x07 tile_entity_data",
+     "0x08 block_action",
+     "0x09 block_change",
+     "0x0a boss_bar",
+     "0x0c chunk_batch_finished",
+     "0x0d chunk_batch_start",
+     "0x0e chunk_biomes",
+     "0x10 tab_complete",
+     "0x14 craft_progress_bar",
+     "0x16 cookie_request",
+     "0x18 chat_suggestions",
+     "0x1a damage_event",
+     "0x1b debug_sample",
+     "0x1c hide_message",
+     "0x1d kick_disconnect",
+     "0x1e profileless_chat",
+     "0x21 explosion",
+     "0x22 unload_chunk",
+     "0x24 open_horse_window",
+     "0x25 hurt_animation",
+     "0x29 world_event",
+     "0x2a world_particles",
+     "0x2b update_light",
+     "0x2d map",
+     "0x2e trade_list",
+     "0x30 entity_move_look",
+     "0x31 move_minecart",
+     "0x32 entity_look",
+     "0x33 vehicle_move",
+     "0x34 open_book",
+     "0x36 open_sign_entity",
+     "0x38 ping_response",
+     "0x39 craft_recipe_response",
+     "0x3b player_chat",
+     "0x3c end_combat_event",
+     "0x3d enter_combat_event",
+     "0x3e death_combat_event",
+     "0x41 face_player",
+     "0x43 player_rotation",
+     "0x45 recipe_book_remove",
+     "0x48 remove_entity_effect",
+     "0x49 reset_score",
+     "0x4a remove_resource_pack",
+     "0x4b add_resource_pack",
+     "0x4e multi_block_change",
+     "0x4f select_advancement_tab",
+     "0x52 world_border_center",
+     "0x53 world_border_lerp_size",
+     "0x54 world_border_size",
+     "0x55 world_border_warning_delay",
+     "0x56 world_border_warning_reach",
+     "0x57 camera",
+     "0x5e attach_entity",
+     "0x60 entity_equipment",
+     "0x65 set_passengers",
+     "0x6e entity_sound_effect",
+     "0x70 start_configuration",
+     "0x71 stop_sound",
+     "0x72 store_cookie",
+     "0x75 nbt_query_response",
+     "0x76 collect",
+     "0x77 entity_teleport",
+     "0x7a transfer",
+     "0x7b advancements",
+     "0x7f tags",
+     "0x80 set_projectile_power",
+     "0x81 custom_report_details",
+     "0x82 server_links"
+    ]
+   }
+  ]
+ },
+ "770": {
+  "version": "1.21.5",
+  "connections": 2,
+  "packets": 1141,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 2,
+    "bytes": 51,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 2,
+    "bytes": 53,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 7,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 1,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 92,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 7,
+    "name": "registry_data",
+    "count": 40,
+    "bytes": 178732,
+    "compressed": 30,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 12,
+    "name": "feature_flags",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 13,
+    "name": "tags",
+    "count": 2,
+    "bytes": 58314,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 14,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 5,
+    "name": "chat_command",
+    "count": 1,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 12,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 17,
+    "name": "close_window",
+    "count": 1,
+    "bytes": 1,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 20,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 26,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 28,
+    "name": "position",
+    "count": 14,
+    "bytes": 350,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 29,
+    "name": "position_look",
+    "count": 5,
+    "bytes": 165,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 31,
+    "name": "flying",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 42,
+    "name": "player_loaded",
+    "count": 3,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 43,
+    "name": "pong",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 51,
+    "name": "held_item_slot",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 118,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 75,
+    "bytes": 3970,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 10,
+    "name": "difficulty",
+    "count": 3,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 14,
+    "name": "clear_titles",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 16,
+    "name": "declare_commands",
+    "count": 5,
+    "bytes": 9881,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "close_window",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "window_items",
+    "count": 8,
+    "bytes": 4837,
+    "compressed": 3,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 20,
+    "name": "set_slot",
+    "count": 137,
+    "bytes": 1399,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 22,
+    "name": "set_cooldown",
+    "count": 10,
+    "bytes": 222,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 24,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 194,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 30,
+    "name": "entity_status",
+    "count": 4,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 31,
+    "name": "sync_entity_position",
+    "count": 59,
+    "bytes": 3455,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 34,
+    "name": "game_state_change",
+    "count": 8,
+    "bytes": 40,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 37,
+    "name": "initialize_world_border",
+    "count": 5,
+    "bytes": 200,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 38,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 39,
+    "name": "map_chunk",
+    "count": 158,
+    "bytes": 4144893,
+    "compressed": 158,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 43,
+    "name": "login",
+    "count": 2,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 46,
+    "name": "rel_entity_move",
+    "count": 33,
+    "bytes": 276,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 52,
+    "name": "open_window",
+    "count": 2,
+    "bytes": 127,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 54,
+    "name": "ping",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 57,
+    "name": "abilities",
+    "count": 9,
+    "bytes": 81,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 62,
+    "name": "player_remove",
+    "count": 16,
+    "bytes": 272,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "player_info",
+    "count": 53,
+    "bytes": 24361,
+    "compressed": 19,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 65,
+    "name": "position",
+    "count": 4,
+    "bytes": 244,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 67,
+    "name": "recipe_book_add",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 69,
+    "name": "recipe_book_settings",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "entity_destroy",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 75,
+    "name": "respawn",
+    "count": 1,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 76,
+    "name": "entity_head_rotation",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 79,
+    "name": "server_data",
+    "count": 2,
+    "bytes": 848,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 80,
+    "name": "action_bar",
+    "count": 1,
+    "bytes": 119,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 87,
+    "name": "update_view_position",
+    "count": 3,
+    "bytes": 14,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 88,
+    "name": "update_view_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 89,
+    "name": "set_cursor_item",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 90,
+    "name": "spawn_position",
+    "count": 5,
+    "bytes": 60,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 91,
+    "name": "scoreboard_display_objective",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "entity_metadata",
+    "count": 79,
+    "bytes": 14217,
+    "compressed": 10,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 94,
+    "name": "entity_velocity",
+    "count": 1,
+    "bytes": 8,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 96,
+    "name": "experience",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "update_health",
+    "count": 3,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 98,
+    "name": "held_item_slot",
+    "count": 3,
+    "bytes": 3,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "scoreboard_objective",
+    "count": 2,
+    "bytes": 427,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 101,
+    "name": "set_player_inventory",
+    "count": 6,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "teams",
+    "count": 51,
+    "bytes": 9707,
+    "compressed": 13,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 103,
+    "name": "scoreboard_score",
+    "count": 24,
+    "bytes": 1748,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 104,
+    "name": "simulation_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 105,
+    "name": "set_title_subtitle",
+    "count": 1,
+    "bytes": 34,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "update_time",
+    "count": 8,
+    "bytes": 136,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 107,
+    "name": "set_title_text",
+    "count": 1,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 108,
+    "name": "set_title_time",
+    "count": 1,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 110,
+    "name": "sound_effect",
+    "count": 2,
+    "bytes": 62,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 114,
+    "name": "system_chat",
+    "count": 2,
+    "bytes": 845,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "playerlist_header",
+    "count": 6,
+    "bytes": 3115,
+    "compressed": 4,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 120,
+    "name": "set_ticking_state",
+    "count": 5,
+    "bytes": 25,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 121,
+    "name": "step_tick",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 124,
+    "name": "entity_update_attributes",
+    "count": 22,
+    "bytes": 365,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 125,
+    "name": "entity_effect",
+    "count": 4,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 126,
+    "name": "declare_recipes",
+    "count": 2,
+    "bytes": 5638,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response",
+     "0x04 cookie_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x00 disconnect",
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request",
+     "0x05 cookie_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 cookie_response",
+     "0x02 custom_payload",
+     "0x04 keep_alive",
+     "0x05 pong",
+     "0x06 resource_pack_receive",
+     "0x08 custom_report_details",
+     "0x09 server_links"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x00 cookie_request",
+     "0x02 disconnect",
+     "0x04 keep_alive",
+     "0x05 ping",
+     "0x06 reset_chat",
+     "0x08 remove_resource_pack",
+     "0x09 add_resource_pack",
+     "0x0a store_cookie",
+     "0x0b transfer",
+     "0x0f custom_report_details",
+     "0x10 server_links"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 select_bundle_item",
+     "0x03 set_difficulty",
+     "0x04 message_acknowledgement",
+     "0x06 chat_command_signed",
+     "0x07 chat_message",
+     "0x08 chat_session_update",
+     "0x09 chunk_batch_received",
+     "0x0a client_command",
+     "0x0b tick_end",
+     "0x0d tab_complete",
+     "0x0e configuration_acknowledged",
+     "0x0f enchant_item",
+     "0x10 window_click",
+     "0x12 set_slot_state",
+     "0x13 cookie_response",
+     "0x15 debug_sample_subscription",
+     "0x16 edit_book",
+     "0x17 query_entity_nbt",
+     "0x18 use_entity",
+     "0x19 generate_structure",
+     "0x1b lock_difficulty",
+     "0x1e look",
+     "0x20 vehicle_move",
+     "0x21 steer_boat",
+     "0x22 pick_item_from_block",
+     "0x23 pick_item_from_entity",
+     "0x24 ping_request",
+     "0x25 craft_recipe_request",
+     "0x26 abilities",
+     "0x27 block_dig",
+     "0x28 entity_action",
+     "0x29 player_input",
+     "0x2c recipe_book",
+     "0x2d displayed_recipe",
+     "0x2e name_item",
+     "0x2f resource_pack_receive",
+     "0x30 advancement_tab",
+     "0x31 select_trade",
+     "0x32 set_beacon_effect",
+     "0x34 update_command_block",
+     "0x35 update_command_block_minecart",
+     "0x36 set_creative_slot",
+     "0x37 update_jigsaw_block",
+     "0x38 update_structure_block",
+     "0x39 set_test_block",
+     "0x3a update_sign",
+     "0x3b arm_animation",
+     "0x3c test_instance_block_action",
+     "0x3d spectate",
+     "0x3e block_place",
+     "0x3f use_item"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x02 animation",
+     "0x03 statistics",
+     "0x04 acknowledge_player_digging",
+     "0x05 block_break_animation",
+     "0x06 tile_entity_data",
+     "0x07 block_action",
+     "0x08 block_change",
+     "0x09 boss_bar",
+     "0x0b chunk_batch_finished",
+     "0x0c chunk_batch_start",
+     "0x0d chunk_biomes",
+     "0x0f tab_complete",
+     "0x13 craft_progress_bar",
+     "0x15 cookie_request",
+     "0x17 chat_suggestions",
+     "0x19 damage_event",
+     "0x1a debug_sample",
+     "0x1b hide_message",
+     "0x1c kick_disconnect",
+     "0x1d profileless_chat",
+     "0x20 explosion",
+     "0x21 unload_chunk",
+     "0x23 open_horse_window",
+     "0x24 hurt_animation",
+     "0x28 world_event",
+     "0x29 world_particles",
+     "0x2a update_light",
+     "0x2c map",
+     "0x2d trade_list",
+     "0x2f entity_move_look",
+     "0x30 move_minecart",
+     "0x31 entity_look",
+     "0x32 vehicle_move",
+     "0x33 open_book",
+     "0x35 open_sign_entity",
+     "0x37 ping_response",
+     "0x38 craft_recipe_response",
+     "0x3a player_chat",
+     "0x3b end_combat_event",
+     "0x3c enter_combat_event",
+     "0x3d death_combat_event",
+     "0x40 face_player",
+     "0x42 player_rotation",
+     "0x44 recipe_book_remove",
+     "0x47 remove_entity_effect",
+     "0x48 reset_score",
+     "0x49 remove_resource_pack",
+     "0x4a add_resource_pack",
+     "0x4d multi_block_change",
+     "0x4e select_advancement_tab",
+     "0x51 world_border_center",
+     "0x52 world_border_lerp_size",
+     "0x53 world_border_size",
+     "0x54 world_border_warning_delay",
+     "0x55 world_border_warning_reach",
+     "0x56 camera",
+     "0x5d attach_entity",
+     "0x5f entity_equipment",
+     "0x64 set_passengers",
+     "0x6d entity_sound_effect",
+     "0x6f start_configuration",
+     "0x70 stop_sound",
+     "0x71 store_cookie",
+     "0x74 nbt_query_response",
+     "0x75 collect",
+     "0x76 entity_teleport",
+     "0x77 test_instance_block_status",
+     "0x7a transfer",
+     "0x7b advancements",
+     "0x7f tags",
+     "0x80 set_projectile_power",
+     "0x81 custom_report_details",
+     "0x82 server_links"
+    ]
+   }
+  ]
+ },
+ "771": {
+  "version": "1.21.6",
+  "connections": 2,
+  "packets": 1184,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 2,
+    "bytes": 51,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 2,
+    "bytes": 53,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 7,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 1,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 92,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 7,
+    "name": "registry_data",
+    "count": 42,
+    "bytes": 180394,
+    "compressed": 32,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 12,
+    "name": "feature_flags",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 13,
+    "name": "tags",
+    "count": 2,
+    "bytes": 58468,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 14,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 6,
+    "name": "chat_command",
+    "count": 1,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 13,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 21,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 27,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 29,
+    "name": "position",
+    "count": 14,
+    "bytes": 350,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 30,
+    "name": "position_look",
+    "count": 5,
+    "bytes": 165,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 32,
+    "name": "flying",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 43,
+    "name": "player_loaded",
+    "count": 3,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 44,
+    "name": "pong",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 52,
+    "name": "held_item_slot",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 150,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 91,
+    "bytes": 4818,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 10,
+    "name": "difficulty",
+    "count": 3,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 14,
+    "name": "clear_titles",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 16,
+    "name": "declare_commands",
+    "count": 5,
+    "bytes": 10036,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "close_window",
+    "count": 1,
+    "bytes": 1,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "window_items",
+    "count": 7,
+    "bytes": 3537,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 20,
+    "name": "set_slot",
+    "count": 137,
+    "bytes": 1399,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 22,
+    "name": "set_cooldown",
+    "count": 10,
+    "bytes": 222,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 24,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 194,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 30,
+    "name": "entity_status",
+    "count": 4,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 31,
+    "name": "sync_entity_position",
+    "count": 75,
+    "bytes": 4399,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 34,
+    "name": "game_state_change",
+    "count": 8,
+    "bytes": 40,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 37,
+    "name": "initialize_world_border",
+    "count": 5,
+    "bytes": 200,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 38,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 39,
+    "name": "map_chunk",
+    "count": 153,
+    "bytes": 4036413,
+    "compressed": 153,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 43,
+    "name": "login",
+    "count": 2,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 46,
+    "name": "rel_entity_move",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 52,
+    "name": "open_window",
+    "count": 1,
+    "bytes": 77,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 54,
+    "name": "ping",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 57,
+    "name": "abilities",
+    "count": 9,
+    "bytes": 81,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 62,
+    "name": "player_remove",
+    "count": 16,
+    "bytes": 272,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "player_info",
+    "count": 52,
+    "bytes": 24012,
+    "compressed": 18,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 65,
+    "name": "position",
+    "count": 4,
+    "bytes": 244,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 67,
+    "name": "recipe_book_add",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 69,
+    "name": "recipe_book_settings",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "entity_destroy",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 75,
+    "name": "respawn",
+    "count": 1,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 76,
+    "name": "entity_head_rotation",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 79,
+    "name": "server_data",
+    "count": 2,
+    "bytes": 848,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 80,
+    "name": "action_bar",
+    "count": 1,
+    "bytes": 119,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 87,
+    "name": "update_view_position",
+    "count": 3,
+    "bytes": 14,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 88,
+    "name": "update_view_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 89,
+    "name": "set_cursor_item",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 90,
+    "name": "spawn_position",
+    "count": 5,
+    "bytes": 60,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 91,
+    "name": "scoreboard_display_objective",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "entity_metadata",
+    "count": 95,
+    "bytes": 15259,
+    "compressed": 10,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 94,
+    "name": "entity_velocity",
+    "count": 1,
+    "bytes": 8,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 96,
+    "name": "experience",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "update_health",
+    "count": 3,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 98,
+    "name": "held_item_slot",
+    "count": 3,
+    "bytes": 3,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "scoreboard_objective",
+    "count": 2,
+    "bytes": 427,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 101,
+    "name": "set_player_inventory",
+    "count": 6,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "teams",
+    "count": 50,
+    "bytes": 9014,
+    "compressed": 12,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 103,
+    "name": "scoreboard_score",
+    "count": 24,
+    "bytes": 1748,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 104,
+    "name": "simulation_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 105,
+    "name": "set_title_subtitle",
+    "count": 1,
+    "bytes": 34,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "update_time",
+    "count": 9,
+    "bytes": 153,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 107,
+    "name": "set_title_text",
+    "count": 1,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 108,
+    "name": "set_title_time",
+    "count": 1,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 110,
+    "name": "sound_effect",
+    "count": 2,
+    "bytes": 62,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 114,
+    "name": "system_chat",
+    "count": 2,
+    "bytes": 845,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "playerlist_header",
+    "count": 6,
+    "bytes": 3115,
+    "compressed": 4,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 120,
+    "name": "set_ticking_state",
+    "count": 5,
+    "bytes": 25,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 121,
+    "name": "step_tick",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 124,
+    "name": "entity_update_attributes",
+    "count": 22,
+    "bytes": 365,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 125,
+    "name": "entity_effect",
+    "count": 4,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 126,
+    "name": "declare_recipes",
+    "count": 2,
+    "bytes": 5638,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 133,
+    "name": "show_dialog",
+    "count": 1,
+    "bytes": 2710,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response",
+     "0x04 cookie_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x00 disconnect",
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request",
+     "0x05 cookie_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 cookie_response",
+     "0x02 custom_payload",
+     "0x04 keep_alive",
+     "0x05 pong",
+     "0x06 resource_pack_receive",
+     "0x08 custom_click_action"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x00 cookie_request",
+     "0x02 disconnect",
+     "0x04 keep_alive",
+     "0x05 ping",
+     "0x06 reset_chat",
+     "0x08 remove_resource_pack",
+     "0x09 add_resource_pack",
+     "0x0a store_cookie",
+     "0x0b transfer",
+     "0x0f custom_report_details",
+     "0x10 server_links",
+     "0x11 clear_dialog",
+     "0x12 show_dialog"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 select_bundle_item",
+     "0x03 set_difficulty",
+     "0x04 change_gamemode",
+     "0x05 message_acknowledgement",
+     "0x07 chat_command_signed",
+     "0x08 chat_message",
+     "0x09 chat_session_update",
+     "0x0a chunk_batch_received",
+     "0x0b client_command",
+     "0x0c tick_end",
+     "0x0e tab_complete",
+     "0x0f configuration_acknowledged",
+     "0x10 enchant_item",
+     "0x11 window_click",
+     "0x12 close_window",
+     "0x13 set_slot_state",
+     "0x14 cookie_response",
+     "0x16 debug_sample_subscription",
+     "0x17 edit_book",
+     "0x18 query_entity_nbt",
+     "0x19 use_entity",
+     "0x1a generate_structure",
+     "0x1c lock_difficulty",
+     "0x1f look",
+     "0x21 vehicle_move",
+     "0x22 steer_boat",
+     "0x23 pick_item_from_block",
+     "0x24 pick_item_from_entity",
+     "0x25 ping_request",
+     "0x26 craft_recipe_request",
+     "0x27 abilities",
+     "0x28 block_dig",
+     "0x29 entity_action",
+     "0x2a player_input",
+     "0x2d recipe_book",
+     "0x2e displayed_recipe",
+     "0x2f name_item",
+     "0x30 resource_pack_receive",
+     "0x31 advancement_tab",
+     "0x32 select_trade",
+     "0x33 set_beacon_effect",
+     "0x35 update_command_block",
+     "0x36 update_command_block_minecart",
+     "0x37 set_creative_slot",
+     "0x38 update_jigsaw_block",
+     "0x39 update_structure_block",
+     "0x3a set_test_block",
+     "0x3b update_sign",
+     "0x3c arm_animation",
+     "0x3d spectate",
+     "0x3e test_instance_block_action",
+     "0x3f block_place",
+     "0x40 use_item",
+     "0x41 custom_click_action"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x02 animation",
+     "0x03 statistics",
+     "0x04 acknowledge_player_digging",
+     "0x05 block_break_animation",
+     "0x06 tile_entity_data",
+     "0x07 block_action",
+     "0x08 block_change",
+     "0x09 boss_bar",
+     "0x0b chunk_batch_finished",
+     "0x0c chunk_batch_start",
+     "0x0d chunk_biomes",
+     "0x0f tab_complete",
+     "0x13 craft_progress_bar",
+     "0x15 cookie_request",
+     "0x17 chat_suggestions",
+     "0x19 damage_event",
+     "0x1a debug_sample",
+     "0x1b hide_message",
+     "0x1c kick_disconnect",
+     "0x1d profileless_chat",
+     "0x20 explosion",
+     "0x21 unload_chunk",
+     "0x23 open_horse_window",
+     "0x24 hurt_animation",
+     "0x28 world_event",
+     "0x29 world_particles",
+     "0x2a update_light",
+     "0x2c map",
+     "0x2d trade_list",
+     "0x2f entity_move_look",
+     "0x30 move_minecart",
+     "0x31 entity_look",
+     "0x32 vehicle_move",
+     "0x33 open_book",
+     "0x35 open_sign_entity",
+     "0x37 ping_response",
+     "0x38 craft_recipe_response",
+     "0x3a player_chat",
+     "0x3b end_combat_event",
+     "0x3c enter_combat_event",
+     "0x3d death_combat_event",
+     "0x40 face_player",
+     "0x42 player_rotation",
+     "0x44 recipe_book_remove",
+     "0x47 remove_entity_effect",
+     "0x48 reset_score",
+     "0x49 remove_resource_pack",
+     "0x4a add_resource_pack",
+     "0x4d multi_block_change",
+     "0x4e select_advancement_tab",
+     "0x51 world_border_center",
+     "0x52 world_border_lerp_size",
+     "0x53 world_border_size",
+     "0x54 world_border_warning_delay",
+     "0x55 world_border_warning_reach",
+     "0x56 camera",
+     "0x5d attach_entity",
+     "0x5f entity_equipment",
+     "0x64 set_passengers",
+     "0x6d entity_sound_effect",
+     "0x6f start_configuration",
+     "0x70 stop_sound",
+     "0x71 store_cookie",
+     "0x74 nbt_query_response",
+     "0x75 collect",
+     "0x76 entity_teleport",
+     "0x77 test_instance_block_status",
+     "0x7a transfer",
+     "0x7b advancements",
+     "0x7f tags",
+     "0x80 set_projectile_power",
+     "0x81 custom_report_details",
+     "0x82 server_links",
+     "0x83 tracked_waypoint",
+     "0x84 clear_dialog"
+    ]
+   }
+  ]
+ },
+ "772": {
+  "version": "1.21.8",
+  "connections": 2,
+  "packets": 1185,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 2,
+    "bytes": 51,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 2,
+    "bytes": 53,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 7,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 1,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 92,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 2,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 7,
+    "name": "registry_data",
+    "count": 42,
+    "bytes": 180404,
+    "compressed": 32,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 12,
+    "name": "feature_flags",
+    "count": 2,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 13,
+    "name": "tags",
+    "count": 2,
+    "bytes": 58468,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 14,
+    "name": "select_known_packs",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 6,
+    "name": "chat_command",
+    "count": 1,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 13,
+    "name": "settings",
+    "count": 2,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 21,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 27,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 29,
+    "name": "position",
+    "count": 14,
+    "bytes": 350,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 30,
+    "name": "position_look",
+    "count": 5,
+    "bytes": 165,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 32,
+    "name": "flying",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 43,
+    "name": "player_loaded",
+    "count": 3,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 44,
+    "name": "pong",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 52,
+    "name": "held_item_slot",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 150,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 91,
+    "bytes": 4818,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 10,
+    "name": "difficulty",
+    "count": 3,
+    "bytes": 6,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 14,
+    "name": "clear_titles",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 16,
+    "name": "declare_commands",
+    "count": 5,
+    "bytes": 10036,
+    "compressed": 5,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "close_window",
+    "count": 1,
+    "bytes": 1,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "window_items",
+    "count": 7,
+    "bytes": 3537,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 20,
+    "name": "set_slot",
+    "count": 137,
+    "bytes": 1399,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 22,
+    "name": "set_cooldown",
+    "count": 10,
+    "bytes": 222,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 24,
+    "name": "custom_payload",
+    "count": 2,
+    "bytes": 194,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 30,
+    "name": "entity_status",
+    "count": 4,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 31,
+    "name": "sync_entity_position",
+    "count": 75,
+    "bytes": 4399,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 34,
+    "name": "game_state_change",
+    "count": 8,
+    "bytes": 40,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 37,
+    "name": "initialize_world_border",
+    "count": 5,
+    "bytes": 200,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 38,
+    "name": "keep_alive",
+    "count": 3,
+    "bytes": 24,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 39,
+    "name": "map_chunk",
+    "count": 153,
+    "bytes": 4036632,
+    "compressed": 153,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 43,
+    "name": "login",
+    "count": 2,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 46,
+    "name": "rel_entity_move",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 52,
+    "name": "open_window",
+    "count": 1,
+    "bytes": 77,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 54,
+    "name": "ping",
+    "count": 16,
+    "bytes": 64,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 57,
+    "name": "abilities",
+    "count": 9,
+    "bytes": 81,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 62,
+    "name": "player_remove",
+    "count": 16,
+    "bytes": 272,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "player_info",
+    "count": 53,
+    "bytes": 24361,
+    "compressed": 19,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 65,
+    "name": "position",
+    "count": 4,
+    "bytes": 244,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 67,
+    "name": "recipe_book_add",
+    "count": 2,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 69,
+    "name": "recipe_book_settings",
+    "count": 2,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "entity_destroy",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 75,
+    "name": "respawn",
+    "count": 1,
+    "bytes": 38,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 76,
+    "name": "entity_head_rotation",
+    "count": 16,
+    "bytes": 36,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 79,
+    "name": "server_data",
+    "count": 2,
+    "bytes": 848,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 80,
+    "name": "action_bar",
+    "count": 1,
+    "bytes": 119,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 87,
+    "name": "update_view_position",
+    "count": 3,
+    "bytes": 14,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 88,
+    "name": "update_view_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 89,
+    "name": "set_cursor_item",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 90,
+    "name": "spawn_position",
+    "count": 5,
+    "bytes": 60,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 91,
+    "name": "scoreboard_display_objective",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "entity_metadata",
+    "count": 96,
+    "bytes": 15712,
+    "compressed": 11,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 94,
+    "name": "entity_velocity",
+    "count": 1,
+    "bytes": 8,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 96,
+    "name": "experience",
+    "count": 2,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "update_health",
+    "count": 3,
+    "bytes": 27,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 98,
+    "name": "held_item_slot",
+    "count": 3,
+    "bytes": 3,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "scoreboard_objective",
+    "count": 2,
+    "bytes": 427,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 101,
+    "name": "set_player_inventory",
+    "count": 6,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "teams",
+    "count": 51,
+    "bytes": 9707,
+    "compressed": 13,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 103,
+    "name": "scoreboard_score",
+    "count": 24,
+    "bytes": 1748,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 104,
+    "name": "simulation_distance",
+    "count": 2,
+    "bytes": 2,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 105,
+    "name": "set_title_subtitle",
+    "count": 1,
+    "bytes": 34,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "update_time",
+    "count": 8,
+    "bytes": 136,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 107,
+    "name": "set_title_text",
+    "count": 1,
+    "bytes": 48,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 108,
+    "name": "set_title_time",
+    "count": 1,
+    "bytes": 12,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 110,
+    "name": "sound_effect",
+    "count": 2,
+    "bytes": 62,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 114,
+    "name": "system_chat",
+    "count": 2,
+    "bytes": 845,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "playerlist_header",
+    "count": 6,
+    "bytes": 3115,
+    "compressed": 4,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 120,
+    "name": "set_ticking_state",
+    "count": 5,
+    "bytes": 25,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 121,
+    "name": "step_tick",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 124,
+    "name": "entity_update_attributes",
+    "count": 22,
+    "bytes": 365,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 125,
+    "name": "entity_effect",
+    "count": 4,
+    "bytes": 28,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 126,
+    "name": "declare_recipes",
+    "count": 2,
+    "bytes": 5638,
+    "compressed": 2,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 133,
+    "name": "show_dialog",
+    "count": 1,
+    "bytes": 2710,
+    "compressed": 1,
+    "scenarios": [
+     "A/client_matrix.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response",
+     "0x04 cookie_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x00 disconnect",
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request",
+     "0x05 cookie_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 cookie_response",
+     "0x02 custom_payload",
+     "0x04 keep_alive",
+     "0x05 pong",
+     "0x06 resource_pack_receive",
+     "0x08 custom_click_action"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x00 cookie_request",
+     "0x02 disconnect",
+     "0x04 keep_alive",
+     "0x05 ping",
+     "0x06 reset_chat",
+     "0x08 remove_resource_pack",
+     "0x09 add_resource_pack",
+     "0x0a store_cookie",
+     "0x0b transfer",
+     "0x0f custom_report_details",
+     "0x10 server_links",
+     "0x11 clear_dialog",
+     "0x12 show_dialog"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 select_bundle_item",
+     "0x03 set_difficulty",
+     "0x04 change_gamemode",
+     "0x05 message_acknowledgement",
+     "0x07 chat_command_signed",
+     "0x08 chat_message",
+     "0x09 chat_session_update",
+     "0x0a chunk_batch_received",
+     "0x0b client_command",
+     "0x0c tick_end",
+     "0x0e tab_complete",
+     "0x0f configuration_acknowledged",
+     "0x10 enchant_item",
+     "0x11 window_click",
+     "0x12 close_window",
+     "0x13 set_slot_state",
+     "0x14 cookie_response",
+     "0x16 debug_sample_subscription",
+     "0x17 edit_book",
+     "0x18 query_entity_nbt",
+     "0x19 use_entity",
+     "0x1a generate_structure",
+     "0x1c lock_difficulty",
+     "0x1f look",
+     "0x21 vehicle_move",
+     "0x22 steer_boat",
+     "0x23 pick_item_from_block",
+     "0x24 pick_item_from_entity",
+     "0x25 ping_request",
+     "0x26 craft_recipe_request",
+     "0x27 abilities",
+     "0x28 block_dig",
+     "0x29 entity_action",
+     "0x2a player_input",
+     "0x2d recipe_book",
+     "0x2e displayed_recipe",
+     "0x2f name_item",
+     "0x30 resource_pack_receive",
+     "0x31 advancement_tab",
+     "0x32 select_trade",
+     "0x33 set_beacon_effect",
+     "0x35 update_command_block",
+     "0x36 update_command_block_minecart",
+     "0x37 set_creative_slot",
+     "0x38 update_jigsaw_block",
+     "0x39 update_structure_block",
+     "0x3a set_test_block",
+     "0x3b update_sign",
+     "0x3c arm_animation",
+     "0x3d spectate",
+     "0x3e test_instance_block_action",
+     "0x3f block_place",
+     "0x40 use_item",
+     "0x41 custom_click_action"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x02 animation",
+     "0x03 statistics",
+     "0x04 acknowledge_player_digging",
+     "0x05 block_break_animation",
+     "0x06 tile_entity_data",
+     "0x07 block_action",
+     "0x08 block_change",
+     "0x09 boss_bar",
+     "0x0b chunk_batch_finished",
+     "0x0c chunk_batch_start",
+     "0x0d chunk_biomes",
+     "0x0f tab_complete",
+     "0x13 craft_progress_bar",
+     "0x15 cookie_request",
+     "0x17 chat_suggestions",
+     "0x19 damage_event",
+     "0x1a debug_sample",
+     "0x1b hide_message",
+     "0x1c kick_disconnect",
+     "0x1d profileless_chat",
+     "0x20 explosion",
+     "0x21 unload_chunk",
+     "0x23 open_horse_window",
+     "0x24 hurt_animation",
+     "0x28 world_event",
+     "0x29 world_particles",
+     "0x2a update_light",
+     "0x2c map",
+     "0x2d trade_list",
+     "0x2f entity_move_look",
+     "0x30 move_minecart",
+     "0x31 entity_look",
+     "0x32 vehicle_move",
+     "0x33 open_book",
+     "0x35 open_sign_entity",
+     "0x37 ping_response",
+     "0x38 craft_recipe_response",
+     "0x3a player_chat",
+     "0x3b end_combat_event",
+     "0x3c enter_combat_event",
+     "0x3d death_combat_event",
+     "0x40 face_player",
+     "0x42 player_rotation",
+     "0x44 recipe_book_remove",
+     "0x47 remove_entity_effect",
+     "0x48 reset_score",
+     "0x49 remove_resource_pack",
+     "0x4a add_resource_pack",
+     "0x4d multi_block_change",
+     "0x4e select_advancement_tab",
+     "0x51 world_border_center",
+     "0x52 world_border_lerp_size",
+     "0x53 world_border_size",
+     "0x54 world_border_warning_delay",
+     "0x55 world_border_warning_reach",
+     "0x56 camera",
+     "0x5d attach_entity",
+     "0x5f entity_equipment",
+     "0x64 set_passengers",
+     "0x6d entity_sound_effect",
+     "0x6f start_configuration",
+     "0x70 stop_sound",
+     "0x71 store_cookie",
+     "0x74 nbt_query_response",
+     "0x75 collect",
+     "0x76 entity_teleport",
+     "0x77 test_instance_block_status",
+     "0x7a transfer",
+     "0x7b advancements",
+     "0x7f tags",
+     "0x80 set_projectile_power",
+     "0x81 custom_report_details",
+     "0x82 server_links",
+     "0x83 tracked_waypoint",
+     "0x84 clear_dialog"
+    ]
+   }
+  ]
+ },
+ "774": {
+  "version": "1.21.11",
+  "connections": 43,
+  "packets": 143376,
+  "seen": [
+   {
+    "state": "handshake",
+    "dir": "c2s",
+    "id": 0,
+    "name": "set_protocol",
+    "count": 43,
+    "bytes": 709,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 0,
+    "name": "login_start",
+    "count": 43,
+    "bytes": 914,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "id": 3,
+    "name": "login_acknowledged",
+    "count": 42,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 0,
+    "name": "disconnect",
+    "count": 1,
+    "bytes": 404,
+    "compressed": 1,
+    "scenarios": [
+     "A/social.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 2,
+    "name": "success",
+    "count": 42,
+    "bytes": 935,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "id": 3,
+    "name": "compress",
+    "count": 43,
+    "bytes": 86,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 0,
+    "name": "settings",
+    "count": 75,
+    "bytes": 1050,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 75,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 4,
+    "name": "keep_alive",
+    "count": 7,
+    "bytes": 56,
+    "compressed": 0,
+    "scenarios": [
+     "A/party.js",
+     "B/bedwars.js",
+     "C/swteam.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "id": 7,
+    "name": "select_known_packs",
+    "count": 75,
+    "bytes": 75,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 1,
+    "name": "custom_payload",
+    "count": 75,
+    "bytes": 3450,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 3,
+    "name": "finish_configuration",
+    "count": 75,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 4,
+    "name": "keep_alive",
+    "count": 7,
+    "bytes": 56,
+    "compressed": 0,
+    "scenarios": [
+     "A/party.js",
+     "B/bedwars.js",
+     "C/swteam.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 7,
+    "name": "registry_data",
+    "count": 1725,
+    "bytes": 7225275,
+    "compressed": 1275,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 12,
+    "name": "feature_flags",
+    "count": 75,
+    "bytes": 1425,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 13,
+    "name": "tags",
+    "count": 75,
+    "bytes": 2223675,
+    "compressed": 75,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "id": 14,
+    "name": "select_known_packs",
+    "count": 75,
+    "bytes": 1800,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 0,
+    "name": "teleport_confirm",
+    "count": 281,
+    "bytes": 281,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 6,
+    "name": "chat_command",
+    "count": 119,
+    "bytes": 1243,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 8,
+    "name": "chat_message",
+    "count": 8,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/social.js",
+     "C/swteam.js",
+     "D/buildbattle.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 11,
+    "name": "client_command",
+    "count": 5,
+    "bytes": 5,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 13,
+    "name": "settings",
+    "count": 75,
+    "bytes": 1050,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 15,
+    "name": "configuration_acknowledged",
+    "count": 33,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 17,
+    "name": "window_click",
+    "count": 16,
+    "bytes": 265,
+    "compressed": 0,
+    "scenarios": [
+     "A/cosmetics.js",
+     "A/pvp.js",
+     "A/pvp_social.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 18,
+    "name": "close_window",
+    "count": 4,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/cosmetics.js",
+     "A/pvp_social.js",
+     "A/social.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 21,
+    "name": "custom_payload",
+    "count": 75,
+    "bytes": 1800,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 25,
+    "name": "use_entity",
+    "count": 182,
+    "bytes": 641,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/pvp.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 27,
+    "name": "keep_alive",
+    "count": 1583,
+    "bytes": 12664,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 29,
+    "name": "position",
+    "count": 2084,
+    "bytes": 52100,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 30,
+    "name": "position_look",
+    "count": 329,
+    "bytes": 10857,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 31,
+    "name": "look",
+    "count": 42,
+    "bytes": 378,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 32,
+    "name": "flying",
+    "count": 459,
+    "bytes": 459,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 40,
+    "name": "block_dig",
+    "count": 4,
+    "bytes": 44,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 43,
+    "name": "player_loaded",
+    "count": 161,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 44,
+    "name": "pong",
+    "count": 511,
+    "bytes": 2044,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 52,
+    "name": "held_item_slot",
+    "count": 56,
+    "bytes": 112,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 60,
+    "name": "arm_animation",
+    "count": 188,
+    "bytes": 188,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 63,
+    "name": "block_place",
+    "count": 6,
+    "bytes": 150,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 64,
+    "name": "use_item",
+    "count": 10,
+    "bytes": 100,
+    "compressed": 0,
+    "scenarios": [
+     "A/parkour.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "id": 65,
+    "name": "custom_click_action",
+    "count": 82,
+    "bytes": 4947,
+    "compressed": 0,
+    "scenarios": [
+     "A/ranking.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 0,
+    "name": "bundle_delimiter",
+    "count": 6408,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 1,
+    "name": "spawn_entity",
+    "count": 3204,
+    "bytes": 154960,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 2,
+    "name": "animation",
+    "count": 180,
+    "bytes": 451,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 4,
+    "name": "acknowledge_player_digging",
+    "count": 18,
+    "bytes": 18,
+    "compressed": 0,
+    "scenarios": [
+     "A/parkour.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 5,
+    "name": "block_break_animation",
+    "count": 8,
+    "bytes": 80,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 6,
+    "name": "tile_entity_data",
+    "count": 8,
+    "bytes": 88,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 8,
+    "name": "block_change",
+    "count": 41,
+    "bytes": 369,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 9,
+    "name": "boss_bar",
+    "count": 325,
+    "bytes": 23679,
+    "compressed": 0,
+    "scenarios": [
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 10,
+    "name": "difficulty",
+    "count": 195,
+    "bytes": 390,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 14,
+    "name": "clear_titles",
+    "count": 75,
+    "bytes": 75,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 16,
+    "name": "declare_commands",
+    "count": 296,
+    "bytes": 572225,
+    "compressed": 296,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 17,
+    "name": "close_window",
+    "count": 152,
+    "bytes": 152,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 18,
+    "name": "window_items",
+    "count": 334,
+    "bytes": 406123,
+    "compressed": 105,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 20,
+    "name": "set_slot",
+    "count": 14342,
+    "bytes": 224042,
+    "compressed": 102,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 22,
+    "name": "set_cooldown",
+    "count": 435,
+    "bytes": 9657,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 24,
+    "name": "custom_payload",
+    "count": 75,
+    "bytes": 7275,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 25,
+    "name": "damage_event",
+    "count": 318,
+    "bytes": 2066,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 32,
+    "name": "kick_disconnect",
+    "count": 1,
+    "bytes": 395,
+    "compressed": 1,
+    "scenarios": [
+     "A/social.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 34,
+    "name": "entity_status",
+    "count": 388,
+    "bytes": 1940,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 35,
+    "name": "sync_entity_position",
+    "count": 4954,
+    "bytes": 288419,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 36,
+    "name": "explosion",
+    "count": 2,
+    "bytes": 138,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 37,
+    "name": "unload_chunk",
+    "count": 21715,
+    "bytes": 173720,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 38,
+    "name": "game_state_change",
+    "count": 513,
+    "bytes": 2565,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 41,
+    "name": "hurt_animation",
+    "count": 160,
+    "bytes": 880,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 42,
+    "name": "initialize_world_border",
+    "count": 270,
+    "bytes": 10799,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 43,
+    "name": "keep_alive",
+    "count": 1591,
+    "bytes": 12728,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 44,
+    "name": "map_chunk",
+    "count": 44519,
+    "bytes": 474164206,
+    "compressed": 44519,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 45,
+    "name": "world_event",
+    "count": 21,
+    "bytes": 357,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js",
+     "B/bwlobby.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 46,
+    "name": "world_particles",
+    "count": 169,
+    "bytes": 7963,
+    "compressed": 0,
+    "scenarios": [
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/parkour.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 47,
+    "name": "update_light",
+    "count": 3,
+    "bytes": 12384,
+    "compressed": 3,
+    "scenarios": [
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 48,
+    "name": "login",
+    "count": 75,
+    "bytes": 17691,
+    "compressed": 11,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 51,
+    "name": "rel_entity_move",
+    "count": 5443,
+    "bytes": 44652,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 52,
+    "name": "entity_move_look",
+    "count": 82,
+    "bytes": 820,
+    "compressed": 0,
+    "scenarios": [
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 54,
+    "name": "entity_look",
+    "count": 5,
+    "bytes": 21,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "B/bedwars.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 57,
+    "name": "open_window",
+    "count": 23,
+    "bytes": 1874,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js",
+     "A/social.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 59,
+    "name": "ping",
+    "count": 511,
+    "bytes": 2044,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 62,
+    "name": "abilities",
+    "count": 603,
+    "bytes": 5427,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 63,
+    "name": "player_chat",
+    "count": 10,
+    "bytes": 1808,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js",
+     "A/social.js",
+     "C/swteam.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 64,
+    "name": "end_combat_event",
+    "count": 3,
+    "bytes": 4,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 65,
+    "name": "enter_combat_event",
+    "count": 6,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "C/skywars.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 66,
+    "name": "death_combat_event",
+    "count": 5,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 67,
+    "name": "player_remove",
+    "count": 39,
+    "bytes": 663,
+    "compressed": 0,
+    "scenarios": [
+     "A/party.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 68,
+    "name": "player_info",
+    "count": 518,
+    "bytes": 20226,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 70,
+    "name": "position",
+    "count": 282,
+    "bytes": 17202,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 71,
+    "name": "player_rotation",
+    "count": 2,
+    "bytes": 20,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 72,
+    "name": "recipe_book_add",
+    "count": 75,
+    "bytes": 150,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 74,
+    "name": "recipe_book_settings",
+    "count": 75,
+    "bytes": 600,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 75,
+    "name": "entity_destroy",
+    "count": 1492,
+    "bytes": 3442,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 76,
+    "name": "remove_entity_effect",
+    "count": 8,
+    "bytes": 16,
+    "compressed": 0,
+    "scenarios": [
+     "A/pvp.js",
+     "B/bedwars.js",
+     "C/swteam.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 77,
+    "name": "reset_score",
+    "count": 86,
+    "bytes": 879,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 80,
+    "name": "respawn",
+    "count": 120,
+    "bytes": 5002,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 81,
+    "name": "entity_head_rotation",
+    "count": 28,
+    "bytes": 59,
+    "compressed": 0,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 82,
+    "name": "multi_block_change",
+    "count": 172,
+    "bytes": 15449,
+    "compressed": 14,
+    "scenarios": [
+     "A/pvp.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 84,
+    "name": "server_data",
+    "count": 75,
+    "bytes": 31800,
+    "compressed": 75,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 85,
+    "name": "action_bar",
+    "count": 154,
+    "bytes": 33453,
+    "compressed": 80,
+    "scenarios": [
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/routing.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 92,
+    "name": "update_view_position",
+    "count": 203,
+    "bytes": 702,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 93,
+    "name": "update_view_distance",
+    "count": 143,
+    "bytes": 143,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 94,
+    "name": "set_cursor_item",
+    "count": 77,
+    "bytes": 77,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 95,
+    "name": "spawn_position",
+    "count": 275,
+    "bytes": 9900,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 96,
+    "name": "scoreboard_display_objective",
+    "count": 78,
+    "bytes": 594,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 97,
+    "name": "entity_metadata",
+    "count": 6863,
+    "bytes": 1706691,
+    "compressed": 1067,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 99,
+    "name": "entity_velocity",
+    "count": 1431,
+    "bytes": 8652,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/db_outage.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 100,
+    "name": "entity_equipment",
+    "count": 414,
+    "bytes": 43180,
+    "compressed": 18,
+    "scenarios": [
+     "A/db_outage.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 101,
+    "name": "experience",
+    "count": 220,
+    "bytes": 1320,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 102,
+    "name": "update_health",
+    "count": 379,
+    "bytes": 3411,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 103,
+    "name": "held_item_slot",
+    "count": 218,
+    "bytes": 218,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 104,
+    "name": "scoreboard_objective",
+    "count": 95,
+    "bytes": 18044,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 106,
+    "name": "set_player_inventory",
+    "count": 588,
+    "bytes": 1176,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 107,
+    "name": "teams",
+    "count": 569,
+    "bytes": 27278,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 108,
+    "name": "scoreboard_score",
+    "count": 2939,
+    "bytes": 249573,
+    "compressed": 37,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 109,
+    "name": "simulation_distance",
+    "count": 143,
+    "bytes": 143,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 110,
+    "name": "set_title_subtitle",
+    "count": 304,
+    "bytes": 15231,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 111,
+    "name": "update_time",
+    "count": 1908,
+    "bytes": 32436,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 112,
+    "name": "set_title_text",
+    "count": 304,
+    "bytes": 15190,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 113,
+    "name": "set_title_time",
+    "count": 304,
+    "bytes": 3648,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 114,
+    "name": "entity_sound_effect",
+    "count": 26,
+    "bytes": 523,
+    "compressed": 0,
+    "scenarios": [
+     "A/party.js",
+     "A/pvp_social.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 115,
+    "name": "sound_effect",
+    "count": 853,
+    "bytes": 26873,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 116,
+    "name": "start_configuration",
+    "count": 33,
+    "bytes": 0,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/lobby_hub.js",
+     "A/party.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 119,
+    "name": "system_chat",
+    "count": 673,
+    "bytes": 141470,
+    "compressed": 197,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 120,
+    "name": "playerlist_header",
+    "count": 252,
+    "bytes": 131217,
+    "compressed": 177,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 125,
+    "name": "set_ticking_state",
+    "count": 270,
+    "bytes": 1350,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 126,
+    "name": "step_tick",
+    "count": 270,
+    "bytes": 270,
+    "compressed": 0,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 128,
+    "name": "advancements",
+    "count": 4,
+    "bytes": 345,
+    "compressed": 0,
+    "scenarios": [
+     "B/bedwars.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 129,
+    "name": "entity_update_attributes",
+    "count": 2061,
+    "bytes": 145786,
+    "compressed": 372,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 130,
+    "name": "entity_effect",
+    "count": 1832,
+    "bytes": 11001,
+    "compressed": 0,
+    "scenarios": [
+     "A/client_matrix.js",
+     "A/pvp.js",
+     "A/routing.js",
+     "B/bedwars.js",
+     "C/swteam.js",
+     "D/bridge.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 131,
+    "name": "declare_recipes",
+    "count": 75,
+    "bytes": 211425,
+    "compressed": 75,
+    "scenarios": [
+     "A/arrival.js",
+     "A/client_matrix.js",
+     "A/cosmetics.js",
+     "A/db_outage.js",
+     "A/lobby.js",
+     "A/lobby_hub.js",
+     "A/parkour.js",
+     "A/party.js",
+     "A/pvp.js",
+     "A/pvp_social.js",
+     "A/ranking.js",
+     "A/routing.js",
+     "A/social.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "C/swteam.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "id": 138,
+    "name": "show_dialog",
+    "count": 94,
+    "bytes": 198205,
+    "compressed": 94,
+    "scenarios": [
+     "A/client_matrix.js",
+     "A/lobby.js",
+     "A/party.js",
+     "A/ranking.js",
+     "B/bedwars.js",
+     "B/bwlobby.js",
+     "C/skywars.js",
+     "D/bridge.js",
+     "D/buildbattle.js",
+     "D/tntrun.js"
+    ]
+   }
+  ],
+  "never_seen": [
+   {
+    "state": "status",
+    "dir": "c2s",
+    "ids": [
+     "0x00 ping_start",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "status",
+    "dir": "s2c",
+    "ids": [
+     "0x00 server_info",
+     "0x01 ping"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "c2s",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x02 login_plugin_response",
+     "0x04 cookie_response"
+    ]
+   },
+   {
+    "state": "login",
+    "dir": "s2c",
+    "ids": [
+     "0x01 encryption_begin",
+     "0x04 login_plugin_request",
+     "0x05 cookie_request"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "c2s",
+    "ids": [
+     "0x01 cookie_response",
+     "0x02 custom_payload",
+     "0x05 pong",
+     "0x06 resource_pack_receive",
+     "0x08 custom_click_action",
+     "0x09 accept_code_of_conduct"
+    ]
+   },
+   {
+    "state": "configuration",
+    "dir": "s2c",
+    "ids": [
+     "0x00 cookie_request",
+     "0x02 disconnect",
+     "0x05 ping",
+     "0x06 reset_chat",
+     "0x08 remove_resource_pack",
+     "0x09 add_resource_pack",
+     "0x0a store_cookie",
+     "0x0b transfer",
+     "0x0f custom_report_details",
+     "0x10 server_links",
+     "0x11 clear_dialog",
+     "0x12 show_dialog",
+     "0x13 code_of_conduct"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "c2s",
+    "ids": [
+     "0x01 query_block_nbt",
+     "0x02 select_bundle_item",
+     "0x03 set_difficulty",
+     "0x04 change_gamemode",
+     "0x05 message_acknowledgement",
+     "0x07 chat_command_signed",
+     "0x09 chat_session_update",
+     "0x0a chunk_batch_received",
+     "0x0c tick_end",
+     "0x0e tab_complete",
+     "0x10 enchant_item",
+     "0x13 set_slot_state",
+     "0x14 cookie_response",
+     "0x16 debug_subscription_request",
+     "0x17 edit_book",
+     "0x18 query_entity_nbt",
+     "0x1a generate_structure",
+     "0x1c lock_difficulty",
+     "0x21 vehicle_move",
+     "0x22 steer_boat",
+     "0x23 pick_item_from_block",
+     "0x24 pick_item_from_entity",
+     "0x25 ping_request",
+     "0x26 craft_recipe_request",
+     "0x27 abilities",
+     "0x29 entity_action",
+     "0x2a player_input",
+     "0x2d recipe_book",
+     "0x2e displayed_recipe",
+     "0x2f name_item",
+     "0x30 resource_pack_receive",
+     "0x31 advancement_tab",
+     "0x32 select_trade",
+     "0x33 set_beacon_effect",
+     "0x35 update_command_block",
+     "0x36 update_command_block_minecart",
+     "0x37 set_creative_slot",
+     "0x38 update_jigsaw_block",
+     "0x39 update_structure_block",
+     "0x3a set_test_block",
+     "0x3b update_sign",
+     "0x3d spectate",
+     "0x3e test_instance_block_action"
+    ]
+   },
+   {
+    "state": "play",
+    "dir": "s2c",
+    "ids": [
+     "0x03 statistics",
+     "0x07 block_action",
+     "0x0b chunk_batch_finished",
+     "0x0c chunk_batch_start",
+     "0x0d chunk_biomes",
+     "0x0f tab_complete",
+     "0x13 craft_progress_bar",
+     "0x15 cookie_request",
+     "0x17 chat_suggestions",
+     "0x1a debug_block_value",
+     "0x1b debug_chunk_value",
+     "0x1c debug_entity_value",
+     "0x1d debug_event",
+     "0x1e debug_sample",
+     "0x1f hide_message",
+     "0x21 profileless_chat",
+     "0x27 game_test_highlight_pos",
+     "0x28 open_horse_window",
+     "0x31 map",
+     "0x32 trade_list",
+     "0x35 move_minecart",
+     "0x37 vehicle_move",
+     "0x38 open_book",
+     "0x3a open_sign_entity",
+     "0x3c ping_response",
+     "0x3d craft_recipe_response",
+     "0x45 face_player",
+     "0x49 recipe_book_remove",
+     "0x4e remove_resource_pack",
+     "0x4f add_resource_pack",
+     "0x53 select_advancement_tab",
+     "0x56 world_border_center",
+     "0x57 world_border_lerp_size",
+     "0x58 world_border_size",
+     "0x59 world_border_warning_delay",
+     "0x5a world_border_warning_reach",
+     "0x5b camera",
+     "0x62 attach_entity",
+     "0x69 set_passengers",
+     "0x75 stop_sound",
+     "0x76 store_cookie",
+     "0x79 nbt_query_response",
+     "0x7a collect",
+     "0x7b entity_teleport",
+     "0x7c test_instance_block_status",
+     "0x7f transfer",
+     "0x84 tags",
+     "0x85 set_projectile_power",
+     "0x86 custom_report_details",
+     "0x87 server_links",
+     "0x88 tracked_waypoint",
+     "0x89 clear_dialog"
+    ]
+   }
+  ]
+ }
+}

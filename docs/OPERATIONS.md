@@ -1,109 +1,89 @@
 # METEUS 운영 가이드 (`OPERATIONS.md`)
 
-## 1. 진입점 스크립트 (`tools/`)
+## 1. 빌드·검증·실행
 
-모든 빌드는 모듈·프록시·번들 서버 JAR을 생성하고, 모든 실행은 `deploy/network.json`과 `deploy/templates/`를 기준으로 설정을 생성해 기동한다.
+### 정적 검사 및 테스트
+```powershell
+# 포맷, Clippy(-D warnings), 전체 워크스페이스 테스트, 크레이트 계층 검사
+cargo xtask check
 
-| 스크립트 | 용도 | 예시 |
-|---|---|---|
-| `tools/build.ps1` | 플랫폼 모듈·프록시 빌드 및 단일 번들 서버 JAR 조립 | `pwsh tools/build.ps1` (번들 JAR 포함: `pwsh tools/build.ps1 -Bundled`) |
-| `tools/run.ps1` | 네트워크 시작·정지·상태 확인·콘솔 명령 실행 (`tools/run.py` 래퍼) | `pwsh tools/run.ps1 start --profile prod --bundled` |
-| `tools/test.ps1` | 단위 테스트·콘텐츠 검사(S16)·명령 트리 검사(S17)·봇 시나리오 실행 | `pwsh tools/test.ps1` |
-| `tools/db.ps1` | PostgreSQL 상태 확인·SQL 실행·백업(`pg_dump`)·복원 | `pwsh tools/db.ps1 status`, `pwsh tools/db.ps1 backup` |
+# 크레이트 의존 계층만 빠르게 확인
+cargo xtask check-deps
 
-Python 직접 호출도 동일하게 동작한다:
+# 릴리스 바이너리 빌드
+cargo build --release --bin meteus
+```
+
+#### 이 개발 호스트(MSVC 14.44) 전용 우회
+이 PC의 `cl.exe`는 `/Z7`(디버그 정보)로 C 소스를 컴파일할 때 `D8050`(c1.dll이 디버그 레코드에 명령줄을 넣지 못함)로 죽고, `lib.exe`는 사용자 임시 폴더에 임시 파일을 만들지 못해 `LNK1104`로 죽는다. 제품 코드는 건드리지 않고 환경변수만으로 우회한다(임시 폴더는 저장소 안 `target/tmp`).
 
 ```powershell
-# 정식 운영 기동 (online-mode=true, 단일 번들 JAR 사용)
-python tools/run.py start --profile prod --bundled
+$env:CARGO_PROFILE_DEV_DEBUG='0'      # cl.exe /Z7 제거
+$env:CARGO_PROFILE_TEST_DEBUG='0'
+$env:CARGO_PROFILE_RELEASE_DEBUG='0'  # 릴리스 부하 시험 빌드에도 필요
+$env:TMP="$PWD\target\tmp"            # lib.exe/link.exe 임시 파일
+$env:TEMP=$env:TMP
+cargo xtask check
+```
 
-# 로컬 오프라인 봇 테스트 기동 (127.0.0.1:25565, online-mode=false)
-python tools/run.py start --profile test
+다른 호스트에서는 이 설정이 필요 없고, 디버그 정보를 끄는 것이므로 제품 동작에는 영향이 없다.
 
-# 특정 인스턴스만 기동 / 정지
-python tools/run.py start --profile test --only lobby-1,pvp-1
-python tools/run.py stop
+### 콘텐츠 검증 (`meteus content check`)
+`content/` 변경 후 재시작 전에 `content/` 디렉터리의 JSON 문법, `examplemc` 금지 문자열, `content/lang/*.toml` 다국어 번들, `content/maps/*.slime` Slime v13 헤더, `parkour-endless.json` 월드 참조를 검사한다.
 
-# 실행 상태 및 포트 확인
-python tools/run.py status
+```powershell
+.\target\release\meteus.exe content check --content content
+```
+
+### 서버 기동 인자
+`meteus [--bind ADDR] [--offline] [--data DIR] [--profile dev|lobby|full] [--guard enforce|log|off]`
+
+- `--bind ADDR`: 기본 `0.0.0.0:25565`.
+- `--offline`: 오프라인 테스트 모드(Mojang 인증 비활성).
+- `--data DIR`: 바닐라/ViaBackwards 데이터 디렉터리(기본 `data`).
+- `--profile dev|lobby|full`: `dev`(개발용 최소 인스턴스 + `/server`), `lobby`(로비 단독), `full`(로비 + PvP + 배드워즈 + 스카이워즈 + 브리지 + 빌드배틀 + TNT런 + 빌드 전체 인스턴스).
+- `--guard enforce|log|off`: `meteus-guard` 안티치트 동작 모드(`Enforce` / `LogOnly` / 비활성).
+
+예시:
+```powershell
+# 정식 운영 기동 (온라인 인증 + 전체 역할 + 안티치트 차단 활성)
+.\target\release\meteus.exe --bind 0.0.0.0:25565 --profile full --guard enforce
+
+# 기록 전용 점검(오탐 확인용 LogOnly)
+.\target\release\meteus.exe --bind 0.0.0.0:25565 --profile full --guard log
 ```
 
 ---
 
-## 2. 운영자 콘솔 명령 및 랭크 부여
+## 2. 라이프사이클·지표·콘텐츠 검증 (`crates/meteus-server/src/ops.rs`)
 
-프록시 및 각 백엔드 서버에 런타임 콘솔 명령을 보낼 수 있다(프록시는 제어 링크 HMAC 인증, 백엔드는 루프백 RCON 사용):
-
-```powershell
-# 운영진/VIP 랭크 부여 및 회수 (프록시 콘솔 전용)
-python tools/run.py cmd proxy "rank <닉네임> set admin"
-python tools/run.py cmd proxy "rank <닉네임> set vip 30d"
-python tools/run.py cmd proxy "rank <닉네임> remove vip"
-python tools/run.py cmd proxy "rank <닉네임>"
-
-# 신고 목록 확인 및 처리
-python tools/run.py cmd proxy "reports"
-python tools/run.py cmd proxy "reports accept <신고ID>"
-python tools/run.py cmd proxy "reports reject <신고ID>"
-
-# 백엔드 진단 명령 (슬라임 복제 월드 누수 확인·스풀 즉시 반영·안티치트 면제 상태)
-python tools/run.py cmd arcade-1 "meteuscore worlds"
-python tools/run.py cmd pvp-1 "meteuscore drain"
-python tools/run.py cmd pvp-1 "meteuscore anticheat <닉네임>"
-```
-
-지원 랭크(`Rank` 열거형):
-- 일반/후원: `default`, `vip`, `mvp`, `diamond`, `elite`, `master`
-- 특별/운영진: `youtuber`, `streamer`, `helper`, `mod`, `admin`, `dev`, `owner`
+- **상시 지표(`ops::metrics_summary`)**: `meteus-runtime::Scheduler::stats_snapshot()`으로 인스턴스별 틱 수, 평균 MSPT(`avg_us`), 최악 MSPT(`worst_us`), 동시 접속자(`online`)를 문자열로 만든다. **다만 이를 출력하는 주기 로그·CLI가 아직 없어** 운영 중에는 볼 수 없고, 현재 사용처는 테스트(`meteus-server/tests/scenarios.rs`)뿐이다(`docs/DEFECTS.md` D112).
+- **드레인(`ServerControl` / `DrainPhase`)**: `Open -> Draining -> Stopped` 상태 기계와 `begin_drain()`이 있고, 드레인 중에는 `admit`이 신규 접속을 "서버 점검 중입니다. 잠시 후 다시 접속해 주세요."로 거절한다. **그 밖의 단계 동작(새 게임 시작 중지, 진행 중 매치 종료 후 정지)과 운영자 트리거는 아직 없다** — `begin_drain()` 호출처는 `meteus-server/tests/scenarios.rs`뿐이고 콘솔 명령 루프·신호 처리가 없어, 현재 정지는 프로세스 종료로만 한다(`docs/DEFECTS.md` D112).
+- **콘텐츠 검증(`ops::reload_content`)**: `content/`의 JSON·TOML 번들·Slime v13 헤더·파쿠르 월드 참조를 검사해 오류 목록을 돌려준다. **런타임 핫 리로드는 아니다** — 검사를 통과해도 살아 있는 인스턴스의 설정·번역·맵은 바뀌지 않는다. 콘텐츠는 기동 시 크레이트별 `Arc<Messages>`·설정 구조체·맵 템플릿으로 한 번만 읽히므로 반영하려면 프로세스를 재시작해야 한다. 같은 검사는 CLI `meteus content check [--content DIR]`로도 실행한다(오류 0건이면 종료 코드 0, 아니면 1).
+- **개발자 전환 명령(`/server`)**: `Rank::Dev` 권한 이상만 인스턴스 간 직접 이동에 사용할 수 있다.
 
 ---
 
-## 3. 인스턴스 증설·비우기·순차 재시작
+## 3. 데이터베이스·장애 대응
 
-1. **증설**: `deploy/network.json`의 `instances`에 항목(예: `{"id": "bedwars-4", "role": "bedwars", "port": 25634}`)을 추가하고 `python tools/run.py start --only bedwars-4`. 힙·정원은 `roleDefaults`에서 오고, 백엔드가 제어 링크로 인사하면 프록시가 동적으로 등록한다(프록시 재시작 불필요).
-2. **예비 서버**: `"start": "onDemand"` 인스턴스(`bridge-1`·`buildbattle-1`·`tntrun-1`)는 전체 기동에서 빠지고 이름으로만 뜬다.
-3. **비우기**: `python tools/run.py drain pvp-2` → 새 유저 배정 중지(경기 중인 유저는 그대로), `undrain`으로 되돌림. 프록시 콘솔 `backend list|drain|open|evacuate`.
-4. **순차 재시작**: `python tools/run.py restart --rolling --wait 600` — 한 대씩 비우고, 유저를 다른 서버로 옮기고, 재시작하고, 열리면 다음 서버.
-5. **감독자**: `python tools/run.py supervise --interval 5` — 죽은 서버·멈춘 서버(상태 보고 끊김)를 재시작(멈춤은 스레드 덤프를 남김). `start-prod.bat`이 기동 후 함께 띄운다.
-6. **아케이드 게임 단독 서버 분리**: `platform/roles.properties`에 역할을 추가하고(`role.buildbattle=...`) `network.json`에 그 역할 인스턴스를 넣는다(코드 변경 불필요).
+- **PostgreSQL 백업/복구**: 운영 DB(`platform-db`)는 기동 시 advisory lock 하에 마이그레이션을 적용하며, 주기 백업은 표준 `pg_dump` / `pg_restore`를 사용한다. 서버는 `METEUS_DATABASE_URL`(우선, `schema=` 또는 `options=-csearch_path=`) 또는 `METEUS_DB_HOST`/`METEUS_DB_PORT`/`METEUS_DB_USER`/`METEUS_DB_PASSWORD`/`METEUS_DB_NAME`/`METEUS_DB_SCHEMA`(기본 `net`)로 DB를 설정하고, 기동 시 `Db::connect` → `migrate` → `Db::check(RUNTIME_SQL)` → `start_writer(data_dir/spool/platform-writes.jsonl)`을 수행한다. 환경변수가 없거나 연결·마이그레이션·SQL 검증이 실패하면 경고 후 인메모리 폴백으로 계속 기동한다(DB 장애 시에도 게임은 멈추지 않는다).
+- **DB 일시 장애(`MatchRecorder` 스풀)**: 경기 종료 시 DB가 응답하지 않으면 로컬 디스크 스풀에 배치를 보존하고 복구 후 재시도한다. 스풀 기록까지 실패하는 디스크 오류 시에도 메모리 배치를 유지해 유실을 막고(D73), 영구 제약 위반 파일은 별도 격리한다.
+- **인스턴스 장애 격리**: 인스턴스 틱/작업 panic 시 `panic=unwind` + 워치독이 해당 인스턴스만 정리하고 접속자를 로비 인스턴스로 대피시킨다.
 
 ---
 
-## 4. 장애 대응
+## 4. Windows 호스트 튜닝
 
-- **PostgreSQL 일시 장애**:
-  - 매치 결과는 각 백엔드 인스턴스의 `spool/matches/<matchId>.json`에 자동 저장된다(연결 오류일 때만). DB가 거절한 경기(제약 위반 등)는 `<matchId>.failed` + 사유 `.failed.txt`로 따로 두고 나머지는 계속 반영된다 — `.failed`는 사람이 사유를 보고 처리한다.
-  - PostgreSQL 복구 후 30초 주기로 자동 반영되며, 즉시 반영하려면 `python tools/run.py cmd <인스턴스> "meteuscore drain"`을 실행한다.
-  - PvP 서버(플러그인)는 전적을 메모리에 들고 5초마다 저장하며, DB가 없는 동안 실패한 저장은 복구 후 다시 쓴다(S19). 킬 기록(`pvp.kill_log`) 한 줄씩은 장애 중 유실될 수 있다.
-- **서버가 죽거나 멈춤**: 그 서버 유저는 로비로 대피하고(접속 유지), 감독자가 재시작한다. 멈춘 서버는 5초 안에 배정에서 빠진다.
-- **프록시 재시작**:
-  - 백엔드 서버를 끄지 않고 프록시만 재시작해도 모든 백엔드의 `BackendLink`가 2초 주기로 재연결하여 제어 링크와 파티 사본을 자동 복구한다(S20 검증 완료).
-- **외부 플러그인 JAR 혼입 오류(`plugins/ must not contain jars`)**:
-  - METEUS는 `plugins/` 폴더의 외부 JAR 로드를 금지한다. 인스턴스 폴더의 `plugins/*.jar`를 삭제한 뒤 다시 시작한다.
+Windows 서버 호스트에서는 고해상도 대기 타이머, 전원 절약 모드 비활성화, 고성능 전원 계획 적용을 위해 [tools/windows-tuning.ps1](../tools/windows-tuning.ps1) 및 [docs/WINDOWS-TUNING.md](WINDOWS-TUNING.md)를 사용한다.
 
 ---
 
-## 4-1. PvP 서버(플러그인 `meteus`)
+## 5. 출시 전 실제 클라이언트 점검표 (`1.20.3/1.20.4` ~ `1.21.11`, 10종)
 
-- 데이터: PostgreSQL `pvp` 스키마(전적·랭크전·킷 배치·경기 기록·킬 기록·규칙 동의). 친구·차단·파티·랭크 4종·뮤트는 네트워크 공용(`net`).
-- 랭크: PvP의 `/setrank`(소유자·OP 4단계·콘솔만)와 프록시 콘솔 `rank`는 같은 랭크(YOUTUBER·MODERATOR·ADMIN·OWNER)를 바꾼다. `/staff mute`는 네트워크 뮤트.
-- 원본 따라가기: `python tools/sync_pvp.py --dry-run` → `python tools/sync_pvp.py` → `gradlew :pvp:verifyPlugin` + PvP 봇 시나리오 → 커밋 → `platform/pvp/UPSTREAM.md`의 Base commit 갱신. METEUS가 고친 원본 파일 목록과 원본에도 보낼 수정(D48)이 그 문서에 있다.
-- MineSkin API 키(이미지 MOTD 생성용, 네트워크에선 미사용)는 `deploy/secrets/mineskin.key`에 있다. 저장소에 올라갔던 키라 **새로 발급받기를 권한다.**
-- 네트워크 리더보드의 PvP 보드(킷 14종 레이팅·킬·최고 연속 킬·전투 승리)는 PvP 서버 한 대가 1분마다 플러그인 데이터에서 옮긴다.
+자동 시나리오(`crates/meteus-server/tests/scenarios.rs`, `client_matrix.rs`, `guard_specs.rs`) 및 부하 검증 이후 실제 마인크래프트 클라이언트로 아래 항목을 확인한다.
 
----
-
-## 5. 정식 출시 전 실제 클라이언트 화면 체크리스트 (10분)
-
-봇 시나리오가 패킷·데이터·규칙을 검증한 뒤, 실제 마인크래프트 클라이언트(`1.21.11` 및 `1.20.4`)로 아래 시각 요소를 최종 확인한다:
-
-1. **메인 로비(`lobby2`)**: Mannequin NPC 12개 스킨·자세·두 줄 이름표(실시간 인원), 홀로그램 줄 간격, 사이드바·탭 헤더/푸터 그라데이션, 런치패드·더블점프 시 Grim 오탐/셋백 없음.
-2. **Dialog 메뉴**: `1.21.11`에서 네이티브 대화창 레이아웃·버튼·입력창 확인, `1.20.4`에서 ViaBackwards 상자 GUI 대체 화면 확인.
-3. **PvP(`pvp-1`, 플러그인 `meteus`)**: 첫 접속 규칙 동의 창 → `/동의`; 로비(lobby.schem)·NPC 5종(마네킹)·리더보드 홀로그램; `/friend`·`/party`가 플러그인 화면(4탭·머리)으로 열리는지; 연습장에서 서로 때려 전투 시작, 결과; **바닐라 킷 편집기**(원본에서도 실제 화면 확인 전 — 다계층 편집기의 아이템 배치·저장·되돌리기를 꼭 확인); 크리퍼 킷으로 TNT를 놓으면 점화된 TNT 1개·아이템 1개 감소, 킷을 바꾸거나 로비로 가면 다시 일반 TNT; 1대1 스폰이 마주 보는지; 전체 채팅이 `ADMIN 이름: 내용` 모양인지; 난투장 사망 시 아이템이 떨어지지 않는지; 다른 서버 친구에게 친구 요청이 가는지.
-4. **BedWars / SkyWars / Arcade**: 각 게임 로비(`bwlobby`, `swlobby7`, `tblobby`, `nice`, `tntlobby1`)의 상위 10명 홀로그램 및 파쿠르 발판 동작.
-5. **v6 전송 경로(정품 접속으로)**: 봇은 오프라인·Grim 면제라 아래는 사람 눈으로만 확인된다.
-   - 정품 계정으로 접속(프록시 AES-NI 암호화 경로): 접속·서버 이동·재접속이 끊기지 않는지.
-   - PvP 연습장·난투장에서 1~2분 교전: Grim 알림·셋백·넉백 이상이 없는지(`/grim alerts` 켠 운영진 계정으로).
-   - 사람이 붐비는 로비에서 다른 유저 움직임이 끊기거나 늦게 나타나지 않는지, 멀리 갔다가 돌아왔을 때 유저가 다시 보이는지(트래커).
-   - 서버 이동 직후 청크·조명이 깨지지 않는지, BedWars 블록 설치/파괴·SkyWars 눈 날씨 뒤 다른 유저가 들어와도 블록이 맞는지(청크 패킷 캐시).
-   - 이상하면 해당 장치만 끄고 다시 본다: `-Dmeteus.wire.fast=false`(서버 묶음 경로), `-Dmeteus.grim.fast=false`(Grim 분배), `-Dmeteus.chunkcache=false`, `-Dmeteus.tracker.margin=false`, 프록시는 `run.py start --proxy-stock`(순정 Velocity).
+1. **정품 암호화 접속·인스턴스 이동**: 온라인 모드 접속 → 로비 ↔ PvP ↔ 배드워즈 왕복 시 `ClientMirror` 잔존(보스바/스코어보드/팀/효과) 및 청크·조명 깨짐이 없는지 확인.
+2. **안티치트·넉백 체감**: 로비 런치패드·더블점프, PvP 연습장/난투장 교전, 배드워즈 화염구·TNT 점프 시 `meteus-guard` 오탐 셋백이나 넉백 지연이 없는지 확인.
+3. **UI 및 구버전 호환(`1.20.4` vs `1.21.11`)**: `1.21.6+` 네이티브 Dialog 메뉴와 구버전 상자 GUI 대체 화면, NPC(마네킹 vs 플레이어 NPC), 머리 텍스트(`PlayerHead`), `mace`/`diamond_spear`/`wind_charge` 대체 아이템 표시 확인.
+4. **PvP·게임 주요 동선**: 규칙 동의, 킷/레이아웃 편집기, `MACE` 격리 칸 셜커 사용 및 라운드 종료 복원, `CREEPER` TNT/크리퍼 즉시 점화, UHC 10분 리셋 및 `/discord` 링크 확인.
+5. **혼잡 로비 추적**: 다수 접속 상태에서 다른 플레이어 이동 및 시야 진입/이탈 시 엔티티 추적·쌍별 가시성이 자연스러운지 확인.

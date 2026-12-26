@@ -1,0 +1,895 @@
+{
+ "generated": "2026-11-24",
+ "source_dir": "%USERPROFILE%\\meteus-runtime\\recordings\\2026-11-23",
+ "format": "tools/mitm/FORMAT.md (.mcrec v1)",
+ "recorder": "tools/mitm (mitm record, relay 127.0.0.1:25590 -> Java proxy 127.0.0.1:25565, test profile, offline, compression 256)",
+ "suite": "tests/run_all.py phases ABCDE (--skip-unit) via tools/mitm/record_suite.py",
+ "totals": {
+  "recordings": 53,
+  "file_bytes": 514106944,
+  "frames": 149216,
+  "payload_bytes": 511119010,
+  "protocols": {
+   "765": 2,
+   "769": 2,
+   "770": 2,
+   "771": 2,
+   "772": 2,
+   "774": 43
+  },
+  "truncated_or_noted": []
+ },
+ "scenarios": [
+  {
+   "label": "A/lobby.js",
+   "phase": "A",
+   "script": "lobby.js",
+   "args": [
+    "LobBot"
+   ],
+   "status": "PASS",
+   "checks_passed": 10,
+   "seconds": 17.7,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00002-A_lobby.js-LobBot-p774.mcrec",
+     "bytes": 5607975,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "LobBot",
+     "frames": 1085,
+     "duration_s": 13.8
+    }
+   ]
+  },
+  {
+   "label": "A/parkour.js",
+   "phase": "A",
+   "script": "parkour.js",
+   "args": [
+    "PkBot"
+   ],
+   "status": "PASS",
+   "checks_passed": 14,
+   "seconds": 20.4,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00003-A_parkour.js-PkBot-p774.mcrec",
+     "bytes": 6071949,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "PkBot",
+     "frames": 2180,
+     "duration_s": 19.0
+    }
+   ]
+  },
+  {
+   "label": "A/cosmetics.js",
+   "phase": "A",
+   "script": "cosmetics.js",
+   "args": [
+    "CosBot"
+   ],
+   "status": "PASS",
+   "checks_passed": 14,
+   "seconds": 8.7,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00004-A_cosmetics.js-CosBot-p774.mcrec",
+     "bytes": 5790530,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "CosBot",
+     "frames": 952,
+     "duration_s": 7.5
+    }
+   ]
+  },
+  {
+   "label": "A/party.js",
+   "phase": "A",
+   "script": "party.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 18,
+   "seconds": 34.8,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00005-A_party.js-PartyA-p774.mcrec",
+     "bytes": 23898466,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "PartyA",
+     "frames": 5250,
+     "duration_s": 33.6
+    },
+    {
+     "file": "00006-A_party.js-PartyB-p774.mcrec",
+     "bytes": 24023334,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "PartyB",
+     "frames": 5109,
+     "duration_s": 32.9
+    },
+    {
+     "file": "00007-A_party.js-PartyC-p774.mcrec",
+     "bytes": 24030487,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "PartyC",
+     "frames": 5036,
+     "duration_s": 32.5
+    }
+   ]
+  },
+  {
+   "label": "A/arrival.js",
+   "phase": "A",
+   "script": "arrival.js",
+   "args": [
+    "ArrBot"
+   ],
+   "status": "PASS",
+   "checks_passed": 2,
+   "seconds": 6.4,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00008-A_arrival.js-ArrBot-p774.mcrec",
+     "bytes": 5642554,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "ArrBot",
+     "frames": 1190,
+     "duration_s": 5.2
+    }
+   ]
+  },
+  {
+   "label": "A/pvp.js",
+   "phase": "A",
+   "script": "pvp.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 13,
+   "seconds": 44.9,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00009-A_pvp.js-PvA-p774.mcrec",
+     "bytes": 26701953,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "PvA",
+     "frames": 6603,
+     "duration_s": 43.4
+    },
+    {
+     "file": "00010-A_pvp.js-PvB-p774.mcrec",
+     "bytes": 12397432,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "PvB",
+     "frames": 4616,
+     "duration_s": 42.6
+    }
+   ]
+  },
+  {
+   "label": "A/ranking.js",
+   "phase": "A",
+   "script": "ranking.js",
+   "args": [
+    "RnkBot"
+   ],
+   "status": "PASS",
+   "checks_passed": 9,
+   "seconds": 13.8,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00011-A_ranking.js-RnkBot-p774.mcrec",
+     "bytes": 5581716,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "RnkBot",
+     "frames": 961,
+     "duration_s": 12.6
+    }
+   ]
+  },
+  {
+   "label": "A/client_matrix.js",
+   "phase": "A",
+   "script": "client_matrix.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 18,
+   "seconds": 39.6,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00012-A_client_matrix.js-Mat_1204-p765.mcrec",
+     "bytes": 3223381,
+     "protocol": 765,
+     "version": "1.20.4",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_1204",
+     "frames": 558,
+     "duration_s": 3.0
+    },
+    {
+     "file": "00013-A_client_matrix.js-Mat_1204P-p765.mcrec",
+     "bytes": 1473772,
+     "protocol": 765,
+     "version": "1.20.4",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_1204P",
+     "frames": 661,
+     "duration_s": 1.9
+    },
+    {
+     "file": "00014-A_client_matrix.js-Mat_1214-p769.mcrec",
+     "bytes": 3005550,
+     "protocol": 769,
+     "version": "1.21.4",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_1214",
+     "frames": 581,
+     "duration_s": 2.6
+    },
+    {
+     "file": "00015-A_client_matrix.js-Mat_1214P-p769.mcrec",
+     "bytes": 1419849,
+     "protocol": 769,
+     "version": "1.21.4",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_1214P",
+     "frames": 530,
+     "duration_s": 2.0
+    },
+    {
+     "file": "00016-A_client_matrix.js-Mat_1215-p770.mcrec",
+     "bytes": 3044763,
+     "protocol": 770,
+     "version": "1.21.5",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_1215",
+     "frames": 592,
+     "duration_s": 2.6
+    },
+    {
+     "file": "00017-A_client_matrix.js-Mat_1215P-p770.mcrec",
+     "bytes": 1448806,
+     "protocol": 770,
+     "version": "1.21.5",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_1215P",
+     "frames": 549,
+     "duration_s": 1.7
+    },
+    {
+     "file": "00018-A_client_matrix.js-Mat_1216-p771.mcrec",
+     "bytes": 2968248,
+     "protocol": 771,
+     "version": "1.21.6",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_1216",
+     "frames": 562,
+     "duration_s": 3.3
+    },
+    {
+     "file": "00019-A_client_matrix.js-Mat_1216P-p771.mcrec",
+     "bytes": 1422587,
+     "protocol": 771,
+     "version": "1.21.6",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_1216P",
+     "frames": 622,
+     "duration_s": 1.7
+    },
+    {
+     "file": "00020-A_client_matrix.js-Mat_1218-p772.mcrec",
+     "bytes": 2969746,
+     "protocol": 772,
+     "version": "1.21.8",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_1218",
+     "frames": 567,
+     "duration_s": 3.0
+    },
+    {
+     "file": "00021-A_client_matrix.js-Mat_1218P-p772.mcrec",
+     "bytes": 1422808,
+     "protocol": 772,
+     "version": "1.21.8",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_1218P",
+     "frames": 618,
+     "duration_s": 1.6
+    },
+    {
+     "file": "00022-A_client_matrix.js-Mat_12111-p774.mcrec",
+     "bytes": 2924574,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "Mat_12111",
+     "frames": 453,
+     "duration_s": 2.9
+    },
+    {
+     "file": "00023-A_client_matrix.js-Mat_12111P-p774.mcrec",
+     "bytes": 1427050,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "Mat_12111P",
+     "frames": 587,
+     "duration_s": 2.0
+    }
+   ]
+  },
+  {
+   "label": "A/pvp_social.js",
+   "phase": "A",
+   "script": "pvp_social.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 10,
+   "seconds": 24.2,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00024-A_pvp_social.js-SocL-p774.mcrec",
+     "bytes": 5540365,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocL",
+     "frames": 1078,
+     "duration_s": 22.9
+    },
+    {
+     "file": "00025-A_pvp_social.js-SocP-p774.mcrec",
+     "bytes": 14292218,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "SocP",
+     "frames": 1827,
+     "duration_s": 21.8
+    }
+   ]
+  },
+  {
+   "label": "A/social.js",
+   "phase": "A",
+   "script": "social.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 16,
+   "seconds": 18.3,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00026-A_social.js-SocA-p774.mcrec",
+     "bytes": 4894826,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocA",
+     "frames": 641,
+     "duration_s": 4.5
+    },
+    {
+     "file": "00027-A_social.js-SocB-p774.mcrec",
+     "bytes": 5543252,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocB",
+     "frames": 1045,
+     "duration_s": 14.6
+    },
+    {
+     "file": "00028-A_social.js-SocA-p774.mcrec",
+     "bytes": 5412154,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocA",
+     "frames": 795,
+     "duration_s": 8.1
+    },
+    {
+     "file": "00029-A_social.js-SocA-p774.mcrec",
+     "bytes": 586,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocA",
+     "frames": 4,
+     "duration_s": 0.0
+    },
+    {
+     "file": "00030-A_social.js-SocA-p774.mcrec",
+     "bytes": 142800,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SocA",
+     "frames": 167,
+     "duration_s": 0.8
+    }
+   ]
+  },
+  {
+   "label": "A/routing.js",
+   "phase": "A",
+   "script": "routing.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 5,
+   "seconds": 25.2,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00031-A_routing.js-RtA-p774.mcrec",
+     "bytes": 5520839,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "RtA",
+     "frames": 892,
+     "duration_s": 9.0
+    },
+    {
+     "file": "00032-A_routing.js-RtB-p774.mcrec",
+     "bytes": 8357488,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "RtB",
+     "frames": 1259,
+     "duration_s": 5.9
+    },
+    {
+     "file": "00033-A_routing.js-RtC-p774.mcrec",
+     "bytes": 3682470,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "RtC",
+     "frames": 471,
+     "duration_s": 3.1
+    }
+   ]
+  },
+  {
+   "label": "A/lobby_hub.js",
+   "phase": "A",
+   "script": "lobby_hub.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 4,
+   "seconds": 7.3,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00034-A_lobby_hub.js-HubA-p774.mcrec",
+     "bytes": 9096787,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "HubA",
+     "frames": 2028,
+     "duration_s": 6.1
+    }
+   ]
+  },
+  {
+   "label": "A/db_outage.js",
+   "phase": "A",
+   "script": "db_outage.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 4,
+   "seconds": 53.1,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00035-A_db_outage.js-DbA-p774.mcrec",
+     "bytes": 33950186,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "DbA",
+     "frames": 6412,
+     "duration_s": 51.9
+    },
+    {
+     "file": "00036-A_db_outage.js-DbB-p774.mcrec",
+     "bytes": 14305375,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "pvp.meteus.xgs.kr",
+     "username": "DbB",
+     "frames": 3554,
+     "duration_s": 51.3
+    }
+   ]
+  },
+  {
+   "label": "B/bedwars.js",
+   "phase": "B",
+   "script": "bedwars.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 13,
+   "seconds": 141.3,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00037-B_bedwars.js-BwA-p774.mcrec",
+     "bytes": 19906535,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwA",
+     "frames": 8607,
+     "duration_s": 139.5
+    },
+    {
+     "file": "00038-B_bedwars.js-BwB-p774.mcrec",
+     "bytes": 22381658,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwB",
+     "frames": 9898,
+     "duration_s": 135.6
+    },
+    {
+     "file": "00039-B_bedwars.js-BwC-p774.mcrec",
+     "bytes": 7307363,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwC",
+     "frames": 2788,
+     "duration_s": 49.4
+    },
+    {
+     "file": "00040-B_bedwars.js-BwC-p774.mcrec",
+     "bytes": 342896,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwC",
+     "frames": 476,
+     "duration_s": 2.0
+    }
+   ]
+  },
+  {
+   "label": "B/bwlobby.js",
+   "phase": "B",
+   "script": "bwlobby.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 9,
+   "seconds": 71.9,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00041-B_bwlobby.js-BwLobX-p774.mcrec",
+     "bytes": 20776366,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwLobX",
+     "frames": 4683,
+     "duration_s": 70.1
+    },
+    {
+     "file": "00042-B_bwlobby.js-BwLobY-p774.mcrec",
+     "bytes": 14384775,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BwLobY",
+     "frames": 3840,
+     "duration_s": 60.2
+    }
+   ]
+  },
+  {
+   "label": "C/skywars.js",
+   "phase": "C",
+   "script": "skywars.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 26,
+   "seconds": 61.2,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00043-C_skywars.js-SwA-p774.mcrec",
+     "bytes": 10267070,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwA",
+     "frames": 3668,
+     "duration_s": 59.4
+    },
+    {
+     "file": "00044-C_skywars.js-SwB-p774.mcrec",
+     "bytes": 12337757,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwB",
+     "frames": 4402,
+     "duration_s": 57.7
+    }
+   ]
+  },
+  {
+   "label": "C/swteam.js",
+   "phase": "C",
+   "script": "swteam.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 6,
+   "seconds": 58.4,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00045-C_swteam.js-SwTA-p774.mcrec",
+     "bytes": 14787441,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwTA",
+     "frames": 4132,
+     "duration_s": 56.9
+    },
+    {
+     "file": "00046-C_swteam.js-SwTB-p774.mcrec",
+     "bytes": 14885632,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwTB",
+     "frames": 4140,
+     "duration_s": 56.1
+    },
+    {
+     "file": "00047-C_swteam.js-SwTC-p774.mcrec",
+     "bytes": 15280927,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwTC",
+     "frames": 4607,
+     "duration_s": 55.8
+    },
+    {
+     "file": "00048-C_swteam.js-SwTD-p774.mcrec",
+     "bytes": 12949641,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "SwTD",
+     "frames": 4352,
+     "duration_s": 55.4
+    }
+   ]
+  },
+  {
+   "label": "D/bridge.js",
+   "phase": "D",
+   "script": "bridge.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 23,
+   "seconds": 92.2,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00049-D_bridge.js-TbA-p774.mcrec",
+     "bytes": 9666143,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "TbA",
+     "frames": 6523,
+     "duration_s": 90.7
+    },
+    {
+     "file": "00050-D_bridge.js-TbB-p774.mcrec",
+     "bytes": 8267867,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "TbB",
+     "frames": 4831,
+     "duration_s": 88.8
+    }
+   ]
+  },
+  {
+   "label": "D/tntrun.js",
+   "phase": "D",
+   "script": "tntrun.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 20,
+   "seconds": 70.1,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00051-D_tntrun.js-TrA-p774.mcrec",
+     "bytes": 8116955,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "TrA",
+     "frames": 4292,
+     "duration_s": 68.5
+    },
+    {
+     "file": "00052-D_tntrun.js-TrB-p774.mcrec",
+     "bytes": 10048809,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "TrB",
+     "frames": 3990,
+     "duration_s": 67.8
+    }
+   ]
+  },
+  {
+   "label": "D/buildbattle.js",
+   "phase": "D",
+   "script": "buildbattle.js",
+   "args": [],
+   "status": "PASS",
+   "checks_passed": 31,
+   "seconds": 56.5,
+   "failure": "",
+   "recordings": [
+    {
+     "file": "00053-D_buildbattle.js-BbA-p774.mcrec",
+     "bytes": 17688497,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BbA",
+     "frames": 7212,
+     "duration_s": 54.9
+    },
+    {
+     "file": "00054-D_buildbattle.js-BbB-p774.mcrec",
+     "bytes": 17473736,
+     "protocol": 774,
+     "version": "1.21.11",
+     "intent": "login",
+     "host": "127.0.0.1",
+     "username": "BbB",
+     "frames": 6740,
+     "duration_s": 54.2
+    }
+   ]
+  }
+ ],
+ "other_steps": [
+  {
+   "phase": "A",
+   "step": "check_logs lobby-1,pvp-1",
+   "status": "PASS",
+   "failure": ""
+  },
+  {
+   "phase": "A",
+   "step": "check_logs lobby-1,pvp-1 (spool allowed)",
+   "status": "PASS",
+   "failure": ""
+  },
+  {
+   "phase": "B",
+   "step": "check_logs lobby-1,bedwars-1",
+   "status": "PASS",
+   "failure": ""
+  },
+  {
+   "phase": "C",
+   "step": "check_logs lobby-1,skywars-1",
+   "status": "PASS",
+   "failure": ""
+  },
+  {
+   "phase": "D",
+   "step": "check_logs lobby-1,arcade-1",
+   "status": "PASS",
+   "failure": ""
+  },
+  {
+   "phase": "E",
+   "step": "check_logs build",
+   "status": "PASS",
+   "failure": ""
+  }
+ ]
+}

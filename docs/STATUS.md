@@ -298,7 +298,7 @@ python tests\run_all.py --skip-unit
 
 이로써 계획 v3의 7개 필라 전 항목이 **구현 + 빌드 + 체감/기능 검증**까지 완료됐다.
 
-- 계획 대비 미구현 항목: **0개**
+- 계획 대비 미구현 항목: Rust 런타임 PostgreSQL 영속 계층 연결은 구현했으나 이 PC에 PostgreSQL이 없어 실제 DB 왕복은 **미검증**(D88·D90). 남은 열린 항목은 `docs/DEFECTS.md`가 기준이다 — D95 ②⑦⑧⑪, D105(퀘스트·파쿠르·`/ranking`), D108(`/setrank`·치장 효과·구매 원자성·`game_levels`)
 - 의도적 보존(변경 거부, 사유 문서화): 런치패드 PlayerInteractEvent(PHYSICAL) 유지(압력판 눌림 상태가 트리거의 일부), SkyWars 케이지·BuildBattle 토치/램프 플롯 리셋·BedWars OreGenerator 전수 카운트 일부, ADVENTURE⇒lobby Grim 면제, 스폰 청크 반경 변경(실험 결과 이득 없음)
 - 성능: 100명 교전 2.94~3.13ms(목표 <3.5ms), 아레나 리셋 <0.5ms(섹션 단위 경로), 서버 이동 시 DB 쓰기 0회, 유휴 MSPT 0.19~0.43ms(목표 0.05~0.15ms **미달**, 원인·실험 기록은 P8-9·P8-14)
 - 알려진 제약: spaper-server/src/minecraft/의 NMS 훅은 이 포크의 기존 관례대로 gitignore 대상이라, paperweight 소스 재생성 시 재적용이 필요하다.

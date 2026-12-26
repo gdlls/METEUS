@@ -1,0 +1,23 @@
+[package]
+name = "meteus-net"
+description = "Network front: accept, status, login (Mojang auth, encryption, compression), configuration, play session I/O (L3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-nbt.workspace = true
+mc-proto.workspace = true
+mc-data.workspace = true
+tokio = { version = "1", features = ["net", "io-util", "rt-multi-thread", "sync", "time", "macros"] }
+rsa = { version = "0.9", features = ["sha2"] }
+rand = "0.8"
+sha1 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde_json.workspace = true
+uuid = "1"
+tracing = "0.1"
+
+[lints]
+workspace = true

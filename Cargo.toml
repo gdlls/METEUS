@@ -1,0 +1,61 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[workspace.dependencies]
+mc-types = { path = "crates/mc-types" }
+mc-nbt = { path = "crates/mc-nbt" }
+mc-text = { path = "crates/mc-text" }
+mc-world = { path = "crates/mc-world" }
+mc-data = { path = "crates/mc-data" }
+mc-proto = { path = "crates/mc-proto" }
+meteus-net = { path = "crates/meteus-net" }
+meteus-runtime = { path = "crates/meteus-runtime" }
+meteus-sim = { path = "crates/meteus-sim" }
+meteus-guard = { path = "crates/meteus-guard" }
+platform-db = { path = "crates/platform-db" }
+platform-ui = { path = "crates/platform-ui" }
+platform-social = { path = "crates/platform-social" }
+meteus-hub = { path = "crates/meteus-hub" }
+game-lobby = { path = "crates/game-lobby" }
+game-pvp = { path = "crates/game-pvp" }
+game-bedwars = { path = "crates/game-bedwars" }
+game-tntrun = { path = "crates/game-tntrun" }
+game-skywars = { path = "crates/game-skywars" }
+game-bridge = { path = "crates/game-bridge" }
+game-buildbattle = { path = "crates/game-buildbattle" }
+game-build = { path = "crates/game-build" }
+vanilla-combat = { path = "crates/vanilla-combat" }
+vanilla-loot = { path = "crates/vanilla-loot" }
+meteus-testkit = { path = "crates/meteus-testkit" }
+zstd = "0.13"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+debug = "line-tables-only"

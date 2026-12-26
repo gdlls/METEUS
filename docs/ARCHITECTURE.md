@@ -2,115 +2,55 @@
 
 ## 1. 개요
 
-METEUS 네트워크는 **단일 ASP(AdvancedSlimePaper) 1.21.11 서버 JAR 하나**와 **단일 공통 플랫폼(`platform/`)** 위에서 모든 역할 서버(`lobby`, `pvp`, `bedwars`, `skywars`, `arcade`, `build`)를 구동하는 통합 마인크래프트 1.21.11 네트워크다.
+METEUS v7은 기존 Velocity 프록시 + ASP 1.21.11 JVM 18대 + ViaVersion/ViaBackwards + Grim + WorldEdit 구성을 **단일 Rust 바이너리(`meteus`)** 하나로 통합한 마인크래프트 네트워크다.
 
-- **전투·메커니즘**: 전 서버 1.21.11 네이티브 전투 및 물리(1.8 흉내 없음).
-- **클라이언트 호환**: `1.20.4` ~ `1.21.11`. 백엔드 서버에 `ViaVersion 5.11.0` + `ViaBackwards 5.11.0`과 `Grim v2.3.73` 안티치트를 함께 내장한다(`ViaRewind` 미사용).
-- **단일 조정자 & 단일 저장소**:
-  - 실시간 조정(라우팅·대기열·파티·친구·귓말·리조인·온라인 제재·신고 알림)은 **Velocity 프록시(`MeteusProxy`)** 가 전담한다.
-  - 백엔드 서버는 루프백 제어 링크(`127.0.0.1:25600`, 길이 접두 JSON + 포워딩 시크릿 기반 HMAC-SHA256 인증)로 프록시와 통신한다(Redis/Valkey 미사용).
-  - 영속 데이터는 **PostgreSQL(`net` 스키마)** 하나에만 저장하며, HikariCP + pgjdbc는 `MeteusCore`(백엔드)와 `MeteusProxy`(프록시)에 각각 한 번씩만 셰이드된다.
-
----
-
-## 2. 런타임 토폴로지
-
-```
-Velocity :25565 (online-mode=true, modern forwarding) — MeteusProxy
-   │ 제어 링크 127.0.0.1:25600 (HMAC-SHA256, 길이 접두 JSON, 연결별 송신 큐·2초 핑·10초 읽기 제한)
-   │   백엔드는 인사하면 동적 등록되고 1초마다 상태(STARTING/OPEN/DRAINING/STOPPING·인원·MSPT)를 보고
-   ├─ lobby-1..4    (role=lobby)    : core + lobby
-   ├─ pvp-1..4      (role=pvp)      : core + pvp(PvP 플러그인 `meteus`, com.meteus) + creper
-   ├─ bedwars-1..4  (role=bedwars)  : core + bedwars
-   ├─ skywars-1..3  (role=skywars)  : core + skywars
-   ├─ arcade-1..3   (role=arcade)   : core + bridge + buildbattle + tntrun
-   ├─ bridge-1 · buildbattle-1 · tntrun-1 : 단독 예비(onDemand, 이름으로 기동)
-   └─ build         (role=build)    : core + worldedit (운영진 맵 편집 전용, 일반 라우팅 제외)
-PostgreSQL 127.0.0.1:5432 (스키마: net — 네트워크 공용, pvp — PvP 플러그인 전용)
-```
-
-- 운영 18대 구성·정원·힙은 `deploy/network.json`(`roleDefaults`, 소프트 정원 합계 2,760명, 총 힙 36.5G), 윈도우 호스트 설정은 `docs/WINDOWS-TUNING.md`.
-- 모든 백엔드 인스턴스는 `127.0.0.1`에만 바인드하며 `network-compression-threshold=-1`(루프백 무압축, Velocity에서 1회 압축), `view-distance=10`, `simulation-distance=10`으로 실행된다.
-- 공개 게임 역할(`pvp`, `bedwars`, `skywars`, `arcade`)은 `viaversion`, `viabackwards`, `grim`을 함께 로드한다. 로비는 경쟁 요소가 없어 이동 검사를 전부 면제하므로 Grim 없이 Via만 로드한다.
-- 배정: 프록시가 열린(OPEN) 서버 중 소프트 정원 미만인 서버를 순서대로 채우고(이동 중 인원은 좌석 예약으로 계산), 다 차면 최대 정원까지, 그래도 없으면 안내 메시지로 거절한다. 서버가 죽거나 멈추면 그 서버 유저는 로비로 대피한다(`KickedFromServerEvent`).
+- **전투·물리·엔진 기준**: 내부 표준 `Minecraft 1.21.11`(프로토콜 `774`, 데이터 버전 `4671`). 틱 순서(`ServerLevel`), Paper 넉백·채굴 벽시계 진행·상호작용·유체·폭발·엔드 밖 엔더 드래곤 AI를 1:1 이식.
+- **클라이언트 호환 (`765..=774`)**: `mc-proto`가 연결별 프로토콜 버전을 기억해 직접 인코딩/디코딩하고, `mc-data::via`가 9단계 ViaBackwards NBT 매핑(`data/via/viabackwards/mappings-*.nbt`)으로 블록 상태·아이템·엔티티·사운드·파티클을 대체 변환한다(`1.20.3/1.20.4` ~ `1.21.11`).
+- **단일 프로세스 통합**:
+  - 접속 수락·Mojang 인증·AES-CFB8 다중 연결 암호화·libdeflate 압축(`meteus-net`)과 전역 허브(`meteus-hub`) 및 게임 월드 인스턴스(`meteus-sim`)가 같은 프로세스에서 동작한다.
+  - 서버 이동은 프록시 재연결 없이 프로세스 내부 `Attached -> Detaching -> Attaching` 상태 기계와 `ClientMirror` 초기화로 처리하며, 전역 엔티티 ID와 차원 키 교대 전송을 사용한다.
+- **영속 저장소**: PostgreSQL 단일 스키마(`platform-db`, 기본 스키마 `net`) + 로컬 디스크 스풀(`MatchRecorder` 재시도·손상 파일 격리). 서버는 `METEUS_DATABASE_URL`(우선) 또는 `METEUS_DB_HOST`/`_PORT`/`_USER`/`_PASSWORD`/`_NAME`/`_SCHEMA`로 설정되며 기동 시 `Db::connect` → `migrate` → `Db::check(RUNTIME_SQL)` → `start_writer(data_dir/spool/platform-writes.jsonl)` 순으로 연결한다. 로그인 시 프로필·랭크·치장·차단·활성 제재를 적재하고 허브가 설정·닉·규칙·랭크·코인·차단·제재 쓰기를 `Writer`로 보내며, DB 미설정 또는 연결 실패 시 경고 후 인메모리로 계속 기동한다.
 
 ---
 
-## 3. 서버 내장 모듈 로더 (`MeteusModuleSource`)
+## 2. 계층 구조 (`xtask check-deps` 강제)
 
-- 서버 포크(`server/`)의 `PluginInitializerManager` 패치가 부팅 시 `MeteusModuleSource`를 호출한다.
-- **`plugins/` 폴더는 반드시 비어 있어야 한다**(외부 `.jar`가 하나라도 있으면 부팅을 즉시 중단해 구버전 JAR 혼입을 원천 차단).
-- 모듈 소스는 두 가지 모드를 지원한다:
-  1. **번들 모드(`--bundled`)**: 서버 Paperclip JAR 내부의 `META-INF/meteus/modules.properties` 및 `META-INF/meteus/modules/<id>.jar`에서 현재 `-Dmeteus.role=<role>`에 해당하는 모듈만 인스턴스 캐시로 추출·검증(SHA-256) 후 로드한다.
-  2. **개발 모드(기본)**: `-Dmeteus.modules.dir=platform/build/modules`에서 동일 카탈로그(`modules.properties`)를 읽어 인스턴스 캐시로 복사 후 로드한다.
-- 역할별 모듈 구성(`platform/roles.properties`):
-  - `role.lobby=core,lobby,viaversion,viabackwards`
-  - `role.pvp=core,pvp,creper,viaversion,viabackwards,grim`
-  - `role.bedwars=core,bedwars,viaversion,viabackwards,grim`
-  - `role.skywars=core,skywars,viaversion,viabackwards,grim`
-  - `role.arcade=core,bridge,tntrun,buildbattle,viaversion,viabackwards,grim`
-  - `role.build=core,worldedit`
+하위 계층은 상위 계층에 의존할 수 없다.
 
----
-
-## 4. 플랫폼 모듈 구조 (`platform/`)
-
-| 모듈 | 설명 |
-|---|---|
-| `common` | 순수 Java 공통 라이브러리: `Rank`·`Tier`·`Elo`, PostgreSQL `Database`·`Migrator`(V001~V003)·저장소(`PlayerRepository`, `PunishmentRepository`, `SocialRepository`, `StatsRepository`, `Wallets`, `CosmeticRepository`, `ParkourRepository`, `QuestRepository`, `ReportRepository`), 제어 링크 프로토콜(`ControlFrame`), `ProxyCommands`, MiniMessage 번역 번들(`Messages`) |
-| `proxy` | Velocity 플러그인(`MeteusProxy`): 로그인 밴 차단, 프로필·스킨 서명 저장, 랭크 권한(`velocity.*` 일반 유저 차단), 강제 호스트(`pvp.meteus.xgs.kr`) 및 로비 소프트 상한(120명) 라우팅, 파티·친구·귓말(`/msg`, `/r`)·차단(`/block`)·제재(`/ban`, `/mute`, `/kick`)·신고(`/report`, `/reports`)·리조인(`/rejoin`)·콘솔 `/rank`, 제어 링크 서버(`25600`) |
-| `core` | 모든 백엔드 서버의 기반 플러그인(`MeteusCore`, `join-classpath: true`): 프로필/랭크/OP 동기화, 패킷 기반 사이드바(`Sidebars`)·이름표(`NameTags`)·탭 리스트(`TabList`)·토스트(`Toasts`), 1.21.6+ 네이티브 `Dialog` 빌더 및 기본 거부 상자 GUI(`Menus`), 치장(`Cosmetics`, 14개 카테고리 256종), 통합 리더보드(`Leaderboards`), 코스 파쿠르(`Parkours`) 및 무한 파쿠르(`Endless`), 퀘스트(`Quests`), 슬라임 월드 임대/반납 및 누수 감지기(`Worlds`), Mannequin NPC(`Npcs`) 및 TextDisplay 홀로그램(`Holograms`), Grim 연동 브리지(`Anticheat`), 매치 스풀러(`MatchRecorder`), 프록시 소유 명령 제거기(`CommandOwnership`) |
-| `lobby` | 메인 로비(`lobby2`): 12개 Mannequin NPC(실시간 인원 표시), 홀로그램, 핫바(통합 메뉴·게임 선택·플레이어 숨기기), 런치패드·더블점프(Grim 일시 면제 연동), 월드 보호 |
-| `pvp` | PvP 플러그인 `meteus`(`MEPER/weirdhubplugin`, 패키지 `com.meteus`)를 파일 단위 1:1로 이식: 로비(lobby.schem)·난투장(UHC 오픈월드)·POT·연습장(14킷, 서로 때리면 전투)·랭크전(Glicko-2, LT5~HT1)·파티 배틀(내전·대항전·리그)·전적·킷 편집기. 저장은 PostgreSQL `pvp` 스키마. 연결 계층 `com.meteus.platform`: 친구·요청·차단은 `net` 공용 테이블, 파티는 프록시 파티의 사본(변경은 프록시 명령), PvP 랭크 4종(YOUTUBER·MODERATOR·ADMIN·OWNER)은 네트워크 랭크, 뮤트는 네트워크 제재, 변경마다 `invalidate`로 다른 서버에 알림. 로비 NPC 모드(ffa·unranked·ranked·party) 도착 힌트, 2단계 `/lobby`(`lobby.decide`), 네트워크 리더보드 동기화(1분, 한 대만). 원본 추적은 `platform/pvp/UPSTREAM.md` + `tools/sync_pvp.py` |
-| `creper` | 크리퍼 킷 자동 점화(`MEPER/creper` Creper 1.0.0 소스 그대로): `cpvp_kit` 태그가 붙은 플레이어가 놓은 TNT는 점화된 TNT 하나로, 킷 알의 크리퍼는 즉시 점화. 태그는 PvP 플러그인 `CreeperKitTag`가 킷을 실제로 쓰는 동안만 붙인다 |
-| `bedwars` | BedWars1058 25.2 기반 1.21.11 단일 브리지 이식: `bwlobby` 게임 로비(NPC 7, 홀로그램 3), 32개 아레나 슬롯 복제, 네트워크 지갑/통계/파티/리조인/퀘스트 연동, 내장 애드온(GenSplit, Sponge, AntiDrop, TeamSelector, Compass, PopUpTowers), 파이어볼·TNT 점프 시 Grim 일시 면제 |
-| `skywars` | SkyWarsReloaded 5.6.29 규칙 자체 구현: `swlobby7` 로비, 8개 맵 슬롯 복제, 유리 케이지(치장 연동, 해제 시 Grim 일시 면제), 6종 투표(상자·체력·시간·날씨·효과·킷), 상자 채우기, 이벤트, 관전·팀 채팅, 도발·투사체 궤적 |
-| `bridge` | TheBridge 규칙 자체 구현: `tblobby` 로비, 12개 아레나(1v1~4v4) 슬롯 복제, 케이지 라운드·포털 득점·선승제, 레벨 해금 킷 9종 |
-| `buildbattle` | BuildBattle 4.6.4 규칙 자체 구현: `nice` 로비, 15개 아레나(솔로 5·팀 5·GTB 5) 슬롯 복제, 주제 투표·건축·바닥/시간/날씨/바이옴/파티클/머리 옵션·플롯 경계·작품 투표(신고 아이템 → 프록시 `/reports` 연동)·Guess The Build(난이도별 출제·채팅 정답 감지·정답 유출 방지) |
-| `tntrun` | ajTNTRun 1.3.3 규칙 자체 구현: `tntlobby1` 로비(무한 파쿠르 포함), 3개 아레나 슬롯 복제, 카운트다운·발판 지연 낙하·공중 체류 경고/탈락·더블점프 깃털 아이템(Grim 일시 면제)·순위 기반 ELO |
-
----
-
-## 5. 데이터베이스 스키마 (`net`)
-
-마이그레이션은 `platform/common/src/main/resources/meteus/db/V001__init.sql` ~ `V003__reports.sql`에서 관리되며, 서버·프록시 기동 시 PostgreSQL advisory lock 아래 자동으로 적용된다.
-
-- **신원·랭크·설정**: `player`, `rank_grant`, `player_settings`, `nick`
-- **소셜·제재·신고**: `friendship`, `friend_request`, `player_block`, `guild`, `guild_member`, `punishment`, `report`
-- **경제·치장·킷**: `wallet`, `coin_ledger`, `cosmetic_owned`, `cosmetic_equipped`, `kit_layout`, `custom_kit`
-- **매치·레이팅·통계·파쿠르·퀘스트**: `match`, `match_participant`, `rating`, `stat_counter`, `parkour_best`, `quest_progress`, `bw_quickbuy`, `bw_level`
-
-매치 종료 시 DB가 일시적으로 응답하지 않으면 `MatchRecorder`가 `spool/matches/<matchId>.json`에 원자적으로 기록하고 30초 주기(및 다음 기동 시)로 재시도해 데이터 유실과 서버 중단을 방지한다.
-
----
-
-## 6. 전송 경로 (v6)
-
-패킷 하나마다 Netty 파이프라인 전체를 지나던 것을 "플러시 단위 바이트 묶음"으로 바꿨다. 유저에게 가는 바이트열(내용·순서·틱)은 그대로다.
-
-```
-[게임 서버] 메인 스레드: 연결별 묶음(틱 끝·작업 끝) ─┐
-  트래커 방송 → 공유 인코딩(패킷 객체·로케일당 1회)     │  MeteusWire: 아는 핸들러만 있으면
-                                                    ├─ 수집기 버퍼에 직접 인코딩 (ViaVersion 카운트, PacketEvents 탭)
-  플러그인·안티치트가 파이프라인에 쓴 패킷 ───────────┘  아니면 기존 파이프라인 → 같은 수집기
-  MeteusFrameCollector("prepender"): 플러시까지 모든 프레임을 한 버퍼에 → 소켓 쓰기 1회
-        │ 루프백 TCP (무압축)
-[Velocity, velocity-meteus.jar]
-  MinecraftVarintFrameDecoder: 백엔드 PLAY에서 프록시가 해석하지 않는 연속 프레임을 통째 슬라이스(MeteusRelayRun)로 넘김
-  MinecraftDecoder: MeteusRelayRun은 통과, 해석 대상 패킷은 순서대로 처리(PlayerInfo는 기록 후 원본 바이트 릴레이)
-  MinecraftCompressorAndLengthEncoder: 플러시까지 모든 프레임을 한 버퍼에(1KB+ 압축 결과는 내용 SHA-256으로 재사용)
-  AES-NI CFB8 암호화(윈도우) → 유저
-```
-
-| 장치 | 위치 | 끄는 스위치 |
+| 계층 | 크레이트 | 역할 |
 |---|---|---|
-| 프레임 수집기 | `server/aspaper-server/src/main/java/kr/meteus/engine/net/MeteusFrameCollector.java` | `-Dmeteus.wire.collect=false` |
-| 묶음 빠른 경로 | `kr/meteus/engine/net/MeteusWire.java` | `-Dmeteus.wire.fast=false` |
-| 공유 인코딩 | `kr/meteus/engine/net/MeteusSharedEncode.java` | `-Dmeteus.wire.share=false` |
-| 레지스트리 동기화 재사용 | `SynchronizeRegistriesTask` | `-Dmeteus.registrySync.cache=false` |
-| 청크 패킷 캐시 | `LevelChunk#getOrCreateSharedChunkPacket`, `kr/meteus/engine/MeteusChunkPacketCache.java` | `-Dmeteus.chunkcache=false` |
-| 트래커 여유 거리 생략 | `ChunkMap.TrackedEntity` | `-Dmeteus.tracker.margin=false` |
-| Grim/PacketEvents 탭·종류별 분배 | `vendor/overlays/grim/**`, `docs/GRIM-FASTPATH.md` | `-Dmeteus.grim.fast=false` |
-| 프록시 묶음 릴레이·프레이머·압축 캐시·AES-NI·시험 암호화 | `proxy-patch/**`, `tools/proxy_patch.py` | `-Dmeteus.proxy.relay/collect/zcache/nativeCipher=false`, `-Dmeteus.proxy.test.encrypt=true`(루프백 시험 전용), 통째로 `run.py start --proxy-stock` |
+| L0 | `mc-types`, `mc-nbt` | 좌표·AABB·Identifier·Java LCG/Xoroshiro 난수·`Mth` 사인표·반복형 NBT 코덱/SNBT |
+| L1 | `mc-data`, `mc-text` | 1.21.11 추출 표·엔티티/블록/아이템/인챈트·ViaBackwards(`765..=773`) 체인 매퍼 / Text Component·MiniMessage TOML·PlayerHead·버전별 인코딩 |
+| L2 | `mc-proto`, `mc-world`, `meteus-runtime` | `765..=774` 패킷 코덱·프레임·AES-CFB8·libdeflate / 섹션·팔레트·CoW 템플릿·증분 조명·Slime v13/Anvil/Schem v3 / EDF 스케줄러·워치독·메트릭 스냅샷 |
+| L3 | `meteus-net`, `vanilla-combat`, `vanilla-loot` | TCP 리스너·Mojang 인증·세션 송수신함·방송 프레임 캐시 / 근접·원거리·폭발 계산 / 루트 테이블 |
+| L4 | `meteus-sim` | 인스턴스·월드·세대형 엔티티 저장소·청크 추적기·쌍별 가시성·인벤토리/메뉴·스코어보드/보스바/탭·`ClientMirror`·`SimProfile`·훅 레지스트리·충돌·이동 물리(`physics`)·안티치트 이음매(`Guard`) |
+| L5 | `meteus-guard`, `platform-db`, `vanilla-*` | Grim 대체 예측/전투/패킷 안티치트(`LogOnly`/`Enforce`) / PostgreSQL 풀·마이그레이션·지갑·스풀 / 바닐라 규칙 크레이트 |
+| L6 | `platform-ui`, `platform-social` | TOML 다국어 번역·사이드바·탭·이름표·토스트·Dialog/상자 GUI 자동 선택·NPC(마네킹/구버전 플레이어)·홀로그램·치장 256종·리더보드·파쿠르·퀘스트 / 파티·친구·귓말·차단·제재·신고 |
+| L7 | `meteus-hub` | 전역 접속자·위치 상태 기계·라우팅·리조인 좌석·전역 대결/랭크전 대기열 액터 |
+| L8 | `game-*` | `game-lobby`, `game-pvp`, `game-bedwars`, `game-skywars`, `game-bridge`, `game-buildbattle`, `game-tntrun`, `game-build`(WorldEdit + `/map save`) |
+| L9 | `meteus-server` | 실행 바이너리 `meteus` (`--profile`, `--guard`, `content check`, 드레인, 콘텐츠 검증, 상시 지표) |
+| 보조 | `meteus-testkit` (L4), `xtask` (L10) | 10종 프로토콜 테스트 봇 클라이언트 / `check`·`check-deps`·`scan-maps`·`gen`·`corpus`·`map-info`·`chunk-oracle` |
 
-검증: `MeteusWireTestSuite`(엔진, 바닐라 파이프라인과 바이트 일치), `proxy-patch/test/ProxyWireCheck.java`(순정·교체 프록시 출력·복호 바이트 일치, `MeteusRelayRun`·압축·AES 포함), `-Dmeteus.proxy.test.encrypt=true` 실시간 암호화 봇 검증(AES-NI/Java 암호 × 6개 버전), `tests/run_all.py --verify`(공유 인코딩·청크 캐시·Grim 분배·트래커).
+---
+
+## 3. 스레드·실행·성능 모델
+
+- **스레드 분할**: `net` I/O(tokio IOCP + libdeflate + AES-CFB8 다중 스트림 병렬 암호화), `hub` 액터, `sim` EDF(Earliest Deadline First) 풀.
+- **무잠금 인스턴스 실행**: 인스턴스당 원자 상태로 한 번에 하나의 시뮬레이션 워커만 진입하고, 서로 다른 인스턴스는 완전 병렬로 틱을 진행한다.
+- **즉시 넉백·추적 송신**: 틱 사이 패킷 처리 후 영향받은 연결만 즉시 송신해 PvP 피격 넉백 지연을 없앤다.
+- **Copy-on-Write 월드 공유**: `MapStore`가 `.slime` 및 고정 시드 UHC 맵 템플릿을 1회만 적재하고, 아레나·샤드는 변경된 섹션만 복사한다. 리셋 시 변경된 섹션만 템플릿으로 되돌린다.
+- **쌍별 가시성 격리**: 추적기/탭 목록·공간 피격 질의·사운드/파티클 방송 세 지점 모두에서 `actor`/`source` 기준 가시성을 강제해 PvP 공용 허브와 격리 칸·스모·연습장을 한 인스턴스 안에서 격리한다.
+
+---
+
+## 4. 게임 및 플랫폼 모듈 요약 (`crates/game-*`, `crates/platform-*`)
+
+- **플랫폼**: 5종 등급(`DEFAULT`·`YOUTUBER`·`MODERATOR`·`ADMIN`·`OWNER`, 레거시 유료 등급 기본 권한 호환·친구/파티 무제한)·만료 실시간 정리, 치장 14종 256종(28칸 페이지네이션), 리더보드, 코스/무한 파쿠르, 퀘스트, TOML 다국어 번역, 단일 `/discord`(`discord.gg/HgA3KrC4Z`), DEV 전용 `/server`.
+- **`game-lobby`**: `lobby2` 허브, 마네킹 NPC, 홀로그램, 핫바 선택기, 런치패드·더블점프.
+- **`game-pvp`**: 로비(`pvp_lobby`, 6종 NPC·리더보드·런치패드·규칙 게이트)·`pvp_uhc`(500×500 보더·10분 섹션 템플릿 리셋·위치 표시줄·결정 9 차단 및 TNT+`redstone_block` 점화 유지)·`pvp_pot`(위치 표시줄)·`pvp_underwater`(공용 수중전 50³ 물/배리어·빈 병 회수·삼지창 픽업·토템 효과 복구)·`pvp_ffa`(15초/동일킷 연습장)·격리 칸 대결·`SWORD`/`AXE`/`UHC`/`POT` Glicko-2 랭크전·파티 배틀(RANDOM/VERSUS/LEAGUE)·모루/45칸 머리 요청 입력·확인·소셜/듀얼/팀전/킷 편집 메뉴·15줄 PvP HUD·관전·15종 킷 + VANILLA 커스텀 에디터·`MACE` 격리 칸 셜커 복원·`CREEPER` TNT/크리퍼 즉시 점화.
+- **`game-bedwars`**: 32개 아레나 5그룹, 하이픽셀 생성기·포지 I~IV·6~50분 타임라인·서든데스 드래곤, 화염구/드래곤 설치 블록 파괴(27광선 폭발 보호), 팝업 타워/다리 알/침대 벌레/드림 디펜더, GenSplit/스펀지/AntiDrop/팀 선택/나침반, 300초 리조인, `bedwars:1v1`·`bedwars:solo` 레이팅 분리.
+- **`game-skywars`**: 8맵 CoW 임대/반납, 케이지, 6종 투표, 6종 루트 표, 이벤트(재생 금지·경계 축소·BreezeSupply), 9킷, 관전.
+- **`game-bridge`**: 12개 아레나(1v1~4v4), 케이지·포털 득점·레벨 해금 9킷·활 쿨다운·라운드 블록 복원.
+- **`game-buildbattle`**: 15개 아레나(솔로·팀·GTB), 주제 투표·바닥/시간/날씨/바이옴/파티클/머리 플롯 옵션·정적 유체·작품 투표 및 신고 연동·GTB 정답 감지.
+- **`game-tntrun`**: 3개 아레나, 10틱 지연 발판 낙하, 깃털 더블점프 3회, 체공 경고·탈락.
+- **`game-build`**: 크리에이티브 월드·WorldEdit 핵심 명령(`//wand`·`//pos1|2`·`//expand`·`//contract`·`//shift`·`//set`·`//replace`·`//walls`·`//faces`·`//move`·`//stack`·`//count`·`//distr`·`//copy`·`//cut`·`//paste`·`//rotate`·`//flip`·`//undo|redo`·`//schem`·`//sphere`·`//cyl`·`//pyramid`·`/brush`·`/mask`), `/build physics on|off`, `/map save <name>`.

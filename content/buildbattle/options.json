@@ -4,646 +4,539 @@
     {
       "biome": "SUNFLOWER_PLAINS",
       "name": "해바라기 평원",
-      "icon": "SUNFLOWER",
-      "vip": true
+      "icon": "SUNFLOWER"
     },
     {
       "biome": "FLOWER_FOREST",
       "name": "꽃 숲",
-      "icon": "DANDELION",
-      "vip": true
+      "icon": "DANDELION"
     },
     {
       "biome": "ICE_SPIKES",
       "name": "역고드름",
-      "icon": "PACKED_ICE",
-      "vip": true
+      "icon": "PACKED_ICE"
     },
     {
       "biome": "THE_VOID",
       "name": "공허",
-      "icon": "ENDER_PEARL",
-      "vip": true
+      "icon": "ENDER_PEARL"
     },
     {
       "biome": "SWAMP",
       "name": "늪",
-      "icon": "LILY_PAD",
-      "vip": true
+      "icon": "LILY_PAD"
     },
     {
       "biome": "BEACH",
       "name": "해변",
-      "icon": "SAND",
-      "vip": true
+      "icon": "SAND"
     },
     {
       "biome": "BADLANDS",
       "name": "악지",
-      "icon": "RED_SAND",
-      "vip": true
+      "icon": "RED_SAND"
     },
     {
       "biome": "DARK_FOREST",
       "name": "어두운 숲",
-      "icon": "RED_MUSHROOM_BLOCK",
-      "vip": true
+      "icon": "RED_MUSHROOM_BLOCK"
     },
     {
       "biome": "OCEAN",
       "name": "바다",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "biome": "PLAINS",
       "name": "평원",
-      "icon": "SHORT_GRASS",
-      "vip": true
+      "icon": "SHORT_GRASS"
     },
     {
       "biome": "DESERT",
       "name": "사막",
-      "icon": "SANDSTONE",
-      "vip": true
+      "icon": "SANDSTONE"
     },
     {
       "biome": "FOREST",
       "name": "숲",
-      "icon": "OAK_LOG",
-      "vip": true
+      "icon": "OAK_LOG"
     },
     {
       "biome": "TAIGA",
       "name": "타이가",
-      "icon": "SPRUCE_LOG",
-      "vip": true
+      "icon": "SPRUCE_LOG"
     },
     {
       "biome": "FROZEN_OCEAN",
       "name": "얼어붙은 바다",
-      "icon": "ICE",
-      "vip": true
+      "icon": "ICE"
     },
     {
       "biome": "JUNGLE",
       "name": "정글",
-      "icon": "JUNGLE_LOG",
-      "vip": true
+      "icon": "JUNGLE_LOG"
     },
     {
       "biome": "BIRCH_FOREST",
       "name": "자작나무 숲",
-      "icon": "BIRCH_LOG",
-      "vip": true
+      "icon": "BIRCH_LOG"
     },
     {
       "biome": "SAVANNA",
       "name": "사바나",
-      "icon": "ACACIA_LOG",
-      "vip": true
+      "icon": "ACACIA_LOG"
     },
     {
       "biome": "CHERRY_GROVE",
       "name": "벚꽃 숲",
-      "icon": "CHERRY_SAPLING",
-      "vip": true
+      "icon": "CHERRY_SAPLING"
     },
     {
       "biome": "PALE_GARDEN",
       "name": "창백한 정원",
-      "icon": "PALE_OAK_SAPLING",
-      "vip": true
+      "icon": "PALE_OAK_SAPLING"
     },
     {
       "biome": "DEEP_DARK",
       "name": "깊은 어둠",
-      "icon": "SCULK_CATALYST",
-      "vip": true
+      "icon": "SCULK_CATALYST"
     },
     {
       "biome": "LUSH_CAVES",
       "name": "무성한 동굴",
-      "icon": "SPORE_BLOSSOM",
-      "vip": true
+      "icon": "SPORE_BLOSSOM"
     },
     {
       "biome": "MANGROVE_SWAMP",
       "name": "맹그로브 늪",
-      "icon": "MANGROVE_PROPAGULE",
-      "vip": true
+      "icon": "MANGROVE_PROPAGULE"
     },
     {
       "biome": "DRIPSTONE_CAVES",
       "name": "점적석 동굴",
-      "icon": "POINTED_DRIPSTONE",
-      "vip": true
+      "icon": "POINTED_DRIPSTONE"
     },
     {
       "biome": "MEADOW",
       "name": "목초지",
-      "icon": "CORNFLOWER",
-      "vip": true
+      "icon": "CORNFLOWER"
     },
     {
       "biome": "JAGGED_PEAKS",
       "name": "뾰족한 봉우리",
-      "icon": "POWDER_SNOW_BUCKET",
-      "vip": true
+      "icon": "POWDER_SNOW_BUCKET"
     }
   ],
   "particles": [
     {
       "particle": "ASH",
       "name": "재",
-      "icon": "CHARCOAL",
-      "vip": true
+      "icon": "CHARCOAL"
     },
     {
       "particle": "BLOCK_MARKER",
       "name": "방벽",
-      "icon": "BARRIER",
-      "vip": true
+      "icon": "BARRIER"
     },
     {
       "particle": "BLOCK",
       "name": "블록 조각",
-      "icon": "PAPER",
-      "vip": true
+      "icon": "PAPER"
     },
     {
       "particle": "BUBBLE_COLUMN_UP",
       "name": "거품 기둥",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "BUBBLE_POP",
       "name": "거품 터짐",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "CAMPFIRE_COSY_SMOKE",
       "name": "모닥불 연기",
-      "icon": "CAMPFIRE",
-      "vip": true
+      "icon": "CAMPFIRE"
     },
     {
       "particle": "CAMPFIRE_SIGNAL_SMOKE",
       "name": "신호 연기",
-      "icon": "CAMPFIRE",
-      "vip": true
+      "icon": "CAMPFIRE"
     },
     {
       "particle": "CLOUD",
       "name": "구름",
-      "icon": "SNOW_BLOCK",
-      "vip": true
+      "icon": "SNOW_BLOCK"
     },
     {
       "particle": "COMPOSTER",
       "name": "퇴비",
-      "icon": "COMPOSTER",
-      "vip": true
+      "icon": "COMPOSTER"
     },
     {
       "particle": "CRIMSON_SPORE",
       "name": "진홍빛 포자",
-      "icon": "CRIMSON_FUNGUS",
-      "vip": true
+      "icon": "CRIMSON_FUNGUS"
     },
     {
       "particle": "CRIT",
       "name": "치명타",
-      "icon": "LIGHT_GRAY_DYE",
-      "vip": true
+      "icon": "LIGHT_GRAY_DYE"
     },
     {
       "particle": "ENCHANTED_HIT",
       "name": "마법 치명타",
-      "icon": "CYAN_DYE",
-      "vip": true
+      "icon": "CYAN_DYE"
     },
     {
       "particle": "CURRENT_DOWN",
       "name": "물살",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "DAMAGE_INDICATOR",
       "name": "피해 표시",
-      "icon": "NETHER_WART",
-      "vip": true
+      "icon": "NETHER_WART"
     },
     {
       "particle": "DOLPHIN",
       "name": "돌고래",
-      "icon": "DOLPHIN_SPAWN_EGG",
-      "vip": true
+      "icon": "DOLPHIN_SPAWN_EGG"
     },
     {
       "particle": "DRAGON_BREATH",
       "name": "드래곤의 숨결",
-      "icon": "DRAGON_BREATH",
-      "vip": true
+      "icon": "DRAGON_BREATH"
     },
     {
       "particle": "DRIPPING_LAVA",
       "name": "떨어지는 용암",
-      "icon": "LAVA_BUCKET",
-      "vip": true
+      "icon": "LAVA_BUCKET"
     },
     {
       "particle": "DRIPPING_WATER",
       "name": "떨어지는 물",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "DRIPPING_HONEY",
       "name": "떨어지는 꿀",
-      "icon": "HONEYCOMB",
-      "vip": true
+      "icon": "HONEYCOMB"
     },
     {
       "particle": "DRIPPING_OBSIDIAN_TEAR",
       "name": "흑요석 눈물",
-      "icon": "OBSIDIAN",
-      "vip": true
+      "icon": "OBSIDIAN"
     },
     {
       "particle": "ENCHANT",
       "name": "마법 부여",
-      "icon": "ENCHANTING_TABLE",
-      "vip": true
+      "icon": "ENCHANTING_TABLE"
     },
     {
       "particle": "END_ROD",
       "name": "엔드 막대기",
-      "icon": "END_ROD",
-      "vip": true
+      "icon": "END_ROD"
     },
     {
       "particle": "POOF",
       "name": "연기 펑",
-      "icon": "TNT",
-      "vip": true
+      "icon": "TNT"
     },
     {
       "particle": "EXPLOSION",
       "name": "폭발",
-      "icon": "TNT",
-      "vip": true
+      "icon": "TNT"
     },
     {
       "particle": "EXPLOSION_EMITTER",
       "name": "큰 폭발",
-      "icon": "TNT",
-      "vip": true
+      "icon": "TNT"
     },
     {
       "particle": "FALLING_DUST",
       "name": "떨어지는 먼지",
-      "icon": "MELON_SEEDS",
-      "vip": true
+      "icon": "MELON_SEEDS"
     },
     {
       "particle": "FALLING_HONEY",
       "name": "꿀 방울",
-      "icon": "HONEYCOMB",
-      "vip": true
+      "icon": "HONEYCOMB"
     },
     {
       "particle": "FALLING_LAVA",
       "name": "용암 방울",
-      "icon": "LAVA_BUCKET",
-      "vip": true
+      "icon": "LAVA_BUCKET"
     },
     {
       "particle": "FALLING_NECTAR",
       "name": "꽃가루",
-      "icon": "WHITE_TERRACOTTA",
-      "vip": true
+      "icon": "WHITE_TERRACOTTA"
     },
     {
       "particle": "FALLING_OBSIDIAN_TEAR",
       "name": "흑요석 눈물 방울",
-      "icon": "OBSIDIAN",
-      "vip": true
+      "icon": "OBSIDIAN"
     },
     {
       "particle": "FALLING_WATER",
       "name": "물방울",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "FIREWORK",
       "name": "불꽃놀이",
-      "icon": "FIREWORK_ROCKET",
-      "vip": true
+      "icon": "FIREWORK_ROCKET"
     },
     {
       "particle": "FLAME",
       "name": "불꽃",
-      "icon": "BLAZE_POWDER",
-      "vip": true
+      "icon": "BLAZE_POWDER"
     },
     {
       "particle": "FLASH",
       "name": "섬광",
-      "icon": "NETHER_STAR",
-      "vip": true
+      "icon": "NETHER_STAR"
     },
     {
       "particle": "HEART",
       "name": "하트",
-      "icon": "REDSTONE",
-      "vip": true
+      "icon": "REDSTONE"
     },
     {
       "particle": "ITEM",
       "name": "아이템 조각",
-      "icon": "PAPER",
-      "vip": true
+      "icon": "PAPER"
     },
     {
       "particle": "LANDING_HONEY",
       "name": "꿀 자국",
-      "icon": "HONEYCOMB",
-      "vip": true
+      "icon": "HONEYCOMB"
     },
     {
       "particle": "LANDING_LAVA",
       "name": "용암 자국",
-      "icon": "LAVA_BUCKET",
-      "vip": true
+      "icon": "LAVA_BUCKET"
     },
     {
       "particle": "LANDING_OBSIDIAN_TEAR",
       "name": "흑요석 눈물 자국",
-      "icon": "OBSIDIAN",
-      "vip": true
+      "icon": "OBSIDIAN"
     },
     {
       "particle": "LAVA",
       "name": "용암 튐",
-      "icon": "LAVA_BUCKET",
-      "vip": true
+      "icon": "LAVA_BUCKET"
     },
     {
       "particle": "ELDER_GUARDIAN",
       "name": "엘더 가디언",
-      "icon": "PAPER",
-      "vip": true
+      "icon": "PAPER"
     },
     {
       "particle": "NAUTILUS",
       "name": "앵무조개",
-      "icon": "NAUTILUS_SHELL",
-      "vip": true
+      "icon": "NAUTILUS_SHELL"
     },
     {
       "particle": "NOTE",
       "name": "음표",
-      "icon": "NOTE_BLOCK",
-      "vip": true
+      "icon": "NOTE_BLOCK"
     },
     {
       "particle": "PORTAL",
       "name": "포탈",
-      "icon": "ENDER_EYE",
-      "vip": true
+      "icon": "ENDER_EYE"
     },
     {
       "particle": "DUST",
       "name": "레드스톤 가루",
-      "icon": "REDSTONE",
-      "vip": true
+      "icon": "REDSTONE"
     },
     {
       "particle": "REVERSE_PORTAL",
       "name": "역포탈",
-      "icon": "ENDER_EYE",
-      "vip": true
+      "icon": "ENDER_EYE"
     },
     {
       "particle": "ITEM_SLIME",
       "name": "슬라임",
-      "icon": "SLIME_BLOCK",
-      "vip": true
+      "icon": "SLIME_BLOCK"
     },
     {
       "particle": "SMOKE",
       "name": "연기",
-      "icon": "FLINT",
-      "vip": true
+      "icon": "FLINT"
     },
     {
       "particle": "LARGE_SMOKE",
       "name": "큰 연기",
-      "icon": "COAL_BLOCK",
-      "vip": true
+      "icon": "COAL_BLOCK"
     },
     {
       "particle": "SNEEZE",
       "name": "재채기",
-      "icon": "BAMBOO",
-      "vip": true
+      "icon": "BAMBOO"
     },
     {
       "particle": "ITEM_SNOWBALL",
       "name": "눈덩이",
-      "icon": "SNOWBALL",
-      "vip": true
+      "icon": "SNOWBALL"
     },
     {
       "particle": "SNOWFLAKE",
       "name": "눈송이",
-      "icon": "SNOWBALL",
-      "vip": true
+      "icon": "SNOWBALL"
     },
     {
       "particle": "SOUL",
       "name": "영혼",
-      "icon": "SOUL_SAND",
-      "vip": true
+      "icon": "SOUL_SAND"
     },
     {
       "particle": "SOUL_FIRE_FLAME",
       "name": "영혼 불꽃",
-      "icon": "SOUL_CAMPFIRE",
-      "vip": true
+      "icon": "SOUL_CAMPFIRE"
     },
     {
       "particle": "EFFECT",
       "name": "물약 효과",
-      "icon": "SPLASH_POTION",
-      "vip": true
+      "icon": "SPLASH_POTION"
     },
     {
       "particle": "INSTANT_EFFECT",
       "name": "즉시 효과",
-      "icon": "SPLASH_POTION",
-      "vip": true
+      "icon": "SPLASH_POTION"
     },
     {
       "particle": "ENTITY_EFFECT",
       "name": "몹 효과",
-      "icon": "LINGERING_POTION",
-      "vip": true
+      "icon": "LINGERING_POTION"
     },
     {
       "particle": "WITCH",
       "name": "마녀",
-      "icon": "WITCH_SPAWN_EGG",
-      "vip": true
+      "icon": "WITCH_SPAWN_EGG"
     },
     {
       "particle": "SPIT",
       "name": "침",
-      "icon": "LLAMA_SPAWN_EGG",
-      "vip": true
+      "icon": "LLAMA_SPAWN_EGG"
     },
     {
       "particle": "SQUID_INK",
       "name": "오징어 먹물",
-      "icon": "INK_SAC",
-      "vip": true
+      "icon": "INK_SAC"
     },
     {
       "particle": "UNDERWATER",
       "name": "수중 입자",
-      "icon": "INK_SAC",
-      "vip": true
+      "icon": "INK_SAC"
     },
     {
       "particle": "SWEEP_ATTACK",
       "name": "휩쓸기",
-      "icon": "IRON_SWORD",
-      "vip": true
+      "icon": "IRON_SWORD"
     },
     {
       "particle": "TOTEM_OF_UNDYING",
       "name": "불사의 토템",
-      "icon": "TOTEM_OF_UNDYING",
-      "vip": true
+      "icon": "TOTEM_OF_UNDYING"
     },
     {
       "particle": "MYCELIUM",
       "name": "균사체",
-      "icon": "COAL",
-      "vip": true
+      "icon": "COAL"
     },
     {
       "particle": "ANGRY_VILLAGER",
       "name": "화난 주민",
-      "icon": "EMERALD",
-      "vip": true
+      "icon": "EMERALD"
     },
     {
       "particle": "HAPPY_VILLAGER",
       "name": "행복한 주민",
-      "icon": "EMERALD",
-      "vip": true
+      "icon": "EMERALD"
     },
     {
       "particle": "WARPED_SPORE",
       "name": "뒤틀린 포자",
-      "icon": "WARPED_ROOTS",
-      "vip": true
+      "icon": "WARPED_ROOTS"
     },
     {
       "particle": "BUBBLE",
       "name": "물거품",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "SPLASH",
       "name": "물 튐",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "FISHING",
       "name": "물결",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "WHITE_ASH",
       "name": "흰 재",
-      "icon": "BONE_MEAL",
-      "vip": true
+      "icon": "BONE_MEAL"
     },
     {
       "particle": "RAIN",
       "name": "빗방울",
-      "icon": "WATER_BUCKET",
-      "vip": true
+      "icon": "WATER_BUCKET"
     },
     {
       "particle": "CHERRY_LEAVES",
       "name": "벚꽃잎",
-      "icon": "PINK_PETALS",
-      "vip": true
+      "icon": "PINK_PETALS"
     },
     {
       "particle": "PALE_OAK_LEAVES",
       "name": "창백한 참나무 잎",
-      "icon": "PALE_OAK_LEAVES",
-      "vip": true
+      "icon": "PALE_OAK_LEAVES"
     },
     {
       "particle": "GUST",
       "name": "돌풍",
-      "icon": "WIND_CHARGE",
-      "vip": true
+      "icon": "WIND_CHARGE"
     },
     {
       "particle": "TRIAL_SPAWNER_DETECTION",
       "name": "시련의 불꽃",
-      "icon": "TRIAL_KEY",
-      "vip": true
+      "icon": "TRIAL_KEY"
     },
     {
       "particle": "TRIAL_SPAWNER_DETECTION_OMINOUS",
       "name": "불길한 시련 불꽃",
-      "icon": "OMINOUS_TRIAL_KEY",
-      "vip": true
+      "icon": "OMINOUS_TRIAL_KEY"
     },
     {
       "particle": "SCULK_SOUL",
       "name": "스컬크 영혼",
-      "icon": "SCULK_SHRIEKER",
-      "vip": true
+      "icon": "SCULK_SHRIEKER"
     },
     {
       "particle": "SONIC_BOOM",
       "name": "워든 음파",
-      "icon": "ECHO_SHARD",
-      "vip": true
+      "icon": "ECHO_SHARD"
     },
     {
       "particle": "GLOW",
       "name": "발광 입자",
-      "icon": "GLOW_INK_SAC",
-      "vip": true
+      "icon": "GLOW_INK_SAC"
     },
     {
       "particle": "SPORE_BLOSSOM_AIR",
       "name": "포자 꽃가루",
-      "icon": "SPORE_BLOSSOM",
-      "vip": true
+      "icon": "SPORE_BLOSSOM"
     },
     {
       "particle": "ELECTRIC_SPARK",
       "name": "전기 스파크",
-      "icon": "LIGHTNING_ROD",
-      "vip": true
+      "icon": "LIGHTNING_ROD"
     }
   ],
   "heads": [

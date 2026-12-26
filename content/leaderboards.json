@@ -85,6 +85,12 @@
       "mode": "pvp:combo"
     },
     {
+      "id": "pvp:underwater",
+      "game": "pvp",
+      "title": "PvP 수중전",
+      "mode": "pvp:underwater"
+    },
+    {
       "id": "pvp:kills",
       "game": "pvp",
       "title": "PvP 처치",

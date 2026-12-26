@@ -1,0 +1,25 @@
+{
+ "minecraft_version": "1.21.1",
+ "protocol": 767,
+ "server_jar_sha1": "59353fb40c36d304f2035d51e7d6e6baa98dc05c",
+ "server_jar_url": "https://piston-data.mojang.com/v1/objects/59353fb40c36d304f2035d51e7d6e6baa98dc05c/server.jar",
+ "reports": [
+  "blocks.json",
+  "registries.json",
+  "packets.json",
+  "items.json"
+ ],
+ "synced_registries": [
+  "minecraft:worldgen/biome",
+  "minecraft:chat_type",
+  "minecraft:trim_pattern",
+  "minecraft:trim_material",
+  "minecraft:wolf_variant",
+  "minecraft:painting_variant",
+  "minecraft:dimension_type",
+  "minecraft:damage_type",
+  "minecraft:banner_pattern",
+  "minecraft:enchantment",
+  "minecraft:jukebox_song"
+ ]
+}

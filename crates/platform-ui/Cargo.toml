@@ -1,0 +1,22 @@
+[package]
+name = "platform-ui"
+description = "Localization, MiniMessage formatting, menus, sidebars, tabs, toasts, NPCs and holograms (L6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-types.workspace = true
+mc-data.workspace = true
+mc-text.workspace = true
+mc-proto.workspace = true
+meteus-sim.workspace = true
+platform-db.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+
+[lints]
+workspace = true

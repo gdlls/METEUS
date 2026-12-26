@@ -1,0 +1,782 @@
+//! PvP game modes (`crates/game-pvp`): Practice Hub (`pvp_ffa`), Duels, Isolated Cells
+//! (`MACE` shulker box place/open restored at round end), Ranked (Glicko-2, 10 tiers,
+//! daily 05:00 calibration, `SeatTable`, `AntiAbuse`, official kits `SWORD/AXE/UHC/POT`),
+//! 15 kits + `VANILLA` custom kit editor, Party Battles (`RANDOM/VERSUS/LEAGUE`),
+//! UHC (`pvp_uhc`: 500×500 border `(0,-116)`, `Y=202`, 10m template reset, Decision 9
+//! blocked vanilla mechanics), POT (`pvp_pot`), and PvP Lobby (`pvp_lobby`).
+
+mod arena;
+pub mod duel;
+pub mod hud;
+pub mod kits;
+pub mod lobby;
+pub mod lobby_visuals;
+pub mod menus;
+pub mod network;
+pub mod pot;
+pub mod ranked;
+pub mod uhc;
+pub mod underwater;
+
+use duel::{PvpArenaState, SpawnLoc, ffa_profile, install_ffa_hooks};
+use lobby::{init_pvp_lobby, install_pvp_lobby_hooks, lobby_profile};
+use mc_proto::packets::display::{SetObjective, TeamParams, TeamRule};
+use mc_text::Component;
+use meteus_sim::commands::ROOT;
+use meteus_sim::hooks::{CommandFn, Registry, Setup};
+use meteus_sim::instance::Instance;
+use pot::{init_pot, install_pot_hooks, pot_profile};
+use std::collections::{BTreeMap, HashMap};
+use uhc::{init_uhc, install_uhc_hooks, uhc_profile};
+use uuid::Uuid;
+
+/// Decision 7: `/discord` is registered once globally in platform (`discord.gg/HgA3KrC4Z`)
+/// and MUST NOT be duplicated here.
+pub const REGISTERED_COMMANDS: &[&str] = &[
+    "kit",
+    "duel",
+    "ranked",
+    "spec",
+    "uhc",
+    "pot",
+    "ffa",
+    "pvplobby",
+    "rules",
+    "battle",
+    "underwater",
+    "수중전",
+    "team",
+    "pb",
+    "partybattle",
+    "팀전",
+    "파티전",
+    "파티배틀",
+    "menu",
+    "games",
+    "stats",
+    "kitedit",
+    "kits",
+    "requestsettings",
+    "cosmetics",
+    "치장",
+    "cosmetic",
+    "규칙",
+    "rule",
+    "동의",
+    "agree",
+    "accept",
+    "규칙동의",
+    "유튜브",
+    "youtube",
+    "yt",
+    "hubnpc",
+];
+
+// ========================================================================= Korean/English SubCommands
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubEntry {
+    pub canonical: String,
+    pub korean: String,
+    pub args: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SubCommands {
+    entries: Vec<SubEntry>,
+    index: BTreeMap<String, String>,
+}
+
+impl SubCommands {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(
+        mut self,
+        canonical: &str,
+        korean: &str,
+        args: &str,
+        description: &str,
+        aliases: &[&str],
+    ) -> Self {
+        let canon = canonical.to_owned();
+        let ko = korean.to_owned();
+        self.entries.push(SubEntry {
+            canonical: canon.clone(),
+            korean: ko.clone(),
+            args: args.to_owned(),
+            description: description.to_owned(),
+        });
+        self.index.insert(canon.to_lowercase(), canon.clone());
+        if !ko.is_empty() {
+            self.index.insert(ko.to_lowercase(), canon.clone());
+        }
+        for a in aliases {
+            self.index.insert(a.to_lowercase(), canon.clone());
+        }
+        self
+    }
+
+    pub fn entries(&self) -> &[SubEntry] {
+        &self.entries
+    }
+
+    pub fn is_known(&self, raw: Option<&str>) -> bool {
+        let Some(raw) = raw else { return false };
+        let k = raw.trim().to_lowercase();
+        !k.is_empty() && self.index.contains_key(&k)
+    }
+
+    pub fn resolve(&self, raw: &str) -> String {
+        let k = raw.trim().to_lowercase();
+        self.index.get(&k).cloned().unwrap_or(k)
+    }
+
+    /// Tab completion ordered Korean-first then English canonical.
+    pub fn completion(&self, prefix: &str) -> Vec<String> {
+        let p = prefix.trim().to_lowercase();
+        let mut out = Vec::new();
+        for e in &self.entries {
+            if !e.korean.is_empty() && e.korean.to_lowercase().starts_with(&p) {
+                out.push(e.korean.clone());
+            }
+            if e.canonical.to_lowercase().starts_with(&p) && !out.contains(&e.canonical) {
+                out.push(e.canonical.clone());
+            }
+        }
+        out
+    }
+
+    /// Nearest typo suggestion (`distance <= 1` for length <= 4, `<= 2` otherwise).
+    pub fn nearest(&self, raw: &str) -> Option<String> {
+        let k = raw.trim().to_lowercase();
+        let k_len = k.chars().count();
+        if k_len < 2 {
+            return None;
+        }
+        let mut best: Option<String> = None;
+        let mut best_dist = usize::MAX;
+        for alias in self.index.keys() {
+            let a_len = alias.chars().count();
+            if a_len.abs_diff(k_len) > 2 {
+                continue;
+            }
+            let d = levenshtein(&k, alias);
+            if d < best_dist {
+                best_dist = d;
+                best = Some(alias.clone());
+            }
+        }
+        let limit = if k_len <= 4 { 1 } else { 2 };
+        if best_dist <= limit { best } else { None }
+    }
+
+    pub fn help_lines(&self, command: &str) -> Vec<String> {
+        self.entries
+            .iter()
+            .map(|e| {
+                let base = if e.korean.is_empty() {
+                    command.to_owned()
+                } else {
+                    format!("{command} {}", e.korean)
+                };
+                let head = if e.args.is_empty() {
+                    base
+                } else {
+                    format!("{base} {}", e.args)
+                };
+                format!("{head} — {}", e.description)
+            })
+            .collect()
+    }
+}
+
+fn levenshtein(a: &str, b: &str) -> usize {
+    let av: Vec<char> = a.chars().collect();
+    let bv: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=bv.len()).collect();
+    let mut cur = vec![0; bv.len() + 1];
+    for (i, &ca) in av.iter().enumerate() {
+        cur[0] = i + 1;
+        for (j, &cb) in bv.iter().enumerate() {
+            let cost = usize::from(ca != cb);
+            cur[j + 1] = (cur[j] + 1).min(prev[j + 1] + 1).min(prev[j] + cost);
+        }
+        prev.copy_from_slice(&cur);
+    }
+    prev[bv.len()]
+}
+
+pub fn friend_subcommands() -> SubCommands {
+    SubCommands::new()
+        .add("add", "추가", "[닉네임]", "친구 요청 전송", &["요청"])
+        .add("accept", "수락", "[닉네임]", "친구 요청 수락", &["승낙"])
+        .add("deny", "거절", "[닉네임]", "친구 요청 거절", &[])
+        .add("cancel", "취소", "[닉네임]", "보낸 요청 취소", &[])
+        .add("remove", "삭제", "[닉네임]", "친구 삭제", &[])
+        .add("block", "차단", "[닉네임]", "유저 차단", &[])
+        .add("unblock", "해제", "[닉네임]", "차단 해제", &[])
+        .add("list", "목록", "", "친구 목록 보기", &[])
+        .add("chat", "채팅", "[메시지]", "친구 채팅 전환", &[])
+        .add("menu", "메뉴", "", "친구 GUI 열기", &["gui"])
+        .add("help", "도움말", "", "도움말 보기", &["?"])
+}
+
+pub fn party_subcommands() -> SubCommands {
+    SubCommands::new()
+        .add("create", "생성", "", "새 파티 생성", &["만들기"])
+        .add("invite", "초대", "[닉네임]", "파티원 초대", &["inv"])
+        .add("join", "참가", "[닉네임]", "공개 파티 참가", &["입장"])
+        .add("accept", "수락", "[닉네임]", "파티 초대 수락", &[])
+        .add("deny", "거절", "[닉네임]", "파티 초대 거절", &[])
+        .add("leave", "나가기", "", "파티 떠나기", &["탈퇴"])
+        .add("kick", "추방", "[닉네임]", "파티원 추방", &["강퇴"])
+        .add("transfer", "위임", "[닉네임]", "파티장 위임", &[])
+        .add("public", "공개", "", "공개 파티 설정", &[])
+        .add("private", "비공개", "", "비공개 파티 설정", &[])
+        .add("info", "정보", "", "파티 정보 확인", &[])
+        .add("disband", "해산", "", "파티 해산", &[])
+        .add("battle", "배틀", "[모드]", "파티 배틀 열기", &[])
+        .add("chat", "채팅", "[메시지]", "파티 채팅", &[])
+        .add("help", "도움말", "", "도움말 보기", &["?"])
+}
+
+pub fn battle_subcommands() -> SubCommands {
+    SubCommands::new()
+        .add("random", "내전", "[킷]", "파티 내 랜덤 팀전", &["랜덤"])
+        .add("invite", "도전", "[닉네임] [킷]", "파티 대항전 신청", &["도전장"])
+        .add("accept", "수락", "", "파티 배틀 수락", &[])
+        .add("deny", "거절", "", "파티 배틀 거절", &[])
+        .add("league", "리그", "[킷]", "풀리그 팀전 시작", &["리그전"])
+        .add("leave", "이탈", "", "파티 배틀 나가기", &["나가기"])
+        .add("status", "상태", "", "현재 배틀 상태 확인", &[])
+        .add("help", "도움말", "", "도움말 보기", &["?"])
+}
+
+pub fn channel_subcommands() -> SubCommands {
+    SubCommands::new()
+        .add("global", "전체", "", "전체 채팅 채널", &["g"])
+        .add("friend", "친구", "", "친구 채팅 채널", &["f"])
+        .add("party", "파티", "", "파티 채팅 채널", &["p"])
+        .add("help", "도움말", "", "도움말 보기", &["?"])
+}
+
+pub fn ignore_subcommands() -> SubCommands {
+    SubCommands::new()
+        .add("menu", "목록", "", "차단 목록 GUI", &[])
+        .add("add", "추가", "[닉네임]", "유저 차단", &["차단", "block"])
+        .add("remove", "해제", "[닉네임]", "차단 해제", &["삭제", "unblock"])
+        .add("help", "도움말", "", "도움말 보기", &["?"])
+}
+
+pub fn subcommands_for(label: &str) -> Option<SubCommands> {
+    match label {
+        "friend" => Some(friend_subcommands()),
+        "party" => Some(party_subcommands()),
+        "battle" | "team" | "팀전" | "pb" | "partybattle" | "파티전" | "파티배틀" => {
+            Some(battle_subcommands())
+        }
+        "channel" => Some(channel_subcommands()),
+        "ignore" => Some(ignore_subcommands()),
+        _ => None,
+    }
+}
+
+// ========================================================================= PvP HUD (Sidebar / Nametag / HP)
+
+pub fn update_pvp_sidebar(inst: &mut Instance, player: Uuid, title: &str, lines: &[&str]) {
+    if let Some(mut hud) = inst.hud(player) {
+        hud.objective("pvp_sb", &Component::text(title), None);
+        hud.display(1, "pvp_sb");
+        for (i, line) in lines.iter().enumerate() {
+            let prefix = "§r".repeat(i / 16);
+            let digit = char::from_digit((i % 16) as u32, 16).unwrap_or('f');
+            let entry = format!("{prefix}§{digit}");
+            hud.score(
+                &entry,
+                "pvp_sb",
+                (lines.len() - i) as i32,
+                Some(&Component::text(*line)),
+            );
+        }
+    }
+}
+
+pub fn update_hp_below_name(inst: &mut Instance, viewer: Uuid, target: Uuid, hp: i32, show_hp: bool) {
+    let Some(target_name) = inst.player_name(target).map(str::to_owned) else {
+        return;
+    };
+    if let Some(mut hud) = inst.hud(viewer) {
+        if show_hp {
+            hud.objective("pvp_hp", &Component::text("❤"), None);
+            hud.display(2, "pvp_hp");
+            hud.score(&target_name, "pvp_hp", hp, None);
+        } else {
+            hud.remove_objective("pvp_hp");
+        }
+    }
+}
+
+pub fn set_ranked_nametag(inst: &mut Instance, viewer: Uuid, target: Uuid, tier_prefix: &str) {
+    let Some(target_name) = inst.player_name(target).map(str::to_owned) else {
+        return;
+    };
+    if let Some(mut hud) = inst.hud(viewer) {
+        let team_id = format!("t_{}", target_name.chars().take(12).collect::<String>());
+        let proto = hud.protocol();
+        hud.team(
+            &team_id,
+            TeamParams {
+                display: SetObjective::blank_title(&team_id, proto),
+                options: 0,
+                nametag: TeamRule::Always,
+                collision: TeamRule::Always,
+                color: 15,
+                prefix: Component::text(format!("{tier_prefix} ")).to_nbt(proto),
+                suffix: Component::text("").to_nbt(proto),
+            },
+        );
+        hud.team_join(&team_id, vec![target_name]);
+    }
+}
+
+trait ObjectiveHelper {
+    fn blank_title(s: &str, proto: i32) -> mc_nbt::Tag;
+}
+
+impl ObjectiveHelper for SetObjective {
+    fn blank_title(s: &str, proto: i32) -> mc_nbt::Tag {
+        Component::text(s).to_nbt(proto)
+    }
+}
+
+// ========================================================================= Setups & Wiring
+
+pub fn setup_lobby() -> Setup {
+    Setup {
+        profile: lobby_profile(),
+        install: install_lobby_all,
+        init: |inst| {
+            network::init(inst);
+            init_pvp_lobby(inst);
+        },
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+pub fn setup_ffa() -> Setup {
+    Setup {
+        profile: ffa_profile(),
+        install: install_ffa_all,
+        init: |inst| {
+            network::init(inst);
+            init_ffa(inst);
+        },
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+pub fn setup_uhc() -> Setup {
+    Setup {
+        profile: uhc_profile(),
+        install: install_uhc_all,
+        init: |inst| {
+            network::init(inst);
+            init_uhc(inst);
+        },
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+pub fn setup_pot() -> Setup {
+    Setup {
+        profile: pot_profile(),
+        install: install_pot_all,
+        init: |inst| {
+            network::init(inst);
+            init_pot(inst);
+        },
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+pub fn setup_underwater() -> Setup {
+    Setup {
+        profile: arena::profile(meteus_sim::profile::SimProfile::pvp()),
+        install: |r| {
+            underwater::install(r);
+            install_shared_commands(r);
+        },
+        init: |inst| {
+            network::init(inst);
+            underwater::init(inst);
+        },
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+pub fn setups() -> Vec<(String, Setup)> {
+    vec![
+        ("pvp_lobby".into(), setup_lobby()),
+        ("pvp_ffa".into(), setup_ffa()),
+        ("pvp_uhc".into(), setup_uhc()),
+        ("pvp_pot".into(), setup_pot()),
+        ("pvp_underwater".into(), setup_underwater()),
+    ]
+}
+
+fn init_ffa(inst: &mut Instance) {
+    inst.use_map("pvp_kit_arena")
+        .expect("validated pvp_kit_arena map");
+    // Hub spawn in pvp_kit_arena (pvp.json: 311.5, 65.0, 497.5).
+    inst.insert_resource(PvpArenaState::new(SpawnLoc {
+        x: 311.5,
+        y: 65.0,
+        z: 497.5,
+        yaw: 0.0,
+    }));
+}
+
+fn install_shared_commands(r: &mut Registry) {
+    network::install(r);
+    r.hooks.command.on(|inst, ev| {
+        let cmd = ev
+            .line
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .trim_start_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let remaining = arena::tag_time(inst, ev.player);
+        if remaining > 0
+            && matches!(
+                cmd.as_str(),
+                "server"
+                    | "lobby"
+                    | "spawn"
+                    | "hub"
+                    | "warp"
+                    | "leave"
+                    | "l"
+                    | "로비"
+                    | "pvplobby"
+                    | "pvp"
+                    | "uhc"
+                    | "난투"
+                    | "난투장"
+                    | "pot"
+                    | "포션"
+                    | "ffa"
+                    | "연습장"
+                    | "연습"
+                    | "underwater"
+                    | "수중전"
+                    | "duel"
+                    | "대결"
+                    | "1v1"
+                    | "ranked"
+                    | "rank"
+                    | "랭크"
+                    | "랭크전"
+                    | "spec"
+                    | "관전"
+                    | "practice"
+                    | "team"
+                    | "battle"
+                    | "pb"
+                    | "partybattle"
+                    | "팀전"
+                    | "파티전"
+                    | "파티배틀"
+                    | "games"
+                    | "game"
+                    | "모드"
+                    | "menu"
+                    | "메뉴"
+                    | "tp"
+                    | "home"
+                    | "back"
+                    | "kitadmin"
+            )
+        {
+            ev.cancelled = true;
+            inst.send_message(
+                ev.player,
+                &mc_text::minimessage::parse(&format!(
+                    "<red>전투 중에는 이동 명령어를 사용할 수 없습니다! (남은 시간: {:.1}초)</red>",
+                    remaining as f64 / 20.0
+                )),
+            );
+            inst.sound_to(ev.player, "minecraft:entity.villager.no", 1.0, 1.0);
+        }
+    });
+    menus::install(r);
+    hud::install(r);
+    let rules_exec = CommandFn(|inst, player, args| {
+        let raw = args.str("args").trim();
+        let sub = raw.to_ascii_lowercase();
+        match sub.as_str() {
+            "gui" | "창" => {
+                menus::open(inst, player, menus::Page::Rules);
+            }
+            "agree" | "accept" | "동의" => {
+                lobby::accept_rules(inst, player);
+            }
+            _ if sub.starts_with("reset") || sub.starts_with("초기화") => {
+                let target_name = raw.split_whitespace().nth(1);
+                let target = target_name
+                    .and_then(|n| network::context(inst).hub.lock().online_id(n))
+                    .unwrap_or(player);
+                lobby::reset_rules(inst, target);
+                inst.send_message(
+                    player,
+                    &mc_text::minimessage::parse("<yellow>[규칙] 규칙 동의 상태를 초기화했습니다.</yellow>"),
+                );
+            }
+            _ => {
+                lobby::send_rules_chat(inst, player);
+            }
+        }
+    });
+    for name in ["rules", "규칙", "rule"] {
+        let root = r.commands.literal(ROOT, name);
+        r.commands.executes(root, rules_exec);
+        let arg = r
+            .commands
+            .argument(root, "args", meteus_sim::commands::Parser::Greedy);
+        r.commands.executes(arg, rules_exec);
+    }
+
+    let agree_exec = CommandFn(|inst, player, _| {
+        lobby::accept_rules(inst, player);
+    });
+    for name in ["동의", "agree", "accept", "규칙동의"] {
+        let cmd = r.commands.literal(ROOT, name);
+        r.commands.executes(cmd, agree_exec);
+    }
+
+    let yt_exec = CommandFn(|inst, player, _| {
+        inst.send_message(
+            player,
+            &mc_text::minimessage::parse(
+                "<red><bold>[YouTube]</bold></red> <white>https://www.youtube.com/@METEUS</white>",
+            ),
+        );
+    });
+    for name in ["유튜브", "youtube", "yt"] {
+        let cmd = r.commands.literal(ROOT, name);
+        r.commands.executes(cmd, yt_exec);
+    }
+
+    let hubnpc_exec = CommandFn(|inst, player, args| {
+        let sub = args.str("args").trim();
+        if let Some(kind) = lobby::PvpNpcKind::from_alias(sub) {
+            let (pos, yaw) = kind.default_pos();
+            inst.teleport(player, pos, Some((yaw, 0.0)));
+            inst.send_message(
+                player,
+                &mc_text::minimessage::parse(&format!(
+                    "<green>[HubNPC]</green> <white>{}</white> NPC 위치로 이동했습니다.",
+                    kind.id()
+                )),
+            );
+            return;
+        }
+        inst.send_message(
+            player,
+            &mc_text::minimessage::parse("<gold><bold>[HubNPC 목록]</bold></gold>"),
+        );
+        for kind in lobby::PvpNpcKind::ALL {
+            let (pos, _) = kind.default_pos();
+            inst.send_message(
+                player,
+                &mc_text::minimessage::parse(&format!(
+                    "<gray>- <yellow>{}</yellow> ({:.1}, {:.1}, {:.1})</gray>",
+                    kind.id(),
+                    pos[0],
+                    pos[1],
+                    pos[2]
+                )),
+            );
+        }
+    });
+    let hubnpc_cmd = r.commands.literal(ROOT, "hubnpc");
+    r.commands.executes(hubnpc_cmd, hubnpc_exec);
+    let hubnpc_arg = r
+        .commands
+        .argument(hubnpc_cmd, "args", meteus_sim::commands::Parser::Greedy);
+    r.commands.executes(hubnpc_arg, hubnpc_exec);
+}
+
+fn install_lobby_all(r: &mut Registry) {
+    install_pvp_lobby_hooks(r);
+    install_shared_commands(r);
+}
+
+fn install_ffa_all(r: &mut Registry) {
+    install_ffa_hooks(r);
+    install_shared_commands(r);
+}
+
+fn install_uhc_all(r: &mut Registry) {
+    install_uhc_hooks(r);
+    install_shared_commands(r);
+}
+
+fn install_pot_all(r: &mut Registry) {
+    install_pot_hooks(r);
+    install_shared_commands(r);
+}
+
+pub fn world_spawn_mapping() -> HashMap<&'static str, &'static str> {
+    HashMap::from([
+        ("pvp_lobby", "pvp_lobby"),
+        ("pvp_ffa", "pvp_kit_arena"),
+        ("pvp_uhc", uhc::WORLD_NAME),
+        ("pvp_pot", "POT"),
+        ("pvp_underwater", underwater::WORLD_NAME),
+    ])
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    //! Shared harness for the in-crate unit tests (mirrors `tests/pvp_specs.rs` helpers).
+    use super::*;
+    use meteus_net::SessionTx;
+    use meteus_runtime::Runnable;
+    use meteus_sim::{CarryCore, InMsg, PlayerCarry, SimContext};
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
+
+    pub(crate) fn sim_ctx() -> &'static SimContext {
+        static CTX: OnceLock<SimContext> = OnceLock::new();
+        CTX.get_or_init(|| {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let sched = meteus_runtime::Scheduler::start(1, |_| {});
+            sched.shutdown();
+            let data = root.join("data");
+            let content = root.join("content");
+            SimContext {
+                sched,
+                globals: meteus_sim::globals::Globals::shared(&data).unwrap(),
+                maps: meteus_sim::maps::MapStore::shared(&data, &content).unwrap(),
+                hub: crossbeam_channel::unbounded().0,
+            }
+        })
+    }
+
+    pub(crate) fn spawn_instance(name: &str, setup: Setup, spawn: ([f64; 3], f32)) -> Instance {
+        let ctx = sim_ctx();
+        let tpl = ctx.maps.template("lobby2").unwrap();
+        Instance::new(ctx, name, tpl, spawn, &setup)
+    }
+
+    pub(crate) fn attach(inst: &mut Instance, name: &str) -> Uuid {
+        let uuid = Uuid::new_v4();
+        let (tx, _rx) = SessionTx::channel(mc_proto::ProtocolVersion::LATEST);
+        let core = CarryCore {
+            profile: mc_proto::packets::login::GameProfile {
+                id: uuid,
+                name: name.into(),
+                properties: Vec::new(),
+            },
+            version: mc_proto::ProtocolVersion::LATEST,
+            client_info: meteus_net::ClientInformation::default(),
+            tx,
+            entity_id: sim_ctx().globals.allocate_entity_ids(1),
+            perms: 0,
+        };
+        let mut carry = PlayerCarry::fresh(&core);
+        carry.joined = true;
+        inst.push_input(InMsg::Attach(Box::new(carry)));
+        inst.drain();
+        inst.tick();
+        uuid
+    }
+
+    pub(crate) fn attach_with_rx(
+        inst: &mut Instance,
+        name: &str,
+    ) -> (Uuid, tokio::sync::mpsc::UnboundedReceiver<meteus_net::OutMsg>) {
+        let uuid = Uuid::new_v4();
+        let (tx, rx) = SessionTx::channel(mc_proto::ProtocolVersion::LATEST);
+        let core = CarryCore {
+            profile: mc_proto::packets::login::GameProfile {
+                id: uuid,
+                name: name.into(),
+                properties: Vec::new(),
+            },
+            version: mc_proto::ProtocolVersion::LATEST,
+            client_info: meteus_net::ClientInformation::default(),
+            tx,
+            entity_id: sim_ctx().globals.allocate_entity_ids(1),
+            perms: 0,
+        };
+        let mut carry = PlayerCarry::fresh(&core);
+        carry.joined = true;
+        inst.push_input(InMsg::Attach(Box::new(carry)));
+        inst.drain();
+        inst.tick();
+        (uuid, rx)
+    }
+
+    pub(crate) fn drain_packets(
+        rx: &mut tokio::sync::mpsc::UnboundedReceiver<meteus_net::OutMsg>,
+    ) -> Vec<(mc_proto::ids::PacketKind, Vec<u8>)> {
+        let mut out = Vec::new();
+        while let Ok(msg) = rx.try_recv() {
+            if let meteus_net::OutMsg::Body(body) = msg
+                && let Ok((kind, mut reader)) = mc_proto::packets::split(
+                    &body,
+                    mc_proto::ProtocolVersion::LATEST,
+                    mc_proto::State::Play,
+                    mc_proto::Direction::Clientbound,
+                )
+            {
+                out.push((kind, reader.rest().to_vec()));
+            }
+        }
+        out
+    }
+
+    pub(crate) fn decode_packets<P: mc_proto::packets::Packet>(
+        pkts: &[(mc_proto::ids::PacketKind, Vec<u8>)],
+    ) -> Vec<P> {
+        pkts.iter()
+            .filter(|(kind, _)| *kind == P::KIND)
+            .filter_map(|(_, payload)| {
+                mc_proto::packets::decode::<P>(
+                    mc_proto::Reader::new(payload),
+                    mc_proto::ProtocolVersion::LATEST,
+                )
+                .ok()
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_ranked_nametag_handles_multibyte_names() {
+        use mc_proto::ids::PacketKind as K;
+        let mut inst = test_support::spawn_instance("pvp_lobby", setup_lobby(), ([0.0; 3], 0.0));
+        let (viewer, mut rx) = test_support::attach_with_rx(&mut inst, "RankViewer");
+        // 13 bytes total; byte 12 falls inside `글`, which used to panic on a byte slice.
+        let target = test_support::attach(&mut inst, "abcdefg한글");
+        let _ = test_support::drain_packets(&mut rx);
+        set_ranked_nametag(&mut inst, viewer, target, "[LT1]");
+        let pkts = test_support::drain_packets(&mut rx);
+        assert!(
+            pkts.iter().any(|(k, _)| *k == K::PlayClientboundSetPlayerTeam),
+            "nametag team update is sent without panicking on a multibyte name"
+        );
+    }
+}

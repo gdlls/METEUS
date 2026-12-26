@@ -2785,26 +2785,6 @@
         "price": 0
       },
       {
-        "id": "VIP",
-        "price": 4900
-      },
-      {
-        "id": "MVP",
-        "price": 9900
-      },
-      {
-        "id": "DIAMOND",
-        "price": 16900
-      },
-      {
-        "id": "ELITE",
-        "price": 24900
-      },
-      {
-        "id": "MASTER",
-        "price": 34900
-      },
-      {
         "id": "YOUTUBER",
         "price": -1
       },

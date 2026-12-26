@@ -26,54 +26,6 @@
       }
     },
     {
-      "id": "pvp",
-      "name": "PvP 로비",
-      "world": "pvplobby",
-      "difficulty": "BALANCED",
-      "max": 1000,
-      "from": [
-        24,
-        98,
-        -14
-      ],
-      "to": [
-        -13,
-        143,
-        31
-      ],
-      "fall": {
-        "x": -6,
-        "y": 88,
-        "z": -8,
-        "yaw": 1.6,
-        "pitch": 6.7
-      }
-    },
-    {
-      "id": "tnt",
-      "name": "TNT 런 로비",
-      "world": "tntlobby",
-      "difficulty": "BALANCED",
-      "max": 1000,
-      "from": [
-        28,
-        82,
-        -12
-      ],
-      "to": [
-        -51,
-        30,
-        -47
-      ],
-      "fall": {
-        "x": 4,
-        "y": 23,
-        "z": -76,
-        "yaw": -355.7,
-        "pitch": -2.3
-      }
-    },
-    {
       "id": "tb",
       "name": "더 브릿지 로비",
       "world": "tblobby",

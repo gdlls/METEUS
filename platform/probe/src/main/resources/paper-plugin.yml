@@ -1,6 +1,0 @@
-name: MeteusProbe
-version: '${version}'
-main: kr.meteus.probe.MeteusProbe
-api-version: '1.21.11'
-description: P1 기능 실험(Dialog 왕복·slime 클론 누수·Mannequin 스킨). dev 역할 전용
-authors: [METEUS]

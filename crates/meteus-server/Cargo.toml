@@ -1,0 +1,53 @@
+[package]
+name = "meteus-server"
+description = "The METEUS server executable (L7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "meteus"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+mc-nbt.workspace = true
+mc-types.workspace = true
+mc-proto.workspace = true
+mc-data.workspace = true
+meteus-net.workspace = true
+meteus-runtime.workspace = true
+meteus-sim.workspace = true
+meteus-guard.workspace = true
+platform-db.workspace = true
+platform-ui.workspace = true
+platform-social.workspace = true
+meteus-hub.workspace = true
+game-lobby.workspace = true
+game-pvp.workspace = true
+game-bedwars.workspace = true
+game-tntrun.workspace = true
+game-skywars.workspace = true
+game-bridge.workspace = true
+game-buildbattle.workspace = true
+game-build.workspace = true
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde_json.workspace = true
+uuid = "1"
+zstd.workspace = true
+
+[build-dependencies]
+zstd.workspace = true
+
+[dev-dependencies]
+mc-world.workspace = true
+meteus-testkit.workspace = true
+mc-text.workspace = true
+
+[lints]
+workspace = true

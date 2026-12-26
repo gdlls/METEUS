@@ -1,0 +1,17 @@
+[package]
+name = "meteus-testkit"
+description = "Headless Minecraft test client (any supported protocol) for scenario tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-proto.workspace = true
+mc-nbt.workspace = true
+meteus-net.workspace = true
+tokio = { version = "1", features = ["net", "io-util", "time", "macros", "rt"] }
+uuid = "1"
+
+[lints]
+workspace = true

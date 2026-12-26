@@ -183,3 +183,80 @@ bots: {"ids": "pvp-1", "bots": 100, "mspt": 11.239, "mspt_best": 8.313, "mspt_10
 move: {"ids": "lobby-1,pvp-1", "baseline_13s": {"transactions": 6, "rows_returned": 997, "rows_written": 1}, "move_14s": {"transactions": 7, "rows_returned": 2132, "rows_written": 0}}
 ```
 
+### 2026-12-12 — v7 Rust 최종 부하 측정 (2,000봇, 12인스턴스, 1회)
+
+- 명령: `cargo test --release -p meteus-server --test load_2000 -- --ignored --nocapture`
+- 구성: 단일 Rust `meteus` 프로세스 12개 인스턴스(`lobby-1..=4` 각 120봇, `pvp_{lobby,ffa,uhc,pot}` 각 150봇, `bwlobby`/`skywars`/`bridge`/`tntrun` 각 230봇), `MeteusGuard::Enforce` 활성, 혼합 프로토콜(`774`/`773`/`770`/`767`/`765`), 정상 상태 15초 측정.
+
+| 항목 | 측정치 | 비고 |
+|---|---|---|
+| 접속 성공 / 유지 | `bots_connected=2000`, `bots_failed=0`, `online_start=2000`, `online_end=2000` | 15.00초 동안 탈락 0 |
+| `lobby-1..=4` (120봇 × 4) | 평균 MSPT **4.943 / 5.616 / 5.959 / 6.216 ms** | TPS **21.59..21.66** |
+| `pvp_{lobby,ffa,uhc,pot}` (150봇 × 4) | 평균 MSPT **4.964 / 7.646 / 8.837 / 10.710 ms** | TPS **21.59** |
+| `bwlobby / skywars / bridge / tntrun` (230봇 × 4) | 평균 MSPT **14.355 / 12.564 / 14.789 / 14.536 ms** | TPS **21.59** |
+| 전체 TPS / 최악 MSPT | `min_tps = 21.59`, `worst_avg_mspt = 14.789 ms`, `max_worst_mspt = 441.693 ms` | `max_worst_mspt`는 동시 접속 램프 스파이크 |
+| CPU 사용량 | `sim_cores = 2.400`, `total_proc_cores_incl_2000bots = 3.898` | 목표 서버 ≤ 4코어(Java v6 추정 6~9코어), 봇 스레드 포함 3.898코어 |
+| 메모리(RSS) | `rss_mib = 1468.7 MiB` (약 1.43 GiB, 2,000봇 태스크 포함) | 목표 ≤ 8 GB (Java v6 18대+프록시 RSS 약 50 GB) |
+
+### 2026-12-25 — v7 Rust 부하 기준선 (2,000봇, 13인스턴스) — 최적화 전
+
+- 명령: `cargo test --release -p meteus-server --test load_2000 -- --ignored --nocapture`
+  (워커의 dev 빌드와 락 경합을 피하려고 `CARGO_TARGET_DIR=target/perf` 별도 디렉터리로 빌드)
+- 구성: 단일 `meteus` 프로세스 13개 인스턴스 — `lobby-1..=4` 각 120봇, `pvp_{lobby,ffa,uhc,pot,underwater}` 각 120봇,
+  `bwlobby`/`skywars`/`bridge`/`tntrun` 각 230봇 = 2,000봇. `MeteusGuard::Enforce`, 혼합 프로토콜(774/773/770/767/765), 정상 상태 15초.
+- 47차에서 추가된 `pvp_underwater` 때문에 부하 시험이 인스턴스 수 12를 하드코딩해 첫 단정에서 실패했다(D81).
+  `expected_instances` 비교로 바꾸고 봇 배분을 13개 인스턴스에 맞췄다.
+- 이 값은 **동시 cargo 빌드가 없는 상태**에서 쟀다. 최적화 후 수치도 같은 조건(빌드 유휴)에서 다시 잰다.
+
+| 인스턴스 | 봇 | 평균 MSPT | TPS |
+|---|---|---|---|
+| `lobby-1` | 120 | 6.949 ms | 23.00 |
+| `lobby-2` | 120 | 7.290 ms | 22.33 |
+| `lobby-3` | 120 | 7.891 ms | 22.93 |
+| `lobby-4` | 120 | 7.575 ms | 21.93 |
+| `pvp_lobby` | 120 | 5.350 ms | 23.46 |
+| `pvp_ffa` | 120 | 7.670 ms | 23.00 |
+| `pvp_uhc` | 120 | 9.986 ms | 23.33 |
+| `pvp_pot` | 120 | 9.681 ms | 23.26 |
+| `pvp_underwater` | 120 | 10.333 ms | 22.06 |
+| `bwlobby` | 230 | 16.651 ms | 23.80 |
+| `skywars` | 230 | 14.301 ms | 23.80 |
+| `bridge` | 230 | 16.664 ms | 23.60 |
+| `tntrun` | 230 | 16.773 ms | 23.73 |
+
+| 항목 | 측정치 |
+|---|---|
+| 접속 / 유지 | `bots_connected=2000`, `bots_failed=0`, `online_start=2000`, `online_end=2000` (15.00초 탈락 0) |
+| 전체 | `min_tps=21.93`, `worst_avg_mspt=16.773 ms`, `max_worst_mspt=182.445 ms` |
+| CPU | `sim_cores=3.186`, `total_proc_cores_incl_2000bots=5.650` |
+| 메모리 | `rss_mib=1699.4 MiB` |
+
+읽는 법: 12-12 측정(12인스턴스·PvP 150봇)보다 미니게임 평균 MSPT가 14.3~16.8ms로 높게 나왔는데, 인스턴스가 13개로 늘고
+PvP 봇이 120명으로 줄어든 구성 차이와 호스트 편차가 함께 들어 있다. 그래서 이 표는 **최적화 전 기준선**으로만 쓰고,
+최적화 후 수치는 같은 구성·같은 조건에서 다시 잰 값과만 비교한다.
+
+### 2026-12-25 — v7 Rust 핫패스 최적화 2차 (마이크로벤치, 230인스턴스 틱)
+
+- 명령: `CARGO_TARGET_DIR=target/perf cargo test --release -p meteus-sim --lib -- --ignored --nocapture`
+  (`bench_collective_tick_230`·`bench_packet_sharing`·`bench_physics_collide` — `instance/tests.rs`에 추가된 상대 비교용 벤치 3종)
+- 목적: 2,000봇 부하 시험을 다시 재기 전에 틱 경로 병목을 분리해서 잰다. **절대 성능이 아니라 같은 벤치의 전후 비교**다.
+- 이 측정은 다른 워커의 동시 빌드·테스트가 도는 상태에서 찍어 노이즈가 크다(같은 코드의 두 후측정이 1.550ms와 1.702ms).
+
+| 벤치 | 최적화 전 | 최적화 후 | 배율 |
+|---|---|---|---|
+| `bench_collective_tick_230` (230인스턴스 틱 중앙값) | 3.906 ms/틱 | **1.702 ms/틱** (라운드 1.584~1.738) | 약 2.3배 |
+| `bench_packet_sharing` (시청자별 인코딩) | per_viewer 5477.7 µs | per_viewer 3798.6 µs, shared 1262.7 µs (ratio 3.01x) | — |
+| `bench_physics_collide` | collide 846.9 ns / colliding 1580.3 ns | collide 652.0 ns / colliding 557.3 ns | — |
+
+패킷 수(21.3~22.1k/틱)와 시청자별 전송 순서·대상 집합은 전후 동일하다(동작 동일성 근거).
+
+적용한 변경(관측 동작 동일):
+- `instance/mod.rs`: `SlotSet` 비트셋(시청자 멤버십 O(1)), `VersionBodies::get_with`(프로토콜 버전별 1회 인코딩 후 `Arc<Vec<u8>>` 공유), `Player.seen_slots` 병행 저장과 `remove()` 슬롯 리맵, `track`의 뷰어 바깥 루프 재구성(r/r² 호이스팅, 위치·청크·사망 은닉 사전 계산, 청크 sent 결과 캐시, `sendChanges` 전 구간 공유 인코딩), `set_hide_armor`·`PlayServerboundSwing`·`broadcast_blocks`·`track_items`·`set_day_time`/틱 `SetTime`·`send_transactions`의 공유 인코딩.
+- `physics.rs`: `column_block`/`visit_block_boxes`가 (x,z) 컬럼당 청크 HashMap을 1회만 조회, `colliding`의 중복 `intersects` 제거.
+
+남은 병목: 시청자별 `mpsc` push(`OutMsg::Body` 약 21k/틱, `Arc` clone + 채널 전송 + `live()` 원자 계정)가 `track` 비용의 대부분이다. `OutMsg` 배칭은 `meteus-net`·게임 크레이트·가드가 모두 매칭하므로 보류했다.
+
+**미측정**: 2,000봇 부하 시험(`load_2000`)의 최적화 후 수치는 모든 워커가 끝나고 빌드가 유휴 상태일 때 같은 구성으로 다시 잰다.
+
+
+

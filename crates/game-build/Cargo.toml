@@ -1,0 +1,26 @@
+[package]
+name = "game-build"
+description = "Admin map building role: creative world, full block placement, physics toggle, WorldEdit core, schematics, and /map save (L8)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-data.workspace = true
+mc-nbt.workspace = true
+mc-proto.workspace = true
+mc-text.workspace = true
+mc-types.workspace = true
+mc-world.workspace = true
+meteus-sim.workspace = true
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+crossbeam-channel = "0.5"
+meteus-net.workspace = true
+meteus-runtime.workspace = true
+
+[lints]
+workspace = true

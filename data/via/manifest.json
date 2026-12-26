@@ -1,0 +1,158 @@
+{
+ "viaversion": {
+  "tag": "5.11.0",
+  "commit": "d9a3a4493d33f9fbb03549a01f33df1df023a930",
+  "files": {
+   "LICENSE": {
+    "size": 35148,
+    "sha1": "7bc5474bacf20ef085e04ded37c5e604c197cf07"
+   },
+   "damage-types-1.20.3.nbt": {
+    "size": 4490,
+    "sha1": "1ff6486557fc29bc6102117f4554f7518a48f37e"
+   },
+   "enchantments-1.21.nbt": {
+    "size": 45633,
+    "sha1": "feabfd384afa8fb8c0238bbb2ab0233f9324a4dd"
+   },
+   "identifier-table.nbt": {
+    "size": 119153,
+    "sha1": "efbec9b8c0b6a84654fcb4e9c2a9f128dbb780c8"
+   },
+   "identifiers-1.20.3.nbt": {
+    "size": 944,
+    "sha1": "2160e4431455839322c5fff232c2bfd5269976fe"
+   },
+   "identifiers-1.20.5.nbt": {
+    "size": 878,
+    "sha1": "edc154a2b2d1a1fdc886ecdae0b7d3ffe8eb8787"
+   },
+   "identifiers-1.21.11.nbt": {
+    "size": 753,
+    "sha1": "5ca9dc2e0680e34886058c406838d6ed9d19e874"
+   },
+   "identifiers-1.21.2.nbt": {
+    "size": 704,
+    "sha1": "3281db2e8dd2e25ea4208e9faa09bd325e883358"
+   },
+   "identifiers-1.21.4.nbt": {
+    "size": 681,
+    "sha1": "14f53a27efe4ade9fd6fa56d03ae33e6e74a1e6c"
+   },
+   "identifiers-1.21.5.nbt": {
+    "size": 609,
+    "sha1": "4bddc39dc706b2f2a196973e4a8d0f28008f059a"
+   },
+   "identifiers-1.21.6.nbt": {
+    "size": 533,
+    "sha1": "47e5c7a2b9dcf2edc5b839e337108240edee033a"
+   },
+   "identifiers-1.21.7.nbt": {
+    "size": 527,
+    "sha1": "28bd2a1d0eb2d2ab0636b3dbef7b84efb68a6570"
+   },
+   "identifiers-1.21.9.nbt": {
+    "size": 383,
+    "sha1": "98ec39a926f1b67be72b7bc2f38262a4756828a7"
+   },
+   "identifiers-1.21.nbt": {
+    "size": 847,
+    "sha1": "c8a158a99b384fc0821bbc75a328dfdd831ccde5"
+   },
+   "jukebox-songs-1.21.nbt": {
+    "size": 2473,
+    "sha1": "8dd24b2c92e24c5c65187d80ba6c03ae34459aa3"
+   },
+   "mappings-1.20.3to1.20.5.nbt": {
+    "size": 5288,
+    "sha1": "535c2c477177f38548f6cf56fdc272fa53e45dd9"
+   },
+   "mappings-1.20.5to1.21.nbt": {
+    "size": 443,
+    "sha1": "64c7763d66779136a41b79aa96ccc5f79141aa25"
+   },
+   "mappings-1.21.2to1.21.4.nbt": {
+    "size": 440,
+    "sha1": "d8dce2ecf92e14ae363bd9956811f3551af17084"
+   },
+   "mappings-1.21.4to1.21.5.nbt": {
+    "size": 739,
+    "sha1": "707a76b6227aada5f81b10beaa4bfe3b04e76b0d"
+   },
+   "mappings-1.21.5to1.21.6.nbt": {
+    "size": 550,
+    "sha1": "c09a02586b9562de981e90fda611cb025d92abcc"
+   },
+   "mappings-1.21.6to1.21.7.nbt": {
+    "size": 182,
+    "sha1": "b50a21aacec5ccc5f6cfd94644e11a183cdb20a7"
+   },
+   "mappings-1.21.7to1.21.9.nbt": {
+    "size": 543,
+    "sha1": "9c349ed1839187d5c0e189d68906704571dc95e6"
+   },
+   "mappings-1.21.9to1.21.11.nbt": {
+    "size": 576,
+    "sha1": "0f477b2f661173120309038268a76f5bc36451a8"
+   },
+   "mappings-1.21to1.21.2.nbt": {
+    "size": 903,
+    "sha1": "4724d07a19391f55a6d090ada77a5de5d3a4af79"
+   },
+   "timeline-registry-1.21.11.nbt": {
+    "size": 3704,
+    "sha1": "1f2dd60c74a788a52bd1520416d5a629cb44aaa3"
+   }
+  }
+ },
+ "viabackwards": {
+  "tag": "5.11.0",
+  "commit": "c1620746bcdbe031fa0f273605ef35ac491a5170",
+  "files": {
+   "LICENSE": {
+    "size": 35821,
+    "sha1": "dc447a64136642636d7aa32e50c76e2465801c5f"
+   },
+   "mappings-1.20.5to1.20.3.nbt": {
+    "size": 1391,
+    "sha1": "ec949ed35ac23300482d19d8ad084a851cfc5ffc"
+   },
+   "mappings-1.21.11to1.21.9.nbt": {
+    "size": 993,
+    "sha1": "72aad633f34ea32e24e74f4de1a10e1d49b517e8"
+   },
+   "mappings-1.21.2to1.21.nbt": {
+    "size": 2142,
+    "sha1": "61dce475033c76fc2615b4c093e69bb82aec8363"
+   },
+   "mappings-1.21.4to1.21.2.nbt": {
+    "size": 732,
+    "sha1": "87a4f91288f5863de7aeba582b8776938a33e0c2"
+   },
+   "mappings-1.21.5to1.21.4.nbt": {
+    "size": 1128,
+    "sha1": "8f60cf3f12573bc171d4aac597d0dca24027df29"
+   },
+   "mappings-1.21.6to1.21.5.nbt": {
+    "size": 957,
+    "sha1": "cc040a61fab19ad423ff725a3599ffceacf15734"
+   },
+   "mappings-1.21.7to1.21.6.nbt": {
+    "size": 218,
+    "sha1": "e80f56318d16dc575997b39dda69a916bd876a7d"
+   },
+   "mappings-1.21.9to1.21.7.nbt": {
+    "size": 4032,
+    "sha1": "f94ea33715ae8734cad0f5e363ce6100ba6770cc"
+   },
+   "mappings-1.21to1.20.5.nbt": {
+    "size": 519,
+    "sha1": "3b1adb4a7428e054dc5fbf71bce123b6d396f15e"
+   },
+   "translation-mappings.json": {
+    "size": 407796,
+    "sha1": "dc6a184209528d7e9e0462e019e02ec85de4e7f6"
+   }
+  }
+ }
+}

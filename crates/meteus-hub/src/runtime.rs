@@ -1,0 +1,293 @@
+//! Platform bindings used by the composition root. Only profile snapshots and messages
+//! cross instance boundaries. All player/packet operations stay on their owning instance.
+use crate::routing::{InstanceMeta, InstanceRole, InstanceState};
+use crate::social::Channel;
+use crate::{GlobalCommandOutput, HubService};
+use mc_text::Component;
+use meteus_sim::commands::ROOT;
+use meteus_sim::hooks::{CommandFn, LeaveReason, Priority, Registry};
+use meteus_sim::instance::Instance;
+use parking_lot::Mutex;
+use platform_db::profiles::{ActivePunishment, PlayerProfile};
+use platform_db::ranks::Rank;
+use platform_social::moderation::format_remaining_ms;
+use platform_ui::chat::ChatCheck;
+use platform_ui::lang::Messages;
+use std::sync::Arc;
+use uuid::Uuid;
+
+pub type SharedHub = Mutex<HubService>;
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+fn role(id: &str) -> InstanceRole {
+    let head = id.split(['-', '_']).next().unwrap_or(id);
+    if head.eq_ignore_ascii_case("bwlobby") || head.eq_ignore_ascii_case("bw") {
+        return InstanceRole::Bedwars;
+    }
+    InstanceRole::parse(head).unwrap_or(InstanceRole::Dev)
+}
+
+pub fn build<'a>(messages: Arc<Messages>, names: impl Iterator<Item = &'a str>) -> Arc<SharedHub> {
+    let mut hub = HubService::new(messages);
+    for name in names {
+        hub.router.register_instance(InstanceMeta {
+            id: name.into(),
+            role: role(name),
+            soft_cap: usize::MAX,
+            hard_cap: usize::MAX,
+            state: InstanceState::Open,
+            online: 0,
+            mspt_ms: 0.0,
+            last_heartbeat_ms: now_ms(),
+        });
+    }
+    Arc::new(Mutex::new(hub))
+}
+
+impl HubService {
+    /// Attaches a joining player using the profile loaded and cached at login when present,
+    /// falling back to a fresh in-memory profile otherwise.
+    pub fn attach(&mut self, id: Uuid, name: &str, instance: &str) {
+        let mut profile = self
+            .profiles
+            .remove(&id)
+            .unwrap_or_else(|| PlayerProfile::new(id, name));
+        profile.name = name.to_owned();
+        if self.snapshot.read().players.contains_key(&id) {
+            profile.is_first_join = false;
+        }
+        self.upsert_online_player(profile, instance, role(instance), now_ms());
+    }
+
+    pub fn rank(&self, p: Uuid) -> Rank {
+        self.profile(p)
+            .map_or(Rank::Default, |prof| prof.active_rank(now_ms()))
+    }
+
+    pub fn notify(&mut self, recipient: Uuid, msg: Component) {
+        if self.snapshot.read().players.contains_key(&recipient) {
+            self.mailbox.entry(recipient).or_default().push(msg);
+        }
+    }
+    pub fn tell(&mut self, recipient: Uuid, text: impl Into<String>) {
+        self.notify(recipient, Component::text(text));
+    }
+    pub fn muted(&self, p: Uuid) -> bool {
+        self.profile(p)
+            .and_then(|prof| prof.active_mute.as_ref())
+            .is_some_and(|m| m.is_active(now_ms()))
+    }
+    pub fn name(&self, p: Uuid) -> &str {
+        self.friends.known_name(p).unwrap_or("알 수 없음")
+    }
+
+    /// The same moderation and block rules apply to party and ordinary chat.
+    pub fn send_chat(
+        &mut self,
+        p: Uuid,
+        raw: &str,
+        channel: Channel,
+        local: &[Uuid],
+        rendered: Option<Component>,
+    ) {
+        let Some(prof) = self.profiles.get(&p) else {
+            return;
+        };
+        let now = now_ms();
+        let rank = prof.active_rank(now);
+        let mute = prof.active_mute.as_ref().filter(|m| m.is_active(now));
+        let remaining = mute
+            .map(|m| format_remaining_ms(m.expires_at_ms.map(|t| t.saturating_sub(now))))
+            .unwrap_or_default();
+        let recipients = if channel == Channel::Party {
+            let Some(group) = self.parties.party_of(p) else {
+                self.channels.remove(&p);
+                self.tell(p, "파티에 속해 있지 않습니다.");
+                return;
+            };
+            group.members.clone()
+        } else if channel == Channel::Friend {
+            let mut friends = self.friends.friend_ids(p);
+            friends.push(p);
+            friends
+        } else {
+            local.to_vec()
+        };
+        let names: Vec<_> = recipients
+            .iter()
+            .filter_map(|&id| self.friends.known_name(id).map(|name| (id, name)))
+            .collect();
+        let prefix = match channel {
+            Channel::Party => Some(Component::text("[파티] ").color(mc_text::Named::Aqua)),
+            Channel::Friend => Some(Component::text("[친구] ").color(mc_text::Named::Green)),
+            Channel::Global => None,
+        };
+        match self.chat_guard.check_and_format(
+            p,
+            rank,
+            prof.display_name(),
+            prefix.as_ref(),
+            raw,
+            mute.map(|m| (remaining.as_str(), m.reason.as_str())),
+            &names,
+            now,
+            &self.messages,
+        ) {
+            ChatCheck::Reject { notice, auto_mute_ms } => {
+                if let Some(ms) = auto_mute_ms {
+                    let expires_at_ms = Some(now.saturating_add(ms));
+                    if let Some(db) = &self.db {
+                        platform_db::profiles::write_punishment(
+                            db.writer(),
+                            p,
+                            "mute",
+                            "채팅 필터 반복 위반",
+                            None,
+                            now,
+                            expires_at_ms,
+                        );
+                    }
+                    if let Some(profile) = self.profile_mut(p) {
+                        profile.active_mute = Some(ActivePunishment {
+                            id: 0,
+                            kind: "mute".into(),
+                            reason: "채팅 필터 반복 위반".into(),
+                            issued_by: None,
+                            issued_at_ms: now,
+                            expires_at_ms,
+                        });
+                    }
+                }
+                self.notify(p, notice);
+            }
+            ChatCheck::Allow { formatted, .. } => {
+                let line = if channel == Channel::Global {
+                    rendered.unwrap_or(formatted)
+                } else {
+                    formatted
+                };
+                for id in recipients {
+                    if !self.friends.blocks(id, p) {
+                        self.notify(id, line.clone());
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn global(inst: &mut Instance, p: Uuid, command: &str) {
+    let Some(shared) = inst.service::<SharedHub>() else {
+        return;
+    };
+    let result = shared.lock().handle_global_command(p, command, now_ms());
+    if let GlobalCommandOutput::Handled { reply, transfer } = result {
+        for (recipient, msg) in reply {
+            inst.send_message(recipient, &msg);
+        }
+        if let Some((recipient, to)) = transfer {
+            inst.transfer(recipient, &to);
+        }
+    }
+}
+
+pub fn install(r: &mut Registry) {
+    r.hooks.join.add(Priority::Lowest, false, |inst, ev| {
+        if let Some(h) = inst.service::<SharedHub>()
+            && let Some(name) = inst.player_name(ev.player)
+        {
+            let mut hub = h.lock();
+            hub.attach(ev.player, name, inst.name());
+            if let Some(prop) = inst
+                .game_profile(ev.player)
+                .and_then(|game| game.properties.iter().find(|prop| prop.name == "textures"))
+                && let Some(profile) = hub.profile_mut(ev.player)
+            {
+                profile.skin_value = Some(prop.value.clone());
+                profile.skin_signature = prop.signature.clone();
+            }
+        }
+    });
+    r.hooks.leave.add(Priority::Monitor, false, |inst, ev| {
+        if ev.reason == LeaveReason::Disconnect
+            && let Some(h) = inst.service::<SharedHub>()
+        {
+            let mut hub = h.lock();
+            // `Quests.onQuit`: per-game challenge counts are dropped with the session.
+            hub.quest_forget(ev.player);
+            hub.remove_online_player_from(ev.player, inst.name());
+        }
+    });
+    r.hooks.chat.add(Priority::Highest, true, |inst, ev| {
+        if let Some(shared) = inst.service::<SharedHub>() {
+            let mut h = shared.lock();
+            let channel = h.channels.get(&ev.player).copied().unwrap_or_default();
+            h.send_chat(
+                ev.player,
+                &ev.message,
+                channel,
+                &inst.players(),
+                ev.rendered.take(),
+            );
+            ev.cancelled = true;
+        }
+    });
+    r.hooks.tick.add(Priority::Monitor, false, |inst, _| {
+        let Some(h) = inst.service::<SharedHub>() else {
+            return;
+        };
+        let heartbeat = inst.ticks().is_multiple_of(20);
+        let players = inst.players();
+        if players.is_empty() && !heartbeat {
+            return;
+        }
+        let mut hub = h.lock();
+        if heartbeat {
+            let state = hub
+                .router
+                .get(inst.name())
+                .map(|m| match m.state {
+                    InstanceState::Draining | InstanceState::Stopping => m.state,
+                    InstanceState::Starting | InstanceState::Open => InstanceState::Open,
+                })
+                .unwrap_or(InstanceState::Open);
+            hub.router.update_heartbeat(
+                inst.name(),
+                players.len(),
+                inst.last_tick_ms() as f32,
+                state,
+                now_ms(),
+            );
+        }
+        if hub.mailbox.is_empty() {
+            return;
+        }
+        let pending: Vec<_> = players
+            .into_iter()
+            .filter_map(|id| hub.mailbox.remove(&id).map(|lines| (id, lines)))
+            .collect();
+        drop(hub);
+        for (p, lines) in pending {
+            for line in lines {
+                inst.send_message(p, &line);
+            }
+        }
+    });
+    for name in ["discord", "디스코드", "lobby", "hub", "로비", "rejoin", "재접속"] {
+        let node = r.commands.literal(ROOT, name);
+        let handler = match name {
+            "discord" | "디스코드" => CommandFn(|inst, p, _| global(inst, p, "discord")),
+            "rejoin" | "재접속" => CommandFn(|inst, p, _| global(inst, p, "rejoin")),
+            _ => CommandFn(|inst, p, _| global(inst, p, "lobby")),
+        };
+        r.commands.executes(node, handler);
+    }
+    crate::ranking::install(r);
+    crate::social::install(r);
+}

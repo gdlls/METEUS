@@ -1,0 +1,37 @@
+{
+ "minecraft_version": "1.21.11",
+ "protocol": 774,
+ "server_jar_sha1": "64bb6d763bed0a9f1d632ec347938594144943ed",
+ "server_jar_url": "https://piston-data.mojang.com/v1/objects/64bb6d763bed0a9f1d632ec347938594144943ed/server.jar",
+ "reports": [
+  "blocks.json",
+  "registries.json",
+  "packets.json",
+  "items.json"
+ ],
+ "synced_registries": [
+  "minecraft:worldgen/biome",
+  "minecraft:chat_type",
+  "minecraft:trim_pattern",
+  "minecraft:trim_material",
+  "minecraft:wolf_variant",
+  "minecraft:wolf_sound_variant",
+  "minecraft:pig_variant",
+  "minecraft:frog_variant",
+  "minecraft:cat_variant",
+  "minecraft:cow_variant",
+  "minecraft:chicken_variant",
+  "minecraft:zombie_nautilus_variant",
+  "minecraft:painting_variant",
+  "minecraft:dimension_type",
+  "minecraft:damage_type",
+  "minecraft:banner_pattern",
+  "minecraft:enchantment",
+  "minecraft:jukebox_song",
+  "minecraft:instrument",
+  "minecraft:test_environment",
+  "minecraft:test_instance",
+  "minecraft:dialog",
+  "minecraft:timeline"
+ ]
+}

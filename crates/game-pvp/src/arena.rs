@@ -1,0 +1,271 @@
+//! Common lifecycle for the three open arenas (`pvp_uhc`, `pvp_pot`, `pvp_underwater`).
+use crate::uhc::{COMBAT_TAG_TICKS, CombatTagMap};
+use mc_text::Component;
+use mc_text::minimessage::parse as mini;
+use meteus_sim::hooks::{LeaveReason, Priority, Registry};
+use meteus_sim::instance::Instance;
+use meteus_sim::profile::SimProfile;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+#[derive(Default)]
+pub struct Respawns(pub HashSet<Uuid>);
+
+#[derive(Default)]
+pub struct CombatTagHudState {
+    pub active: HashSet<Uuid>,
+}
+
+fn escape_mm(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('<', "\\<")
+}
+
+fn combat_ended_bar() -> Component {
+    mini("<green>⚔ 전투가 종료되었습니다.</green>")
+}
+
+fn combat_remaining_bar(remaining_ticks: u64) -> Component {
+    let tenths = (remaining_ticks.div_ceil(2)) as i64;
+    let sec = tenths / 10;
+    let tenth = tenths % 10;
+    mini(&format!(
+        "<red>⚔ 전투 중! {sec}.{tenth}초 남음 (이탈 시 사망)</red>"
+    ))
+}
+
+pub fn profile(mut p: SimProfile) -> SimProfile {
+    p.rules.keep_inventory = true;
+    p.rules.immediate_respawn = true;
+    p
+}
+
+pub trait Arena: Send + 'static {
+    fn tags(&mut self) -> &mut CombatTagMap;
+    fn spawn(&mut self) -> ([f64; 3], f32);
+    fn equip(&self, inst: &mut Instance, p: Uuid);
+    fn record(&mut self, p: Uuid, killer: Option<Uuid>);
+    fn depart(&mut self, _p: Uuid) {}
+
+    fn defeat(&mut self, inst: &mut Instance, victim: Uuid, killer: Option<Uuid>) {
+        let now = inst.ticks();
+        let killer = killer
+            .filter(|&k| k != victim)
+            .or_else(|| self.tags().in_combat(victim, now))
+            .filter(|&k| inst.is_alive(k));
+        self.tags().finish(victim, killer);
+        if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
+            hud.active.remove(&victim);
+            if let Some(k) = killer
+                && self.tags().remaining(k, now) == 0
+            {
+                hud.active.remove(&k);
+            }
+        }
+        self.record(victim, killer);
+        crate::network::context(inst).game.lock().record(victim, killer);
+        let name = inst.player_name(victim).unwrap_or("플레이어").to_owned();
+        let line = if let Some(k) = killer {
+            self.equip(inst, k);
+            inst.sound_to(k, "minecraft:entity.player.levelup", 1.0, 1.8);
+            if self.tags().remaining(k, now) == 0
+                && let Some(mut h) = inst.hud(k)
+            {
+                h.action_bar(&combat_ended_bar());
+            }
+            let k_name = inst.player_name(k).unwrap_or("상대").to_owned();
+            mini(&format!(
+                "<red>☠ {}</red><gray>님이 </gray><green>⚔ {}</green><gray>님에게 살해당했습니다</gray>",
+                escape_mm(&name),
+                escape_mm(&k_name)
+            ))
+        } else {
+            mini(&format!(
+                "<red>☠ {}</red><gray>님이 사망했습니다</gray>",
+                escape_mm(&name)
+            ))
+        };
+        inst.broadcast_message(&line);
+    }
+
+    fn enter(&mut self, inst: &mut Instance, p: Uuid) {
+        let (pos, yaw) = self.spawn();
+        inst.set_game_mode_of(p, 0);
+        inst.set_allow_flight(p, false);
+        inst.set_player_invisible(p, false);
+        inst.set_attack_speed_base(p, 4.0);
+        inst.teleport(p, pos, Some((yaw, 0.0)));
+        self.equip(inst, p);
+    }
+}
+
+pub fn install<T: Arena>(r: &mut Registry) {
+    r.hooks.join.on(|inst, ev| {
+        if inst.resource::<CombatTagHudState>().is_none() {
+            inst.insert_resource(CombatTagHudState::default());
+        }
+        inst.resource_scope(|inst, st: &mut T| st.enter(inst, ev.player));
+    });
+    r.hooks.damage.add(Priority::Monitor, true, |inst, ev| {
+        if let Some(attacker) = ev.attacker
+            && attacker != ev.victim
+        {
+            let tick = inst.ticks();
+            if let Some(st) = inst.resource_mut::<T>() {
+                st.tags().tag(ev.victim, attacker, tick, COMBAT_TAG_TICKS);
+            }
+            if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
+                hud.active.insert(ev.victim);
+                hud.active.insert(attacker);
+            }
+        }
+    });
+    r.hooks.death.add(Priority::High, true, |inst, ev| {
+        ev.keep_inventory = true;
+        ev.dropped_exp = 0;
+        ev.drops.clear();
+        ev.message = None;
+        inst.resource_scope(|inst, st: &mut T| st.defeat(inst, ev.player, ev.killer));
+    });
+    r.hooks.respawn.on(|inst, ev| {
+        if let Some(st) = inst.resource_mut::<T>() {
+            (ev.pos, ev.yaw) = st.spawn();
+            ev.pitch = 0.0;
+            if inst.resource::<Respawns>().is_none() {
+                inst.insert_resource(Respawns::default());
+            }
+            if let Some(pending) = inst.resource_mut::<Respawns>() {
+                pending.0.insert(ev.player);
+            }
+        }
+    });
+    r.hooks.tick.on(|inst, _| {
+        if let Some(pending) = inst.resource_mut::<Respawns>()
+            && !pending.0.is_empty()
+        {
+            let players = std::mem::take(&mut pending.0);
+            inst.resource_scope(|inst, st: &mut T| {
+                for p in players {
+                    if inst.is_alive(p) {
+                        inst.set_game_mode_of(p, 0);
+                        inst.set_allow_flight(p, false);
+                        st.equip(inst, p);
+                    }
+                }
+            });
+        }
+        let now = inst.ticks();
+        if now.is_multiple_of(10) {
+            let players = inst.players();
+            let mut updates: Vec<(Uuid, Option<Component>)> = Vec::new();
+            inst.resource_scope(|inst, st: &mut T| {
+                if inst.resource::<CombatTagHudState>().is_none() {
+                    inst.insert_resource(CombatTagHudState::default());
+                }
+                for p in players {
+                    let rem = st.tags().remaining(p, now);
+                    if rem > 0 {
+                        if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
+                            hud.active.insert(p);
+                        }
+                        updates.push((p, Some(combat_remaining_bar(rem))));
+                    } else {
+                        let _ = st.tags().in_combat(p, now);
+                        let was_active = inst
+                            .resource_mut::<CombatTagHudState>()
+                            .is_some_and(|hud| hud.active.remove(&p));
+                        if was_active {
+                            updates.push((p, Some(combat_ended_bar())));
+                        }
+                    }
+                }
+            });
+            for (p, bar) in updates {
+                if let Some(msg) = bar
+                    && let Some(mut hud) = inst.hud(p)
+                {
+                    hud.action_bar(&msg);
+                }
+            }
+        }
+    });
+    r.hooks.leave.on(|inst, ev| {
+        if let Some(pending) = inst.resource_mut::<Respawns>() {
+            pending.0.remove(&ev.player);
+        }
+        if let Some(hud) = inst.resource_mut::<CombatTagHudState>() {
+            hud.active.remove(&ev.player);
+        }
+        inst.resource_scope(|inst, st: &mut T| {
+            let p = ev.player;
+            let now = inst.ticks();
+            if ev.reason == LeaveReason::Disconnect
+                && let Some(k) = st.tags().in_combat(p, now)
+            {
+                let k_still_in_combat = inst.is_alive(k) && st.tags().in_combat(k, now).is_some();
+                if k_still_in_combat {
+                    let v_name = inst.player_name(p).unwrap_or("상대").to_owned();
+                    inst.send_message(
+                        k,
+                        &mini(&format!(
+                            "<green>⚔ {}님이 전투 중 접속을 종료하여 킬이 인정되었습니다!</green>",
+                            escape_mm(&v_name)
+                        )),
+                    );
+                    inst.sound_to(k, "minecraft:entity.player.levelup", 1.0, 1.5);
+                    st.defeat(inst, p, Some(k));
+                } else {
+                    st.defeat(inst, p, None);
+                }
+            }
+            st.tags().clear(p);
+            st.depart(p);
+        });
+    });
+}
+
+pub fn protect(r: &mut Registry) {
+    r.hooks.block_damage.on(|_, ev| ev.cancelled = true);
+    r.hooks.block_break.on(|_, ev| ev.cancelled = true);
+    r.hooks.block_place.on(|_, ev| ev.cancelled = true);
+    r.hooks.entity_break_block.on(|_, ev| ev.cancelled = true);
+    r.hooks.explode.on(|_, ev| ev.blocks.clear());
+    r.hooks.interact.on(|inst, ev| {
+        if let Some(inv) = inst.inventory(ev.player) {
+            let stack = &inv.items[if ev.hand == 1 {
+                meteus_sim::menu::OFFHAND
+            } else {
+                inv.selected
+            }];
+            if !stack.is_empty() && inst.item_table().info(stack.item).name.ends_with("bucket") {
+                ev.cancelled = true;
+            }
+        }
+    });
+    r.hooks.item_drop.on(|inst, ev| {
+        if !matches!(
+            inst.item_table().info(ev.stack.item).name.as_str(),
+            "minecraft:glass_bottle" | "minecraft:bowl"
+        ) {
+            ev.cancelled = true;
+        }
+    });
+    r.hooks.item_pickup.on(|inst, ev| {
+        if inst.resource::<crate::underwater::UnderwaterState>().is_none()
+            || inst.item_table().info(ev.stack.item).name != "minecraft:trident"
+        {
+            ev.cancelled = true;
+        }
+    });
+}
+
+pub fn tag_time(inst: &Instance, p: Uuid) -> u64 {
+    let tag = inst
+        .resource::<crate::uhc::UhcState>()
+        .map(|s| &s.combat_tag)
+        .or_else(|| inst.resource::<crate::pot::PotState>().map(|s| &s.combat_tag))
+        .or_else(|| {
+            inst.resource::<crate::underwater::UnderwaterState>()
+                .map(|s| &s.combat_tag)
+        });
+    tag.map_or(0, |t| t.remaining(p, inst.ticks()))
+}

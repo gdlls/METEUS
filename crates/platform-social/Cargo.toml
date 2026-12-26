@@ -1,0 +1,18 @@
+[package]
+name = "platform-social"
+description = "Parties, friends, blocks, direct messages, reports, and moderation (L6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-text.workspace = true
+platform-db.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+
+[lints]
+workspace = true

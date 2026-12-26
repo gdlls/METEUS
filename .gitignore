@@ -1,20 +1,5 @@
 # Build outputs
-build/
 target/
-out/
-.gradle/
-*.class
-
-# ASP fork: patch files are the source of truth, generated trees are not
-server/paper-api/
-server/paper-server/
-server/aspaper-server/src/minecraft/
-server/aspaper-server/.gradle/
-server/run/
-
-# Vendored third-party jars are verified by vendor/SHA256SUMS, not committed
-vendor/*.jar
-vendor/**/*.jar
 
 # Runtime state and secrets
 runtime/
@@ -22,18 +7,12 @@ deploy/secrets/
 *.log
 *.log.gz
 
-# Test harness dependencies
-tests/**/node_modules/
-
 # Python / tooling caches
 __pycache__/
 *.pyc
 
-# IDE
+# IDE / local workspace metadata
 .idea/
 *.iml
 .vscode/
-
-# Gradle wrapper jars are binaries but must stay tracked
-!**/gradle/wrapper/gradle-wrapper.jar
-vendor/proxy/velocity-meteus.json
+.freebuff/

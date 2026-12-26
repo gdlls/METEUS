@@ -5,11 +5,11 @@
 .DESCRIPTION
   기본은 "보기만" 한다(-Apply 없이 실행하면 바꿀 내용과 현재 값만 출력). -Apply를 붙이면 적용한다.
     1. 전원 계획: 고성능(없으면 만든다), 프로세서 최소 상태 100%
-    2. Microsoft Defender 실시간 검사 예외: 런타임 폴더(월드·로그·DB 파일), java.exe, postgres.exe
-    3. 방화벽: 25565/TCP(프록시)만 외부 허용. 백엔드(25611~25691)·제어 링크(25600)·DB(5432)는 이미
-       127.0.0.1에만 묶여 있어 외부에서 닿지 않는다(이 스크립트는 그 포트를 열지 않는다)
+    2. Microsoft Defender 실시간 검사 예외: 런타임 폴더(월드·로그·DB 파일), meteus.exe, postgres.exe
+    3. 방화벽: 25565/TCP(게임 리스너)만 외부 허용. v7은 단일 프로세스라 백엔드·제어 링크 포트가 없고
+       DB(5432)는 로컬에서만 접근한다(이 스크립트는 그 포트를 열지 않는다)
     4. 큰 페이지(Lock pages in memory) 권한: 현재 사용자에게 부여(적용 후 로그아웃·로그인 필요).
-       network.json 의 jvmFlags 에 -XX:+UseLargePages 를 더해야 JVM이 사용한다(선택).
+       v6 JVM 잔재 — v7은 커스텀 할당자·큰 페이지를 쓰지 않으므로 효과가 없다(되돌리기 대칭용으로 유지).
   되돌리기는 docs/WINDOWS-TUNING.md 참고.
 
 .EXAMPLE
@@ -47,7 +47,7 @@ if ($Apply) {
 # 2. Defender 예외 ------------------------------------------------------------------------------------
 Write-Host "`n[2] Defender 실시간 검사 예외" -ForegroundColor Yellow
 $paths = @($RuntimeRoot)
-$procs = @('java.exe', 'javaw.exe', 'postgres.exe')
+$procs = @('meteus.exe', 'postgres.exe')
 try {
     $pref = Get-MpPreference
     Write-Host ("  현재 경로 예외: " + (($pref.ExclusionPath | Where-Object { $_ }) -join ', '))
@@ -72,7 +72,7 @@ Write-Host ("  현재: " + ($(if ($existing) { "규칙 있음" } else { "규칙 
 if ($Apply) {
     if ($existing) { Remove-NetFirewallRule -DisplayName $rule }
     New-NetFirewallRule -DisplayName $rule -Direction Inbound -Protocol TCP -LocalPort $ProxyPort -Action Allow -Profile Any | Out-Null
-    Write-Host "  -> $ProxyPort/TCP 인바운드 허용 (그 밖의 METEUS 포트는 127.0.0.1 전용이라 규칙 불필요)"
+    Write-Host "  -> $ProxyPort/TCP 인바운드 허용 (v7은 리스너 하나만 연다. DB 5432는 로컬 전용이라 규칙 불필요)"
 } else {
     Write-Host "  만들 규칙: '$rule' $ProxyPort/TCP 인바운드 허용"
 }
@@ -96,7 +96,7 @@ if ($Apply) {
         Write-Host "  이미 부여됨"
     }
 } else {
-    Write-Host "  부여할 것: 현재 사용자($env:USERNAME). JVM 사용은 jvmFlags 에 -XX:+UseLargePages 추가(선택)"
+    Write-Host "  부여할 것: 현재 사용자($env:USERNAME). v6 JVM 전용 — v7은 큰 페이지를 사용하지 않는다"
 }
 Remove-Item $tmp -ErrorAction SilentlyContinue
 Write-Host "`n완료. 자세한 설명과 되돌리기: docs/WINDOWS-TUNING.md" -ForegroundColor Cyan

@@ -1,0 +1,402 @@
+{
+  "minecraft:speed": {
+    "id": 0,
+    "category": "beneficial",
+    "color": 3402751,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:movement_speed","id":"minecraft:effect.speed","amount_at_amplifier_0":0.20000000298023224,"operation":"add_multiplied_total","amount_at_amplifier_1":0.4000000059604645}]
+  },
+  "minecraft:slowness": {
+    "id": 1,
+    "category": "harmful",
+    "color": 9154528,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:movement_speed","id":"minecraft:effect.slowness","amount_at_amplifier_0":-0.15000000596046448,"operation":"add_multiplied_total","amount_at_amplifier_1":-0.30000001192092896}]
+  },
+  "minecraft:haste": {
+    "id": 2,
+    "category": "beneficial",
+    "color": 14270531,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:attack_speed","id":"minecraft:effect.haste","amount_at_amplifier_0":0.10000000149011612,"operation":"add_multiplied_total","amount_at_amplifier_1":0.20000000298023224}]
+  },
+  "minecraft:mining_fatigue": {
+    "id": 3,
+    "category": "harmful",
+    "color": 4866583,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:attack_speed","id":"minecraft:effect.mining_fatigue","amount_at_amplifier_0":-0.10000000149011612,"operation":"add_multiplied_total","amount_at_amplifier_1":-0.20000000298023224}]
+  },
+  "minecraft:strength": {
+    "id": 4,
+    "category": "beneficial",
+    "color": 16762624,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:attack_damage","id":"minecraft:effect.strength","amount_at_amplifier_0":3.0,"operation":"add_value","amount_at_amplifier_1":6.0}]
+  },
+  "minecraft:instant_health": {
+    "id": 5,
+    "category": "beneficial",
+    "color": 16262179,
+    "instant": true,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:instant_damage": {
+    "id": 6,
+    "category": "harmful",
+    "color": 11101546,
+    "instant": true,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:jump_boost": {
+    "id": 7,
+    "category": "beneficial",
+    "color": 16646020,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:safe_fall_distance","id":"minecraft:effect.jump_boost","amount_at_amplifier_0":1.0,"operation":"add_value","amount_at_amplifier_1":2.0}]
+  },
+  "minecraft:nausea": {
+    "id": 8,
+    "category": "harmful",
+    "color": 5578058,
+    "instant": false,
+    "blend_in_ticks": 150,
+    "blend_out_ticks": 20,
+    "blend_out_advance_ticks": 60,
+    "attribute_modifiers": []
+  },
+  "minecraft:regeneration": {
+    "id": 9,
+    "category": "beneficial",
+    "color": 13458603,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:resistance": {
+    "id": 10,
+    "category": "beneficial",
+    "color": 9520880,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:fire_resistance": {
+    "id": 11,
+    "category": "beneficial",
+    "color": 16750848,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:water_breathing": {
+    "id": 12,
+    "category": "beneficial",
+    "color": 10017472,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:invisibility": {
+    "id": 13,
+    "category": "beneficial",
+    "color": 16185078,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:waypoint_transmit_range","id":"minecraft:effect.waypoint_transmit_range_hide","amount_at_amplifier_0":-1.0,"operation":"add_multiplied_total","amount_at_amplifier_1":-2.0}]
+  },
+  "minecraft:blindness": {
+    "id": 14,
+    "category": "harmful",
+    "color": 2039587,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:night_vision": {
+    "id": 15,
+    "category": "beneficial",
+    "color": 12779366,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:hunger": {
+    "id": 16,
+    "category": "harmful",
+    "color": 5797459,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:weakness": {
+    "id": 17,
+    "category": "harmful",
+    "color": 4738376,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:attack_damage","id":"minecraft:effect.weakness","amount_at_amplifier_0":-4.0,"operation":"add_value","amount_at_amplifier_1":-8.0}]
+  },
+  "minecraft:poison": {
+    "id": 18,
+    "category": "harmful",
+    "color": 8889187,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:wither": {
+    "id": 19,
+    "category": "harmful",
+    "color": 7561558,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:health_boost": {
+    "id": 20,
+    "category": "beneficial",
+    "color": 16284963,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:max_health","id":"minecraft:effect.health_boost","amount_at_amplifier_0":4.0,"operation":"add_value","amount_at_amplifier_1":8.0}]
+  },
+  "minecraft:absorption": {
+    "id": 21,
+    "category": "beneficial",
+    "color": 2445989,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:max_absorption","id":"minecraft:effect.absorption","amount_at_amplifier_0":4.0,"operation":"add_value","amount_at_amplifier_1":8.0}]
+  },
+  "minecraft:saturation": {
+    "id": 22,
+    "category": "beneficial",
+    "color": 16262179,
+    "instant": true,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:glowing": {
+    "id": 23,
+    "category": "neutral",
+    "color": 9740385,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:levitation": {
+    "id": 24,
+    "category": "harmful",
+    "color": 13565951,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:luck": {
+    "id": 25,
+    "category": "beneficial",
+    "color": 5882118,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:luck","id":"minecraft:effect.luck","amount_at_amplifier_0":1.0,"operation":"add_value","amount_at_amplifier_1":2.0}]
+  },
+  "minecraft:unluck": {
+    "id": 26,
+    "category": "harmful",
+    "color": 12624973,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": [{"attribute":"minecraft:luck","id":"minecraft:effect.unluck","amount_at_amplifier_0":-1.0,"operation":"add_value","amount_at_amplifier_1":-2.0}]
+  },
+  "minecraft:slow_falling": {
+    "id": 27,
+    "category": "beneficial",
+    "color": 15978425,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:conduit_power": {
+    "id": 28,
+    "category": "beneficial",
+    "color": 1950417,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:dolphins_grace": {
+    "id": 29,
+    "category": "beneficial",
+    "color": 8954814,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:bad_omen": {
+    "id": 30,
+    "category": "neutral",
+    "color": 745784,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:hero_of_the_village": {
+    "id": 31,
+    "category": "beneficial",
+    "color": 4521796,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:darkness": {
+    "id": 32,
+    "category": "harmful",
+    "color": 2696993,
+    "instant": false,
+    "blend_in_ticks": 22,
+    "blend_out_ticks": 22,
+    "blend_out_advance_ticks": 22,
+    "attribute_modifiers": []
+  },
+  "minecraft:trial_omen": {
+    "id": 33,
+    "category": "neutral",
+    "color": 1484454,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:raid_omen": {
+    "id": 34,
+    "category": "neutral",
+    "color": 14565464,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:wind_charged": {
+    "id": 35,
+    "category": "harmful",
+    "color": 12438015,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:weaving": {
+    "id": 36,
+    "category": "harmful",
+    "color": 7891290,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:oozing": {
+    "id": 37,
+    "category": "harmful",
+    "color": 10092451,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:infested": {
+    "id": 38,
+    "category": "harmful",
+    "color": 9214860,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  },
+  "minecraft:breath_of_the_nautilus": {
+    "id": 39,
+    "category": "beneficial",
+    "color": 65518,
+    "instant": false,
+    "blend_in_ticks": 0,
+    "blend_out_ticks": 0,
+    "blend_out_advance_ticks": 0,
+    "attribute_modifiers": []
+  }
+}

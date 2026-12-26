@@ -1,0 +1,730 @@
+//! Social command and menu actions use the same UUID-based authorization checks.
+use crate::HubService;
+use crate::runtime::{SharedHub, now_ms};
+use mc_text::Component;
+use meteus_sim::commands::{Parser, ROOT};
+use meteus_sim::hooks::{CommandFn, Registry};
+use meteus_sim::instance::Instance;
+use platform_db::profiles::Audience;
+use platform_db::ranks::Rank;
+use platform_social::friends::{DirectMessageResult, FriendRequestResult};
+use platform_social::moderation::{
+    ModerationOutcome, PunishmentKind, format_remaining_ms, is_protected_target,
+};
+use platform_social::party::PartyError;
+use uuid::Uuid;
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    #[default]
+    Global,
+    Friend,
+    Party,
+}
+
+pub fn allowed(audience: Audience, friends: bool) -> bool {
+    audience == Audience::All || audience == Audience::Friends && friends
+}
+
+fn party_error(err: PartyError) -> &'static str {
+    match err {
+        PartyError::AlreadyInParty => "이미 파티에 속해 있습니다.",
+        PartyError::NotInParty => "파티에 속해 있지 않습니다.",
+        PartyError::NotLeader => "파티장만 할 수 있습니다.",
+        PartyError::NotMember => "파티원이 아닙니다.",
+        PartyError::SelfAction => "자신을 선택할 수 없습니다.",
+        PartyError::NoInvite => "유효한 초대가 없습니다.",
+        PartyError::NoParty => "해당 파티를 찾을 수 없습니다.",
+        PartyError::WrongPassword => "비밀번호를 확인해 주세요.",
+        PartyError::Closed => "비공개 파티입니다.",
+        PartyError::TargetOffline => "상대가 오프라인입니다.",
+        PartyError::TargetDisabled => "상대가 파티 초대를 받지 않습니다.",
+        PartyError::Blocked => "차단한 관계에서는 초대할 수 없습니다.",
+        PartyError::Cooldown => "이미 초대를 보냈습니다.",
+    }
+}
+
+pub type Outcome = Result<&'static str, &'static str>;
+
+impl HubService {
+    pub fn online_id(&self, name: &str) -> Option<Uuid> {
+        self.snapshot.read().find_by_name(name).map(|p| p.uuid)
+    }
+
+    pub fn social_action(&mut self, p: Uuid, action: &str, target: Option<Uuid>) -> Outcome {
+        self.social_action_with_password(p, action, target, None)
+    }
+
+    pub fn social_action_with_password(
+        &mut self,
+        p: Uuid,
+        action: &str,
+        target: Option<Uuid>,
+        password: Option<&str>,
+    ) -> Outcome {
+        let now = now_ms();
+        let snap = self.snapshot.read();
+        let rank_of = |u| snap.players.get(&u).map_or(Rank::Default, |p| p.rank);
+        let user = || target.ok_or("플레이어를 찾을 수 없습니다.");
+        let online = || {
+            user().and_then(|id| {
+                snap.players
+                    .contains_key(&id)
+                    .then_some(id)
+                    .ok_or("상대가 오프라인입니다.")
+            })
+        };
+        let name = self.name(p).to_owned();
+        match action {
+            "friend.add" => {
+                let q = online()?;
+                let setting = self
+                    .profile(q)
+                    .ok_or("프로필을 불러오는 중입니다.")?
+                    .settings
+                    .friend_requests;
+                match self.friends.send_request(p, rank_of(p), q, setting, now) {
+                    FriendRequestResult::Sent => {
+                        self.tell(
+                            q,
+                            format!("{name} 님의 친구 요청  /친구 수락 {name}  ·  /친구 거절 {name}"),
+                        );
+                        Ok("친구 요청을 보냈습니다.")
+                    }
+                    FriendRequestResult::AcceptedMutual => {
+                        self.tell(q, format!("{name} 님과 친구가 되었습니다."));
+                        Ok("친구가 되었습니다.")
+                    }
+                    FriendRequestResult::SelfTarget => Err("자신에게 친구 요청을 보낼 수 없습니다."),
+                    FriendRequestResult::AlreadyRequested => Err("이미 친구 요청을 보냈습니다."),
+                    FriendRequestResult::AlreadyFriends => Err("이미 친구입니다."),
+                    FriendRequestResult::Disabled => Err("상대가 친구 요청을 받지 않습니다."),
+                    FriendRequestResult::Blocked => Err("차단한 관계에서는 친구 요청을 보낼 수 없습니다."),
+                }
+            }
+            "friend.accept" | "friend.deny" => {
+                let q = target
+                    .or_else(|| self.friends.pending_requests(p).first().copied())
+                    .ok_or("받은 친구 요청이 없습니다.")?;
+                if self.friends.blocked_either_way(p, q) {
+                    return Err("차단한 관계입니다.");
+                }
+                if action == "friend.accept" {
+                    self.friends
+                        .accept_request(p, Some(q))
+                        .ok_or("받은 친구 요청이 없습니다.")?;
+                    self.tell(q, format!("{name} 님과 친구가 되었습니다."));
+                    Ok("친구 요청을 수락했습니다.")
+                } else if self.friends.deny_request(p, q) {
+                    Ok("친구 요청을 거절했습니다.")
+                } else {
+                    Err("받은 친구 요청이 없습니다.")
+                }
+            }
+            "friend.cancel" => self
+                .friends
+                .deny_request(user()?, p)
+                .then_some("친구 요청을 취소했습니다.")
+                .ok_or("보낸 요청이 없습니다."),
+            "friend.remove" => self
+                .friends
+                .remove_friend(p, user()?)
+                .then_some("친구를 삭제했습니다.")
+                .ok_or("친구가 아닙니다."),
+            "block" | "unblock" => {
+                let q = user()?;
+                let block = action == "block";
+                if p == q {
+                    return Err("자신을 차단할 수 없습니다.");
+                }
+                if block {
+                    self.friends.block(p, q);
+                } else {
+                    self.friends.unblock(p, q);
+                }
+                if let Some(prof) = self.profile_mut(p) {
+                    if block {
+                        prof.blocked.insert(q);
+                    } else {
+                        prof.blocked.remove(&q);
+                    }
+                }
+                if let Some(db) = &self.db {
+                    if block {
+                        platform_db::profiles::write_block(db.writer(), p, q);
+                    } else {
+                        platform_db::profiles::write_unblock(db.writer(), p, q);
+                    }
+                }
+                Ok(if block {
+                    "차단했습니다."
+                } else {
+                    "차단을 해제했습니다."
+                })
+            }
+            "party.create" => self
+                .parties
+                .create(p, rank_of(p))
+                .map(|_| "파티를 만들었습니다.")
+                .map_err(party_error),
+            "party.invite" => {
+                let q = online()?;
+                let audience = self
+                    .profile(q)
+                    .ok_or("프로필을 불러오는 중입니다.")?
+                    .settings
+                    .party_invites;
+                self.parties
+                    .invite(
+                        p,
+                        rank_of(p),
+                        q,
+                        true,
+                        self.friends.blocked_either_way(p, q),
+                        allowed(audience, self.friends.are_friends(p, q)),
+                        now,
+                    )
+                    .map_err(party_error)?;
+                self.tell(
+                    q,
+                    format!("{name} 님의 파티 초대  /파티 수락 {name}  ·  /파티 거절 {name}"),
+                );
+                Ok("파티 초대를 보냈습니다.")
+            }
+            "party.accept" | "party.join" => {
+                let q = if action == "party.join" {
+                    online()?
+                } else {
+                    target
+                        .or_else(|| {
+                            self.parties
+                                .invites_of(p, now)
+                                .into_iter()
+                                .max_by_key(|i| i.created_ms)
+                                .map(|i| i.inviter)
+                        })
+                        .ok_or("유효한 초대가 없습니다.")?
+                };
+                if self.friends.blocked_either_way(p, q) {
+                    return Err("차단한 관계입니다.");
+                }
+                if action == "party.accept" {
+                    self.parties.accept(p, q, now)
+                } else {
+                    self.parties.join_public(p, q, password)
+                }
+                .map_err(party_error)?;
+                self.tell(q, format!("{name} 님이 파티에 참가했습니다."));
+                Ok("파티에 참가했습니다.")
+            }
+            "party.deny" => self
+                .parties
+                .deny(p, target, now)
+                .map(|_| "파티 초대를 거절했습니다.")
+                .map_err(party_error),
+            "party.leave" => {
+                if self.parties.party_of(p).is_none() {
+                    return Err("파티에 속해 있지 않습니다.");
+                }
+                self.parties.leave(p, &rank_of);
+                self.channels.remove(&p);
+                Ok("파티에서 나왔습니다.")
+            }
+            "party.disband" => {
+                for u in self.parties.disband(p).map_err(party_error)? {
+                    self.channels.remove(&u);
+                    if u != p {
+                        self.tell(u, "파티가 해산되었습니다.");
+                    }
+                }
+                Ok("파티를 해산했습니다.")
+            }
+            "party.transfer" => {
+                let q = online()?;
+                self.parties.transfer(p, q, rank_of(q)).map_err(party_error)?;
+                self.tell(q, "파티장이 되었습니다.");
+                Ok("파티장을 위임했습니다.")
+            }
+            "party.kick" => {
+                let q = user()?;
+                self.parties.kick(p, q, &rank_of).map_err(party_error)?;
+                self.channels.remove(&q);
+                self.tell(q, "파티에서 추방되었습니다.");
+                Ok("파티원을 추방했습니다.")
+            }
+            "party.public" | "party.private" | "party.toggle" => {
+                let open = match action {
+                    "party.public" => Some(true),
+                    "party.private" => Some(false),
+                    _ => None,
+                };
+                let public = self.parties.set_open(p, open).map_err(party_error)?;
+                Ok(if public {
+                    "파티를 공개했습니다."
+                } else {
+                    "파티를 비공개로 전환했습니다."
+                })
+            }
+            "party.chat" | "friend.chat" => {
+                let channel = if action == "party.chat" {
+                    Channel::Party
+                } else {
+                    Channel::Friend
+                };
+                if channel == Channel::Party && self.parties.party_of(p).is_none() {
+                    return Err("파티에 속해 있지 않습니다.");
+                }
+                if self.channels.get(&p) == Some(&channel) {
+                    self.channels.remove(&p);
+                    Ok("전체 채팅으로 전환했습니다.")
+                } else {
+                    self.channels.insert(p, channel);
+                    Ok(if channel == Channel::Party {
+                        "파티 채팅을 켰습니다."
+                    } else {
+                        "친구 채팅을 켰습니다."
+                    })
+                }
+            }
+            _ => Err("알 수 없는 명령입니다."),
+        }
+    }
+
+    pub fn report(&mut self, p: Uuid, outcome: Outcome) -> bool {
+        let ok = outcome.is_ok();
+        self.tell(p, outcome.unwrap_or_else(|e| e));
+        ok
+    }
+}
+
+fn direct(h: &mut HubService, p: Uuid, reply: bool, args: &str) {
+    let (target, msg) = if reply {
+        (h.friends.reply_target(p), args)
+    } else {
+        let (who, msg) = args.split_once(' ').unwrap_or_default();
+        (h.online_id(who), msg)
+    };
+    let Some(q) = target.filter(|id| h.snapshot.read().players.contains_key(id) && !msg.trim().is_empty())
+    else {
+        h.tell(p, "귓속말을 보낼 플레이어와 내용을 확인해 주세요.");
+        return;
+    };
+    let Some(settings) = h.profile(q).map(|prof| prof.settings.clone()) else {
+        return;
+    };
+    match h
+        .friends
+        .send_direct_message(p, h.rank(p), h.muted(p), q, &settings, msg)
+    {
+        DirectMessageResult::Delivered { text, .. } => {
+            let line = format!("{} → {}  {text}", h.name(p), h.name(q));
+            h.tell(p, line.clone());
+            h.tell(q, line);
+        }
+        DirectMessageResult::RefusedKey(k) => {
+            if h.messages.has(k) {
+                h.notify(p, h.messages.get(k, &[]));
+            } else {
+                h.tell(p, "귓속말을 보낼 수 없습니다.");
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModerationCommand {
+    Mute,
+    Unmute,
+    Ban,
+    Unban,
+    Kick,
+    Warn,
+}
+
+impl ModerationCommand {
+    fn parse(label: &str) -> Option<Self> {
+        Some(match label {
+            "mute" => Self::Mute,
+            "unmute" => Self::Unmute,
+            "ban" => Self::Ban,
+            "unban" => Self::Unban,
+            "kick" => Self::Kick,
+            "warn" => Self::Warn,
+            _ => return None,
+        })
+    }
+
+    fn punishment(self) -> PunishmentKind {
+        match self {
+            Self::Mute | Self::Unmute => PunishmentKind::Mute,
+            Self::Ban | Self::Unban => PunishmentKind::Ban,
+            Self::Kick => PunishmentKind::Kick,
+            Self::Warn => PunishmentKind::Warn,
+        }
+    }
+
+    fn revokes(self) -> bool {
+        matches!(self, Self::Unmute | Self::Unban)
+    }
+}
+
+struct ModerationTarget {
+    uuid: Uuid,
+    name: String,
+    rank: Rank,
+    online: bool,
+}
+
+fn moderation_target(h: &HubService, name: &str) -> Option<ModerationTarget> {
+    let snap = h.snapshot.read();
+    if let Some(online) = snap.find_by_name(name) {
+        return Some(ModerationTarget {
+            uuid: online.uuid,
+            name: online.name.clone(),
+            rank: online.rank,
+            online: true,
+        });
+    }
+    let profile = h.profiles.values().find(|prof| {
+        prof.name.eq_ignore_ascii_case(name)
+            || prof
+                .nick
+                .as_deref()
+                .is_some_and(|nick| nick.eq_ignore_ascii_case(name))
+    })?;
+    Some(ModerationTarget {
+        uuid: profile.uuid,
+        name: profile.name.clone(),
+        rank: profile.active_rank(now_ms()),
+        online: snap.players.contains_key(&profile.uuid),
+    })
+}
+
+fn moderate(inst: &mut Instance, h: &mut HubService, p: Uuid, cmd: ModerationCommand, args: &str) {
+    if !h.rank(p).is_staff() {
+        h.tell(p, "관리 권한이 필요합니다.");
+        return;
+    }
+    let args = args.trim();
+    let (target_name, duration, reason) = match cmd {
+        ModerationCommand::Kick | ModerationCommand::Warn => {
+            let (name, reason) = args.split_once(' ').unwrap_or((args, ""));
+            (name.trim(), None, reason.trim())
+        }
+        ModerationCommand::Unmute | ModerationCommand::Unban => (args, None, ""),
+        ModerationCommand::Mute | ModerationCommand::Ban => {
+            let mut parts = args.splitn(3, ' ');
+            let name = parts.next().unwrap_or("").trim();
+            (name, parts.next(), parts.next().unwrap_or("").trim())
+        }
+    };
+    let Some(target) = (!target_name.is_empty())
+        .then(|| moderation_target(h, target_name))
+        .flatten()
+    else {
+        h.tell(p, "플레이어를 찾을 수 없습니다.");
+        return;
+    };
+    let actor_rank = h.rank(p);
+    if is_protected_target(Some(actor_rank), target.rank) {
+        h.tell(p, "대상에 대한 권한이 없습니다.");
+        return;
+    }
+    let now = now_ms();
+    if cmd.revokes() {
+        let kind = cmd.punishment();
+        let had_active = match kind {
+            PunishmentKind::Ban => h
+                .profile(target.uuid)
+                .and_then(|prof| prof.active_ban.as_ref())
+                .is_some_and(|ban| ban.is_active(now)),
+            _ => h
+                .profile(target.uuid)
+                .and_then(|prof| prof.active_mute.as_ref())
+                .is_some_and(|mute| mute.is_active(now)),
+        };
+        let db = h.db.clone();
+        let outcome = h
+            .moderation
+            .revoke_punishment(kind, target.uuid, &target.name, |kind, uuid| {
+                if let Some(db) = &db {
+                    platform_db::profiles::write_punishment_revoke(
+                        db.writer(),
+                        uuid,
+                        kind.as_db_str(),
+                        Some(p),
+                        "명령으로 해제",
+                    );
+                }
+                Ok(usize::from(had_active))
+            });
+        match outcome {
+            ModerationOutcome::Ok(_) | ModerationOutcome::NoneActive => {
+                if let Some(prof) = h.profile_mut(target.uuid) {
+                    if kind == PunishmentKind::Ban {
+                        prof.active_ban = None;
+                    } else {
+                        prof.active_mute = None;
+                    }
+                }
+                h.tell(
+                    p,
+                    if kind == PunishmentKind::Ban {
+                        "밴을 해제했습니다."
+                    } else {
+                        "채팅 제한을 해제했습니다."
+                    },
+                );
+            }
+            ModerationOutcome::StorageError(_) => h.tell(
+                p,
+                if kind == PunishmentKind::Ban {
+                    "밴을 해제할 수 없습니다."
+                } else {
+                    "채팅 제한을 해제할 수 없습니다."
+                },
+            ),
+            ModerationOutcome::ProtectedTarget => h.tell(p, "대상에 대한 권한이 없습니다."),
+            ModerationOutcome::BadDuration => {}
+        }
+        return;
+    }
+    let kind = cmd.punishment();
+    let default_reason = match kind {
+        PunishmentKind::Mute => "채팅 규칙 위반",
+        _ => "규칙 위반",
+    };
+    let reason = if reason.is_empty() { default_reason } else { reason };
+    let actor_name = h.name(p).to_owned();
+    let db = h.db.clone();
+    let outcome = h.moderation.issue_punishment(
+        kind,
+        Some((p, actor_name.as_str(), actor_rank)),
+        (target.uuid, &target.name, target.rank),
+        duration,
+        reason,
+        now,
+        |record| {
+            if let Some(db) = &db {
+                platform_db::profiles::write_punishment(
+                    db.writer(),
+                    record.target,
+                    record.kind.as_db_str(),
+                    &record.reason,
+                    record.actor,
+                    record.issued_at_ms,
+                    record.expires_at_ms,
+                );
+            }
+            Ok(())
+        },
+    );
+    match outcome {
+        ModerationOutcome::Ok(record) => {
+            if let Some(prof) = h.profile_mut(target.uuid) {
+                match kind {
+                    PunishmentKind::Ban => prof.active_ban = Some(record.to_active(0)),
+                    PunishmentKind::Mute => prof.active_mute = Some(record.to_active(0)),
+                    PunishmentKind::Kick | PunishmentKind::Warn => {}
+                }
+            }
+            match kind {
+                PunishmentKind::Mute => {
+                    h.tell(p, "채팅을 제한했습니다.");
+                    h.tell(target.uuid, format!("채팅이 제한되었습니다. {reason}"));
+                }
+                PunishmentKind::Ban => {
+                    h.tell(p, "플레이어를 밴했습니다.");
+                    if target.online {
+                        let remaining =
+                            format_remaining_ms(record.expires_at_ms.map(|t| t.saturating_sub(now)));
+                        let msg = Component::text(format!("밴되었습니다: {reason} ({remaining})"));
+                        inst.kick_player(target.uuid, &msg);
+                    }
+                }
+                PunishmentKind::Kick => {
+                    h.tell(p, "플레이어를 추방했습니다.");
+                    if target.online {
+                        let msg = Component::text(format!("추방되었습니다: {reason}"));
+                        inst.kick_player(target.uuid, &msg);
+                    }
+                }
+                PunishmentKind::Warn => {
+                    h.tell(p, "경고를 보냈습니다.");
+                    h.tell(target.uuid, format!("경고: {reason}"));
+                }
+            }
+        }
+        ModerationOutcome::BadDuration => {
+            h.tell(p, "기간을 확인해 주세요. 30s, 10m, 2h, 7d, perm");
+        }
+        ModerationOutcome::ProtectedTarget => {
+            h.tell(p, "대상에 대한 권한이 없습니다.");
+        }
+        ModerationOutcome::StorageError(_) => {
+            h.tell(
+                p,
+                match kind {
+                    PunishmentKind::Mute => "채팅을 제한할 수 없습니다.",
+                    _ => "제재를 저장할 수 없습니다.",
+                },
+            );
+        }
+        ModerationOutcome::NoneActive => {}
+    }
+}
+
+fn command(inst: &mut Instance, p: Uuid, label: &str, args: &str) {
+    let Some(shared) = inst.service::<SharedHub>() else {
+        return;
+    };
+    let mut h = shared.lock();
+    let args = args.trim();
+    match label {
+        "msg" | "reply" => return direct(&mut h, p, label == "reply", args),
+        "pc" if !args.is_empty() => return h.send_chat(p, args, Channel::Party, &[], None),
+        "fc" if !args.is_empty() => return h.send_chat(p, args, Channel::Friend, &[], None),
+        _ => {}
+    }
+    if let Some(cmd) = ModerationCommand::parse(label) {
+        return moderate(inst, &mut h, p, cmd, args);
+    }
+    let (sub, rest) = args.split_once(' ').unwrap_or((args, ""));
+    let sub = sub.to_ascii_lowercase();
+    let (mut name, password) = if label == "party" && matches!(sub.as_str(), "join" | "참가" | "입장") {
+        match rest.trim().split_once(char::is_whitespace) {
+            Some((leader, pass)) => (leader.trim(), Some(pass.trim()).filter(|s| !s.is_empty())),
+            None => (rest.trim(), None),
+        }
+    } else {
+        (rest.trim(), None)
+    };
+    let action = match (label, sub.as_str()) {
+        ("friend", "add" | "추가" | "요청") => "friend.add",
+        ("friend", "accept" | "수락" | "승낙") => "friend.accept",
+        ("friend", "deny" | "거절") => "friend.deny",
+        ("friend", "cancel" | "취소") => "friend.cancel",
+        ("friend", "remove" | "삭제") => "friend.remove",
+        ("friend", "block" | "차단") | ("ignore", "add" | "추가" | "차단" | "block") => "block",
+        ("friend", "unblock" | "해제") | ("ignore", "remove" | "삭제" | "해제" | "unblock") => {
+            "unblock"
+        }
+        ("friend", "chat" | "채팅") | ("fc", _) => "friend.chat",
+        ("party", "chat" | "채팅") | ("pc", _) => "party.chat",
+        ("party", "create" | "생성" | "만들기") => "party.create",
+        ("party", "invite" | "초대" | "inv") => "party.invite",
+        ("party", "join" | "참가" | "입장") => "party.join",
+        ("party", "accept" | "수락") => "party.accept",
+        ("party", "deny" | "거절") => "party.deny",
+        ("party", "leave" | "나가기" | "탈퇴") => "party.leave",
+        ("party", "kick" | "추방" | "강퇴") => "party.kick",
+        ("party", "transfer" | "위임") => "party.transfer",
+        ("party", "public" | "공개") => "party.public",
+        ("party", "private" | "비공개") => "party.private",
+        ("party", "disband" | "해산") => "party.disband",
+        ("channel", key) => {
+            let channel = match key {
+                "party" | "p" | "파티" if h.parties.party_of(p).is_some() => Channel::Party,
+                "friend" | "f" | "친구" => Channel::Friend,
+                "global" | "g" | "전체" => Channel::Global,
+                _ => {
+                    h.tell(p, "/채널 전체 · 친구 · 파티");
+                    return;
+                }
+            };
+            h.channels.insert(p, channel);
+            h.tell(p, "채팅 채널을 변경했습니다.");
+            return;
+        }
+        ("party", "" | "info" | "정보" | "list" | "목록")
+        | ("friend" | "ignore", "" | "list" | "목록" | "menu" | "메뉴") => {
+            let mut ids = match label {
+                "party" => h
+                    .parties
+                    .party_of(p)
+                    .map_or_else(Vec::new, |party| party.members.clone()),
+                "friend" => h.friends.friend_ids(p),
+                _ => h.friends.blocked_ids(p),
+            };
+            ids.sort_by_cached_key(|id| h.name(*id).to_lowercase());
+            let list = ids.iter().map(|&id| h.name(id)).collect::<Vec<_>>().join(", ");
+            h.tell(p, format!("목록 · {}명  {list}", ids.len()));
+            return;
+        }
+        ("friend" | "party" | "ignore", _) if name.is_empty() && h.online_id(args).is_some() => {
+            name = args;
+            match label {
+                "friend" => "friend.add",
+                "party" => "party.invite",
+                _ => "block",
+            }
+        }
+        _ => {
+            h.tell(p,match label {
+                "friend"=>"/친구 추가 · 수락 · 거절 · 삭제 · 취소 · 목록 · 채팅",
+                "party"=>"/파티 생성 · 초대 · 수락 · 거절 · 참가 · 나가기 · 정보 · 위임 · 추방 · 공개 · 비공개 · 해산 · 채팅",
+                _=>"/차단 추가 · 해제 · 목록",
+            });
+            return;
+        }
+    };
+    if action.ends_with(".chat") && !name.is_empty() {
+        h.send_chat(
+            p,
+            name,
+            if action == "party.chat" {
+                Channel::Party
+            } else {
+                Channel::Friend
+            },
+            &[],
+            None,
+        );
+        return;
+    }
+    let target = if name.is_empty() {
+        None
+    } else {
+        let id = h.online_id(name).or_else(|| {
+            h.profiles
+                .values()
+                .find(|prof| prof.name.eq_ignore_ascii_case(name))
+                .map(|prof| prof.uuid)
+        });
+        if id.is_none() {
+            h.tell(p, "플레이어를 찾을 수 없습니다.");
+            return;
+        }
+        id
+    };
+    let result = h.social_action_with_password(p, action, target, password);
+    h.report(p, result);
+}
+
+pub fn install(r: &mut Registry) {
+    macro_rules! bind {
+        ($label:literal $(, $alias:literal)*) => {
+            for name in [$label,$($alias),*] {
+                let root=r.commands.literal(ROOT,name);
+                let handler=CommandFn(|inst,p,args|command(inst,p,$label,args.str("args")));
+                r.commands.executes(root,handler);
+                let args=r.commands.argument(root,"args",Parser::Greedy);
+                r.commands.executes(args,handler);
+            }
+        };
+    }
+    bind!("friend", "f", "친구");
+    bind!("party", "p", "파티");
+    bind!("ignore", "차단");
+    bind!("pc", "파티채팅");
+    bind!("fc", "친구채팅");
+    bind!("channel", "채널", "ch", "채팅", "챗");
+    bind!("msg", "m", "w", "tell", "귓", "귓속말");
+    bind!("reply", "r", "답장");
+    bind!("mute", "뮤트");
+    bind!("unmute", "언뮤트");
+    bind!("ban", "밴");
+    bind!("unban", "언밴");
+    bind!("kick", "킥", "추방");
+    bind!("warn", "경고");
+}

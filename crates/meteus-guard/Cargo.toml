@@ -1,0 +1,25 @@
+[package]
+name = "meteus-guard"
+description = "Server-authoritative anticheat (Grim replacement): vanilla prediction, combat/packet checks, and transaction velocity tracking (L5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+mc-types.workspace = true
+mc-data.workspace = true
+mc-proto.workspace = true
+mc-world.workspace = true
+meteus-sim.workspace = true
+uuid = "1"
+
+[dev-dependencies]
+mc-nbt.workspace = true
+meteus-net.workspace = true
+meteus-runtime.workspace = true
+crossbeam-channel = "0.5"
+tokio = { version = "1", features = ["sync"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,1243 @@
+//! TNT Run match logic (`Waiting -> Starting -> Pregame -> Playing -> Ending`):
+//! - 10-tick delayed decay of stepped `(plate, support, tnt)` floor triples.
+//! - 3 feather double-jumps (`y = 0.85`, horizontal `0.55`).
+//! - Air-stay (10s) and out-of-bounds elimination into Spectator; last survivor wins.
+
+pub mod content;
+
+use content::{TntArena, TntContent, TntSettings};
+use mc_data::blocks::BlockState;
+use mc_nbt::{Compound, Tag};
+use mc_text::Component;
+use mc_text::minimessage::Placeholder;
+use mc_types::BlockPos;
+use meteus_sim::commands::{Parsed, ROOT};
+use meteus_sim::hooks::{self as hk, CommandFn, Registry, Setup};
+use meteus_sim::instance::Instance;
+use meteus_sim::item::{Comp, CompKind, FireworkExplosion, FireworkShape, Fireworks, ItemStack};
+use meteus_sim::profile::SimProfile;
+use platform_ui::lang::Messages;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use uuid::Uuid;
+
+const TAG_ITEM: &str = "meteus_tnt_item";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TntMatchState {
+    Waiting,
+    Starting,
+    Pregame,
+    Playing,
+    Ending,
+}
+
+#[derive(Clone, Debug)]
+struct DecayingPlate {
+    due_tick: u64,
+    plate: BlockPos,
+    support: BlockPos,
+    tnt: BlockPos,
+}
+
+pub struct TntRunGame {
+    pub settings: TntSettings,
+    pub arena: TntArena,
+    pub messages: Arc<Messages>,
+    pub state: TntMatchState,
+    pub timer: i32,
+    pub seconds: i32,
+    pub everyone: HashSet<Uuid>,
+    pub alive: HashSet<Uuid>,
+    pub eliminated_order: Vec<Uuid>,
+    pub winner: Option<Uuid>,
+    air_ticks_seconds: HashMap<Uuid, i32>,
+    scheduled_plates: HashSet<BlockPos>,
+    decay_queue: VecDeque<DecayingPlate>,
+    decayed_blocks: HashMap<BlockPos, BlockState>,
+    tick_accum: u64,
+}
+
+impl TntRunGame {
+    pub fn new(settings: TntSettings, arena: TntArena, messages: Arc<Messages>) -> Self {
+        Self {
+            settings,
+            arena,
+            messages,
+            state: TntMatchState::Waiting,
+            timer: 0,
+            seconds: 0,
+            everyone: HashSet::new(),
+            alive: HashSet::new(),
+            eliminated_order: Vec::new(),
+            winner: None,
+            air_ticks_seconds: HashMap::new(),
+            scheduled_plates: HashSet::new(),
+            decay_queue: VecDeque::new(),
+            decayed_blocks: HashMap::new(),
+            tick_accum: 0,
+        }
+    }
+
+    pub fn msg(&self, key: &str, args: &[(&str, Placeholder)]) -> Component {
+        self.messages.get_in("tntrun", key, args)
+    }
+
+    pub fn broadcast(&self, inst: &Instance, msg: &Component) {
+        for &u in &self.everyone {
+            inst.send_message(u, msg);
+        }
+    }
+
+    /// Forces transition straight into `Playing` for deterministic unit/scenario testing.
+    pub fn force_start_for_test(&mut self, inst: &mut Instance) {
+        start_play(inst, self);
+    }
+}
+
+pub fn setup() -> Setup {
+    Setup {
+        profile: SimProfile::arcade(),
+        install,
+        init: init_default,
+        guard: || Box::new(meteus_sim::guard::NoGuard),
+    }
+}
+
+fn find_content_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("METEUS_CONTENT") {
+        let pb = PathBuf::from(p);
+        if pb.join("tntrun/tntrun.json").exists() {
+            return pb;
+        }
+    }
+    let direct = PathBuf::from("content");
+    if direct.join("tntrun/tntrun.json").exists() {
+        return direct;
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content")
+}
+
+pub fn init_default(inst: &mut Instance) {
+    let dir = find_content_dir();
+    match load_first_arena(&dir) {
+        Ok(game) => inst.insert_resource(game),
+        Err(e) => tracing::error!("tntrun init failed: {e}"),
+    }
+}
+
+pub fn load_first_arena(content_dir: &Path) -> Result<TntRunGame, String> {
+    let c = TntContent::load_dir(&content_dir.join("tntrun"))?;
+    let arena = c
+        .arenas
+        .values()
+        .next()
+        .cloned()
+        .ok_or_else(|| "no tntrun arenas defined".to_owned())?;
+    let msgs = Arc::new(Messages::load_dir(&content_dir.join("lang"))?);
+    Ok(TntRunGame::new(c.settings, arena, msgs))
+}
+
+pub fn install(reg: &mut Registry) {
+    reg.hooks.join.on(on_join);
+    reg.hooks.leave.on(on_leave);
+    reg.hooks.player_move.on(on_move);
+    reg.hooks.interact.on(on_interact);
+    reg.hooks.tick.on(on_tick);
+
+    reg.hooks.block_break.on(|inst, ev| {
+        if inst.game_mode(ev.player) != Some(1) {
+            ev.cancelled = true;
+        }
+    });
+    reg.hooks.block_place.on(|inst, ev| {
+        if inst.game_mode(ev.player) != Some(1) {
+            ev.cancelled = true;
+        }
+    });
+    reg.hooks.damage.on(|inst, ev| {
+        if inst.resource::<TntRunGame>().is_some() {
+            ev.cancelled = true;
+        }
+    });
+    reg.hooks.item_drop.on(|inst, ev| {
+        if inst.game_mode(ev.player) != Some(1) {
+            ev.cancelled = true;
+        }
+    });
+
+    let t = &mut reg.commands;
+    for name in ["tntrun", "tr", "atr"] {
+        let node = t.literal(ROOT, name);
+        t.executes(node, CommandFn(cmd_status));
+    }
+    let leave = t.literal(ROOT, "leave");
+    t.executes(leave, CommandFn(cmd_leave));
+}
+
+fn tagged_item_id(
+    items: &mc_data::items::ItemTable,
+    material: &str,
+    count: i32,
+    tag: &str,
+    title: Component,
+) -> ItemStack {
+    let id = items.get(material).unwrap_or_default();
+    let mut nbt = Compound::new();
+    nbt.insert(TAG_ITEM, Tag::String(tag.to_owned()));
+    ItemStack::new(id, count)
+        .with(Comp::ItemName(title))
+        .with(Comp::CustomData(nbt))
+}
+
+fn read_tag(stack: &ItemStack) -> Option<String> {
+    let Some(Comp::CustomData(nbt)) = stack.get(CompKind::CustomData) else {
+        return None;
+    };
+    nbt.get_str(TAG_ITEM).map(str::to_owned)
+}
+
+fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
+    let player = ev.player;
+    let name = inst.player_name(player).unwrap_or("Player").to_owned();
+    let Some((
+        join_as_player,
+        wait_pos,
+        wait_rot,
+        start_pos,
+        start_rot,
+        join_msg,
+        spec_msg,
+        stats_title,
+        leave_title,
+    )) = inst.resource_mut::<TntRunGame>().map(|g| {
+        let join_as_player = matches!(g.state, TntMatchState::Waiting | TntMatchState::Starting)
+            && g.alive.len() < g.arena.max_players;
+        g.everyone.insert(player);
+        if join_as_player {
+            g.alive.insert(player);
+        }
+        let join_msg = g.msg(
+            "game.joined",
+            &[
+                ("name", Placeholder::Text(name)),
+                ("count", Placeholder::Text(g.alive.len().to_string())),
+                ("max", Placeholder::Text(g.arena.max_players.to_string())),
+            ],
+        );
+        let spec_msg = g.msg("game.spectating", &[]);
+        (
+            join_as_player,
+            [g.arena.waiting.x, g.arena.waiting.y, g.arena.waiting.z],
+            (g.arena.waiting.yaw, g.arena.waiting.pitch),
+            [g.arena.start.x, g.arena.start.y, g.arena.start.z],
+            (g.arena.start.yaw, g.arena.start.pitch),
+            join_msg,
+            spec_msg,
+            g.msg("item.stats", &[]),
+            g.msg("item.leave", &[]),
+        )
+    })
+    else {
+        return;
+    };
+    let stats_item = tagged_item_id(inst.item_table(), "minecraft:book", 1, "stats", stats_title);
+    let leave_item = tagged_item_id(inst.item_table(), "minecraft:red_bed", 1, "leave", leave_title);
+
+    inst.set_max_health(player, 20.0);
+    inst.set_health(player, 20.0);
+    inst.set_food(player, 20, 20.0);
+    inst.clear_player_effects(player);
+    inst.set_allow_flight(player, false);
+    inst.set_flying(player, false);
+    if let Some(inv) = inst.inventory_mut(player) {
+        inv.items.fill(ItemStack::EMPTY);
+    }
+
+    if join_as_player {
+        inst.set_game_mode_of(player, 2);
+        inst.teleport(player, wait_pos, Some(wait_rot));
+        if let Some(inv) = inst.inventory_mut(player) {
+            inv.items[0] = stats_item;
+            inv.items[8] = leave_item;
+        }
+        if let Some(g) = inst.resource::<TntRunGame>() {
+            g.broadcast(inst, &join_msg);
+        }
+    } else {
+        inst.set_game_mode_of(player, 3);
+        inst.teleport(player, start_pos, Some(start_rot));
+        inst.send_message(player, &spec_msg);
+    }
+}
+
+fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
+    let player = ev.player;
+    let name = inst.player_name(player).unwrap_or("Player").to_owned();
+    let Some((was_alive, left_count, max_p, state_now, survivor, left_msg, elim_msg)) =
+        inst.resource_mut::<TntRunGame>().and_then(|g| {
+            if !g.everyone.remove(&player) {
+                return None;
+            }
+            g.air_ticks_seconds.remove(&player);
+            let was_alive = g.alive.remove(&player);
+            let count = g.everyone.len();
+            let max_p = g.arena.max_players;
+            let state_now = g.state;
+            if matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) && was_alive {
+                g.eliminated_order.push(player);
+            }
+            let survivor = if g.alive.len() <= 1 {
+                g.alive.iter().next().copied()
+            } else {
+                None
+            };
+            let left_msg = g.msg(
+                "game.left",
+                &[
+                    ("name", Placeholder::Text(name.clone())),
+                    ("count", Placeholder::Text(count.to_string())),
+                    ("max", Placeholder::Text(max_p.to_string())),
+                ],
+            );
+            let elim_msg = g.msg(
+                "game.eliminated",
+                &[
+                    ("name", Placeholder::Text(name)),
+                    ("left", Placeholder::Text(g.alive.len().to_string())),
+                ],
+            );
+            Some((was_alive, count, max_p, state_now, survivor, left_msg, elim_msg))
+        })
+    else {
+        return;
+    };
+    let _ = (left_count, max_p);
+    if let Some(g) = inst.resource::<TntRunGame>() {
+        g.broadcast(inst, &left_msg);
+        if was_alive && matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) {
+            g.broadcast(inst, &elim_msg);
+        }
+    }
+    if was_alive && matches!(state_now, TntMatchState::Playing | TntMatchState::Pregame) {
+        let alive_n = inst.resource::<TntRunGame>().map_or(0, |g| g.alive.len());
+        if alive_n <= 1 {
+            finish_match(inst, survivor);
+        }
+    }
+}
+
+fn on_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
+    let player = ev.player;
+    let Some((state, is_alive, inside, fall_delay, tick)) = inst.resource::<TntRunGame>().map(|g| {
+        (
+            g.state,
+            g.alive.contains(&player),
+            g.arena.inside(ev.to),
+            g.settings.block_fall_delay,
+            inst.ticks(),
+        )
+    }) else {
+        return;
+    };
+    if !is_alive {
+        return;
+    }
+    if state == TntMatchState::Playing {
+        if !inside {
+            eliminate(inst, player, true);
+            return;
+        }
+        schedule_plate_under(inst, ev.to, fall_delay, tick);
+    }
+}
+
+pub fn schedule_plate_under(inst: &mut Instance, pos: [f64; 3], delay_ticks: u64, now_tick: u64) {
+    // Sample player hitbox corners (±0.3) and center so standing on block edges decays touched plates.
+    let offsets: [(f64, f64); 5] = [(0.0, 0.0), (-0.3, -0.3), (-0.3, 0.3), (0.3, -0.3), (0.3, 0.3)];
+    let mut visited = [BlockPos::new(0, 0, 0); 5];
+    let mut visited_len = 0usize;
+    let fy = pos[1].floor() as i32;
+    for (dx, dz) in offsets {
+        let foot = BlockPos::new((pos[0] + dx).floor() as i32, fy, (pos[2] + dz).floor() as i32);
+        if visited[..visited_len].contains(&foot) {
+            continue;
+        }
+        visited[visited_len] = foot;
+        visited_len += 1;
+
+        let support = BlockPos::new(foot.x, foot.y - 1, foot.z);
+        let tnt = BlockPos::new(foot.x, foot.y - 2, foot.z);
+        let bt = inst.block_table();
+        let support_state = inst.block(support);
+        let tnt_state = inst.block(tnt);
+        let support_air = bt.info(support_state).is_air;
+        let tnt_name = bt.blocks[bt.info(tnt_state).block as usize].name.as_str();
+        if support_air || tnt_name != "minecraft:tnt" {
+            continue;
+        }
+        if let Some(g) = inst.resource_mut::<TntRunGame>()
+            && g.scheduled_plates.insert(foot)
+        {
+            g.decay_queue.push_back(DecayingPlate {
+                due_tick: now_tick + delay_ticks,
+                plate: foot,
+                support,
+                tnt,
+            });
+        }
+    }
+}
+
+fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
+    if !matches!(
+        ev.action,
+        hk::InteractAction::RightClickAir | hk::InteractAction::RightClickBlock
+    ) {
+        return;
+    }
+    let player = ev.player;
+    let tag = inst
+        .inventory(player)
+        .and_then(|inv| read_tag(inv.selected_item()));
+    match tag.as_deref() {
+        Some("double-jump") => {
+            ev.cancelled = true;
+            double_jump(inst, player);
+        }
+        Some("leave") => {
+            ev.cancelled = true;
+            inst.transfer(player, "lobby-1");
+        }
+        _ => {}
+    }
+}
+
+fn double_jump(inst: &mut Instance, player: Uuid) {
+    let ok = inst
+        .resource::<TntRunGame>()
+        .is_some_and(|g| g.state == TntMatchState::Playing && g.alive.contains(&player));
+    if !ok {
+        return;
+    }
+    let has_feather = inst.inventory(player).is_some_and(|inv| {
+        let s = inv.selected_item();
+        inst.item_table().info(s.item).name == "minecraft:feather" && s.count > 0
+    });
+    if !has_feather {
+        return;
+    }
+    if let Some(inv) = inst.inventory_mut(player) {
+        let slot = inv.selected;
+        inv.items[slot].shrink(1);
+    }
+    if let Some(g) = inst.resource_mut::<TntRunGame>() {
+        g.air_ticks_seconds.insert(player, 0);
+    }
+    let (yaw, pitch) = inst.rotation(player).unwrap_or((0.0, 0.0));
+    let look = mc_types::mth::view_vector(yaw, pitch);
+    inst.set_velocity(player, [look[0] * 0.55, 0.85, look[2] * 0.55]);
+    if let Some(pos) = inst.position(player) {
+        inst.play_sound(pos, "minecraft:entity.ender_dragon.flap", 7, 1.0, 1.2);
+    }
+}
+
+fn on_tick(inst: &mut Instance, ev: &mut hk::Tick) {
+    // Drain due floor decays every tick.
+    let due: Vec<DecayingPlate> = {
+        let Some(g) = inst.resource_mut::<TntRunGame>() else {
+            return;
+        };
+        let mut drained = Vec::new();
+        while let Some(front) = g.decay_queue.front() {
+            if front.due_tick > ev.tick {
+                break;
+            }
+            if let Some(p) = g.decay_queue.pop_front() {
+                drained.push(p);
+            }
+        }
+        drained
+    };
+    for p in due {
+        for pos in [p.plate, p.support, p.tnt] {
+            let prev = inst.block(pos);
+            if let Some(g) = inst.resource_mut::<TntRunGame>() {
+                g.decayed_blocks.entry(pos).or_insert(prev);
+            }
+            inst.place(pos, BlockState::AIR);
+        }
+    }
+
+    // Also schedule plates under AFK / stationary alive runners during active play.
+    let playing_decay = inst.resource::<TntRunGame>().and_then(|g| {
+        (g.state == TntMatchState::Playing).then(|| {
+            (
+                g.alive.iter().copied().collect::<Vec<_>>(),
+                g.settings.block_fall_delay,
+            )
+        })
+    });
+    if let Some((runners, fall_delay)) = playing_decay {
+        for u in runners {
+            let Some(pos) = inst.position(u) else {
+                continue;
+            };
+            let inside = inst.resource::<TntRunGame>().is_some_and(|g| g.arena.inside(pos));
+            if inside {
+                schedule_plate_under(inst, pos, fall_delay, ev.tick);
+            }
+        }
+    }
+
+    // Run 1-second state machine every 20 ticks.
+    let run_second = {
+        let Some(g) = inst.resource_mut::<TntRunGame>() else {
+            return;
+        };
+        g.tick_accum += 1;
+        if g.tick_accum >= 20 {
+            g.tick_accum = 0;
+            true
+        } else {
+            false
+        }
+    };
+    if !run_second {
+        return;
+    }
+
+    let state = inst.resource::<TntRunGame>().map(|g| g.state);
+    match state {
+        Some(TntMatchState::Waiting) => {
+            let start = inst.resource_mut::<TntRunGame>().is_some_and(|g| {
+                if g.alive.len() >= g.settings.min_players {
+                    g.state = TntMatchState::Starting;
+                    g.timer = g.settings.lobby_countdown;
+                    true
+                } else {
+                    false
+                }
+            });
+            let _ = start;
+        }
+        Some(TntMatchState::Starting) => {
+            enum Action {
+                None,
+                Cancel(Box<Component>),
+                Pregame,
+            }
+            let act = {
+                let g = inst.resource_mut::<TntRunGame>().unwrap();
+                if g.alive.len() < g.settings.min_players {
+                    g.state = TntMatchState::Waiting;
+                    Action::Cancel(Box::new(g.msg("game.countdown-canceled", &[])))
+                } else {
+                    g.timer -= 1;
+                    if g.timer <= 0 {
+                        Action::Pregame
+                    } else {
+                        Action::None
+                    }
+                }
+            };
+            match act {
+                Action::Cancel(msg) => {
+                    if let Some(g) = inst.resource::<TntRunGame>() {
+                        g.broadcast(inst, &msg);
+                    }
+                }
+                Action::Pregame => {
+                    enter_pregame(inst);
+                }
+                Action::None => {}
+            }
+        }
+        Some(TntMatchState::Pregame) => {
+            let (done, solo) = {
+                let g = inst.resource_mut::<TntRunGame>().unwrap();
+                if g.alive.len() <= 1 {
+                    (true, g.alive.iter().next().copied())
+                } else {
+                    g.timer -= 1;
+                    (g.timer <= 0, None)
+                }
+            };
+            if done {
+                if solo.is_some() || inst.resource::<TntRunGame>().is_some_and(|g| g.alive.len() <= 1) {
+                    finish_match(inst, solo);
+                } else {
+                    inst.resource_scope(|inst, g: &mut TntRunGame| {
+                        start_play(inst, g);
+                    });
+                }
+            }
+        }
+        Some(TntMatchState::Playing) => {
+            check_air(inst);
+        }
+        Some(TntMatchState::Ending) => {
+            let done = {
+                let g = inst.resource_mut::<TntRunGame>().unwrap();
+                g.timer -= 1;
+                g.timer <= 0
+            };
+            if done {
+                reset_match(inst);
+            }
+        }
+        None => {}
+    }
+}
+
+fn enter_pregame(inst: &mut Instance) {
+    let Some((start_pos, start_rot, msg, alive)) = inst.resource_mut::<TntRunGame>().map(|g| {
+        g.state = TntMatchState::Pregame;
+        g.timer = g.settings.plate_countdown;
+        (
+            [g.arena.start.x, g.arena.start.y, g.arena.start.z],
+            (g.arena.start.yaw, g.arena.start.pitch),
+            g.msg(
+                "game.spread-out",
+                &[("seconds", Placeholder::Text(g.timer.to_string()))],
+            ),
+            g.alive.clone(),
+        )
+    }) else {
+        return;
+    };
+    for u in inst.players() {
+        if alive.contains(&u) {
+            if let Some(inv) = inst.inventory_mut(u) {
+                inv.items.fill(ItemStack::EMPTY);
+            }
+            inst.set_game_mode_of(u, 2);
+        }
+        inst.teleport(u, start_pos, Some(start_rot));
+    }
+    if let Some(g) = inst.resource::<TntRunGame>() {
+        g.broadcast(inst, &msg);
+    }
+}
+
+fn start_play(inst: &mut Instance, g: &mut TntRunGame) {
+    g.state = TntMatchState::Playing;
+    g.seconds = 0;
+    let feather = tagged_item_id(
+        inst.item_table(),
+        "minecraft:feather",
+        3,
+        "double-jump",
+        g.msg("item.double-jump", &[]),
+    );
+    let players: Vec<Uuid> = g.alive.iter().copied().collect();
+    for u in players {
+        if let Some(inv) = inst.inventory_mut(u) {
+            inv.items[0] = feather.clone();
+        }
+        if let Some(mut hud) = inst.hud(u) {
+            hud.title(&g.msg("title.go", &[]), &g.msg("title.go-sub", &[]), (5, 30, 10));
+        }
+        if let Some(pos) = inst.position(u) {
+            let sound = format!("minecraft:{}", g.settings.start_sound.sound);
+            inst.play_sound(pos, &sound, 7, 1.0, g.settings.start_sound.pitch);
+        }
+    }
+}
+
+fn check_air(inst: &mut Instance) {
+    let Some((limit, runners)) = inst.resource_mut::<TntRunGame>().map(|g| {
+        g.seconds += 1;
+        (
+            g.settings.air_eliminate_time,
+            g.alive.iter().copied().collect::<Vec<_>>(),
+        )
+    }) else {
+        return;
+    };
+    if limit < 0 {
+        return;
+    }
+    let mut notices: Vec<(Uuid, Component)> = Vec::new();
+    let mut out_players: Vec<Uuid> = Vec::new();
+    for u in runners {
+        inst.set_food(u, 20, 20.0);
+        let Some(pos) = inst.position(u) else { continue };
+        let b1 = BlockPos::new(
+            pos[0].floor() as i32,
+            pos[1].floor() as i32 - 1,
+            pos[2].floor() as i32,
+        );
+        let b2 = BlockPos::new(b1.x, b1.y - 1, b1.z);
+        let bt = inst.block_table();
+        let over_air = bt.info(inst.block(b1)).is_air && bt.info(inst.block(b2)).is_air;
+
+        let act = {
+            let g = inst.resource_mut::<TntRunGame>().unwrap();
+            let mut n = g.air_ticks_seconds.get(&u).copied().unwrap_or(-1);
+            if over_air {
+                n = if n < 0 { 0 } else { n + 1 };
+            } else if n >= 0 {
+                n = (n - 2).max(0);
+            }
+            g.air_ticks_seconds.insert(u, n);
+            if over_air && n >= limit {
+                Some((true, g.msg("game.air-out", &[])))
+            } else if over_air && n == limit / 2 {
+                Some((false, g.msg("game.air-warn", &[])))
+            } else {
+                None
+            }
+        };
+        if let Some((out, msg)) = act {
+            notices.push((u, msg));
+            if out {
+                out_players.push(u);
+            }
+        }
+    }
+    for (u, msg) in notices {
+        inst.send_message(u, &msg);
+    }
+    if !out_players.is_empty() {
+        eliminate_players(inst, &out_players, true);
+    }
+}
+
+fn eliminate(inst: &mut Instance, player: Uuid, spectate: bool) {
+    eliminate_players(inst, &[player], spectate);
+}
+
+fn eliminate_players(inst: &mut Instance, players: &[Uuid], spectate: bool) {
+    let mut eliminated: Vec<(Uuid, Component)> = Vec::new();
+    let mut start: Option<([f64; 3], (f32, f32))> = None;
+    for &player in players {
+        let name = inst.player_name(player).unwrap_or("Player").to_owned();
+        let msg = inst.resource_mut::<TntRunGame>().and_then(|g| {
+            if g.state != TntMatchState::Playing || !g.alive.remove(&player) {
+                return None;
+            }
+            g.eliminated_order.push(player);
+            start = Some((
+                [g.arena.start.x, g.arena.start.y, g.arena.start.z],
+                (g.arena.start.yaw, g.arena.start.pitch),
+            ));
+            Some(g.msg(
+                "game.eliminated",
+                &[
+                    ("name", Placeholder::Text(name)),
+                    ("left", Placeholder::Text(g.alive.len().to_string())),
+                ],
+            ))
+        });
+        if let Some(msg) = msg {
+            eliminated.push((player, msg));
+        }
+    }
+    if eliminated.is_empty() {
+        return;
+    }
+    if let Some(g) = inst.resource::<TntRunGame>() {
+        for (_, msg) in &eliminated {
+            g.broadcast(inst, msg);
+        }
+    }
+    if spectate && let Some((pos, rot)) = start {
+        for &(player, _) in &eliminated {
+            inst.set_game_mode_of(player, 3);
+            inst.teleport(player, pos, Some(rot));
+            inst.set_velocity(player, [0.0, 0.5, 0.0]);
+        }
+    }
+    let survivor = inst.resource::<TntRunGame>().and_then(|g| {
+        (g.alive.len() <= 1)
+            .then(|| g.alive.iter().next().copied())
+            .flatten()
+    });
+    if inst
+        .resource::<TntRunGame>()
+        .is_some_and(|g| g.state == TntMatchState::Playing && g.alive.len() <= 1)
+    {
+        finish_match(inst, survivor);
+    }
+}
+
+fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
+    let wname_str = winner.and_then(|w| inst.player_name(w).map(str::to_owned));
+    let rpos = winner.and_then(|w| inst.position(w));
+    let Some((players, win_msg, rocket_pos)) = inst.resource_mut::<TntRunGame>().map(|g| {
+        if g.state == TntMatchState::Ending {
+            return (Vec::new(), Component::text(""), None);
+        }
+        g.state = TntMatchState::Ending;
+        g.winner = winner;
+        g.timer = g.settings.end_duration.max(1);
+        let wname = wname_str
+            .map(Component::text)
+            .unwrap_or_else(|| g.msg("game.nobody", &[]));
+        let msg = g.msg("game.winner", &[("name", Placeholder::Component(wname))]);
+        (g.everyone.iter().copied().collect::<Vec<_>>(), msg, rpos)
+    }) else {
+        return;
+    };
+    if players.is_empty() {
+        return;
+    }
+    if let Some(g) = inst.resource::<TntRunGame>() {
+        g.broadcast(inst, &win_msg);
+    }
+    for u in players {
+        inst.set_game_mode_of(u, 2);
+        inst.set_allow_flight(u, true);
+        inst.set_flying(u, true);
+    }
+    if let (Some(w), Some(pos)) = (winner, rocket_pos)
+        && let Some(id) = inst.item_table().get("minecraft:firework_rocket")
+        && let Ok(fw) = Fireworks::new(
+            1,
+            vec![FireworkExplosion {
+                shape: FireworkShape::Star,
+                colors: vec![0xFF5555, 0xFFAA00],
+                fade_colors: vec![0xFFFFFF],
+                trail: true,
+                twinkle: true,
+            }],
+        )
+    {
+        inst.spawn_firework(w, pos, ItemStack::new(id, 1).with(Comp::Fireworks(fw)));
+    }
+}
+
+fn reset_match(inst: &mut Instance) {
+    let players = inst.players();
+    for u in players {
+        inst.set_allow_flight(u, false);
+        inst.set_flying(u, false);
+        inst.transfer(u, "lobby-1");
+    }
+    let blocks = inst.resource_mut::<TntRunGame>().map(|g| {
+        g.state = TntMatchState::Waiting;
+        g.timer = 0;
+        g.seconds = 0;
+        g.everyone.clear();
+        g.alive.clear();
+        g.eliminated_order.clear();
+        g.winner = None;
+        g.air_ticks_seconds.clear();
+        g.scheduled_plates.clear();
+        g.decay_queue.clear();
+        g.tick_accum = 0;
+        std::mem::take(&mut g.decayed_blocks)
+    });
+    if let Some(blocks) = blocks {
+        for (pos, prev) in blocks {
+            inst.place(pos, prev);
+        }
+    }
+}
+
+fn cmd_status(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
+    let text = inst.resource::<TntRunGame>().map_or_else(
+        || Component::text("TNTRun"),
+        |g| {
+            Component::text(format!(
+                "[TNT 런] {} ({:?}, 생존 {}/{})",
+                g.arena.name,
+                g.state,
+                g.alive.len(),
+                g.everyone.len()
+            ))
+        },
+    );
+    inst.send_message(player, &text);
+}
+
+fn cmd_leave(inst: &mut Instance, player: Uuid, _: &Parsed<CommandFn>) {
+    inst.transfer(player, "lobby-1");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use meteus_net::SessionTx;
+    use meteus_runtime::Runnable;
+    use meteus_sim::globals::Globals;
+    use meteus_sim::hooks::{EntityDamage, Interact, InteractAction, PlayerMove};
+    use meteus_sim::maps::MapStore;
+    use meteus_sim::{CarryCore, PlayerCarry, SimContext};
+    use std::sync::OnceLock;
+
+    fn sim_ctx() -> &'static SimContext {
+        static CTX: OnceLock<SimContext> = OnceLock::new();
+        CTX.get_or_init(|| {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let sched = meteus_runtime::Scheduler::start(1, |_| {});
+            sched.shutdown();
+            SimContext {
+                sched,
+                globals: Arc::new(Globals::load(&root.join("data")).unwrap()),
+                maps: Arc::new(MapStore::load(&root.join("data"), &root.join("content")).unwrap()),
+                hub: crossbeam_channel::unbounded().0,
+            }
+        })
+    }
+
+    fn attach(inst: &mut Instance, uuid: Uuid, name: &str) {
+        let (tx, _rx) = SessionTx::channel(mc_proto::ProtocolVersion::LATEST);
+        let core = CarryCore {
+            profile: mc_proto::packets::login::GameProfile {
+                id: uuid,
+                name: name.into(),
+                properties: Vec::new(),
+            },
+            version: mc_proto::ProtocolVersion::LATEST,
+            client_info: meteus_net::ClientInformation::default(),
+            tx,
+            entity_id: sim_ctx().globals.allocate_entity_ids(1),
+            perms: 0,
+        };
+        let mut carry = PlayerCarry::fresh(&core);
+        carry.joined = true;
+        inst.push_input(meteus_sim::InMsg::Attach(Box::new(carry)));
+        inst.drain();
+        inst.tick();
+    }
+
+    #[test]
+    fn loads_all_3_tntrun_arenas() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/tntrun");
+        let c = TntContent::load_dir(&dir).expect("load tntrun");
+        assert_eq!(c.arenas.len(), 3);
+        assert_eq!(c.settings.block_fall_delay, 10);
+        assert_eq!(c.settings.air_eliminate_time, 10);
+        assert_eq!(c.settings.plate_countdown, 10);
+    }
+
+    #[test]
+    fn tntrun_floor_decay_double_jump_and_air_elimination() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let game = load_first_arena(&root.join("content")).unwrap();
+        let arena = game.arena.clone();
+        let tpl = Arc::new(mc_world::chunk::Template {
+            name: "unit-tnt".into(),
+            dim: mc_world::chunk::Dimension::OVERWORLD,
+            chunks: Arc::new(
+                (-2..=2)
+                    .flat_map(|x| {
+                        (-2..=2).map(move |z| {
+                            let pos = mc_types::ChunkPos::new(x, z);
+                            (
+                                pos,
+                                Arc::new(
+                                    sim_ctx()
+                                        .maps
+                                        .void_chunk(pos, mc_world::chunk::Dimension::OVERWORLD),
+                                ),
+                            )
+                        })
+                    })
+                    .collect(),
+            ),
+            void_biome: 0,
+            unknown_blocks: 0,
+        });
+        let s = Setup {
+            profile: SimProfile::arcade(),
+            install,
+            init: |_| {},
+            guard: || Box::new(meteus_sim::guard::NoGuard),
+        };
+        let mut inst = Instance::new(
+            sim_ctx(),
+            "tntrun-1",
+            tpl,
+            ([arena.waiting.x, arena.waiting.y, arena.waiting.z], 0.0),
+            &s,
+        );
+        inst.insert_resource(game);
+
+        let p1 = Uuid::from_u128(1);
+        let p2 = Uuid::from_u128(2);
+        let p3 = Uuid::from_u128(3);
+        attach(&mut inst, p1, "Runner1");
+        attach(&mut inst, p2, "Runner2");
+        attach(&mut inst, p3, "Runner3");
+
+        // Block damage is cancelled.
+        let mut dmg = EntityDamage {
+            victim: p1,
+            attacker: None,
+            damage_type: "minecraft:generic".into(),
+            damage: 5.0,
+            final_damage: 5.0,
+            cancelled: false,
+        };
+        inst.fire(&mut dmg);
+        assert!(dmg.cancelled);
+
+        inst.resource_scope(|inst, g: &mut TntRunGame| g.force_start_for_test(inst));
+
+        // 3 feathers in slot 0.
+        assert_eq!(inst.inventory(p1).unwrap().items[0].count, 3);
+
+        // Place (pressure plate + sand + tnt) inside arena bounds.
+        let cx = (arena.min_x() + arena.max_x()) / 2;
+        let cy = (arena.min_y() + arena.max_y()) / 2;
+        let cz = (arena.min_z() + arena.max_z()) / 2;
+        let plate = inst
+            .block_table()
+            .state("minecraft:heavy_weighted_pressure_plate", &[])
+            .unwrap();
+        let sand = inst.block_table().state("minecraft:sand", &[]).unwrap();
+        let tnt = inst.block_table().state("minecraft:tnt", &[]).unwrap();
+        inst.place(BlockPos::new(cx, cy, cz), plate);
+        inst.place(BlockPos::new(cx, cy - 1, cz), sand);
+        inst.place(BlockPos::new(cx, cy - 2, cz), tnt);
+
+        let mut mv = PlayerMove {
+            player: p1,
+            from: [cx as f64 + 0.5, cy as f64 + 1.0, cz as f64 + 0.5],
+            to: [cx as f64 + 0.5, cy as f64, cz as f64 + 0.5],
+            cancelled: false,
+        };
+        inst.fire(&mut mv);
+        // Before 10 ticks, sand is still intact.
+        for _ in 0..9 {
+            inst.tick();
+        }
+        assert!(
+            !inst
+                .block_table()
+                .info(inst.block(BlockPos::new(cx, cy - 1, cz)))
+                .is_air
+        );
+        // On 10th tick, all three blocks vanish.
+        inst.tick();
+        inst.tick();
+        assert!(
+            inst.block_table()
+                .info(inst.block(BlockPos::new(cx, cy, cz)))
+                .is_air
+        );
+        assert!(
+            inst.block_table()
+                .info(inst.block(BlockPos::new(cx, cy - 1, cz)))
+                .is_air
+        );
+        assert!(
+            inst.block_table()
+                .info(inst.block(BlockPos::new(cx, cy - 2, cz)))
+                .is_air
+        );
+
+        // Feather double jump consumes 1 feather and boosts upward velocity to 0.85.
+        let mut interact = Interact {
+            player: p1,
+            action: InteractAction::RightClickAir,
+            pos: None,
+            face: 0,
+            hand: 0,
+            cancelled: false,
+        };
+        inst.fire(&mut interact);
+        assert_eq!(inst.inventory(p1).unwrap().items[0].count, 2);
+        assert!((inst.velocity(p1).unwrap()[1] - 0.85).abs() < 1e-6);
+
+        // Moving p2 outside arena box eliminates p2 into Spectator while p1 & p3 keep playing.
+        let mut out_move = PlayerMove {
+            player: p2,
+            from: [cx as f64 + 0.5, cy as f64, cz as f64 + 0.5],
+            to: [cx as f64 + 0.5, arena.min_y() as f64 - 5.0, cz as f64 + 0.5],
+            cancelled: false,
+        };
+        inst.fire(&mut out_move);
+        assert_eq!(inst.game_mode(p2), Some(3));
+        assert_eq!(
+            inst.resource::<TntRunGame>().unwrap().state,
+            TntMatchState::Playing
+        );
+
+        // Eliminating p3 declares p1 winner and switches everyone to Adventure+flight ending state.
+        let mut out_move_3 = PlayerMove {
+            player: p3,
+            from: [cx as f64 + 0.5, cy as f64, cz as f64 + 0.5],
+            to: [cx as f64 + 0.5, arena.min_y() as f64 - 5.0, cz as f64 + 0.5],
+            cancelled: false,
+        };
+        inst.fire(&mut out_move_3);
+        assert_eq!(inst.game_mode(p2), Some(2));
+        let g = inst.resource::<TntRunGame>().unwrap();
+        assert_eq!(g.state, TntMatchState::Ending);
+        assert_eq!(g.winner, Some(p1));
+    }
+
+    #[test]
+    fn tntrun_corner_afk_decay_max_players_and_ending_reset() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut game = load_first_arena(&root.join("content")).unwrap();
+        game.arena.max_players = 2;
+        game.settings.end_duration = 1;
+        let arena = game.arena.clone();
+        let tpl = Arc::new(mc_world::chunk::Template {
+            name: "unit-tnt-2".into(),
+            dim: mc_world::chunk::Dimension::OVERWORLD,
+            chunks: Arc::new(
+                (-2..=2)
+                    .flat_map(|x| {
+                        (-2..=2).map(move |z| {
+                            let pos = mc_types::ChunkPos::new(x, z);
+                            (
+                                pos,
+                                Arc::new(
+                                    sim_ctx()
+                                        .maps
+                                        .void_chunk(pos, mc_world::chunk::Dimension::OVERWORLD),
+                                ),
+                            )
+                        })
+                    })
+                    .collect(),
+            ),
+            void_biome: 0,
+            unknown_blocks: 0,
+        });
+        let s = setup();
+        let mut inst = Instance::new(
+            sim_ctx(),
+            "tntrun-2",
+            tpl,
+            ([arena.waiting.x, arena.waiting.y, arena.waiting.z], 0.0),
+            &s,
+        );
+        inst.insert_resource(game);
+
+        let p1 = Uuid::from_u128(11);
+        let p2 = Uuid::from_u128(12);
+        let p3 = Uuid::from_u128(13);
+        attach(&mut inst, p1, "A");
+        attach(&mut inst, p2, "B");
+        attach(&mut inst, p3, "ExtraSpec");
+        // p3 exceeded max_players (2), so p3 is spectating.
+        assert_eq!(inst.game_mode(p3), Some(3));
+        assert!(!inst.resource::<TntRunGame>().unwrap().alive.contains(&p3));
+
+        let cx = (arena.min_x() + arena.max_x()) / 2;
+        let cy = (arena.min_y() + arena.max_y()) / 2;
+        let cz = (arena.min_z() + arena.max_z()) / 2;
+        let plate = inst
+            .block_table()
+            .state("minecraft:heavy_weighted_pressure_plate", &[])
+            .unwrap();
+        let sand = inst.block_table().state("minecraft:sand", &[]).unwrap();
+        let tnt = inst.block_table().state("minecraft:tnt", &[]).unwrap();
+        // Place column one block to the west (cx - 1) and stand p1 AFK on edge cx + 0.1.
+        for x in [cx - 1, cx] {
+            inst.place(BlockPos::new(x, cy, cz), plate);
+            inst.place(BlockPos::new(x, cy - 1, cz), sand);
+            inst.place(BlockPos::new(x, cy - 2, cz), tnt);
+        }
+        inst.teleport(p1, [cx as f64 + 0.1, cy as f64, cz as f64 + 0.5], None);
+        inst.resource_scope(|inst, g: &mut TntRunGame| g.force_start_for_test(inst));
+
+        // Even with zero PlayerMove events, ticking 12 ticks decays both center and edge blocks.
+        for _ in 0..12 {
+            inst.tick();
+        }
+        assert!(
+            inst.block_table()
+                .info(inst.block(BlockPos::new(cx - 1, cy - 1, cz)))
+                .is_air
+        );
+        assert!(
+            inst.block_table()
+                .info(inst.block(BlockPos::new(cx, cy - 1, cz)))
+                .is_air
+        );
+
+        // Eliminate p2, then advance 20 ticks for 1-second Ending countdown -> reset restores blocks.
+        let mut out_move = PlayerMove {
+            player: p2,
+            from: [cx as f64 + 0.5, cy as f64, cz as f64 + 0.5],
+            to: [cx as f64 + 0.5, arena.min_y() as f64 - 5.0, cz as f64 + 0.5],
+            cancelled: false,
+        };
+        inst.fire(&mut out_move);
+        assert_eq!(
+            inst.resource::<TntRunGame>().unwrap().state,
+            TntMatchState::Ending
+        );
+        for _ in 0..20 {
+            inst.tick();
+        }
+        let g = inst.resource::<TntRunGame>().unwrap();
+        assert_eq!(g.state, TntMatchState::Waiting);
+        assert!(g.everyone.is_empty());
+        assert_eq!(inst.block(BlockPos::new(cx - 1, cy - 1, cz)), sand);
+        assert_eq!(inst.block(BlockPos::new(cx, cy - 2, cz)), tnt);
+    }
+
+    #[test]
+    fn tntrun_simultaneous_air_timeout_eliminates_everyone_deterministically() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let game = load_first_arena(&root.join("content")).unwrap();
+        let arena = game.arena.clone();
+        let tpl = Arc::new(mc_world::chunk::Template {
+            name: "unit-tnt-simul".into(),
+            dim: mc_world::chunk::Dimension::OVERWORLD,
+            chunks: Arc::new(
+                (-2..=2)
+                    .flat_map(|x| {
+                        (-2..=2).map(move |z| {
+                            let pos = mc_types::ChunkPos::new(x, z);
+                            (
+                                pos,
+                                Arc::new(
+                                    sim_ctx()
+                                        .maps
+                                        .void_chunk(pos, mc_world::chunk::Dimension::OVERWORLD),
+                                ),
+                            )
+                        })
+                    })
+                    .collect(),
+            ),
+            void_biome: 0,
+            unknown_blocks: 0,
+        });
+        let mut inst = Instance::new(
+            sim_ctx(),
+            "tntrun-simul",
+            tpl,
+            ([arena.waiting.x, arena.waiting.y, arena.waiting.z], 0.0),
+            &setup(),
+        );
+        inst.insert_resource(game);
+
+        let p1 = Uuid::from_u128(21);
+        let p2 = Uuid::from_u128(22);
+        attach(&mut inst, p1, "AirOne");
+        attach(&mut inst, p2, "AirTwo");
+        inst.resource_scope(|inst, g: &mut TntRunGame| g.force_start_for_test(inst));
+
+        let cx = (arena.min_x() + arena.max_x()) / 2;
+        let cy = (arena.min_y() + arena.max_y()) / 2;
+        let cz = (arena.min_z() + arena.max_z()) / 2;
+        let high = [cx as f64 + 0.5, cy as f64, cz as f64 + 0.5];
+        inst.teleport(p1, high, None);
+        inst.teleport(p2, high, None);
+
+        // Both runners stay over air; the same check_air pass eliminates both at once.
+        for _ in 0..400 {
+            if inst.resource::<TntRunGame>().unwrap().state != TntMatchState::Playing {
+                break;
+            }
+            inst.tick();
+        }
+        let g = inst.resource::<TntRunGame>().unwrap();
+        assert_eq!(g.state, TntMatchState::Ending);
+        assert!(g.alive.is_empty());
+        assert_eq!(g.winner, None);
+        assert_eq!(g.eliminated_order.len(), 2);
+    }
+}

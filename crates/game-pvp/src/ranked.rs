@@ -1,0 +1,1441 @@
+//! Ranked PvP: Glicko-2 rating calculator, 10-tier hierarchy (`UNRANKED` + `LT5..HT1`),
+//! unified official kits (`SWORD`, `AXE`, `UHC`, `POT`), hysteresis (`TierPolicy`),
+//! leaderboard seat allocation (`SeatTable`), daily 05:00 threshold calibration
+//! (`TierCalibrator`), weighted `OverallRating`, `AntiAbuse`, and global `RankedQueue`.
+
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, VecDeque};
+use uuid::Uuid;
+
+pub const DAY_MS: i64 = 86_400_000;
+pub const DEFAULT_TOP_SHARE: [f64; 6] = [0.74, 0.35, 0.139, 0.043, 0.02, 0.015];
+pub const DEFAULT_THRESHOLDS: [f64; 6] = [1420.0, 1540.0, 1630.0, 1720.0, 1790.0, 1830.0];
+
+/// Glicko-2 (Glickman, 2013) pure math calculator.
+pub struct Glicko2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GlickoRating {
+    pub rating: f64,
+    pub rd: f64,
+    pub volatility: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlickoResult {
+    pub opponent_rating: f64,
+    pub opponent_rd: f64,
+    pub score: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlickoParams {
+    pub tau: f64,
+    pub min_rd: f64,
+    pub max_rd: f64,
+    pub periods_per_day: f64,
+}
+
+impl Glicko2 {
+    pub const SCALE: f64 = 173.7178;
+    const CONVERGENCE: f64 = 1e-6;
+    const MAX_ITERATIONS: usize = 100;
+
+    pub fn current_rd(rd: f64, volatility: f64, elapsed_days: f64, p: &GlickoParams) -> f64 {
+        let t = elapsed_days.max(0.0) * p.periods_per_day;
+        let phi = rd / Self::SCALE;
+        let grown = Self::SCALE * (phi * phi + volatility * volatility * t).sqrt();
+        grown.max(rd).min(p.max_rd)
+    }
+
+    pub fn expected(rating: f64, opponent_rating: f64, opponent_rd: f64) -> f64 {
+        let mu = (rating - 1500.0) / Self::SCALE;
+        let mu_j = (opponent_rating - 1500.0) / Self::SCALE;
+        Self::e(mu, mu_j, Self::g(opponent_rd / Self::SCALE))
+    }
+
+    pub fn update(
+        self_r: GlickoRating,
+        self_elapsed_days: f64,
+        opponent_rating: f64,
+        opponent_current_rd: f64,
+        score: f64,
+        multiplier: f64,
+        p: &GlickoParams,
+    ) -> GlickoRating {
+        let periods = self_elapsed_days.max(0.0) * p.periods_per_day;
+        Self::update_period(
+            self_r,
+            periods,
+            &[GlickoResult {
+                opponent_rating,
+                opponent_rd: opponent_current_rd,
+                score,
+            }],
+            multiplier,
+            p,
+        )
+    }
+
+    pub fn update_period(
+        self_r: GlickoRating,
+        periods: f64,
+        results: &[GlickoResult],
+        multiplier: f64,
+        p: &GlickoParams,
+    ) -> GlickoRating {
+        let mu = (self_r.rating - 1500.0) / Self::SCALE;
+        let phi = self_r.rd / Self::SCALE;
+        let sigma = self_r.volatility;
+        let max_phi = p.max_rd / Self::SCALE;
+        let per = periods.max(0.0);
+
+        if results.is_empty() {
+            let grown = (phi * phi + sigma * sigma * per).sqrt().min(max_phi);
+            return GlickoRating {
+                rating: self_r.rating,
+                rd: (grown * Self::SCALE).max(p.min_rd),
+                volatility: sigma,
+            };
+        }
+
+        let mut v_inv = 0.0;
+        let mut delta_sum = 0.0;
+        for r in results {
+            let mu_j = (r.opponent_rating - 1500.0) / Self::SCALE;
+            let g_j = Self::g(r.opponent_rd / Self::SCALE);
+            let e_j = Self::e(mu, mu_j, g_j);
+            v_inv += g_j * g_j * e_j * (1.0 - e_j);
+            delta_sum += g_j * (r.score - e_j);
+        }
+        if v_inv <= 0.0 || !v_inv.is_finite() {
+            let grown = (phi * phi + sigma * sigma * per).sqrt().min(max_phi);
+            return GlickoRating {
+                rating: self_r.rating,
+                rd: (grown * Self::SCALE).max(p.min_rd).min(p.max_rd),
+                volatility: sigma,
+            };
+        }
+        let v = 1.0 / v_inv;
+        let delta = v * delta_sum;
+
+        let new_sigma = Self::new_volatility(phi, sigma, delta, v, p.tau);
+        let phi_star = (phi * phi + per * new_sigma * new_sigma).sqrt().min(max_phi);
+        let new_phi = 1.0 / (1.0 / (phi_star * phi_star) + 1.0 / v).sqrt();
+        let new_mu = mu + multiplier * new_phi * new_phi * delta_sum;
+        let new_rd = (new_phi * Self::SCALE).max(p.min_rd).min(p.max_rd);
+
+        GlickoRating {
+            rating: 1500.0 + new_mu * Self::SCALE,
+            rd: new_rd,
+            volatility: new_sigma,
+        }
+    }
+
+    pub fn g(phi: f64) -> f64 {
+        1.0 / (1.0 + 3.0 * phi * phi / (std::f64::consts::PI * std::f64::consts::PI)).sqrt()
+    }
+
+    pub fn e(mu: f64, mu_j: f64, g_j: f64) -> f64 {
+        1.0 / (1.0 + (-g_j * (mu - mu_j)).exp())
+    }
+
+    fn new_volatility(phi: f64, sigma: f64, delta: f64, v: f64, tau: f64) -> f64 {
+        if tau <= 0.0 || !sigma.is_finite() || sigma <= 0.0 || !v.is_finite() || !delta.is_finite() {
+            return sigma;
+        }
+        let a = (sigma * sigma).ln();
+        let phi2 = phi * phi;
+        let d2 = delta * delta;
+        let mut big_a = a;
+        let mut big_b = if d2 > phi2 + v {
+            (d2 - phi2 - v).ln()
+        } else {
+            let mut k = 1.0;
+            while Self::f(a - k * tau, a, phi2, d2, v, tau) < 0.0 && (k as usize) < Self::MAX_ITERATIONS {
+                k += 1.0;
+            }
+            a - k * tau
+        };
+
+        let mut fa = Self::f(big_a, a, phi2, d2, v, tau);
+        let mut fb = Self::f(big_b, a, phi2, d2, v, tau);
+        if !fa.is_finite() || !fb.is_finite() {
+            return sigma;
+        }
+        let mut iters = 0;
+        while (big_b - big_a).abs() > Self::CONVERGENCE && iters < Self::MAX_ITERATIONS {
+            iters += 1;
+            let denom = fb - fa;
+            if denom == 0.0 || !denom.is_finite() {
+                break;
+            }
+            let big_c = big_a + (big_a - big_b) * fa / denom;
+            if !big_c.is_finite() {
+                break;
+            }
+            let fc = Self::f(big_c, a, phi2, d2, v, tau);
+            if !fc.is_finite() {
+                break;
+            }
+            if fc * fb <= 0.0 {
+                big_a = big_b;
+                fa = fb;
+            } else {
+                fa /= 2.0;
+            }
+            big_b = big_c;
+            fb = fc;
+        }
+        let res = (big_a / 2.0).exp();
+        if res.is_finite() && res > 0.0 { res } else { sigma }
+    }
+
+    fn f(x: f64, a: f64, phi2: f64, d2: f64, v: f64, tau: f64) -> f64 {
+        let ex = x.exp();
+        let denom = phi2 + v + ex;
+        ex * (d2 - phi2 - v - ex) / (2.0 * denom * denom) - (x - a) / (tau * tau)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Tier {
+    Unranked,
+    Lt5,
+    Ht5,
+    Lt4,
+    Ht4,
+    Lt3,
+    Ht3,
+    Lt2,
+    Ht2,
+    Lt1,
+    Ht1,
+}
+
+impl Tier {
+    pub const MAX_ABSOLUTE_INDEX: i32 = 6;
+    pub const VERIFY_CAP_INDEX: i32 = 4;
+
+    pub fn index(self) -> i32 {
+        match self {
+            Tier::Unranked => -1,
+            Tier::Lt5 => 0,
+            Tier::Ht5 => 1,
+            Tier::Lt4 => 2,
+            Tier::Ht4 => 3,
+            Tier::Lt3 => 4,
+            Tier::Ht3 => 5,
+            Tier::Lt2 => 6,
+            Tier::Ht2 => 7,
+            Tier::Lt1 => 8,
+            Tier::Ht1 => 9,
+        }
+    }
+
+    pub fn is_seat(self) -> bool {
+        self.index() > Self::MAX_ABSOLUTE_INDEX
+    }
+
+    pub fn is_ranked(self) -> bool {
+        self.index() >= 0
+    }
+
+    pub fn short_name(self) -> &'static str {
+        match self {
+            Tier::Unranked => "미배치",
+            Tier::Lt5 => "LT5",
+            Tier::Ht5 => "HT5",
+            Tier::Lt4 => "LT4",
+            Tier::Ht4 => "HT4",
+            Tier::Lt3 => "LT3",
+            Tier::Ht3 => "HT3",
+            Tier::Lt2 => "LT2",
+            Tier::Ht2 => "HT2",
+            Tier::Lt1 => "LT1",
+            Tier::Ht1 => "HT1",
+        }
+    }
+
+    pub fn legacy_prefix(self) -> String {
+        let (c, bold) = match self {
+            Tier::Unranked => ("§7", false),
+            Tier::Lt5 => ("§8", false),
+            Tier::Ht5 => ("§7", false),
+            Tier::Lt4 => ("§2", false),
+            Tier::Ht4 => ("§a", false),
+            Tier::Lt3 => ("§3", false),
+            Tier::Ht3 => ("§b", false),
+            Tier::Lt2 => ("§5", false),
+            Tier::Ht2 => ("§d", true),
+            Tier::Lt1 => ("§6", true),
+            Tier::Ht1 => ("§c", true),
+        };
+        format!("{}{}[{}]", c, if bold { "§l" } else { "" }, self.short_name())
+    }
+
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            0 => Tier::Lt5,
+            1 => Tier::Ht5,
+            2 => Tier::Lt4,
+            3 => Tier::Ht4,
+            4 => Tier::Lt3,
+            5 => Tier::Ht3,
+            6 => Tier::Lt2,
+            7 => Tier::Ht2,
+            8 => Tier::Lt1,
+            9..=i32::MAX => Tier::Ht1,
+            _ => Tier::Unranked,
+        }
+    }
+
+    pub fn from_name(name: &str) -> Self {
+        match name.trim().to_ascii_uppercase().as_str() {
+            "LT5" => Tier::Lt5,
+            "HT5" => Tier::Ht5,
+            "LT4" => Tier::Lt4,
+            "HT4" => Tier::Ht4,
+            "LT3" => Tier::Lt3,
+            "HT3" => Tier::Ht3,
+            "LT2" => Tier::Lt2,
+            "HT2" => Tier::Ht2,
+            "LT1" => Tier::Lt1,
+            "HT1" => Tier::Ht1,
+            _ => Tier::Unranked,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RankedConfig {
+    /// Unified official ranked kits: `["SWORD", "AXE", "UHC", "POT"]`.
+    pub official_kits: Vec<String>,
+    pub initial_rating: f64,
+    pub initial_rd: f64,
+    pub new_kit_rd: f64,
+    pub new_kit_prior_weight: f64,
+    pub initial_volatility: f64,
+    pub glicko: GlickoParams,
+    pub margin_two_zero: f64,
+    pub margin_two_one: f64,
+    pub placement_matches: i32,
+    pub high_tier_min_matches: i32,
+    pub high_tier_max_rd: f64,
+    pub target_top_share: [f64; 6],
+    pub default_thresholds: [f64; 6],
+    pub demotion_buffer: f64,
+    pub retired_after_days: i32,
+    pub active_days: i32,
+    pub seats: SeatsConfig,
+    pub calibration: CalibrationConfig,
+    pub overall_weight_games_cap: i32,
+    pub overall_thresholds: [f64; 6],
+    pub overall_demotion_buffer: f64,
+    pub matchmaking_radius: Vec<(i64, f64)>,
+    pub rd_radius_factor: f64,
+    pub anti_abuse: AntiAbuseConfig,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SeatsConfig {
+    pub min_population: usize,
+    pub lt1_share: f64,
+    pub lt1_max: usize,
+    pub ht2_share: f64,
+    pub ht2_max: usize,
+    pub min_matches: i32,
+    pub max_rd: f64,
+    pub active_days: i32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CalibrationConfig {
+    pub enabled: bool,
+    pub hour_kst: u8,
+    pub minute_kst: u8,
+    pub min_sample: usize,
+    pub sample_max_rd: f64,
+    pub sample_active_days: i32,
+    pub smoothing: f64,
+    pub max_daily_step: f64,
+    pub min_band_width: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct AntiAbuseConfig {
+    pub pair_window_hours: i64,
+    pub pair_multipliers: Vec<f64>,
+    pub min_seconds_per_round: f64,
+    pub no_damage_max_seconds: f64,
+    pub dodge_lockout_seconds: Vec<i64>,
+    pub dodge_window_minutes: i64,
+}
+
+impl AntiAbuseConfig {
+    pub fn pair_multiplier(&self, previous_matches: usize) -> f64 {
+        let idx = previous_matches.min(self.pair_multipliers.len().saturating_sub(1));
+        self.pair_multipliers.get(idx).copied().unwrap_or(1.0)
+    }
+}
+
+impl Default for RankedConfig {
+    fn default() -> Self {
+        Self {
+            official_kits: vec!["SWORD".into(), "AXE".into(), "UHC".into(), "POT".into()],
+            initial_rating: 1500.0,
+            initial_rd: 350.0,
+            new_kit_rd: 300.0,
+            new_kit_prior_weight: 0.5,
+            initial_volatility: 0.06,
+            glicko: GlickoParams {
+                tau: 0.5,
+                min_rd: 65.0,
+                max_rd: 350.0,
+                periods_per_day: 1.0,
+            },
+            margin_two_zero: 1.10,
+            margin_two_one: 0.90,
+            placement_matches: 5,
+            high_tier_min_matches: 15,
+            high_tier_max_rd: 100.0,
+            target_top_share: DEFAULT_TOP_SHARE,
+            default_thresholds: DEFAULT_THRESHOLDS,
+            demotion_buffer: 30.0,
+            retired_after_days: 60,
+            active_days: 30,
+            seats: SeatsConfig {
+                min_population: 20,
+                lt1_share: 0.001,
+                lt1_max: 3,
+                ht2_share: 0.002,
+                ht2_max: 10,
+                min_matches: 15,
+                max_rd: 100.0,
+                active_days: 14,
+            },
+            calibration: CalibrationConfig {
+                enabled: true,
+                hour_kst: 5,
+                minute_kst: 0,
+                min_sample: 30,
+                sample_max_rd: 110.0,
+                sample_active_days: 30,
+                smoothing: 0.25,
+                max_daily_step: 15.0,
+                min_band_width: 40.0,
+            },
+            overall_weight_games_cap: 50,
+            overall_thresholds: DEFAULT_THRESHOLDS,
+            overall_demotion_buffer: 30.0,
+            matchmaking_radius: vec![(0, 100.0), (15, 200.0), (30, 350.0), (60, 600.0)],
+            rd_radius_factor: 0.5,
+            anti_abuse: AntiAbuseConfig {
+                pair_window_hours: 24,
+                pair_multipliers: vec![1.0, 1.0, 1.0, 0.5, 0.25, 0.0],
+                min_seconds_per_round: 8.0,
+                no_damage_max_seconds: 45.0,
+                dodge_lockout_seconds: vec![60, 300, 900],
+                dodge_window_minutes: 60,
+            },
+        }
+    }
+}
+
+impl RankedConfig {
+    pub fn is_official(&self, kit: &str) -> bool {
+        let norm = normalize_kit(kit);
+        self.official_kits.iter().any(|k| k == &norm)
+    }
+
+    pub fn matchmaking_radius_for(&self, wait_seconds: i64) -> f64 {
+        let mut r = self.matchmaking_radius.first().map(|x| x.1).unwrap_or(100.0);
+        for &(sec, rad) in &self.matchmaking_radius {
+            if wait_seconds >= sec {
+                r = rad;
+            }
+        }
+        r
+    }
+}
+
+/// Normalizes ranked kit keys: `DPOT`/`POTION` -> `POT`, `CRYSTAL` -> `VANILLA`, `NPOT` preserved.
+pub fn normalize_kit(kit_id: &str) -> String {
+    let trimmed = kit_id.trim();
+    if trimmed.is_empty() {
+        return "SWORD".to_owned();
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    if upper == "DPOT" || upper == "POTION" {
+        "POT".to_owned()
+    } else if upper == "CRYSTAL" {
+        "VANILLA".to_owned()
+    } else {
+        upper
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KitRating {
+    pub rating: f64,
+    pub rd: f64,
+    pub volatility: f64,
+    pub wins: i32,
+    pub losses: i32,
+    pub streak: i32,
+    pub best_streak: i32,
+    pub last_played_ms: i64,
+    pub tier_state: i32,
+    pub peak_tier: Tier,
+    pub peak_rating: f64,
+}
+
+impl KitRating {
+    pub fn initial(cfg: &RankedConfig) -> Self {
+        Self {
+            rating: cfg.initial_rating,
+            rd: cfg.initial_rd,
+            volatility: cfg.initial_volatility,
+            wins: 0,
+            losses: 0,
+            streak: 0,
+            best_streak: 0,
+            last_played_ms: 0,
+            tier_state: -1,
+            peak_tier: Tier::Unranked,
+            peak_rating: 0.0,
+        }
+    }
+
+    pub fn games(&self) -> i32 {
+        self.wins + self.losses
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TierStatus {
+    Unplaced,
+    Placed,
+    Verifying,
+    Seat,
+    Retired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TierInput {
+    pub rating: f64,
+    pub state: i32,
+    pub placed: bool,
+    pub placement_played: i32,
+    pub placement_total: i32,
+    pub verified: bool,
+    pub verify_played: i32,
+    pub verify_total: i32,
+    pub last_active_ms: i64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TierView {
+    pub tier: Tier,
+    pub status: TierStatus,
+    pub rating: f64,
+    pub state: i32,
+    pub placement_played: i32,
+    pub placement_total: i32,
+    pub verify_played: i32,
+    pub verify_total: i32,
+    pub seat_rank: usize,
+    pub next_threshold: f64,
+    pub demotion_line: f64,
+}
+
+impl TierView {
+    pub fn label(&self) -> String {
+        match self.status {
+            TierStatus::Unplaced => {
+                format!("§7[배치 {}/{}]", self.placement_played, self.placement_total)
+            }
+            TierStatus::Retired => format!("§8[R{}]", self.tier.short_name()),
+            _ => self.tier.legacy_prefix(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeatCandidate {
+    pub uuid: Uuid,
+    pub rating: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeatEntry {
+    pub uuid: Uuid,
+    pub rating: f64,
+    pub tier: Tier,
+    pub rank: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SeatTable {
+    ordered: Vec<SeatEntry>,
+    by_uuid: HashMap<Uuid, SeatEntry>,
+    population: usize,
+}
+
+impl SeatTable {
+    pub fn compute(
+        eligible: &[SeatCandidate],
+        population: usize,
+        cfg: &SeatsConfig,
+        previous: Option<&SeatTable>,
+    ) -> Self {
+        if eligible.is_empty() || population < cfg.min_population {
+            return Self {
+                ordered: Vec::new(),
+                by_uuid: HashMap::new(),
+                population,
+            };
+        }
+        let mut sorted = eligible.to_vec();
+        sorted.sort_by(|a, b| {
+            b.rating
+                .total_cmp(&a.rating)
+                .then_with(|| {
+                    let ra = previous
+                        .and_then(|p| p.by_uuid.get(&a.uuid))
+                        .map(|e| e.rank)
+                        .unwrap_or(usize::MAX);
+                    let rb = previous
+                        .and_then(|p| p.by_uuid.get(&b.uuid))
+                        .map(|e| e.rank)
+                        .unwrap_or(usize::MAX);
+                    ra.cmp(&rb)
+                })
+                .then_with(|| a.uuid.cmp(&b.uuid))
+        });
+
+        let lt1 = Self::seat_count(cfg.lt1_share, population, cfg.lt1_max);
+        let ht2 = Self::seat_count(cfg.ht2_share, population, cfg.ht2_max);
+        let mut ordered = Vec::with_capacity(sorted.len());
+        let mut by_uuid = HashMap::with_capacity(sorted.len());
+        for (i, c) in sorted.iter().enumerate() {
+            let tier = if i == 0 {
+                Tier::Ht1
+            } else if i <= lt1 {
+                Tier::Lt1
+            } else if i <= lt1 + ht2 {
+                Tier::Ht2
+            } else {
+                Tier::Lt2
+            };
+            let entry = SeatEntry {
+                uuid: c.uuid,
+                rating: c.rating,
+                tier,
+                rank: i + 1,
+            };
+            by_uuid.insert(c.uuid, entry);
+            ordered.push(entry);
+        }
+        Self {
+            ordered,
+            by_uuid,
+            population,
+        }
+    }
+
+    pub fn seat_count(share: f64, population: usize, max: usize) -> usize {
+        ((share * population as f64).round() as usize).clamp(1, max.max(1))
+    }
+
+    pub fn seat_of(&self, uuid: Uuid) -> Option<SeatEntry> {
+        self.by_uuid.get(&uuid).copied().filter(|e| e.tier.is_seat())
+    }
+
+    pub fn holder_of(&self, tier: Tier) -> Option<Uuid> {
+        self.ordered.iter().find(|e| e.tier == tier).map(|e| e.uuid)
+    }
+
+    pub fn ordered(&self) -> &[SeatEntry] {
+        &self.ordered
+    }
+
+    pub fn population(&self) -> usize {
+        self.population
+    }
+}
+
+pub struct TierPolicy;
+
+impl TierPolicy {
+    pub fn resolve_state(prev_state: i32, rating: f64, thresholds: &[f64; 6], buffer: f64) -> i32 {
+        if prev_state < 0 {
+            let mut idx = 0;
+            for &t in thresholds {
+                if rating >= t {
+                    idx += 1;
+                }
+            }
+            return idx.min(Tier::MAX_ABSOLUTE_INDEX);
+        }
+        let mut state = prev_state.min(Tier::MAX_ABSOLUTE_INDEX);
+        while state < Tier::MAX_ABSOLUTE_INDEX && rating >= thresholds[state as usize] {
+            state += 1;
+        }
+        while state > 0 && rating < thresholds[(state - 1) as usize] - buffer {
+            state -= 1;
+        }
+        state
+    }
+
+    pub fn view(
+        input: &TierInput,
+        thresholds: &[f64; 6],
+        buffer: f64,
+        retired_after_days: i32,
+        seat: Option<SeatEntry>,
+        now_ms: i64,
+    ) -> TierView {
+        if !input.placed {
+            return TierView {
+                tier: Tier::Unranked,
+                status: TierStatus::Unplaced,
+                rating: input.rating,
+                state: -1,
+                placement_played: input.placement_played,
+                placement_total: input.placement_total,
+                verify_played: input.verify_played,
+                verify_total: input.verify_total,
+                seat_rank: 0,
+                next_threshold: f64::NAN,
+                demotion_line: f64::NAN,
+            };
+        }
+
+        let state = Self::resolve_state(input.state, input.rating, thresholds, buffer);
+        let capped = !input.verified && state > Tier::VERIFY_CAP_INDEX;
+        let shown = if capped { Tier::VERIFY_CAP_INDEX } else { state };
+        let mut tier = Tier::from_index(shown);
+        let mut status = if capped {
+            TierStatus::Verifying
+        } else {
+            TierStatus::Placed
+        };
+        let retired = now_ms - input.last_active_ms > retired_after_days as i64 * DAY_MS;
+        let mut seat_rank = 0;
+
+        if retired {
+            status = TierStatus::Retired;
+        } else if let Some(se) = seat
+            && se.tier.is_seat()
+            && !capped
+            && state == Tier::MAX_ABSOLUTE_INDEX
+        {
+            tier = se.tier;
+            seat_rank = se.rank;
+            status = TierStatus::Seat;
+        }
+
+        let next_threshold = if status != TierStatus::Seat && !capped && shown < Tier::MAX_ABSOLUTE_INDEX {
+            thresholds[shown as usize]
+        } else {
+            f64::NAN
+        };
+        let demotion_line = if shown > 0 {
+            thresholds[(shown - 1) as usize] - buffer
+        } else {
+            f64::NAN
+        };
+
+        TierView {
+            tier,
+            status,
+            rating: input.rating,
+            state,
+            placement_played: input.placement_played,
+            placement_total: input.placement_total,
+            verify_played: input.verify_played,
+            verify_total: input.verify_total,
+            seat_rank,
+            next_threshold,
+            demotion_line,
+        }
+    }
+
+    pub fn kit_input(kr: &KitRating, cfg: &RankedConfig) -> TierInput {
+        let games = kr.games();
+        let verified = games >= cfg.high_tier_min_matches && kr.rd <= cfg.high_tier_max_rd;
+        TierInput {
+            rating: kr.rating,
+            state: kr.tier_state,
+            placed: games >= cfg.placement_matches,
+            placement_played: games.min(cfg.placement_matches),
+            placement_total: cfg.placement_matches,
+            verified,
+            verify_played: games.min(cfg.high_tier_min_matches),
+            verify_total: cfg.high_tier_min_matches,
+            last_active_ms: kr.last_played_ms,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalibrationSource {
+    Kit,
+    Pooled,
+    Kept,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibrationResult {
+    pub thresholds: [f64; 6],
+    pub source: CalibrationSource,
+    pub sample_size: usize,
+}
+
+pub struct TierCalibrator;
+
+impl TierCalibrator {
+    pub fn quantile(sorted: &[f64], q: f64) -> f64 {
+        let pos = q.clamp(0.0, 1.0) * (sorted.len() - 1) as f64;
+        let lo = pos.floor() as usize;
+        let hi = (lo + 1).min(sorted.len() - 1);
+        let frac = pos - lo as f64;
+        sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+    }
+
+    pub fn targets(sample: &[f64], top_share: &[f64; 6]) -> [f64; 6] {
+        let mut sorted = sample.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        let mut out = [0.0; 6];
+        for i in 0..6 {
+            out[i] = Self::quantile(&sorted, 1.0 - top_share[i]);
+        }
+        out
+    }
+
+    pub fn step(
+        current: &[f64; 6],
+        target: &[f64; 6],
+        smoothing: f64,
+        max_step: f64,
+        min_band: f64,
+    ) -> [f64; 6] {
+        let mut next = [0.0; 6];
+        for i in 0..6 {
+            let delta = (smoothing * (target[i] - current[i])).clamp(-max_step, max_step);
+            next[i] = current[i] + delta;
+        }
+        Self::enforce_bands(&next, min_band)
+    }
+
+    pub fn enforce_bands(values: &[f64; 6], min_band: f64) -> [f64; 6] {
+        let mut out = *values;
+        for i in 1..6 {
+            if out[i] < out[i - 1] + min_band {
+                out[i] = out[i - 1] + min_band;
+            }
+        }
+        out
+    }
+
+    pub fn calibrate(
+        current: &[f64; 6],
+        own_sample: &[f64],
+        pooled_sample: &[f64],
+        cal: &CalibrationConfig,
+        top_share: &[f64; 6],
+    ) -> CalibrationResult {
+        let base = Self::enforce_bands(current, cal.min_band_width);
+        if own_sample.len() >= cal.min_sample {
+            let target = Self::targets(own_sample, top_share);
+            return CalibrationResult {
+                thresholds: Self::step(
+                    &base,
+                    &target,
+                    cal.smoothing,
+                    cal.max_daily_step,
+                    cal.min_band_width,
+                ),
+                source: CalibrationSource::Kit,
+                sample_size: own_sample.len(),
+            };
+        }
+        if pooled_sample.len() >= cal.min_sample {
+            let target = Self::targets(pooled_sample, top_share);
+            return CalibrationResult {
+                thresholds: Self::step(
+                    &base,
+                    &target,
+                    cal.smoothing,
+                    cal.max_daily_step,
+                    cal.min_band_width,
+                ),
+                source: CalibrationSource::Pooled,
+                sample_size: pooled_sample.len(),
+            };
+        }
+        CalibrationResult {
+            thresholds: base,
+            source: CalibrationSource::Kept,
+            sample_size: own_sample.len(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverallResult {
+    pub rating: f64,
+    pub placed: bool,
+    pub verified: bool,
+    pub official_games: i32,
+    pub placement_played: i32,
+    pub verify_played: i32,
+    pub last_active_ms: i64,
+    pub kits_counted: usize,
+}
+
+pub struct OverallRating;
+
+impl OverallRating {
+    pub fn compute(kits: &HashMap<String, KitRating>, cfg: &RankedConfig, now_ms: i64) -> OverallResult {
+        let retired_ms = cfg.retired_after_days as i64 * DAY_MS;
+        let cap = cfg.overall_weight_games_cap as f64;
+        let mut active_sum = 0.0;
+        let mut active_weight = 0.0;
+        let mut all_sum = 0.0;
+        let mut all_weight = 0.0;
+        let mut placed = false;
+        let mut verified = false;
+        let mut official_games = 0;
+        let mut max_games = 0;
+        let mut max_active_games = 0;
+        let mut counted = 0;
+        let mut last_active_ms = 0i64;
+
+        for (kit_id, kr) in kits {
+            if !cfg.is_official(kit_id) {
+                continue;
+            }
+            let games = kr.games();
+            official_games += games;
+            max_games = max_games.max(games);
+            if games < cfg.placement_matches {
+                continue;
+            }
+            placed = true;
+            last_active_ms = last_active_ms.max(kr.last_played_ms);
+            let w = (games as f64).min(cap);
+            all_sum += w * kr.rating;
+            all_weight += w;
+            if now_ms - kr.last_played_ms > retired_ms {
+                continue;
+            }
+            active_sum += w * kr.rating;
+            active_weight += w;
+            counted += 1;
+            max_active_games = max_active_games.max(games);
+            if games >= cfg.high_tier_min_matches && kr.rd <= cfg.high_tier_max_rd {
+                verified = true;
+            }
+        }
+
+        let rating = if active_weight > 0.0 {
+            active_sum / active_weight
+        } else if all_weight > 0.0 {
+            all_sum / all_weight
+        } else {
+            cfg.initial_rating
+        };
+        let verify_basis = if counted > 0 { max_active_games } else { max_games };
+        OverallResult {
+            rating,
+            placed,
+            verified,
+            official_games,
+            placement_played: max_games.min(cfg.placement_matches),
+            verify_played: verify_basis.min(cfg.high_tier_min_matches),
+            last_active_ms,
+            kits_counted: counted,
+        }
+    }
+
+    pub fn input(r: &OverallResult, state: i32, cfg: &RankedConfig) -> TierInput {
+        TierInput {
+            rating: r.rating,
+            state,
+            placed: r.placed,
+            placement_played: r.placement_played,
+            placement_total: cfg.placement_matches,
+            verified: r.verified,
+            verify_played: r.verify_played,
+            verify_total: cfg.high_tier_min_matches,
+            last_active_ms: r.last_active_ms,
+        }
+    }
+}
+
+/// Pair repeat dampening, abnormal short/no-damage filter, and dodge lockout tracker.
+#[derive(Default)]
+pub struct AntiAbuseTracker {
+    pair_history: HashMap<(Uuid, Uuid), VecDeque<i64>>,
+    dodge_history: HashMap<Uuid, VecDeque<i64>>,
+}
+
+impl AntiAbuseTracker {
+    pub fn record_and_multiplier(&mut self, a: Uuid, b: Uuid, now_ms: i64, cfg: &AntiAbuseConfig) -> f64 {
+        let key = if a <= b { (a, b) } else { (b, a) };
+        let window_ms = cfg.pair_window_hours * 3_600_000;
+        let q = self.pair_history.entry(key).or_default();
+        while q.front().is_some_and(|&t| now_ms - t > window_ms) {
+            q.pop_front();
+        }
+        let prior = q.len();
+        q.push_back(now_ms);
+        cfg.pair_multiplier(prior)
+    }
+
+    /// `RankedService.recordMatch`'s abuse check: a match shorter than the per-round minimum, or
+    /// a loss without a single hit landed inside the no-damage window. `loser_hits < 0` means the
+    /// session is unavailable and never flags the second case.
+    pub fn is_abnormal_match(
+        kit_id: &str,
+        duration_secs: f64,
+        rounds: i32,
+        loser_hits: i32,
+        cfg: &AntiAbuseConfig,
+    ) -> bool {
+        if kit_id.eq_ignore_ascii_case("SUMO") {
+            return false;
+        }
+        let min_dur = cfg.min_seconds_per_round * rounds.max(1) as f64;
+        if duration_secs < min_dur {
+            return true;
+        }
+        loser_hits == 0 && duration_secs < cfg.no_damage_max_seconds
+    }
+
+    pub fn record_dodge(&mut self, player: Uuid, now_ms: i64, cfg: &AntiAbuseConfig) -> i64 {
+        let window_ms = cfg.dodge_window_minutes * 60_000;
+        let q = self.dodge_history.entry(player).or_default();
+        while q.front().is_some_and(|&t| now_ms - t > window_ms) {
+            q.pop_front();
+        }
+        q.push_back(now_ms);
+        let idx = (q.len().saturating_sub(1)).min(cfg.dodge_lockout_seconds.len().saturating_sub(1));
+        cfg.dodge_lockout_seconds.get(idx).copied().unwrap_or(60)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct QueueTicket {
+    pub player: Uuid,
+    pub kit: String,
+    pub rating: f64,
+    pub rd: f64,
+    pub joined_at_ms: i64,
+}
+
+#[derive(Default)]
+pub struct RankedQueue {
+    entries: Vec<QueueTicket>,
+}
+
+impl RankedQueue {
+    pub fn enqueue(&mut self, ticket: QueueTicket) -> bool {
+        let kit = normalize_kit(&ticket.kit);
+        if self.entries.iter().any(|e| e.player == ticket.player) {
+            return false;
+        }
+        self.entries.push(QueueTicket { kit, ..ticket });
+        true
+    }
+
+    pub fn remove(&mut self, player: Uuid) -> bool {
+        let len = self.entries.len();
+        self.entries.retain(|e| e.player != player);
+        self.entries.len() != len
+    }
+
+    pub fn contains(&self, p: Uuid) -> bool {
+        self.entries.iter().any(|t| t.player == p)
+    }
+    pub fn pop_match(&mut self, now_ms: i64, cfg: &RankedConfig) -> Option<(QueueTicket, QueueTicket)> {
+        self.pop_allowed(now_ms, cfg, |_, _| true)
+    }
+    pub fn pop_allowed(
+        &mut self,
+        now_ms: i64,
+        cfg: &RankedConfig,
+        allows: impl Fn(Uuid, Uuid) -> bool,
+    ) -> Option<(QueueTicket, QueueTicket)> {
+        for i in 0..self.entries.len() {
+            for j in (i + 1)..self.entries.len() {
+                let a = &self.entries[i];
+                let b = &self.entries[j];
+                if a.kit != b.kit || !allows(a.player, b.player) {
+                    continue;
+                }
+                let wait_a = ((now_ms - a.joined_at_ms) / 1000).max(0);
+                let wait_b = ((now_ms - b.joined_at_ms) / 1000).max(0);
+                let allowed_a = cfg.matchmaking_radius_for(wait_a) + a.rd * cfg.rd_radius_factor;
+                let allowed_b = cfg.matchmaking_radius_for(wait_b) + b.rd * cfg.rd_radius_factor;
+                let diff = (a.rating - b.rating).abs();
+                if diff <= allowed_a.min(allowed_b) {
+                    let tb = self.entries.remove(j);
+                    let ta = self.entries.remove(i);
+                    return Some((ta, tb));
+                }
+            }
+        }
+        None
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// Complete ranked state for the network/instance.
+pub struct RankedService {
+    pub config: RankedConfig,
+    pub profiles: HashMap<Uuid, HashMap<String, KitRating>>,
+    pub thresholds: HashMap<String, [f64; 6]>,
+    pub seats: HashMap<String, SeatTable>,
+    pub anti_abuse: AntiAbuseTracker,
+    pub queue: RankedQueue,
+}
+
+impl Default for RankedService {
+    fn default() -> Self {
+        Self::new(RankedConfig::default())
+    }
+}
+
+impl RankedService {
+    pub fn new(config: RankedConfig) -> Self {
+        Self {
+            config,
+            profiles: HashMap::new(),
+            thresholds: HashMap::new(),
+            seats: HashMap::new(),
+            anti_abuse: AntiAbuseTracker::default(),
+            queue: RankedQueue::default(),
+        }
+    }
+
+    pub fn kit_rating(&self, player: Uuid, kit_id: &str) -> KitRating {
+        let kit = normalize_kit(kit_id);
+        self.profiles
+            .get(&player)
+            .and_then(|m| m.get(&kit))
+            .cloned()
+            .unwrap_or_else(|| KitRating::initial(&self.config))
+    }
+
+    pub fn thresholds_for(&self, kit_id: &str) -> [f64; 6] {
+        let kit = normalize_kit(kit_id);
+        self.thresholds
+            .get(&kit)
+            .copied()
+            .unwrap_or(self.config.default_thresholds)
+    }
+
+    pub fn record_match(
+        &mut self,
+        winner: Uuid,
+        loser: Uuid,
+        kit_id: &str,
+        winner_rounds: i32,
+        loser_rounds: i32,
+        now_ms: i64,
+    ) -> (KitRating, KitRating) {
+        self.record_match_with(winner, loser, kit_id, winner_rounds, loser_rounds, now_ms, false)
+    }
+
+    /// `freeze_winner` mirrors `RankedService`'s abnormal-match rule: the winner keeps the old
+    /// profile ("레이팅이 얼면 승패도 기록하지 않는다") while the loser is still updated. The pair
+    /// limit freezes both and is handled by the `mult_base <= 0.0` early return.
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_match_with(
+        &mut self,
+        winner: Uuid,
+        loser: Uuid,
+        kit_id: &str,
+        winner_rounds: i32,
+        loser_rounds: i32,
+        now_ms: i64,
+        freeze_winner: bool,
+    ) -> (KitRating, KitRating) {
+        let kit = normalize_kit(kit_id);
+        let mult_base = self
+            .anti_abuse
+            .record_and_multiplier(winner, loser, now_ms, &self.config.anti_abuse);
+        let margin = if winner_rounds == 2 && loser_rounds == 0 {
+            self.config.margin_two_zero
+        } else if winner_rounds == 2 && loser_rounds == 1 {
+            self.config.margin_two_one
+        } else {
+            1.0
+        };
+        let mult = mult_base * margin;
+        if mult_base <= 0.0 {
+            let w = self.kit_rating(winner, &kit);
+            let l = self.kit_rating(loser, &kit);
+            self.recompute_seats(&kit, now_ms);
+            return (w, l);
+        }
+
+        let mut w = self.kit_rating(winner, &kit);
+        let mut l = self.kit_rating(loser, &kit);
+        let w_days = if w.last_played_ms > 0 {
+            ((now_ms - w.last_played_ms).max(0) as f64) / DAY_MS as f64
+        } else {
+            0.0
+        };
+        let l_days = if l.last_played_ms > 0 {
+            ((now_ms - l.last_played_ms).max(0) as f64) / DAY_MS as f64
+        } else {
+            0.0
+        };
+        let w_cur_rd = Glicko2::current_rd(w.rd, w.volatility, w_days, &self.config.glicko);
+        let l_cur_rd = Glicko2::current_rd(l.rd, l.volatility, l_days, &self.config.glicko);
+
+        let w_next = Glicko2::update(
+            GlickoRating {
+                rating: w.rating,
+                rd: w.rd,
+                volatility: w.volatility,
+            },
+            w_days,
+            l.rating,
+            l_cur_rd,
+            1.0,
+            mult,
+            &self.config.glicko,
+        );
+        let l_next = Glicko2::update(
+            GlickoRating {
+                rating: l.rating,
+                rd: l.rd,
+                volatility: l.volatility,
+            },
+            l_days,
+            w.rating,
+            w_cur_rd,
+            0.0,
+            mult,
+            &self.config.glicko,
+        );
+
+        let thresholds = self.thresholds_for(&kit);
+        if !freeze_winner {
+            w.rating = w_next.rating;
+            w.rd = w_next.rd;
+            w.volatility = w_next.volatility;
+            w.wins += 1;
+            w.streak += 1;
+            w.best_streak = w.best_streak.max(w.streak);
+            w.last_played_ms = now_ms;
+
+            let w_view = TierPolicy::view(
+                &TierPolicy::kit_input(&w, &self.config),
+                &thresholds,
+                self.config.demotion_buffer,
+                self.config.retired_after_days,
+                None,
+                now_ms,
+            );
+            w.tier_state = w_view.state;
+            if w_view.tier.index() > w.peak_tier.index() {
+                w.peak_tier = w_view.tier;
+            }
+            w.peak_rating = w.peak_rating.max(w.rating);
+        }
+
+        l.rating = l_next.rating;
+        l.rd = l_next.rd;
+        l.volatility = l_next.volatility;
+        l.losses += 1;
+        l.streak = 0;
+        l.last_played_ms = now_ms;
+
+        let l_view = TierPolicy::view(
+            &TierPolicy::kit_input(&l, &self.config),
+            &thresholds,
+            self.config.demotion_buffer,
+            self.config.retired_after_days,
+            None,
+            now_ms,
+        );
+        l.tier_state = l_view.state;
+        if l_view.tier.index() > l.peak_tier.index() {
+            l.peak_tier = l_view.tier;
+        }
+        l.peak_rating = l.peak_rating.max(l.rating);
+
+        self.profiles
+            .entry(winner)
+            .or_default()
+            .insert(kit.clone(), w.clone());
+        self.profiles
+            .entry(loser)
+            .or_default()
+            .insert(kit.clone(), l.clone());
+        self.recompute_seats(&kit, now_ms);
+        (w, l)
+    }
+
+    pub fn recompute_seats(&mut self, kit_id: &str, now_ms: i64) {
+        let kit = normalize_kit(kit_id);
+        let active_ms = self.config.active_days as i64 * DAY_MS;
+        let seat_active_ms = self.config.seats.active_days as i64 * DAY_MS;
+        let thresholds = self.thresholds_for(&kit);
+        let mut population = 0usize;
+        let mut eligible = Vec::new();
+        for (&uuid, map) in &self.profiles {
+            let Some(kr) = map.get(&kit) else {
+                continue;
+            };
+            let input = TierPolicy::kit_input(kr, &self.config);
+            if !input.placed {
+                continue;
+            }
+            let idle_ms = now_ms - kr.last_played_ms;
+            if idle_ms <= active_ms {
+                population += 1;
+            }
+            if !input.verified
+                || idle_ms > seat_active_ms
+                || kr.games() < self.config.seats.min_matches
+                || kr.rd > self.config.seats.max_rd
+            {
+                continue;
+            }
+            let state =
+                TierPolicy::resolve_state(kr.tier_state, kr.rating, &thresholds, self.config.demotion_buffer);
+            if state == Tier::MAX_ABSOLUTE_INDEX {
+                eligible.push(SeatCandidate {
+                    uuid,
+                    rating: kr.rating,
+                });
+            }
+        }
+        let prev = self.seats.get(&kit);
+        let table = SeatTable::compute(&eligible, population, &self.config.seats, prev);
+        self.seats.insert(kit, table);
+    }
+
+    pub fn overall_thresholds_for(&self, kits: &HashMap<String, KitRating>, now_ms: i64) -> [f64; 6] {
+        let retired_ms = self.config.retired_after_days as i64 * DAY_MS;
+        let cap = self.config.overall_weight_games_cap as f64;
+        let mut active_sum = [0.0; 6];
+        let mut active_w = 0.0;
+        let mut all_sum = [0.0; 6];
+        let mut all_w = 0.0;
+        for (kit_id, kr) in kits {
+            if !self.config.is_official(kit_id) {
+                continue;
+            }
+            let games = kr.games();
+            if games < self.config.placement_matches {
+                continue;
+            }
+            let w = (games as f64).min(cap);
+            let t = self.thresholds_for(kit_id);
+            for i in 0..6 {
+                all_sum[i] += w * t[i];
+            }
+            all_w += w;
+            if now_ms - kr.last_played_ms <= retired_ms {
+                for i in 0..6 {
+                    active_sum[i] += w * t[i];
+                }
+                active_w += w;
+            }
+        }
+        if active_w > 0.0 {
+            let mut out = [0.0; 6];
+            for i in 0..6 {
+                out[i] = active_sum[i] / active_w;
+            }
+            out
+        } else if all_w > 0.0 {
+            let mut out = [0.0; 6];
+            for i in 0..6 {
+                out[i] = all_sum[i] / all_w;
+            }
+            out
+        } else {
+            self.config.default_thresholds
+        }
+    }
+
+    /// Whether the daily threshold calibration is enabled. Callers must not consume the daily
+    /// slot while it is disabled, otherwise enabling it later would skip that day entirely.
+    pub fn calibration_enabled(&self) -> bool {
+        self.config.calibration.enabled
+    }
+
+    pub fn run_daily_calibration(&mut self, now_ms: i64) -> HashMap<String, CalibrationResult> {
+        if !self.config.calibration.enabled {
+            return HashMap::new();
+        }
+        let active_ms = self.config.calibration.sample_active_days as i64 * DAY_MS;
+        let max_rd = self.config.calibration.sample_max_rd;
+        let placement_matches = self.config.placement_matches;
+        let official_kits = self.config.official_kits.clone();
+        let mut samples: HashMap<String, Vec<f64>> = HashMap::new();
+        let mut pooled = Vec::new();
+        for kit_id in &official_kits {
+            let mut s = Vec::new();
+            for map in self.profiles.values() {
+                if let Some(kr) = map.get(kit_id)
+                    && kr.games() >= placement_matches
+                    && kr.rd <= max_rd
+                    && now_ms - kr.last_played_ms <= active_ms
+                {
+                    s.push(kr.rating);
+                    pooled.push(kr.rating);
+                }
+            }
+            samples.insert(kit_id.clone(), s);
+        }
+
+        let mut results = HashMap::new();
+        for kit_id in &official_kits {
+            let current = self.thresholds_for(kit_id);
+            let own = samples.get(kit_id).map(Vec::as_slice).unwrap_or(&[]);
+            let res = TierCalibrator::calibrate(
+                &current,
+                own,
+                &pooled,
+                &self.config.calibration,
+                &self.config.target_top_share,
+            );
+            self.thresholds.insert(kit_id.clone(), res.thresholds);
+            results.insert(kit_id.clone(), res);
+        }
+
+        let thresholds = self.thresholds.clone();
+        let default_thresholds = self.config.default_thresholds;
+        let demotion_buffer = self.config.demotion_buffer;
+        for map in self.profiles.values_mut() {
+            for (kit_id, kr) in map.iter_mut() {
+                if kr.games() < placement_matches {
+                    continue;
+                }
+                let t = thresholds.get(kit_id).copied().unwrap_or(default_thresholds);
+                kr.tier_state = TierPolicy::resolve_state(kr.tier_state, kr.rating, &t, demotion_buffer);
+            }
+        }
+        for kit_id in &official_kits {
+            self.recompute_seats(kit_id, now_ms);
+        }
+        results
+    }
+}

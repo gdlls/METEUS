@@ -263,12 +263,11 @@
     },
     {
       "id": "premium_hardcore",
-      "name": "프리미엄 하드코어 마스터",
+      "name": "하드코어 마스터",
       "description": "OP 검으로 대부분을 한 방에! 체력 3칸, 고수 전용입니다.",
       "icon": "DIAMOND_SWORD",
       "unlock": {
-        "type": "rank",
-        "rank": "VIP"
+        "type": "free"
       },
       "maxHealth": 6,
       "items": [
@@ -293,8 +292,7 @@
       "description": "갑옷은 입을 수 없지만 더 강한 철 검으로 시작합니다.",
       "icon": "IRON_SWORD",
       "unlock": {
-        "type": "rank",
-        "rank": "VIP"
+        "type": "free"
       },
       "noArmor": true,
       "items": [
