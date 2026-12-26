@@ -38,6 +38,9 @@ pub enum HubMsg {
     /// The connection ended.
     Disconnected {
         player: Uuid,
+        /// The session that ended. A session replaced by a newer login of the same account must
+        /// not end the new one. `None`: whatever session the player has now.
+        route: Option<Arc<Route>>,
     },
     InstancePanicked(InstanceId),
     /// The watchdog abandoned an instance whose tick never returned.
@@ -260,7 +263,15 @@ impl Hub {
                 entry.location = Location::Attached { instance: to };
                 self.stats.moves.fetch_add(1, Ordering::Relaxed);
             }
-            HubMsg::Disconnected { player } => {
+            HubMsg::Disconnected { player, route } => {
+                if let Some(route) = route
+                    && self
+                        .players
+                        .get(&player)
+                        .is_some_and(|entry| !Arc::ptr_eq(&entry.route, &route))
+                {
+                    return;
+                }
                 if let Some(entry) = self.players.remove(&player) {
                     entry.route.detach();
                     match entry.location {

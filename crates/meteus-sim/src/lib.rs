@@ -388,7 +388,10 @@ impl Sim {
                     }
                 }
             }
-            let _ = hub.send(hub::HubMsg::Disconnected { player: uuid });
+            let _ = hub.send(hub::HubMsg::Disconnected {
+                player: uuid,
+                route: Some(route),
+            });
         });
     }
 
