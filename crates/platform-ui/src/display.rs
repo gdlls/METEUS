@@ -285,7 +285,7 @@ pub enum ToastFrame {
     Goal = 2,
 }
 
-/// Fake advancement toast popup (`Toasts.java`), encoded cleanly for 1.20.4–1.21.11.
+/// Fake advancement toast popup (`Toasts.java`), encoded cleanly for 1.20.4–26.4.1.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
     pub id: String,
@@ -305,7 +305,7 @@ impl Toast {
     }
 
     /// Encodes the packet payload for `PlayClientboundUpdateAdvancements` (without leading packet id)
-    /// so it works cleanly across protocols `765..=774` when sent or tested.
+    /// so it works cleanly across all supported protocols when sent or tested.
     pub fn encode_add_advancement(&self, v: ProtocolVersion, icon_protocol_id: i32) -> Vec<u8> {
         use mc_proto::buf::{Writer, put_nbt};
         let mut out = Vec::with_capacity(128);
@@ -327,22 +327,37 @@ impl Toast {
             out.put_u8(1);
             put_nbt(&mut out, None);
         } else {
-            out.put_varint(1); // count
-            out.put_varint(icon_protocol_id);
+            // A stack is count then id; the item template of 26.1+ is id then count.
+            if v >= ProtocolVersion::V775 {
+                out.put_varint(icon_protocol_id);
+                out.put_varint(1);
+            } else {
+                out.put_varint(1);
+                out.put_varint(icon_protocol_id);
+            }
             out.put_varint(0); // added components
             out.put_varint(0); // removed components
         }
         out.put_varint(self.frame as i32);
         // flags: show_toast (0x02) | hidden (0x04) = 0x06
         out.put_i32(0x06);
-        out.put_f32(0.0);
-        out.put_f32(0.0);
+        // The position on the tab: part of the display until 26.2, after it since 26.3.
+        let position = |out: &mut Vec<u8>| {
+            out.put_f32(0.0);
+            out.put_f32(0.0);
+        };
+        if v < ProtocolVersion::V777 {
+            position(&mut out);
+        }
         // requirements: [["done"]]
         out.put_varint(1);
         out.put_varint(1);
         out.put_string("done");
         // telemetry = false
         out.put_bool(false);
+        if v >= ProtocolVersion::V777 {
+            position(&mut out);
+        }
         // removed count = 0
         out.put_varint(0);
         // progress map: 1 entry (id -> "done" granted at 1)

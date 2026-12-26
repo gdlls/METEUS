@@ -665,6 +665,12 @@ fn encode_pkt<P: Packet>(p: &P) -> Vec<u8> {
     buf
 }
 
+/// A client's answer to a teleport, from where the server put the player.
+fn accept(inst: &Instance, player: Uuid, id: i32) -> Vec<u8> {
+    let at = inst.position(player).map(|pos| (pos, (0.0, 0.0)));
+    encode_pkt(&AcceptTeleportation { id, at })
+}
+
 fn attach_live(inst: &mut Instance, name: &str) -> (Uuid, i32, UnboundedReceiver<OutMsg>) {
     let uuid = next_uuid();
     let entity_id = sim_ctx().globals.allocate_entity_ids(1);
@@ -712,10 +718,8 @@ fn live_instance_transaction_and_combat_seam() {
     while atk_rx.try_recv().is_ok() {}
     while _tgt_rx.try_recv().is_ok() {}
     for p in [attacker, target] {
-        inst.push_input(InMsg::Packet {
-            player: p,
-            body: encode_pkt(&AcceptTeleportation { id: 1 }),
-        });
+        let body = accept(&inst, p, 1);
+        inst.push_input(InMsg::Packet { player: p, body });
         inst.push_input(InMsg::Packet {
             player: p,
             body: encode_pkt(&PlayerLoaded),
@@ -791,9 +795,10 @@ fn live_instance_transaction_and_combat_seam() {
     );
 
     // Confirm setback teleport so next checks run cleanly.
+    let body = accept(&inst, attacker, tp_id);
     inst.push_input(InMsg::Packet {
         player: attacker,
-        body: encode_pkt(&AcceptTeleportation { id: tp_id }),
+        body,
     });
     inst.drain();
 
@@ -1098,7 +1103,8 @@ fn sprinting_on_after_a_sprint_hit_is_not_set_back() {
     inst.teleport(target, [0.5, 64.0, 4.0], None);
     let send = |inst: &mut Instance, player, body| inst.push_input(InMsg::Packet { player, body });
     for p in [attacker, target] {
-        send(&mut inst, p, encode_pkt(&AcceptTeleportation { id: 2 }));
+        let body = accept(&inst, p, 2);
+        send(&mut inst, p, body);
         send(&mut inst, p, encode_pkt(&PlayerLoaded));
     }
     inst.drain();

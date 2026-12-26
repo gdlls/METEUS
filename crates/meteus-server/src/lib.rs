@@ -144,7 +144,8 @@ impl ServerConfig {
                 compression_threshold: 256,
                 compression_level: 2,
                 data_dir,
-                unsupported_message: "지원하지 않는 버전입니다. 1.20.4 이상으로 접속해 주세요.".into(),
+                unsupported_message: "지원하지 않는 버전입니다. 1.20.4 ~ 26.4.1 버전으로 접속해 주세요."
+                    .into(),
                 brand: "METEUS".into(),
                 session_server: meteus_net::auth::SESSION_SERVER.into(),
                 limits: meteus_net::NetLimits::default(),
