@@ -154,6 +154,9 @@ pub const RUNTIME_SQL: &[&str] = &[
     profiles::LOGIN_OWNED_COSMETICS_SQL,
     profiles::LOGIN_EQUIPPED_COSMETICS_SQL,
     profiles::LOGIN_BLOCKS_SQL,
+    profiles::LOGIN_GAME_XP_SQL,
+    profiles::FIND_PLAYER_BY_NAME_SQL,
+    profiles::SET_RANK_SQL,
     profiles::ACTIVE_PUNISHMENT_SQL,
     profiles::INSERT_PUNISHMENT_SQL,
     profiles::REVOKE_PUNISHMENT_SQL,
@@ -188,11 +191,23 @@ pub const RUNTIME_SQL: &[&str] = &[
 pub struct DbHandle {
     db: Db,
     writer: Writer,
+    /// The runtime the handle was created on, for reads started from simulation threads.
+    runtime: tokio::runtime::Handle,
 }
 
 impl DbHandle {
+    /// Must be called inside the tokio runtime.
     pub fn new(db: Db, writer: Writer) -> Self {
-        Self { db, writer }
+        Self {
+            db,
+            writer,
+            runtime: tokio::runtime::Handle::current(),
+        }
+    }
+
+    /// Runs a read in the background from a thread outside the async runtime.
+    pub fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.runtime.spawn(work);
     }
 
     pub fn db(&self) -> &Db {

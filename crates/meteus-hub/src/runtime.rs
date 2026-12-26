@@ -4,6 +4,7 @@ use crate::routing::{InstanceMeta, InstanceRole, InstanceState};
 use crate::social::Channel;
 use crate::{GlobalCommandOutput, HubService};
 use mc_text::Component;
+use mc_text::minimessage::Placeholder;
 use meteus_sim::commands::ROOT;
 use meteus_sim::hooks::{CommandFn, LeaveReason, Priority, Registry};
 use meteus_sim::instance::Instance;
@@ -11,7 +12,7 @@ use parking_lot::Mutex;
 use platform_db::profiles::{ActivePunishment, PlayerProfile};
 use platform_db::ranks::Rank;
 use platform_social::moderation::format_remaining_ms;
-use platform_ui::chat::ChatCheck;
+use platform_ui::chat::{ChatCheck, should_play_chat_sound};
 use platform_ui::lang::Messages;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -140,7 +141,12 @@ impl HubService {
             &self.messages,
         ) {
             ChatCheck::Reject { notice, auto_mute_ms } => {
+                let mut notice = notice;
                 if let Some(ms) = auto_mute_ms {
+                    notice = self.messages.get(
+                        "chat.auto-muted",
+                        &[("remaining", Placeholder::Text(format_remaining_ms(Some(ms))))],
+                    );
                     let expires_at_ms = Some(now.saturating_add(ms));
                     if let Some(db) = &self.db {
                         platform_db::profiles::write_punishment(
@@ -166,7 +172,7 @@ impl HubService {
                 }
                 self.notify(p, notice);
             }
-            ChatCheck::Allow { formatted, .. } => {
+            ChatCheck::Allow { formatted, mentions } => {
                 let line = if channel == Channel::Global {
                     rendered.unwrap_or(formatted)
                 } else {
@@ -174,6 +180,10 @@ impl HubService {
                 };
                 for id in recipients {
                     if !self.friends.blocks(id, p) {
+                        let wants = |prof: &PlayerProfile| should_play_chat_sound(&prof.settings, true).0;
+                        if mentions.contains(&id) && self.profile(id).is_none_or(wants) {
+                            self.mentioned.insert(id);
+                        }
                         self.notify(id, line.clone());
                     }
                 }
@@ -265,9 +275,18 @@ pub fn install(r: &mut Registry) {
                 now_ms(),
             );
         }
-        if hub.mailbox.is_empty() {
+        if hub.mailbox.is_empty() && hub.rank_changes.is_empty() {
             return;
         }
+        let ranks: Vec<_> = players
+            .iter()
+            .filter_map(|&id| hub.rank_changes.remove(&id).map(|change| (id, change)))
+            .collect();
+        let mentioned: Vec<_> = players
+            .iter()
+            .copied()
+            .filter(|id| hub.mentioned.remove(id))
+            .collect();
         let pending: Vec<_> = players
             .into_iter()
             .filter_map(|id| hub.mailbox.remove(&id).map(|lines| (id, lines)))
@@ -277,6 +296,12 @@ pub fn install(r: &mut Registry) {
             for line in lines {
                 inst.send_message(p, &line);
             }
+        }
+        for p in mentioned {
+            inst.sound_to(p, "minecraft:entity.experience_orb.pickup", 1.0, 1.4);
+        }
+        for (p, (old, new)) in ranks {
+            crate::rank_command::apply_change(inst, p, old, new);
         }
     });
     for name in ["discord", "디스코드", "lobby", "hub", "로비", "rejoin", "재접속"] {
@@ -288,6 +313,8 @@ pub fn install(r: &mut Registry) {
         };
         r.commands.executes(node, handler);
     }
+    crate::cosmetics::install(r);
+    crate::rank_command::install(r);
     crate::ranking::install(r);
     crate::social::install(r);
 }

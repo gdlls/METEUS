@@ -1,9 +1,11 @@
 //! Global network coordinator unifying routing, online snapshots, queues, party/friend/moderation
 //! state, live rank-expiry sweeps, and global commands (`/discord`, `/lobby`, `/rejoin`, etc.).
 
+pub mod cosmetics;
 pub mod progress;
 pub mod quests_ui;
 pub mod queue;
+pub mod rank_command;
 pub mod ranking;
 pub mod routing;
 pub mod runtime;
@@ -25,7 +27,7 @@ use platform_ui::lang::Messages;
 use queue::MatchQueueService;
 use routing::{InstanceRole, Router};
 use snapshot::{HubSnapshot, OnlinePlayer, OnlineSnapshot};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -97,9 +99,13 @@ pub struct HubService {
     pub messages: Arc<Messages>,
     profiles: HashMap<Uuid, PlayerProfile>,
     pub mailbox: HashMap<Uuid, Vec<Component>>,
+    /// Players mentioned in chat whose sound has not been played yet.
+    pub(crate) mentioned: HashSet<Uuid>,
     pub channels: HashMap<Uuid, social::Channel>,
     pub chat_guard: platform_ui::chat::ChatGuard,
     last_known_rank: HashMap<Uuid, Rank>,
+    /// Administrative rank changes (previous, new) the player's instance has not applied yet.
+    pub(crate) rank_changes: HashMap<Uuid, (Rank, Rank)>,
     db: Option<Arc<DbHandle>>,
     coin_ledger: CoinLedger,
     /// Quests, parkour bests, stat counters, ratings and leaderboards (in-memory authority).
@@ -118,9 +124,11 @@ impl HubService {
             messages,
             profiles: HashMap::new(),
             mailbox: HashMap::new(),
+            mentioned: HashSet::new(),
             channels: HashMap::new(),
             chat_guard: platform_ui::chat::ChatGuard::new(),
             last_known_rank: HashMap::new(),
+            rank_changes: HashMap::new(),
             db: None,
             coin_ledger: CoinLedger::default(),
             progress: progress::ProgressStore::load_default(),
@@ -136,6 +144,7 @@ impl HubService {
     /// in-memory `PlayerProfile::new` fallback only applies when no profile was loaded.
     pub fn cache_profile(&mut self, profile: PlayerProfile) {
         self.coin_ledger.set_balance(profile.uuid, profile.coins);
+        self.restore_game_xp(profile.uuid, &profile.game_xp);
         self.profiles.insert(profile.uuid, profile);
     }
 
@@ -456,7 +465,9 @@ impl HubService {
 
     pub fn remove_online_player(&mut self, uuid: Uuid) {
         self.mailbox.remove(&uuid);
+        self.mentioned.remove(&uuid);
         self.channels.remove(&uuid);
+        self.rank_changes.remove(&uuid);
         self.chat_guard.remove_player(uuid);
         if let Some(profile) = self.profiles.get_mut(&uuid) {
             profile.is_first_join = false;

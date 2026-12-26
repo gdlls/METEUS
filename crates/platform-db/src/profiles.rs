@@ -154,6 +154,8 @@ pub struct PlayerProfile {
     pub owned_cosmetics: HashSet<String>,
     /// `type_key` (e.g. `"trail"`) -> `cosmetic_id`.
     pub equipped_cosmetics: HashMap<String, String>,
+    /// Level experience per game (`stat_counter`, stat `xp`), read at login.
+    pub game_xp: HashMap<String, i64>,
 }
 
 /// Cosmetic requirement resolver: returns `(price, required_rank, level_met)` for a cosmetic id.
@@ -178,6 +180,7 @@ impl PlayerProfile {
             active_mute: None,
             owned_cosmetics: HashSet::new(),
             equipped_cosmetics: HashMap::new(),
+            game_xp: HashMap::new(),
         }
     }
 
@@ -273,6 +276,20 @@ ON CONFLICT (uuid, rank) DO UPDATE SET \
     granted_by = EXCLUDED.granted_by, \
     granted_at = now(), \
     expires_at = EXCLUDED.expires_at";
+/// Makes `$2` the player's only network title in one statement (`default` = none). Historical
+/// purchase rows (`vip`, ...) are kept; they grant nothing.
+pub const SET_RANK_SQL: &str = "\
+WITH gone AS ( \
+    DELETE FROM player_rank WHERE uuid = $1::uuid AND rank <> $2::text \
+      AND rank IN ('youtuber', 'moderator', 'admin', 'owner') \
+) \
+INSERT INTO player_rank (uuid, rank, source, granted_by) \
+SELECT $1::uuid, $2::text, $3::text, $4::uuid WHERE $2::text <> 'default' \
+ON CONFLICT (uuid, rank) DO UPDATE SET \
+    source = EXCLUDED.source, \
+    granted_by = EXCLUDED.granted_by, \
+    granted_at = now(), \
+    expires_at = NULL";
 pub const REVOKE_RANK_SQL: &str = "DELETE FROM player_rank WHERE uuid = $1 AND rank = $2";
 
 /// Ranks of a player loaded at login.
@@ -300,6 +317,13 @@ ON CONFLICT (uuid, type) DO UPDATE SET cosmetic = EXCLUDED.cosmetic";
 /// Clears the equipped cosmetic of one category.
 pub const DELETE_COSMETIC_EQUIPPED_SQL: &str = "\
 DELETE FROM cosmetic_equipped WHERE uuid = $1 AND type = $2";
+
+/// Level experience per game loaded at login (level-locked cosmetics).
+pub const LOGIN_GAME_XP_SQL: &str = "SELECT mode, value FROM stat_counter WHERE uuid = $1 AND stat = 'xp'";
+
+/// The player who used a name (any case) most recently.
+pub const FIND_PLAYER_BY_NAME_SQL: &str =
+    "SELECT uuid, name FROM players WHERE lower(name) = lower($1) ORDER BY last_seen DESC LIMIT 1";
 
 /// Players blocked by a player loaded at login.
 pub const LOGIN_BLOCKS_SQL: &str = "SELECT blocked FROM block WHERE blocker = $1";
@@ -332,6 +356,41 @@ pub const INSERT_BLOCK_SQL: &str =
 /// Removes a block relationship.
 pub const DELETE_BLOCK_SQL: &str = "DELETE FROM block WHERE blocker = $1 AND blocked = $2";
 
+/// A player found by name for an offline rank change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownPlayer {
+    pub uuid: Uuid,
+    pub name: String,
+    pub ranks: Vec<RankGrant>,
+}
+
+/// Finds the player who used `name` (any case) most recently, with their rank rows.
+pub async fn find_player_by_name(db: &Db, name: &str) -> Result<Option<KnownPlayer>, DbError> {
+    let client = db.client();
+    let Some(row) = client.query_opt(FIND_PLAYER_BY_NAME_SQL, &[&name]).await? else {
+        return Ok(None);
+    };
+    let mut player = KnownPlayer {
+        uuid: row.get(0),
+        name: row.get(1),
+        ranks: Vec::new(),
+    };
+    for r in client.query(LOGIN_RANKS_SQL, &[&player.uuid]).await? {
+        player.ranks.push(rank_grant_from_row(&r));
+    }
+    Ok(Some(player))
+}
+
+fn rank_grant_from_row(r: &tokio_postgres::Row) -> RankGrant {
+    let raw: String = r.get(0);
+    RankGrant {
+        rank: Rank::from_storage(&raw).unwrap_or(Rank::Default),
+        source: r.get(1),
+        granted_by: r.get(2),
+        expires_at_ms: r.get(3),
+    }
+}
+
 /// Loads (upserting first) the complete live profile: settings, ranks, cosmetics, blocks,
 /// wallet coins, and active ban/mute punishments.
 pub async fn load_login_profile(
@@ -358,19 +417,16 @@ pub async fn load_login_profile(
     profile.coins = row.get(9);
 
     for r in client.query(LOGIN_RANKS_SQL, &[&uuid]).await? {
-        let raw: String = r.get(0);
-        profile.ranks.push(RankGrant {
-            rank: Rank::from_storage(&raw).unwrap_or(Rank::Default),
-            source: r.get(1),
-            granted_by: r.get(2),
-            expires_at_ms: r.get(3),
-        });
+        profile.ranks.push(rank_grant_from_row(&r));
     }
     for r in client.query(LOGIN_OWNED_COSMETICS_SQL, &[&uuid]).await? {
         profile.owned_cosmetics.insert(r.get(0));
     }
     for r in client.query(LOGIN_EQUIPPED_COSMETICS_SQL, &[&uuid]).await? {
         profile.equipped_cosmetics.insert(r.get(0), r.get(1));
+    }
+    for r in client.query(LOGIN_GAME_XP_SQL, &[&uuid]).await? {
+        profile.game_xp.insert(r.get(0), r.get(1));
     }
     for r in client.query(LOGIN_BLOCKS_SQL, &[&uuid]).await? {
         profile.blocked.insert(r.get(0));
@@ -472,6 +528,19 @@ pub fn write_rank_grant(writer: &Writer, uuid: Uuid, grant: &RankGrant) {
             Value::Text(grant.source.clone()),
             grant.granted_by.map(Value::Uuid).unwrap_or(Value::Null),
             grant.expires_at_ms.map(Value::BigInt).unwrap_or(Value::Null),
+        ],
+    );
+}
+
+/// Queues [`SET_RANK_SQL`]: `rank` replaces every other network title of the player.
+pub fn write_rank_set(writer: &Writer, uuid: Uuid, rank: Rank, source: &str, granted_by: Option<Uuid>) {
+    writer.write(
+        SET_RANK_SQL,
+        vec![
+            Value::Uuid(uuid),
+            Value::Text(rank.id().to_owned()),
+            Value::Text(source.to_owned()),
+            granted_by.map(Value::Uuid).unwrap_or(Value::Null),
         ],
     );
 }
