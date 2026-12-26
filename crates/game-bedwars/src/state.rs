@@ -4,6 +4,7 @@ use crate::content::{
     ArenaDef, BedWarsConfig, MoneyRewards, ShopConfig, TeamColor, TeamDef, UpgradesConfig, XpRewards,
 };
 use crate::generators::GeneratorRuntime;
+use crate::npc::NpcSet;
 use mc_types::BlockPos;
 use meteus_sim::item::ItemStack;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -27,6 +28,8 @@ pub enum MenuKind {
     CompassMain,
     CompassComms,
     CompassTracker,
+    /// Team or resource for quick message `n`.
+    CompassPick(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +37,8 @@ pub struct TeamState {
     pub def: TeamDef,
     pub members: HashSet<Uuid>,
     pub alive: HashSet<Uuid>,
+    /// Everyone who started the match in this team, also after leaving; used for its results.
+    pub roster: Vec<Uuid>,
     pub bed_destroyed: bool,
     pub eliminated: bool,
     pub sharpness: u8,
@@ -44,7 +49,6 @@ pub struct TeamState {
     pub dragon_buff: bool,
     pub traps: VecDeque<String>,
     pub last_trap_secs: Option<u64>,
-    pub team_chest: [ItemStack; 27],
 }
 
 impl TeamState {
@@ -53,6 +57,7 @@ impl TeamState {
             def,
             members: HashSet::new(),
             alive: HashSet::new(),
+            roster: Vec::new(),
             bed_destroyed: false,
             eliminated: false,
             sharpness: 0,
@@ -63,7 +68,6 @@ impl TeamState {
             dragon_buff: false,
             traps: VecDeque::new(),
             last_trap_secs: None,
-            team_chest: std::array::from_fn(|_| ItemStack::EMPTY),
         }
     }
 }
@@ -89,11 +93,15 @@ pub struct BwPlayerState {
     pub invis_until_tick: u64,
     pub milk_until_secs: u64,
     pub last_hit: Option<(Uuid, u64)>,
+    /// Type of the last damage taken, for the death message.
+    pub last_damage: String,
     pub last_fireball_tick: u64,
     pub last_shout_secs: u64,
     pub tracker_team: Option<usize>,
-    pub active_menu: Option<MenuKind>,
-    pub ender_chest: [ItemStack; 27],
+    /// The open game menu and its container id.
+    pub active_menu: Option<(MenuKind, i32)>,
+    /// Ender chest kept while the player is disconnected.
+    pub ender_chest: Vec<ItemStack>,
     pub xp_earned: i64,
     pub coins_earned: i64,
 }
@@ -123,11 +131,12 @@ impl BwPlayerState {
             invis_until_tick: 0,
             milk_until_secs: 0,
             last_hit: None,
+            last_damage: String::new(),
             last_fireball_tick: 0,
             last_shout_secs: 0,
             tracker_team: None,
             active_menu: None,
-            ender_chest: std::array::from_fn(|_| ItemStack::EMPTY),
+            ender_chest: Vec::new(),
             xp_earned: 0,
             coins_earned: 0,
         }
@@ -171,6 +180,15 @@ pub struct EggBridgeTask {
     pub projectile_id: i32,
     pub color: TeamColor,
     pub origin: [f64; 3],
+}
+
+/// A thrown snowball or ender pearl whose landing spot matters.
+#[derive(Clone, Debug)]
+pub struct ThrownTask {
+    pub player: Uuid,
+    pub projectile_id: i32,
+    pub pos: [f64; 3],
+    pub bed_bug: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -217,14 +235,19 @@ pub struct BedWarsGame {
     pub team_choices: HashMap<Uuid, usize>,
     pub rejoined_wait: HashMap<Uuid, (usize, u64)>,
     pub placed_blocks: HashSet<BlockPos>,
-    pub original_beds: Vec<(BlockPos, mc_data::blocks::BlockState)>,
     pub gen_rt: GeneratorRuntime,
     pub towers: Vec<TowerTask>,
     pub egg_bridges: Vec<EggBridgeTask>,
+    pub thrown: Vec<ThrownTask>,
     pub sponges: Vec<SpongeTask>,
+    /// Shop and upgrade keepers.
+    pub npcs: NpcSet,
+    pub npc_menus: HashMap<i32, MenuKind>,
     pub temp_mobs: Vec<TempMob>,
     pub winner_team: Option<usize>,
     pub eliminated_order: Vec<usize>,
+    /// How many of `eliminated_order` were announced.
+    pub announced_out: usize,
     pub records: Vec<BedWarsMatchRecord>,
     pub forced_start: bool,
     pub pending_heal: HashSet<Uuid>,
@@ -261,14 +284,17 @@ impl BedWarsGame {
             team_choices: HashMap::new(),
             rejoined_wait: HashMap::new(),
             placed_blocks: HashSet::new(),
-            original_beds: Vec::new(),
             gen_rt: GeneratorRuntime::default(),
             towers: Vec::new(),
             egg_bridges: Vec::new(),
+            thrown: Vec::new(),
             sponges: Vec::new(),
+            npcs: NpcSet::default(),
+            npc_menus: HashMap::new(),
             temp_mobs: Vec::new(),
             winner_team: None,
             eliminated_order: Vec::new(),
+            announced_out: 0,
             records: Vec::new(),
             forced_start: false,
             pending_heal: HashSet::new(),
@@ -284,20 +310,46 @@ impl BedWarsGame {
             let b = loc.block_pos();
             (pos.x - b.x).abs() <= r && (pos.y - b.y).abs() <= r + 1 && (pos.z - b.z).abs() <= r
         };
-        for t in &self.teams {
-            if within(&t.def.spawn, self.arena.spawn_protection)
-                || within(&t.def.shop, self.arena.shop_protection)
-                || within(&t.def.upgrade, self.arena.upgrades_protection)
-            {
-                return true;
-            }
-            for g in t.def.iron.iter().chain(&t.def.gold).chain(&t.def.emerald) {
-                if within(g, self.arena.generator_protection) {
-                    return true;
-                }
-            }
+        // Shop keepers also keep the space above them free.
+        let keeper = |loc: &crate::content::LocationDef, r: i32| {
+            let b = loc.block_pos();
+            (pos.x - b.x).abs() <= r && (-1..=r + 4).contains(&(pos.y - b.y)) && (pos.z - b.z).abs() <= r
+        };
+        let a = &self.arena;
+        self.teams.iter().any(|t| {
+            within(&t.def.spawn, a.spawn_protection)
+                || keeper(&t.def.shop, a.shop_protection)
+                || keeper(&t.def.upgrade, a.upgrades_protection)
+                || (t.def.iron.iter().chain(&t.def.gold).chain(&t.def.emerald))
+                    .any(|g| within(g, a.generator_protection))
+        }) || (a.diamond_gens.iter().chain(&a.emerald_gens)).any(|g| within(g, a.generator_protection))
+    }
+
+    /// Whether game code or a player may put a block at `pos` now.
+    pub fn may_build(&self, pos: BlockPos) -> bool {
+        self.state == BwMatchState::Playing
+            && pos.y < self.arena.max_build_y
+            && !self.is_region_protected(pos)
+    }
+
+    /// Takes a team out of the match, with everyone who could still have come back to it.
+    pub fn eliminate(&mut self, team: usize) {
+        self.rejoined_wait.retain(|_, (ti, _)| *ti != team);
+        if !std::mem::replace(&mut self.teams[team].eliminated, true) {
+            self.eliminated_order.push(team);
         }
-        false
+    }
+
+    pub fn stop_countdown(&mut self) {
+        self.state = BwMatchState::Waiting;
+        self.forced_start = false;
+        self.timer_secs = self.config.countdown_regular;
+    }
+
+    /// Where the resources of a team's final kills appear (`getKillDropsLocation`).
+    pub fn kill_drops(&self, team: usize) -> [f64; 3] {
+        let def = &self.teams[team].def;
+        def.iron.first().unwrap_or(&def.spawn).pos()
     }
 
     pub fn bed_owner(&self, pos: BlockPos) -> Option<usize> {
@@ -313,41 +365,18 @@ impl BedWarsGame {
         name.ends_with("_bed")
     }
 
+    /// Restores the map and starts over with the same arena.
     pub fn reset_for_next_match(&mut self, inst: &mut meteus_sim::instance::Instance) {
-        for pos in std::mem::take(&mut self.placed_blocks) {
-            inst.place(pos, mc_data::blocks::BlockState::AIR);
-        }
-        for (pos, state) in std::mem::take(&mut self.original_beds) {
-            inst.place(pos, state);
-        }
+        self.npcs.clear(inst);
         inst.clear_all_entities();
-        self.state = BwMatchState::Waiting;
-        self.match_id = Uuid::new_v4();
-        self.timer_secs = self.config.countdown_regular;
-        self.elapsed_secs = 0;
-        self.tick_accum = 0;
-        self.everyone.clear();
-        self.join_order.clear();
-        self.team_of.clear();
-        self.players.clear();
-        self.team_choices.clear();
-        self.rejoined_wait.clear();
-        self.towers.clear();
-        self.egg_bridges.clear();
-        self.sponges.clear();
-        self.temp_mobs.clear();
-        self.winner_team = None;
-        self.eliminated_order.clear();
-        self.records.clear();
-        self.forced_start = false;
-        self.pending_heal.clear();
-        self.gen_rt = GeneratorRuntime::default();
-        self.teams = self
-            .arena
-            .teams
-            .iter()
-            .cloned()
-            .map(TeamState::from_def)
-            .collect();
+        inst.reset_sections_to_template();
+        *self = Self::new(
+            self.arena.clone(),
+            self.config.clone(),
+            self.shop.clone(),
+            self.upgrades.clone(),
+            self.xp_rewards.clone(),
+            self.money_rewards.clone(),
+        );
     }
 }

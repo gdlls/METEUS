@@ -5,18 +5,25 @@
 //! invisibility armor hiding, 300s rejoin, separate 1v1/solo ratings, XP/coins, and `bwlobby`.
 
 pub mod blast;
+mod board;
 pub mod content;
 pub mod generators;
+pub mod lang;
+mod lobby;
+pub mod npc;
 pub mod shop;
+pub mod sounds;
 pub mod specials;
 pub mod state;
 pub mod upgrades;
 pub mod yaml;
 
-use crate::content::{ArenaDef, ArenaGroup, BedWarsContent, LocationDef};
+use crate::content::{ArenaDef, BedWarsContent, LocationDef, TeamColor};
 use crate::generators::TimelineEvent;
+use crate::lang::lang;
 use crate::state::{BedWarsGame, BedWarsMatchRecord, BwMatchState, BwPlayerState, MenuKind};
 use mc_data::blocks::BlockState;
+use mc_proto::packets::inventory::ClickType;
 use mc_text::Component;
 use mc_types::BlockPos;
 use meteus_hub::runtime::SharedHub;
@@ -28,11 +35,94 @@ use meteus_sim::profile::SimProfile;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
+/// Language keys the code asks for by a fixed name; a test checks that the file has them.
+#[cfg(test)]
+pub(crate) const USED_LANG_KEYS: &[&str] = &[
+    "arena-countdown-stopped",
+    "arena-countdown-stopped-subtitle",
+    "arena-start-countdown",
+    "arena-start-countdown-subtitle-5",
+    "arena-start-countdown-subtitle-1",
+    "arena-start-countdown-title",
+    "arena-start-title",
+    "arena-start-tutorial",
+    "cmd-blocked-in-game",
+    "cmd-join-arena-full",
+    "cmd-join-arenas-full",
+    "cmd-join-not-found",
+    "cmd-join-not-leader",
+    "cmd-join-party-big",
+    "cmd-join-spectate",
+    "cmd-join-spectate-denied",
+    "cmd-join-success",
+    "cmd-rejoin-allowed",
+    "cmd-rejoin-denied",
+    "cmd-rejoin-player-reconnected",
+    "cmd-start-no-perm",
+    "format-chat-global",
+    "format-chat-spectator",
+    "format-chat-team",
+    "game-end-game-over-title",
+    "game-end-victory-title",
+    "game-end-winner-team",
+    "interact-bed-destroy-chat",
+    "interact-bed-destroy-subtitle",
+    "interact-bed-destroy-team",
+    "interact-bed-destroy-title",
+    "interact-cant-break",
+    "interact-cant-destroy-bed",
+    "interact-cant-open-chest",
+    "interact-cant-place",
+    "interact-invisibility-removed-damaged",
+    "next-event-beds-destroy-chat",
+    "next-event-beds-destroy-sub-title",
+    "next-event-beds-destroy-title",
+    "next-event-sudden-death-chat",
+    "next-event-sudden-death-title",
+    "npc-solo-shop",
+    "npc-solo-upgrades",
+    "npc-team-shop",
+    "npc-team-upgrades",
+    "player-die-attack-final",
+    "player-die-bomb-regular",
+    "player-die-bomb2-regular",
+    "player-die-knocked-fall-final",
+    "player-die-knocked-void-final",
+    "player-die-pvp-log-out-final",
+    "player-die-shoot-final",
+    "player-die-unknown-final",
+    "player-die-void-final",
+    "player-eliminated-chat",
+    "player-loot-diamond",
+    "player-loot-emerald",
+    "player-loot-gold",
+    "player-loot-iron",
+    "player-respawn-subtitle",
+    "player-respawn-timer-chat",
+    "player-respawn-title",
+    "player-respawned-title",
+    "shop-already-bought",
+    "shop-insuff-money",
+    "shop-new-purchase",
+    "team-eliminated",
+    "upgrades-new-purchase",
+    "upgrades-trap-default-msg",
+    "upgrades-trap-default-subtitle",
+    "upgrades-trap-default-title",
+    "upgrades-trap-queue-full",
+];
+
 // ========================================================================= Server setups
 
-fn cached_content() -> Option<&'static BedWarsContent> {
+pub(crate) fn cached_content() -> Option<&'static BedWarsContent> {
     static CONTENT: std::sync::OnceLock<Option<BedWarsContent>> = std::sync::OnceLock::new();
-    CONTENT.get_or_init(|| BedWarsContent::load().ok()).as_ref()
+    CONTENT
+        .get_or_init(|| {
+            BedWarsContent::load()
+                .inspect_err(|e| tracing::error!("bedwars content: {e:#}"))
+                .ok()
+        })
+        .as_ref()
 }
 
 pub fn setups() -> Vec<(String, Setup)> {
@@ -52,7 +142,7 @@ pub fn lobby_setup_default() -> Setup {
     Setup {
         profile: SimProfile::lobby(),
         install: install_lobby,
-        init: init_lobby_default,
+        init: lobby::init,
         guard: || Box::new(meteus_sim::guard::NoGuard),
     }
 }
@@ -70,13 +160,6 @@ pub fn arena_setup(_arena: ArenaDef, _content: &BedWarsContent) -> Setup {
     arena_setup_default()
 }
 
-fn init_lobby_default(inst: &mut Instance) {
-    let (void_tp, void_height) = cached_content()
-        .map(|c| (c.config.lobby_void_tp, c.config.lobby_void_height))
-        .unwrap_or((true, 0.0));
-    inst.insert_resource(LobbyState { void_tp, void_height });
-}
-
 fn init_arena_default(inst: &mut Instance) {
     let Some(c) = cached_content() else {
         return;
@@ -91,6 +174,11 @@ fn init_arena_default(inst: &mut Instance) {
     else {
         return;
     };
+    if let Err(e) = inst.use_map(&arena.id) {
+        tracing::error!("bedwars arena {}: {e}", arena.id);
+    }
+    let center = arena.waiting;
+    inst.set_world_border(center.x, center.z, arena.world_border);
     inst.insert_resource(BedWarsGame::new(
         arena.clone(),
         c.config.clone(),
@@ -99,12 +187,7 @@ fn init_arena_default(inst: &mut Instance) {
         c.xp_rewards.clone(),
         c.money_rewards.clone(),
     ));
-}
-
-#[derive(Clone, Copy)]
-struct LobbyState {
-    void_tp: bool,
-    void_height: f64,
+    lobby::publish(inst);
 }
 
 pub fn install_lobby(reg: &mut Registry) {
@@ -112,14 +195,13 @@ pub fn install_lobby(reg: &mut Registry) {
     reg.hooks.block_place.on(|_, ev| ev.cancelled = true);
     reg.hooks.damage.on(|_, ev| ev.cancelled = true);
     reg.hooks.item_drop.on(|_, ev| ev.cancelled = true);
-    reg.hooks.player_move.on(|inst, ev| {
-        if let Some(l) = inst.resource::<LobbyState>()
-            && l.void_tp
-            && ev.to[1] < l.void_height
-        {
-            inst.teleport(ev.player, [0.5, 112.0, 250.0], None);
-        }
-    });
+    reg.hooks.join.on(lobby::on_join);
+    reg.hooks.leave.on(lobby::on_leave);
+    reg.hooks.player_move.on(lobby::on_move);
+    reg.hooks.entity_interact.on(lobby::on_entity_interact);
+    reg.hooks.inventory_click.on(lobby::on_inventory_click);
+    reg.hooks.inventory_close.on(lobby::on_inventory_close);
+    reg.hooks.tick.on(lobby::on_tick);
     register_common_commands(&mut reg.commands);
 }
 
@@ -128,7 +210,10 @@ pub fn install_arena(reg: &mut Registry) {
     reg.hooks.leave.on(on_leave);
     reg.hooks.chat.on(on_chat);
     reg.hooks.interact.on(on_interact);
+    reg.hooks.entity_interact.on(on_entity_interact);
     reg.hooks.block_place.on(on_block_place);
+    reg.hooks.bucket_use.on(on_bucket_use);
+    reg.hooks.item_consume.on(on_item_consume);
     reg.hooks.block_break.on(on_block_break);
     reg.hooks.item_drop.on(on_item_drop);
     reg.hooks.item_pickup.on(on_item_pickup);
@@ -155,6 +240,9 @@ fn register_common_commands(tree: &mut CommandTree<CommandFn>) {
         tree.executes(shop, CommandFn(cmd_shop));
         let upgrades = tree.literal(r, "upgrades");
         tree.executes(upgrades, CommandFn(cmd_upgrades));
+        let join = tree.literal(r, "join");
+        let target = tree.argument(join, "target", Parser::Greedy);
+        tree.executes(target, CommandFn(lobby::cmd_join));
     }
     let leave = tree.literal(ROOT, "leave");
     tree.executes(leave, CommandFn(cmd_leave));
@@ -204,11 +292,16 @@ fn cmd_leave(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed
 
 fn cmd_rejoin(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
     if !try_rejoin_player(inst, player) {
-        inst.send_message(player, &Component::text("재접속할 수 있는 게임이 없습니다."));
+        tell(inst, player, "cmd-rejoin-denied", &[]);
+        sounds::play(inst, player, "rejoin-denied");
     }
 }
 
 fn cmd_start(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed<CommandFn>) {
+    if !may_force_start(inst, player) {
+        tell(inst, player, "cmd-start-no-perm", &[]);
+        return;
+    }
     let ok = inst.resource_mut::<BedWarsGame>().is_some_and(|g| {
         if matches!(g.state, BwMatchState::Waiting | BwMatchState::Starting) && !g.everyone.is_empty() {
             g.state = BwMatchState::Starting;
@@ -226,7 +319,42 @@ fn cmd_start(inst: &mut Instance, player: Uuid, _: &meteus_sim::commands::Parsed
     }
 }
 
-fn is_living_participant(inst: &Instance, player: Uuid) -> bool {
+/// `bw.forcestart`: staff only. Without a hub (standalone tests) there are no ranks to check.
+fn may_force_start(inst: &Instance, player: Uuid) -> bool {
+    inst.service::<SharedHub>()
+        .is_none_or(|hub| hub.lock().rank(player).is_staff())
+}
+
+/// Sends a language file message to one player.
+pub(crate) fn tell(inst: &Instance, player: Uuid, key: &str, args: &[(&str, &str)]) {
+    inst.send_message(player, &lang().get(key, args));
+}
+
+fn tell_all(inst: &Instance, key: &str, args: &[(&str, &str)]) {
+    inst.broadcast_message(&lang().get(key, args));
+}
+
+/// Shows a title from the language file; `""` leaves a line empty. Times are fade in/stay/out ticks.
+pub(crate) fn title(
+    inst: &mut Instance,
+    player: Uuid,
+    title: (&str, &[(&str, &str)]),
+    subtitle: (&str, &[(&str, &str)]),
+    times: (i32, i32, i32),
+) {
+    let line = |(key, args): (&str, &[(&str, &str)])| {
+        if key.is_empty() {
+            Component::empty()
+        } else {
+            lang().get(key, args)
+        }
+    };
+    if let Some(mut hud) = inst.hud(player) {
+        hud.title(&line(title), &line(subtitle), times);
+    }
+}
+
+pub(crate) fn is_living_participant(inst: &Instance, player: Uuid) -> bool {
     inst.game_mode(player) != Some(3)
         && inst.resource::<BedWarsGame>().is_some_and(|g| {
             g.state == BwMatchState::Playing
@@ -257,68 +385,88 @@ fn cmd_shout(inst: &mut Instance, player: Uuid, parsed: &meteus_sim::commands::P
     if msg.is_empty() {
         return;
     }
-    let Some((cd, elapsed, name, team_tag, allow)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+    let Some((wait, name, color)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
         if g.state != BwMatchState::Playing {
             return None;
         }
-        let ps = g.players.get(&player)?;
-        if g.elapsed_secs < ps.last_shout_secs + g.config.shout_cooldown_secs && ps.last_shout_secs > 0 {
-            let rem = ps.last_shout_secs + g.config.shout_cooldown_secs - g.elapsed_secs;
-            return Some((rem, g.elapsed_secs, ps.name.clone(), String::new(), false));
+        let color = g.teams[*g.team_of.get(&player)?].def.color;
+        let (now, cooldown) = (g.elapsed_secs, g.config.shout_cooldown_secs);
+        let ps = g.players.get_mut(&player)?;
+        let ready = if ps.last_shout_secs > 0 {
+            ps.last_shout_secs + cooldown
+        } else {
+            0
+        };
+        if now >= ready {
+            ps.last_shout_secs = now.max(1);
         }
-        let ti = g.team_of.get(&player).copied()?;
-        let t = &g.teams[ti];
-        let tag = format!(
-            "{}[{}]</{}>",
-            t.def.color.mini_tag(),
-            t.def.name,
-            t.def
-                .color
-                .mini_tag()
-                .trim_start_matches('<')
-                .trim_end_matches('>')
-        );
-        let name = ps.name.clone();
-        if let Some(pm) = g.players.get_mut(&player) {
-            pm.last_shout_secs = g.elapsed_secs;
-        }
-        Some((0, g.elapsed_secs, name, tag, true))
+        Some((ready.saturating_sub(now), ps.name.clone(), color))
     }) else {
         return;
     };
-    let _ = elapsed;
-    if !allow {
+    if wait > 0 {
         inst.send_message(
             player,
-            &Component::text(format!("외치기는 {cd}초 후에 다시 사용할 수 있습니다.")),
+            &Component::text(format!("외치기는 {wait}초 후에 다시 사용할 수 있습니다.")),
         );
         return;
     }
-    inst.broadcast_message(&Component::text(format!("[전체] {team_tag} {name}: {msg}")));
+    inst.broadcast_message(&chat_line("format-chat-global", Some(color), &name, &msg));
+}
+
+/// A chat line of the language file. The message itself is appended as plain text, so players
+/// cannot write color codes.
+fn chat_line(key: &str, team: Option<TeamColor>, name: &str, message: &str) -> Component {
+    let tag = team.map_or_else(String::new, |c| format!("{}[{}]", c.code(), c.korean()));
+    let args = [
+        ("level", ""),
+        ("vPrefix", ""),
+        ("vSuffix", ""),
+        ("team", tag.as_str()),
+        ("player", name),
+        ("message", ""),
+    ];
+    lang().get(key, &args).append(Component::text(message))
 }
 
 // ========================================================================= Hooks
 
+/// Clears everything a player carries in from elsewhere or out of a match.
+pub(crate) fn clean_player(inst: &mut Instance, player: Uuid) {
+    inst.close_inventory(player);
+    if let Some(inv) = inst.inventory_mut(player) {
+        inv.items.fill(ItemStack::EMPTY);
+    }
+    inst.replace_ender_chest(player, Vec::new());
+    inst.clear_player_effects(player);
+    inst.set_hide_armor(player, false);
+    inst.set_allow_flight(player, false);
+    inst.set_team(player, None);
+    inst.set_health(player, 20.0);
+    inst.set_food(player, 20, 20.0);
+}
+
 fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
     let player = ev.player;
     let name = inst.player_name(player).unwrap_or("Player").to_owned();
+    clean_player(inst, player);
 
-    // Check 300s rejoin reservation during active play.
-    let rejoin_ok = inst
+    // 300 s rejoin reservation of a running match.
+    let reserved = inst
         .resource::<BedWarsGame>()
         .is_some_and(|g| g.state == BwMatchState::Playing && g.rejoined_wait.contains_key(&player));
-    if rejoin_ok && try_rejoin_player(inst, player) {
+    if reserved && try_rejoin_player(inst, player) {
+        lobby::publish(inst);
         return;
     }
 
-    let Some((state, wait_loc, allow_selector, participant)) = inst.resource_mut::<BedWarsGame>().map(|g| {
-        g.players
-            .entry(player)
-            .or_insert_with(|| BwPlayerState::new(name.clone(), &g.shop));
-
+    let Some((wait_loc, participant, on, max)) = inst.resource_mut::<BedWarsGame>().map(|g| {
         let max_players = g.teams.len() * g.arena.max_in_team;
         let participant = matches!(g.state, BwMatchState::Waiting | BwMatchState::Starting)
             && (max_players == 0 || g.everyone.len() < max_players);
+        g.players
+            .entry(player)
+            .or_insert_with(|| BwPlayerState::new(name.clone(), &g.shop));
         if participant {
             g.everyone.insert(player);
             if !g.join_order.contains(&player) {
@@ -337,25 +485,24 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
                 }
             }
         }
-        (g.state, g.arena.waiting, g.arena.max_in_team >= 2, participant)
+        (g.arena.waiting, participant, g.everyone.len(), max_players)
     }) else {
         return;
     };
 
-    if participant && matches!(state, BwMatchState::Waiting | BwMatchState::Starting) {
-        inst.set_game_mode_of(player, 2);
-        inst.teleport(player, wait_loc.pos(), Some((wait_loc.yaw, wait_loc.pitch)));
-        if let Some(inv) = inst.inventory_mut(player) {
-            inv.items.fill(ItemStack::EMPTY);
-        }
-        if allow_selector
-            && let Some(id) = inst.item_table().get("minecraft:white_wool")
-            && let Some(inv) = inst.inventory_mut(player)
-        {
-            let mut st = ItemStack::new(id, 1);
-            st.set(Comp::ItemName(Component::text("팀 선택")));
-            inv.items[4] = st;
-        }
+    inst.set_game_mode_of(player, if participant { 2 } else { 3 });
+    inst.teleport(player, wait_loc.pos(), Some((wait_loc.yaw, wait_loc.pitch)));
+    if participant {
+        tell_all(
+            inst,
+            "cmd-join-success",
+            &[
+                ("player", &name),
+                ("on", &on.to_string()),
+                ("max", &max.to_string()),
+            ],
+        );
+        specials::give_team_selector(inst, player);
         if let Some(id) = inst.item_table().get("minecraft:red_bed")
             && let Some(inv) = inst.inventory_mut(player)
         {
@@ -363,117 +510,186 @@ fn on_join(inst: &mut Instance, ev: &mut hk::PlayerJoin) {
             st.set(Comp::ItemName(Component::text("나가기")));
             inv.items[8] = st;
         }
-    } else {
-        inst.set_game_mode_of(player, 3);
-        inst.teleport(player, wait_loc.pos(), Some((wait_loc.yaw, wait_loc.pitch)));
     }
+    board::update_arena(inst);
+    lobby::publish(inst);
 }
 
+/// Brings a disconnected participant back while their bed stands. Consumes the reservation.
 pub fn try_rejoin_player(inst: &mut Instance, player: Uuid) -> bool {
-    let Some((ti, bed_alive, respawn_secs, wait_loc)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
-        if g.state != BwMatchState::Playing {
-            return None;
-        }
-        let (ti, exp) = g.rejoined_wait.remove(&player)?;
-        if g.elapsed_secs > exp {
-            return None;
-        }
-        let t = g.teams.get_mut(ti)?;
-        if t.eliminated {
-            return None;
-        }
-        let bed_alive = !t.bed_destroyed;
-        if bed_alive {
+    let Some((color, name, arena, respawn_secs, wait_loc, ender)) =
+        inst.resource_mut::<BedWarsGame>().and_then(|g| {
+            if g.state != BwMatchState::Playing {
+                return None;
+            }
+            let (ti, exp) = g.rejoined_wait.remove(&player)?;
+            let t = g.teams.get_mut(ti)?;
+            if g.elapsed_secs > exp || t.eliminated || t.bed_destroyed {
+                return None;
+            }
             t.members.insert(player);
             t.alive.insert(player);
+            let color = t.def.color;
             g.everyone.insert(player);
             g.team_of.insert(player, ti);
-            if let Some(ps) = g.players.get_mut(&player) {
-                ps.respawn_timer_secs = Some(g.config.player_respawn_secs.max(1));
-            }
-        }
-        Some((
-            ti,
-            bed_alive,
-            g.config.player_respawn_secs.max(1),
-            g.arena.waiting,
-        ))
-    }) else {
+            let secs = g.config.player_respawn_secs.max(1);
+            let ps = g.players.get_mut(&player)?;
+            ps.respawn_timer_secs = Some(secs);
+            Some((
+                color,
+                ps.name.clone(),
+                g.arena.display_name.clone(),
+                secs,
+                g.arena.waiting,
+                std::mem::take(&mut ps.ender_chest),
+            ))
+        })
+    else {
         return false;
     };
+    let team = inst
+        .resource::<BedWarsGame>()
+        .and_then(|g| g.teams.iter().find(|t| t.def.color == color))
+        .map(|t| t.def.name.clone());
+    inst.set_team(player, team);
+    inst.replace_ender_chest(player, ender);
+    inst.set_game_mode_of(player, 3);
+    inst.teleport(player, wait_loc.pos(), None);
+    tell(inst, player, "cmd-rejoin-allowed", &[("arena", &arena)]);
+    sounds::play(inst, player, "rejoin-allowed");
+    tell_all(inst, "cmd-rejoin-player-reconnected", &[("player", &name)]);
+    show_respawn_timer(inst, player, respawn_secs);
+    true
+}
 
-    if bed_alive {
-        let tname = inst
-            .resource::<BedWarsGame>()
-            .map(|g| g.teams[ti].def.name.clone());
-        inst.set_team(player, tname);
-        inst.set_game_mode_of(player, 3);
-        inst.teleport(player, wait_loc.pos(), None);
-        inst.send_message(
-            player,
-            &Component::text(format!(
-                "게임에 재접속했습니다! {respawn_secs}초 후 리스폰됩니다."
-            )),
-        );
-        true
-    } else {
-        inst.set_game_mode_of(player, 3);
-        inst.teleport(player, wait_loc.pos(), None);
-        inst.send_message(
-            player,
-            &Component::text("침대가 파괴되어 관전자 모드로 전환되었습니다."),
-        );
-        true
-    }
+fn show_respawn_timer(inst: &mut Instance, player: Uuid, secs: u64) {
+    let time = secs.to_string();
+    let args: &[(&str, &str)] = &[("time", &time)];
+    title(
+        inst,
+        player,
+        ("player-respawn-title", &[]),
+        ("player-respawn-subtitle", args),
+        (0, 25, 5),
+    );
+    tell(inst, player, "player-respawn-timer-chat", args);
 }
 
 fn on_leave(inst: &mut Instance, ev: &mut hk::PlayerLeave) {
     let player = ev.player;
-    let check_end = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+    board::forget(inst, player);
+    inst.close_inventory(player);
+    let fighting = is_living_participant(inst, player);
+    if fighting && combat_killer(inst, player, None, Death::Quit).is_some() {
+        let loot = take_loot(inst, player);
+        if let Some(pos) = inst.position(player) {
+            drop_all(inst, pos, loot);
+        }
+        record_kill(inst, player, None, Death::Quit);
+    }
+    let ender = inst.replace_ender_chest(player, Vec::new());
+    let mut stopped = false;
+    let mut left_match = false;
+    let mut reserve = None;
+    if let Some(g) = inst.resource_mut::<BedWarsGame>() {
+        g.npcs.forget(player);
         g.everyone.remove(&player);
         g.join_order.retain(|&u| u != player);
         g.team_choices.remove(&player);
-        let ti = g.team_of.get(&player).copied()?;
-        if g.state == BwMatchState::Playing {
-            let bed_alive = !g.teams[ti].bed_destroyed;
-            g.teams[ti].alive.remove(&player);
-            if bed_alive {
-                let exp = g.elapsed_secs + g.config.rejoin_time_secs;
-                g.rejoined_wait.insert(player, (ti, exp));
+        g.pending_heal.remove(&player);
+        if let Some(ti) = g.team_of.get(&player).copied()
+            && g.state == BwMatchState::Playing
+        {
+            left_match = true;
+            let was_alive = g.teams[ti].alive.remove(&player);
+            if let Some(ps) = g.players.get_mut(&player) {
+                ps.respawn_timer_secs = None;
+                ps.tracker_team = None;
+                if g.teams[ti].bed_destroyed {
+                    ps.final_deaths += u32::from(was_alive);
+                } else {
+                    ps.ender_chest = ender;
+                    let secs = g.config.rejoin_time_secs;
+                    g.rejoined_wait.insert(player, (ti, g.elapsed_secs + secs));
+                    reserve = Some(secs);
+                }
             }
-            if g.teams[ti].alive.is_empty() && !bed_alive && !g.teams[ti].eliminated {
-                g.teams[ti].eliminated = true;
-                g.eliminated_order.push(ti);
+            if g.teams[ti].alive.is_empty() && g.teams[ti].bed_destroyed {
+                g.eliminate(ti);
             }
-            return Some(ti);
         } else if g.state == BwMatchState::Starting
             && (g.everyone.is_empty() || (!g.forced_start && g.everyone.len() < g.arena.min_players))
         {
-            g.state = BwMatchState::Waiting;
-            g.forced_start = false;
-            g.timer_secs = g.config.countdown_regular;
+            g.stop_countdown();
+            stopped = true;
         }
-        None
-    });
-    if check_end.is_some() {
+    }
+    clean_player(inst, player);
+    if let Some(secs) = reserve
+        && let Some(hub) = inst.service::<SharedHub>()
+    {
+        let ttl = i64::try_from(secs).unwrap_or(300) * 1000;
+        hub.lock().router.set_rejoin(
+            player,
+            inst.name(),
+            "배드워즈",
+            ttl,
+            meteus_hub::runtime::now_ms(),
+        );
+    }
+    if stopped {
+        announce_stopped(inst);
+    }
+    if left_match {
         check_match_winner(inst);
+    }
+    lobby::publish(inst);
+}
+
+fn announce_stopped(inst: &mut Instance) {
+    tell_all(inst, "arena-countdown-stopped", &[]);
+    for u in inst.players() {
+        title(
+            inst,
+            u,
+            ("", &[]),
+            ("arena-countdown-stopped-subtitle", &[]),
+            (0, 40, 10),
+        );
+    }
+}
+
+/// A click on a shop or upgrade keeper.
+fn on_entity_interact(inst: &mut Instance, ev: &mut hk::EntityInteract) {
+    let tick = inst.ticks();
+    let Some((menu, fresh)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+        let menu = *g.npc_menus.get(&ev.entity_id)?;
+        Some((menu, g.npcs.click(ev.player, tick)))
+    }) else {
+        return;
+    };
+    ev.cancelled = true;
+    if !fresh || !is_living_participant(inst, ev.player) {
+        return;
+    }
+    if menu == MenuKind::UpgradesMain {
+        upgrades::open_upgrades_menu(inst, ev.player);
+    } else {
+        shop::open_shop_menu(inst, ev.player, None);
     }
 }
 
 fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
     let player = ev.player;
-    let Some((state, ti, pname, tname)) = inst.resource::<BedWarsGame>().map(|g| {
+    let Some((state, ti, pname, color)) = inst.resource::<BedWarsGame>().map(|g| {
         let pname = g
             .players
             .get(&player)
             .map_or("Player", |p| p.name.as_str())
             .to_owned();
         let ti = g.team_of.get(&player).copied();
-        let tname = ti
-            .and_then(|i| g.teams.get(i))
-            .map(|t| t.def.name.clone())
-            .unwrap_or_default();
-        (g.state, ti, pname, tname)
+        let color = ti.and_then(|i| g.teams.get(i)).map(|t| t.def.color);
+        (g.state, ti, pname, color)
     }) else {
         return;
     };
@@ -488,14 +704,14 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
                 .map(|t| t.members.iter().copied().collect())
                 .unwrap_or_default()
         });
-        let msg = Component::text(format!("[팀 {}] {pname}: {}", tname, ev.message));
+        let msg = chat_line("format-chat-team", color, &pname, &ev.message);
         for r in recipients {
             inst.send_message(r, &msg);
         }
         return;
     }
     // Dead / eliminated / reconnecting participants talk with spectators only.
-    let msg = Component::text(format!("[관전] {pname}: {}", ev.message));
+    let msg = chat_line("format-chat-spectator", None, &pname, &ev.message);
     for u in inst.players() {
         if inst.game_mode(u) == Some(3) {
             inst.send_message(u, &msg);
@@ -506,9 +722,14 @@ fn on_chat(inst: &mut Instance, ev: &mut hk::Chat) {
 fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
     let player = ev.player;
     let selected_slot = inst.inventory(player).map(|inv| inv.selected).unwrap_or(0);
-    let selected_name = inst
+    let used_name = inst
         .inventory(player)
-        .map(|inv| inst.item_table().info(inv.selected_item().item).name.clone())
+        .map(|inv| {
+            inst.item_table()
+                .info(inv.items[hand_slot(inv.selected, ev.hand)].item)
+                .name
+                .clone()
+        })
         .unwrap_or_default();
 
     let Some(state) = inst.resource::<BedWarsGame>().map(|g| g.state) else {
@@ -519,10 +740,10 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
             ev.action,
             hk::InteractAction::RightClickAir | hk::InteractAction::RightClickBlock
         ) {
-            if selected_slot == 4 && selected_name == "minecraft:white_wool" {
+            if selected_slot == 4 && used_name.ends_with("_wool") {
                 ev.cancelled = true;
                 specials::open_team_selector(inst, player);
-            } else if selected_slot == 8 && selected_name == "minecraft:red_bed" {
+            } else if selected_slot == 8 && used_name == "minecraft:red_bed" {
                 ev.cancelled = true;
                 inst.transfer(player, "lobby-1");
             }
@@ -552,6 +773,13 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
             ev.cancelled = true;
             return;
         }
+        if matches!(bname, "minecraft:chest" | "minecraft:trapped_chest")
+            && !may_open_chest(inst, player, pos)
+        {
+            ev.cancelled = true;
+            tell(inst, player, "interact-cant-open-chest", &[]);
+            return;
+        }
     }
 
     if !matches!(
@@ -561,10 +789,10 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
         return;
     }
 
-    match selected_name.as_str() {
+    match used_name.as_str() {
         "minecraft:fire_charge" => {
             ev.cancelled = true;
-            fire_bedwars_fireball(inst, player);
+            fire_bedwars_fireball(inst, player, ev.hand);
         }
         "minecraft:iron_golem_spawn_egg" => {
             ev.cancelled = true;
@@ -573,23 +801,10 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
                 .map(|b| [b.x as f64 + 0.5, b.y as f64 + 1.0, b.z as f64 + 0.5])
                 .or_else(|| inst.position(player))
                 .unwrap_or([0.0, 65.0, 0.0]);
-            consume_selected_one(inst, player);
+            take_one(inst, player, ev.hand);
             specials::spawn_dream_defender(inst, player, spawn_pos);
         }
-        "minecraft:milk_bucket" => {
-            ev.cancelled = true;
-            consume_selected_one(inst, player);
-            if let Some(g) = inst.resource_mut::<BedWarsGame>()
-                && let Some(ps) = g.players.get_mut(&player)
-            {
-                ps.milk_until_secs = g.elapsed_secs + 30;
-            }
-            inst.send_message(
-                player,
-                &Component::text("마법 우유 효과로 30초간 함정에 면역이 됩니다!"),
-            );
-        }
-        "minecraft:compass" if selected_slot == 8 => {
+        "minecraft:compass" => {
             ev.cancelled = true;
             specials::open_compass_menu(inst, player);
         }
@@ -597,42 +812,96 @@ fn on_interact(inst: &mut Instance, ev: &mut hk::Interact) {
     }
 }
 
-fn consume_selected_one(inst: &mut Instance, player: Uuid) {
+fn hand_slot(selected: usize, hand: i32) -> usize {
+    if hand == 1 {
+        meteus_sim::menu::OFFHAND
+    } else {
+        selected
+    }
+}
+
+fn take_one(inst: &mut Instance, player: Uuid, hand: i32) {
     if let Some(inv) = inst.inventory_mut(player) {
-        let s = inv.selected;
-        if inv.items[s].count > 1 {
-            inv.items[s].count -= 1;
+        let slot = hand_slot(inv.selected, hand);
+        if inv.items[slot].count > 1 {
+            inv.items[slot].count -= 1;
         } else {
-            inv.items[s] = ItemStack::EMPTY;
+            inv.items[slot] = ItemStack::EMPTY;
         }
     }
 }
 
-fn fire_bedwars_fireball(inst: &mut Instance, player: Uuid) {
+/// A chest on another team's island opens only once that team is out.
+fn may_open_chest(inst: &Instance, player: Uuid, pos: BlockPos) -> bool {
+    inst.resource::<BedWarsGame>().is_none_or(|g| {
+        let own = g.team_of.get(&player).copied();
+        let r2 = g.arena.island_radius * g.arena.island_radius;
+        g.teams.iter().enumerate().all(|(i, t)| {
+            let s = t.def.spawn;
+            let d2 = (s.x - f64::from(pos.x)).powi(2)
+                + (s.y - f64::from(pos.y)).powi(2)
+                + (s.z - f64::from(pos.z)).powi(2);
+            Some(i) == own || d2 > r2 || (t.alive.is_empty() && t.bed_destroyed)
+        })
+    })
+}
+
+/// Water and lava follow the block placing rules, and the empty bucket disappears.
+fn on_bucket_use(inst: &mut Instance, ev: &mut hk::BucketUse) {
+    let ok = is_living_participant(inst, ev.player)
+        && inst
+            .resource::<BedWarsGame>()
+            .is_some_and(|g| g.may_build(ev.pos));
+    if !ok {
+        ev.cancelled = true;
+    }
+    ev.keep_bucket = false;
+}
+
+/// Shop potions work for the configured time and leave no bottle; magic milk blocks traps.
+fn on_item_consume(inst: &mut Instance, ev: &mut hk::ItemConsume) {
+    let player = ev.player;
+    if !is_living_participant(inst, player) {
+        return;
+    }
+    let milk = inst.item_table().info(ev.item.item).name == "minecraft:milk_bucket";
+    let effects = inst
+        .resource::<BedWarsGame>()
+        .and_then(|g| shop::potion_effects(&g.shop, &ev.item));
+    if !milk && effects.is_none() {
+        return;
+    }
+    ev.cancelled = true;
+    take_one(inst, player, ev.hand);
+    if milk {
+        if let Some(g) = inst.resource_mut::<BedWarsGame>()
+            && let Some(ps) = g.players.get_mut(&player)
+        {
+            ps.milk_until_secs = g.elapsed_secs + 30;
+        }
+        inst.send_message(
+            player,
+            &Component::text("마법 우유 효과로 30초간 함정에 면역이 됩니다!"),
+        );
+    }
+    for (effect, ticks, amplifier) in effects.unwrap_or_default() {
+        inst.add_effect(player, &effect, amplifier, ticks);
+    }
+}
+
+fn fire_bedwars_fireball(inst: &mut Instance, player: Uuid, hand: i32) {
     let now = inst.ticks();
-    let Some((power, cooldown, ok)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+    let Some(power) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
         let ps = g.players.get_mut(&player)?;
-        if now < ps.last_fireball_tick + g.config.fireball_cooldown_ticks && ps.last_fireball_tick > 0 {
-            return Some((
-                g.config.fireball_explosion_size,
-                g.config.fireball_cooldown_ticks,
-                false,
-            ));
+        if ps.last_fireball_tick > 0 && now < ps.last_fireball_tick + g.config.fireball_cooldown_ticks {
+            return None;
         }
         ps.last_fireball_tick = now;
-        Some((
-            g.config.fireball_explosion_size,
-            g.config.fireball_cooldown_ticks,
-            true,
-        ))
+        Some(g.config.fireball_explosion_size)
     }) else {
         return;
     };
-    let _ = cooldown;
-    if !ok {
-        return;
-    }
-    consume_selected_one(inst, player);
+    take_one(inst, player, hand);
     let pos = inst.position(player).unwrap_or([0.0, 65.0, 0.0]);
     let (yaw, pitch) = inst.rotation(player).unwrap_or((0.0, 0.0));
     let (yr, pr) = (yaw.to_radians(), pitch.to_radians());
@@ -653,20 +922,22 @@ fn on_block_place(inst: &mut Instance, ev: &mut hk::BlockPlace) {
     let player = ev.player;
     let bname = inst.block_table().block_of(ev.state).name.clone();
     let Some((allowed, auto_tnt, fuse)) = inst.resource::<BedWarsGame>().map(|g| {
-        let ok = g.state == BwMatchState::Playing
-            && ev.pos.y < g.arena.max_build_y
-            && !g.is_region_protected(ev.pos);
-        (ok, g.config.tnt_auto_ignite, g.config.tnt_fuse_ticks)
+        (
+            g.may_build(ev.pos),
+            g.config.tnt_auto_ignite,
+            g.config.tnt_fuse_ticks,
+        )
     }) else {
         return;
     };
-    if !allowed {
+    if !allowed || !is_living_participant(inst, player) {
         ev.cancelled = true;
+        tell(inst, player, "interact-cant-place", &[]);
         return;
     }
     if bname == "minecraft:tnt" && auto_tnt {
         ev.cancelled = true;
-        consume_selected_one(inst, player);
+        take_one(inst, player, ev.hand);
         inst.spawn_tnt(
             [ev.pos.x as f64 + 0.5, ev.pos.y as f64, ev.pos.z as f64 + 0.5],
             Some(player),
@@ -676,7 +947,7 @@ fn on_block_place(inst: &mut Instance, ev: &mut hk::BlockPlace) {
     }
     if bname == "minecraft:chest" {
         ev.cancelled = true;
-        consume_selected_one(inst, player);
+        take_one(inst, player, ev.hand);
         specials::start_popup_tower(inst, player, ev.pos);
         return;
     }
@@ -693,33 +964,21 @@ fn on_block_break(inst: &mut Instance, ev: &mut hk::BlockBreak) {
     let st = inst.block(ev.pos);
     let bname = inst.block_table().block_of(st).name.clone();
     if bname.ends_with("_bed") {
-        enum BedAction {
-            Cancel,
-            BreakEnemy(usize, BlockPos),
+        // Beds never break as blocks: an enemy bed is destroyed as a whole, anything else stays.
+        ev.cancelled = true;
+        if !is_living_participant(inst, player) {
+            return;
         }
-        let act = inst.resource::<BedWarsGame>().and_then(|g| {
-            if g.state != BwMatchState::Playing {
-                return Some(BedAction::Cancel);
-            }
-            let owner_ti = g.bed_owner(ev.pos)?;
-            if g.team_of.get(&player).copied() == Some(owner_ti) {
-                return Some(BedAction::Cancel);
-            }
-            Some(BedAction::BreakEnemy(owner_ti, ev.pos))
-        });
-        match act {
-            Some(BedAction::Cancel) => {
-                ev.cancelled = true;
-                inst.send_message(player, &Component::text("자신의 침대는 파괴할 수 없습니다!"));
-            }
-            Some(BedAction::BreakEnemy(ti, bpos)) => {
-                ev.cancelled = true;
-                destroy_bed_at(inst, Some(player), ti, bpos);
-            }
-            None => {
-                // A bed block that does not belong to any arena team stays protected.
-                ev.cancelled = true;
-            }
+        let Some((owner, own)) = inst.resource::<BedWarsGame>().and_then(|g| {
+            let owner = g.bed_owner(ev.pos)?;
+            Some((owner, g.team_of.get(&player) == Some(&owner)))
+        }) else {
+            return;
+        };
+        if own {
+            tell(inst, player, "interact-cant-destroy-bed", &[]);
+        } else {
+            destroy_bed_at(inst, Some(player), owner, ev.pos);
         }
         return;
     }
@@ -732,96 +991,134 @@ fn on_block_break(inst: &mut Instance, ev: &mut hk::BlockBreak) {
     });
     if !ok {
         ev.cancelled = true;
+        tell(inst, player, "interact-cant-break", &[]);
     }
 }
 
-fn destroy_bed_at(inst: &mut Instance, breaker: Option<Uuid>, team_idx: usize, pos: BlockPos) {
-    // Destroy both bed halves cleanly (no bed item drops).
-    let mut cleared = vec![pos];
-    for off in [
-        BlockPos::new(pos.x + 1, pos.y, pos.z),
-        BlockPos::new(pos.x - 1, pos.y, pos.z),
-        BlockPos::new(pos.x, pos.y, pos.z + 1),
-        BlockPos::new(pos.x, pos.y, pos.z - 1),
-    ] {
-        let name = &inst.block_table().block_of(inst.block(off)).name;
-        if name.ends_with("_bed") {
-            cleared.push(off);
+/// Removes both halves of a team's bed without drops.
+fn remove_bed_blocks(inst: &mut Instance, pos: BlockPos) {
+    let halves =
+        [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].map(|(x, z)| BlockPos::new(pos.x + x, pos.y, pos.z + z));
+    for bp in halves {
+        if inst.block_table().block_of(inst.block(bp)).name.ends_with("_bed") {
+            inst.place(bp, BlockState::AIR);
         }
     }
-    let mut orig_beds = Vec::new();
-    for bp in cleared {
-        orig_beds.push((bp, inst.block(bp)));
-        inst.place(bp, BlockState::AIR);
-    }
+}
 
-    let Some((tname, xp_rew, coin_rew, bname, team_eliminated, coin_grant)) =
-        inst.resource_mut::<BedWarsGame>().and_then(|g| {
-            let match_id = g.match_id;
-            let t = g.teams.get_mut(team_idx)?;
-            if t.bed_destroyed {
-                return None;
-            }
-            g.original_beds.extend(orig_beds);
-            t.bed_destroyed = true;
-            let mut team_eliminated = false;
-            if t.alive.is_empty() && !t.eliminated {
-                t.eliminated = true;
-                g.eliminated_order.push(team_idx);
-                team_eliminated = true;
-            }
-            let tname = t.def.name.clone();
-            let xp = g.xp_rewards.bed_destroyed;
-            let coin = g.money_rewards.bed_destroyed;
-            let mut bname = String::from("이벤트");
-            let mut coin_grant = None;
-            if let Some(bu) = breaker
-                && let Some(ps) = g.players.get_mut(&bu)
-            {
+/// Destroys a team's bed: by a player, or silently by the timeline event.
+fn destroy_bed_at(inst: &mut Instance, breaker: Option<Uuid>, team_idx: usize, pos: BlockPos) {
+    let Some((color, breaker_info, grant)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+        if g.state != BwMatchState::Playing {
+            return None;
+        }
+        let t = g.teams.get_mut(team_idx)?;
+        if t.bed_destroyed {
+            return None;
+        }
+        t.bed_destroyed = true;
+        let color = t.def.color;
+        if t.alive.is_empty() {
+            g.eliminate(team_idx);
+        }
+        let (xp, coin) = (g.xp_rewards.bed_destroyed, g.money_rewards.bed_destroyed);
+        let reference = format!("{}:bed:{team_idx}", g.match_id);
+        let mut info = None;
+        let mut grant = None;
+        if let Some(u) = breaker {
+            let own = g.team_of.get(&u).and_then(|&i| g.teams.get(i));
+            let own_color = own.map_or("&7", |t| t.def.color.code());
+            if let Some(ps) = g.players.get_mut(&u) {
                 ps.beds_broken += 1;
                 ps.xp_earned += xp;
                 ps.coins_earned += coin;
-                bname = ps.name.clone();
-                coin_grant = Some((bu, coin, format!("{match_id}:bed:{team_idx}")));
+                info = Some((ps.name.clone(), own_color));
+                grant = Some((u, coin, reference));
             }
-            Some((tname, xp, coin, bname, team_eliminated, coin_grant))
-        })
-    else {
+        }
+        Some((color, info, grant))
+    }) else {
         return;
     };
-    let _ = (xp_rew, coin_rew);
-    apply_hub_coin_changes(inst, coin_grant);
+    remove_bed_blocks(inst, pos);
+    apply_hub_coin_changes(inst, grant);
     // `MeteusQuests.onBed`: the breaker reports `bedwars:bed_break`.
-    if let Some(bu) = breaker {
-        report_quest_event(inst, bu, "bedwars:bed_break", 1);
+    if let Some(u) = breaker {
+        report_quest_event(inst, u, "bedwars:bed_break", 1);
     }
-    inst.broadcast_message(&Component::text(format!(
-        "침대 파괴 > {bname}님이 {tname} 팀의 침대를 파괴했습니다!"
-    )));
-    inst.play_sound(
-        [pos.x as f64 + 0.5, pos.y as f64 + 0.5, pos.z as f64 + 0.5],
-        "minecraft:entity.ender_dragon.growl",
-        7,
-        1.0,
-        1.0,
-    );
-    if team_eliminated {
-        check_match_winner(inst);
+    if let Some((name, code)) = breaker_info {
+        let args = [
+            ("TeamColor", color.code()),
+            ("TeamName", color.korean()),
+            ("PlayerColor", code),
+            ("PlayerName", name.as_str()),
+        ];
+        for u in inst.players() {
+            let own = inst
+                .resource::<BedWarsGame>()
+                .is_some_and(|g| g.teams[team_idx].members.contains(&u));
+            if own {
+                tell(inst, u, "interact-bed-destroy-team", &args);
+                title(
+                    inst,
+                    u,
+                    ("interact-bed-destroy-title", &[]),
+                    ("interact-bed-destroy-subtitle", &[]),
+                    (0, 40, 10),
+                );
+                sounds::play(inst, u, "bed-destroy-own");
+            } else {
+                tell(inst, u, "interact-bed-destroy-chat", &args);
+                sounds::play(inst, u, "bed-destroy");
+            }
+        }
     }
+    check_match_winner(inst);
+}
+
+/// Whether at least one item of `stack` fits: without room the pickup does not happen.
+fn has_room(inst: &Instance, player: Uuid, stack: &ItemStack) -> bool {
+    let table = inst.item_table();
+    inst.inventory(player).is_some_and(|inv| {
+        inv.items[..36]
+            .iter()
+            .any(|s| s.is_empty() || (s.item == stack.item && s.count < s.max_stack_size(table)))
+    })
+}
+
+/// Tools and the compass stay with their owner: they come back on death anyway.
+fn is_bound_item(name: &str) -> bool {
+    name.ends_with("_pickaxe")
+        || name.ends_with("_axe")
+        || matches!(
+            name,
+            "minecraft:shears" | "minecraft:compass" | "minecraft:wooden_sword"
+        )
 }
 
 fn on_item_drop(inst: &mut Instance, ev: &mut hk::ItemDrop) {
-    let state = inst.resource::<BedWarsGame>().map(|g| g.state);
-    if state != Some(BwMatchState::Playing) || specials::is_over_void_5_blocks(inst, ev.player) {
+    let bound = is_bound_item(&inst.item_table().info(ev.stack.item).name);
+    if bound || !is_living_participant(inst, ev.player) || specials::is_over_void_5_blocks(inst, ev.player) {
         ev.cancelled = true;
+        return;
+    }
+    if inst.item_table().info(ev.stack.item).name.ends_with("_sword") {
+        shop::ensure_sword(inst, ev.player);
     }
 }
 
 fn on_item_pickup(inst: &mut Instance, ev: &mut hk::ItemPickup) {
-    specials::handle_gen_split(inst, ev.player, &ev.stack);
-    if ev.cancelled || ev.stack.count <= 0 {
+    if ev.cancelled || ev.stack.count <= 0 || !has_room(inst, ev.player, &ev.stack) {
         return;
     }
+    // Only what a generator made is shared and counts as collected; a thrown stack does not.
+    let generated = inst
+        .resource_mut::<BedWarsGame>()
+        .is_some_and(|g| g.gen_rt.items.remove(&ev.item_entity));
+    if !generated {
+        return;
+    }
+    specials::handle_gen_split(inst, ev.player, &ev.stack);
     // `MeteusQuests.onCollect`: generator items report `bedwars:collect:<MATERIAL>` with the
     // picked-up amount (`stack.getType().name()`).
     let material = match inst.item_table().info(ev.stack.item).name.as_str() {
@@ -834,10 +1131,7 @@ fn on_item_pickup(inst: &mut Instance, ev: &mut hk::ItemPickup) {
     let Some(material) = material else {
         return;
     };
-    let playing = inst
-        .resource::<BedWarsGame>()
-        .is_some_and(|g| g.state == BwMatchState::Playing);
-    if playing {
+    if is_living_participant(inst, ev.player) {
         report_quest_event(
             inst,
             ev.player,
@@ -847,65 +1141,106 @@ fn on_item_pickup(inst: &mut Instance, ev: &mut hk::ItemPickup) {
     }
 }
 
+/// Opens a game menu and remembers which one it is.
+pub(crate) fn open_game_menu(
+    inst: &mut Instance,
+    player: Uuid,
+    kind: MenuKind,
+    title: Component,
+    slots: Vec<ItemStack>,
+) {
+    let rows = (slots.len() / 9) as u8;
+    if let Some(id) = inst.open_display_menu(player, rows, title, slots)
+        && let Some(g) = inst.resource_mut::<BedWarsGame>()
+        && let Some(ps) = g.players.get_mut(&player)
+    {
+        ps.active_menu = Some((kind, id));
+    }
+}
+
 fn on_inventory_click(inst: &mut Instance, ev: &mut hk::InventoryClick) {
-    let menu = inst
-        .resource::<BedWarsGame>()
-        .and_then(|g| g.players.get(&ev.player)?.active_menu);
-    let Some(m) = menu else {
+    let Some((state, menu)) = inst.resource::<BedWarsGame>().map(|g| {
+        let menu = g.players.get(&ev.player).and_then(|p| p.active_menu);
+        (g.state, menu.filter(|(_, id)| *id == ev.container))
+    }) else {
+        return;
+    };
+    let Some((kind, _)) = menu else {
+        if state != BwMatchState::Playing || moves_fixed_item(inst, ev) {
+            ev.cancelled = true;
+        }
         return;
     };
     ev.cancelled = true;
-    let slot = ev.slot as usize;
-    match m {
-        MenuKind::ShopMain => shop::handle_shop_click(inst, ev.player, slot, None),
-        MenuKind::ShopCategory(ci) => shop::handle_shop_click(inst, ev.player, slot, Some(ci)),
-        MenuKind::UpgradesMain => upgrades::handle_upgrades_click(inst, ev.player, slot),
-        MenuKind::Traps => upgrades::handle_traps_click(inst, ev.player, slot),
-        MenuKind::TeamSelector => {
-            if let Some(ti) = slot.checked_sub(10)
-                && let Some(g) = inst.resource_mut::<BedWarsGame>()
-                && ti < g.teams.len()
-            {
-                let taken = g.team_choices.values().filter(|&&c| c == ti).count();
-                if taken < g.arena.max_in_team {
-                    g.team_choices.insert(ev.player, ti);
-                }
-            }
-        }
-        MenuKind::CompassMain if slot == 15 => {
-            let first_enemy = inst.resource::<BedWarsGame>().and_then(|g| {
-                let own = g.team_of.get(&ev.player).copied();
-                g.teams
-                    .iter()
-                    .enumerate()
-                    .find_map(|(i, t)| (Some(i) != own && !t.eliminated).then_some(i))
-            });
-            if let Some(ti) = first_enemy {
-                specials::buy_tracker(inst, ev.player, ti);
-            }
-        }
-        _ => {}
+    let Ok(slot) = usize::try_from(ev.slot) else {
+        return;
+    };
+    if !shop::is_buy_click(ev.click) || slot >= inst.menu_items(ev.player).map_or(0, <[_]>::len) {
+        return;
     }
+    let player = ev.player;
+    match kind {
+        MenuKind::TeamSelector => specials::choose_team(inst, player, slot),
+        _ if !is_living_participant(inst, player) => {}
+        MenuKind::ShopMain => shop::handle_shop_click(inst, player, slot, None),
+        MenuKind::ShopCategory(ci) => shop::handle_shop_click(inst, player, slot, Some(ci)),
+        MenuKind::UpgradesMain => upgrades::handle_upgrades_click(inst, player, slot),
+        MenuKind::Traps => upgrades::handle_traps_click(inst, player, slot),
+        _ => specials::handle_compass_click(inst, player, kind, slot),
+    }
+}
+
+/// Clicks a match does not allow in ordinary inventories: worn armor and the crafting result
+/// stay put, and tools cannot go into a chest.
+fn moves_fixed_item(inst: &Instance, ev: &hk::InventoryClick) -> bool {
+    if ev.container == 0 {
+        return (0..=8).contains(&ev.slot);
+    }
+    let Some(inv) = inst.inventory(ev.player) else {
+        return false;
+    };
+    let bound = |slot: usize| {
+        inv.items
+            .get(slot)
+            .is_some_and(|s| !s.is_empty() && is_bound_item(&inst.item_table().info(s.item).name))
+    };
+    let top = inst.menu_items(ev.player).map_or(0, <[_]>::len) as i16;
+    // Below the container: main inventory rows (9..36), then the hotbar.
+    let clicked = match ev.slot - top {
+        n @ 0..27 => bound(n as usize + 9),
+        n @ 27..36 => bound(n as usize - 27),
+        _ => false,
+    };
+    let swapped = ev.click == ClickType::Swap && usize::try_from(ev.button).is_ok_and(bound);
+    clicked || swapped
 }
 
 fn on_inventory_close(inst: &mut Instance, ev: &mut hk::InventoryClose) {
     if let Some(g) = inst.resource_mut::<BedWarsGame>()
         && let Some(ps) = g.players.get_mut(&ev.player)
+        && ps.active_menu.is_some_and(|(_, id)| id == ev.container)
     {
         ps.active_menu = None;
+    }
+    if is_living_participant(inst, ev.player) {
+        shop::ensure_sword(inst, ev.player);
     }
 }
 
 fn on_player_move(inst: &mut Instance, ev: &mut hk::PlayerMove) {
     let player = ev.player;
-    let void_kill = inst.resource::<BedWarsGame>().is_some_and(|g| {
-        g.state == BwMatchState::Playing
-            && g.teams.iter().any(|t| t.alive.contains(&player))
-            && ev.to[1] <= g.arena.y_kill_height
-            && inst.game_mode(player) != Some(3)
-    });
-    if void_kill {
-        handle_player_killed(inst, player, None);
+    let Some((state, waiting)) = inst
+        .resource::<BedWarsGame>()
+        .filter(|g| ev.to[1] <= g.arena.y_kill_height)
+        .map(|g| (g.state, g.arena.waiting))
+    else {
+        return;
+    };
+    if is_living_participant(inst, player) {
+        handle_player_killed(inst, player, None, Death::Void);
+    } else if state != BwMatchState::Ending {
+        // The waiting room and spectators have no floor either.
+        inst.teleport(player, waiting.pos(), Some((waiting.yaw, waiting.pitch)));
     }
 }
 
@@ -917,7 +1252,15 @@ fn on_damage(inst: &mut Instance, ev: &mut hk::EntityDamage) {
         return;
     }
     let cancel_reason = inst.resource::<BedWarsGame>().is_some_and(|g| {
-        if g.state != BwMatchState::Playing {
+        if g.state != BwMatchState::Playing || !g.team_of.contains_key(&ev.victim) {
+            return true;
+        }
+        // Shots fired before the shooter died do not count while they wait to respawn.
+        if ev
+            .attacker
+            .and_then(|a| g.players.get(&a))
+            .is_some_and(|ps| ps.respawn_timer_secs.is_some())
+        {
             return true;
         }
         if g.players
@@ -941,42 +1284,44 @@ fn on_damage(inst: &mut Instance, ev: &mut hk::EntityDamage) {
         return;
     }
 
-    if let Some(att) = ev.attacker {
-        let same_team = inst
-            .resource::<BedWarsGame>()
-            .is_some_and(|g| g.team_of.get(&att) == g.team_of.get(&ev.victim));
-        if !same_team
-            && let Some(g) = inst.resource_mut::<BedWarsGame>()
-            && let Some(ps) = g.players.get_mut(&ev.victim)
-        {
-            ps.last_hit = Some((att, now));
+    if let Some(g) = inst.resource_mut::<BedWarsGame>() {
+        if let Some(att) = ev.attacker {
+            let enemy = g.team_of.get(&att) != g.team_of.get(&ev.victim);
+            // Attacking gives up the attacker's own spawn protection.
+            if let Some(ps) = g.players.get_mut(&att).filter(|_| enemy) {
+                ps.spawn_invuln_until_tick = 0;
+            }
+            if let Some(ps) = g.players.get_mut(&ev.victim).filter(|_| enemy) {
+                ps.last_hit = Some((att, now));
+            }
         }
-        if inst.has_effect(ev.victim, "minecraft:invisibility") {
-            inst.remove_effect(ev.victim, "minecraft:invisibility");
-            inst.set_hide_armor(ev.victim, false);
+        if let Some(ps) = g.players.get_mut(&ev.victim) {
+            ps.last_damage.clone_from(&ev.damage_type);
         }
+    }
+    if ev.attacker.is_some() && inst.has_effect(ev.victim, "minecraft:invisibility") {
+        inst.remove_effect(ev.victim, "minecraft:invisibility");
+        inst.set_hide_armor(ev.victim, false);
+        tell(inst, ev.victim, "interact-invisibility-removed-damaged", &[]);
     }
 }
 
 fn on_death(inst: &mut Instance, ev: &mut hk::PlayerDeath) {
     ev.cancelled = true;
-    let state = inst.resource::<BedWarsGame>().map(|g| g.state);
-    if state == Some(BwMatchState::Playing) {
-        handle_player_killed(inst, ev.player, ev.killer);
-    } else if let Some(g) = inst.resource_mut::<BedWarsGame>() {
+    if let Some(g) = inst.resource_mut::<BedWarsGame>() {
         // A cancelled death leaves the player at 1 health; restore them next tick.
         g.pending_heal.insert(ev.player);
     }
+    handle_player_killed(inst, ev.player, ev.killer, Death::Damage);
 }
 
 fn on_launch_projectile(inst: &mut Instance, ev: &mut hk::PlayerLaunchProjectile) {
     let item_name = inst.item_table().info(ev.item.item).name.as_str();
-    if item_name == "minecraft:egg" {
-        specials::start_egg_bridge(inst, ev.player, ev.projectile);
-    } else if item_name == "minecraft:snowball"
-        && let Some(pos) = inst.position(ev.player)
-    {
-        specials::spawn_bed_bug(inst, ev.player, [pos[0], pos[1] + 0.5, pos[2]]);
+    match item_name {
+        "minecraft:egg" => specials::start_egg_bridge(inst, ev.player, ev.projectile),
+        "minecraft:snowball" => specials::track_thrown(inst, ev.player, ev.projectile, true),
+        "minecraft:ender_pearl" => specials::track_thrown(inst, ev.player, ev.projectile, false),
+        _ => {}
     }
 }
 
@@ -1006,6 +1351,7 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
     if is_playing {
         specials::tick_towers(inst);
         specials::tick_egg_bridges(inst);
+        specials::tick_thrown(inst);
         specials::tick_sponges(inst);
         specials::tick_temp_mobs(inst);
         tick_generators(inst);
@@ -1013,6 +1359,8 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
             specials::tick_compass_tracking(inst);
         }
     }
+
+    inst.resource_scope(|inst, g: &mut BedWarsGame| g.npcs.sync(inst));
 
     // 3. 1-second cadence.
     let run_second = inst.resource_mut::<BedWarsGame>().is_some_and(|g| {
@@ -1030,24 +1378,8 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
 
     let state = inst.resource::<BedWarsGame>().map(|g| g.state);
     match state {
-        Some(BwMatchState::Waiting) => {}
-        Some(BwMatchState::Starting) => {
-            let start_now = inst.resource_mut::<BedWarsGame>().is_some_and(|g| {
-                if g.everyone.is_empty() || (!g.forced_start && g.everyone.len() < g.arena.min_players) {
-                    g.state = BwMatchState::Waiting;
-                    g.forced_start = false;
-                    g.timer_secs = g.config.countdown_regular;
-                    false
-                } else {
-                    g.timer_secs = g.timer_secs.saturating_sub(1);
-                    g.timer_secs == 0
-                }
-            });
-            if start_now {
-                start_match(inst, &[]);
-                check_match_winner(inst);
-            }
-        }
+        Some(BwMatchState::Waiting) => send_strays_home(inst),
+        Some(BwMatchState::Starting) => tick_countdown(inst),
         Some(BwMatchState::Playing) => {
             tick_playing_second(inst);
         }
@@ -1057,16 +1389,111 @@ fn on_tick(inst: &mut Instance, _ev: &mut hk::Tick) {
                 g.timer_secs == 0
             });
             if close_now {
-                for u in inst.players() {
-                    inst.transfer(u, "bwlobby");
-                }
+                let players = inst.players();
                 inst.resource_scope(|inst, g: &mut BedWarsGame| {
                     g.reset_for_next_match(inst);
                 });
+                for u in players {
+                    clean_player(inst, u);
+                    board::forget(inst, u);
+                    inst.transfer(u, "bwlobby");
+                }
             }
         }
         None => {}
     }
+    board::update_arena(inst);
+    lobby::publish(inst);
+}
+
+/// Players still here after a reset take no part in the next match; their transfer is repeated
+/// in case the hub could not move them the first time.
+fn send_strays_home(inst: &mut Instance) {
+    let strays: Vec<Uuid> = {
+        let players = inst.players();
+        let Some(g) = inst.resource_mut::<BedWarsGame>() else {
+            return;
+        };
+        g.elapsed_secs += 1;
+        if !g.elapsed_secs.is_multiple_of(10) {
+            return;
+        }
+        players.into_iter().filter(|u| !g.everyone.contains(u)).collect()
+    };
+    for u in strays {
+        inst.transfer(u, "bwlobby");
+    }
+}
+
+fn tick_countdown(inst: &mut Instance) {
+    let Some(left) = inst.resource_mut::<BedWarsGame>().map(|g| {
+        if g.everyone.is_empty() || (!g.forced_start && g.everyone.len() < g.arena.min_players) {
+            g.stop_countdown();
+            return None;
+        }
+        g.timer_secs = g.timer_secs.saturating_sub(1);
+        Some(g.timer_secs)
+    }) else {
+        return;
+    };
+    let Some(left) = left else {
+        announce_stopped(inst);
+        return;
+    };
+    if left == 0 {
+        let parties = parties_here(inst);
+        start_match(inst, &parties);
+        check_match_winner(inst);
+        return;
+    }
+    if left > 5 && !left.is_multiple_of(10) {
+        return;
+    }
+    let time = left.to_string();
+    tell_all(inst, "arena-start-countdown", &[("time", &time)]);
+    let key = if left <= 5 {
+        format!("game-countdown-s{left}")
+    } else {
+        "game-countdown-others".into()
+    };
+    sounds::play_everyone(inst, &key);
+    if left <= 5 {
+        let sub = format!("arena-start-countdown-subtitle-{left}");
+        for u in inst.players() {
+            title(
+                inst,
+                u,
+                ("arena-start-countdown-title", &[]),
+                (&sub, &[]),
+                (0, 20, 5),
+            );
+        }
+    }
+}
+
+/// Members of each hub party among the waiting players, in join order.
+fn parties_here(inst: &Instance) -> Vec<Vec<Uuid>> {
+    let (Some(hub), Some(g)) = (inst.service::<SharedHub>(), inst.resource::<BedWarsGame>()) else {
+        return Vec::new();
+    };
+    let hub = hub.lock();
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for &u in &g.join_order {
+        let Some(party) = hub.parties.party_of(u) else {
+            continue;
+        };
+        if seen.insert(party.id) {
+            out.push(
+                g.join_order
+                    .iter()
+                    .copied()
+                    .filter(|m| party.members.contains(m))
+                    .collect(),
+            );
+        }
+    }
+    out
 }
 
 fn tick_generators(inst: &mut Instance) {
@@ -1086,78 +1513,75 @@ fn tick_generators(inst: &mut Instance) {
 }
 
 fn tick_playing_second(inst: &mut Instance) {
-    let Some((timeline_ev, respawns, minute_grants, any_expired)) =
-        inst.resource_mut::<BedWarsGame>().map(|g| {
-            g.elapsed_secs += 1;
-            let ev = g.gen_rt.check_timeline(g.elapsed_secs);
-            let mut respawns = Vec::new();
-            for (&u, ps) in &mut g.players {
-                if let Some(rem) = &mut ps.respawn_timer_secs {
-                    *rem = rem.saturating_sub(1);
-                    if *rem == 0 {
-                        respawns.push(u);
-                    }
+    let Some((timeline_ev, waiting, respawns, minute_grants)) = inst.resource_mut::<BedWarsGame>().map(|g| {
+        g.elapsed_secs += 1;
+        let ev = g.gen_rt.check_timeline(g.elapsed_secs);
+        let mut respawns = Vec::new();
+        let mut waiting = Vec::new();
+        for (&u, ps) in &mut g.players {
+            if let Some(rem) = &mut ps.respawn_timer_secs {
+                *rem = rem.saturating_sub(1);
+                if *rem == 0 {
+                    respawns.push(u);
+                } else {
+                    waiting.push((u, *rem));
                 }
             }
-            for u in &respawns {
-                if let Some(ps) = g.players.get_mut(u) {
-                    ps.respawn_timer_secs = None;
-                }
+        }
+        for u in &respawns {
+            if let Some(ps) = g.players.get_mut(u) {
+                ps.respawn_timer_secs = None;
             }
-            let now = g.elapsed_secs;
-            let mut expired: Vec<(Uuid, usize)> = Vec::new();
-            g.rejoined_wait.retain(|&u, v| {
-                let (ti, exp) = *v;
-                let keep = now <= exp;
-                if !keep {
-                    expired.push((u, ti));
-                }
-                keep
+        }
+        let now = g.elapsed_secs;
+        let mut expired: Vec<(Uuid, usize)> = Vec::new();
+        g.rejoined_wait.retain(|&u, v| {
+            let (ti, exp) = *v;
+            let keep = now <= exp;
+            if !keep {
+                expired.push((u, ti));
+            }
+            keep
+        });
+        for (u, ti) in expired {
+            g.team_of.remove(&u);
+            if let Some(ps) = g.players.get_mut(&u) {
+                ps.respawn_timer_secs = None;
+            }
+            let gone = g.teams.get_mut(ti).is_some_and(|t| {
+                t.members.remove(&u);
+                t.members.is_empty()
             });
-            let mut any_expired = false;
-            for (u, ti) in expired {
-                any_expired = true;
-                g.team_of.remove(&u);
-                if let Some(ps) = g.players.get_mut(&u) {
-                    ps.respawn_timer_secs = None;
-                }
-                let mut eliminated_now = false;
-                if let Some(t) = g.teams.get_mut(ti) {
-                    t.members.remove(&u);
-                    t.alive.remove(&u);
-                    if t.members.is_empty() && !t.eliminated {
-                        t.eliminated = true;
-                        eliminated_now = true;
-                    }
-                }
-                if eliminated_now {
-                    g.eliminated_order.push(ti);
-                }
+            if gone {
+                g.eliminate(ti);
             }
-            let minute = g.elapsed_secs.is_multiple_of(60) && g.elapsed_secs > 0;
-            let mut minute_grants = Vec::new();
-            if minute {
-                let xpm = g.xp_rewards.per_minute;
-                let cm = g.money_rewards.per_minute;
-                let match_id = g.match_id;
-                let elapsed = g.elapsed_secs;
-                for t in &g.teams {
-                    for &u in &t.alive {
-                        if let Some(ps) = g.players.get_mut(&u) {
-                            ps.xp_earned += xpm;
-                            ps.coins_earned += cm;
-                            minute_grants.push((u, cm, format!("{match_id}:minute:{elapsed}")));
-                        }
+        }
+        let minute = g.elapsed_secs.is_multiple_of(60) && g.elapsed_secs > 0;
+        let mut minute_grants = Vec::new();
+        if minute {
+            let xpm = g.xp_rewards.per_minute;
+            let cm = g.money_rewards.per_minute;
+            let match_id = g.match_id;
+            let elapsed = g.elapsed_secs;
+            for t in &g.teams {
+                for &u in &t.alive {
+                    if let Some(ps) = g.players.get_mut(&u) {
+                        ps.xp_earned += xpm;
+                        ps.coins_earned += cm;
+                        minute_grants.push((u, cm, format!("{match_id}:minute:{elapsed}")));
                     }
                 }
             }
-            (ev, respawns, minute_grants, any_expired)
-        })
-    else {
+        }
+        (ev, waiting, respawns, minute_grants)
+    }) else {
         return;
     };
     apply_hub_coin_changes(inst, minute_grants);
 
+    for (u, left) in waiting {
+        show_respawn_timer(inst, u, left);
+    }
     for u in respawns {
         respawn_player(inst, u);
     }
@@ -1165,6 +1589,9 @@ fn tick_playing_second(inst: &mut Instance) {
     upgrades::tick_upgrades_second(inst);
 
     if let Some(ev) = timeline_ev {
+        if let Some(key) = ev.sound_key() {
+            sounds::play_everyone(inst, key);
+        }
         match ev {
             TimelineEvent::DiamondII => inst.broadcast_message(&Component::text(
                 "다이아몬드 생성기가 2단계로 업그레이드되었습니다!",
@@ -1184,15 +1611,34 @@ fn tick_playing_second(inst: &mut Instance) {
                         g.teams
                             .iter()
                             .enumerate()
-                            .filter(|(_, t)| !t.bed_destroyed && !t.eliminated)
+                            .filter(|(_, t)| !t.bed_destroyed)
                             .map(|(i, t)| (i, t.def.bed))
                             .collect()
                     });
+                tell_all(inst, "next-event-beds-destroy-chat", &[]);
+                for u in inst.players() {
+                    title(
+                        inst,
+                        u,
+                        ("next-event-beds-destroy-title", &[]),
+                        ("next-event-beds-destroy-sub-title", &[]),
+                        (0, 40, 10),
+                    );
+                }
                 for (ti, pos) in beds {
                     destroy_bed_at(inst, None, ti, pos);
                 }
             }
             TimelineEvent::SuddenDeath | TimelineEvent::ExtraDragon => {
+                for u in inst.players() {
+                    title(
+                        inst,
+                        u,
+                        ("next-event-sudden-death-title", &[]),
+                        ("", &[]),
+                        (0, 40, 10),
+                    );
+                }
                 spawn_sudden_death_dragons(inst);
             }
             TimelineEvent::GameEnd => {
@@ -1200,13 +1646,12 @@ fn tick_playing_second(inst: &mut Instance) {
             }
         }
     }
-    if any_expired {
-        check_match_winner(inst);
-    }
+    check_match_winner(inst);
 }
 
-pub fn spawn_sudden_death_dragons(inst: &mut Instance) {
-    let specs: Vec<(String, [f64; 3], BlockPos, usize)> =
+/// Returns the entity ids of the new dragons.
+pub fn spawn_sudden_death_dragons(inst: &mut Instance) -> Vec<i32> {
+    let specs: Vec<(String, TeamColor, [f64; 3], BlockPos, usize)> =
         inst.resource::<BedWarsGame>().map_or_else(Vec::new, |g| {
             let center = g.arena.waiting.block_pos();
             g.teams
@@ -1214,25 +1659,38 @@ pub fn spawn_sudden_death_dragons(inst: &mut Instance) {
                 .filter(|t| !t.eliminated && !t.alive.is_empty())
                 .map(|t| {
                     let count = 1 + usize::from(t.dragon_buff);
-                    (t.def.name.clone(), t.def.spawn.pos(), center, count)
+                    (t.def.name.clone(), t.def.color, t.def.spawn.pos(), center, count)
                 })
                 .collect()
         });
-    for (tname, spawn_pos, center, count) in specs {
+    let mut ids = Vec::new();
+    for (tname, color, spawn_pos, center, count) in specs {
+        tell_all(
+            inst,
+            "next-event-sudden-death-chat",
+            &[
+                ("TeamDragons", &count.to_string()),
+                ("TeamColor", color.code()),
+                ("TeamName", color.korean()),
+            ],
+        );
         for i in 0..count {
             let p = [spawn_pos[0], spawn_pos[1] + 25.0 + (i as f64 * 4.0), spawn_pos[2]];
-            inst.spawn_dragon(p, center, Some(&tname));
+            ids.push(inst.spawn_dragon(p, center, Some(&tname)));
         }
     }
+    ids
 }
 
 /// Starts a match cleanly (also callable from tests via `resource_scope`).
 pub fn start_match(inst: &mut Instance, parties: &[Vec<Uuid>]) {
-    let mut spawns = Vec::new();
-    let has_game = inst.resource::<BedWarsGame>().is_some();
-    if !has_game {
+    if inst.resource::<BedWarsGame>().is_none() {
         return;
     }
+    for u in inst.players() {
+        inst.close_inventory(u);
+    }
+    let mut spawns = Vec::new();
     inst.resource_scope(|inst, g: &mut BedWarsGame| {
         g.state = BwMatchState::Playing;
         g.match_id = Uuid::new_v4();
@@ -1240,145 +1698,333 @@ pub fn start_match(inst: &mut Instance, parties: &[Vec<Uuid>]) {
         g.elapsed_secs = 0;
         g.gen_rt = crate::generators::GeneratorRuntime::default();
         specials::assign_teams(inst, g, parties);
+        let invulnerable_until = inst.ticks() + 40;
         for t in &mut g.teams {
+            t.roster = g
+                .join_order
+                .iter()
+                .copied()
+                .filter(|u| t.members.contains(u))
+                .collect();
+            // Nobody defends the bed of an empty team, so it goes and rewards nobody.
             if t.members.is_empty() {
                 t.eliminated = true;
+                t.bed_destroyed = true;
+                remove_bed_blocks(inst, t.def.bed);
                 continue;
             }
-            for &u in &t.members {
+            color_bed(inst, t.def.bed, t.def.color, t.def.spawn);
+            for &u in &t.roster {
                 spawns.push((u, t.def.spawn));
+                if let Some(ps) = g.players.get_mut(&u) {
+                    ps.spawn_invuln_until_tick = invulnerable_until;
+                }
             }
         }
+        if let Some((a, b)) = g.arena.waiting_room {
+            remove_waiting_room(inst, a, b);
+        }
+        specials::spawn_keepers(g);
     });
 
+    sounds::play_everyone(inst, "game-countdown-start");
     for (u, spawn) in spawns {
         inst.set_game_mode_of(u, 0);
         inst.teleport(u, spawn.pos(), Some((spawn.yaw, spawn.pitch)));
         inst.set_health(u, 20.0);
         inst.set_food(u, 20, 20.0);
         shop::give_spawn_kit(inst, u);
+        title(inst, u, ("arena-start-title", &[]), ("", &[]), (0, 20, 5));
+        tell(inst, u, "arena-start-tutorial", &[]);
     }
 }
 
-pub fn handle_player_killed(inst: &mut Instance, victim: Uuid, direct_killer: Option<Uuid>) {
-    let now = inst.ticks();
-    let Some((killer, final_kill, wait_loc, coin_grant)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
-        if g.state != BwMatchState::Playing {
-            return None;
+/// `nms.colorBed`: both halves take the team color and keep their direction. A map without the
+/// bed block gets one, or the team could never be beaten.
+fn color_bed(inst: &mut Instance, pos: BlockPos, color: TeamColor, spawn: LocationDef) {
+    let name = format!("minecraft:{}_bed", color.block_prefix());
+    let Some(target) = inst
+        .block_table()
+        .state(&name, &[])
+        .map(|s| inst.block_table().block_of(s).first_state)
+    else {
+        return;
+    };
+    let mut halves: Vec<_> = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
+        .into_iter()
+        .filter_map(|(x, z)| {
+            let bp = BlockPos::new(pos.x + x, pos.y, pos.z + z);
+            let state = inst.block(bp);
+            let info = inst.block_table().block_of(state);
+            // Every bed color lists its states in the same order.
+            info.name
+                .ends_with("_bed")
+                .then(|| (bp, BlockState(state.0 - info.first_state + target)))
+        })
+        .collect();
+    if halves.is_empty() {
+        // Like the other beds, the head points away from the spawn.
+        let (dx, dz) = (f64::from(pos.x) - spawn.x, f64::from(pos.z) - spawn.z);
+        let (facing, x, z) = match (dx.abs() > dz.abs(), dx > 0.0, dz > 0.0) {
+            (true, true, _) => ("east", 1, 0),
+            (true, false, _) => ("west", -1, 0),
+            (false, _, true) => ("south", 0, 1),
+            (false, _, false) => ("north", 0, -1),
+        };
+        for (part, bp) in [
+            ("foot", pos),
+            ("head", BlockPos::new(pos.x + x, pos.y, pos.z + z)),
+        ] {
+            let props = [("facing", facing), ("occupied", "false"), ("part", part)];
+            let props = props.map(|(k, v)| (k.to_owned(), v.to_owned()));
+            halves.extend(inst.block_table().state(&name, &props).map(|s| (bp, s)));
         }
-        let ti = *g.team_of.get(&victim)?;
-        if !g.teams[ti].alive.contains(&victim) {
-            return None;
+    }
+    // Without neighbour updates, or the half still in the old color would break the new one.
+    inst.build_region(|set| {
+        for (bp, state) in halves {
+            set(bp, state);
         }
-        let match_id = g.match_id;
-        let killer = direct_killer.or_else(|| {
-            g.players
-                .get(&victim)?
-                .last_hit
-                .filter(|(_, tick)| now.saturating_sub(*tick) <= 200)
-                .map(|(k, _)| k)
-        });
-        let bed_gone = g.teams[ti].bed_destroyed;
+    });
+}
 
-        // Tool downgrade on death (Pickaxe & Axe decrease 1 tier, minimum 1).
-        let xp_gain = if bed_gone {
-            g.xp_rewards.final_kill
-        } else {
-            g.xp_rewards.regular_kill
-        };
-        let coin_gain = if bed_gone {
-            g.money_rewards.final_kill
-        } else {
-            g.money_rewards.regular_kill
-        };
-        if let Some(ps) = g.players.get_mut(&victim) {
-            ps.last_hit = None;
-            ps.invis_until_tick = 0;
-            ps.tracker_team = None;
-            if ps.pickaxe_tier > 1 {
-                ps.pickaxe_tier -= 1;
-            }
-            if ps.axe_tier > 1 {
-                ps.axe_tier -= 1;
-            }
-            if bed_gone {
-                ps.final_deaths += 1;
-                g.teams[ti].alive.remove(&victim);
-            } else {
-                ps.deaths += 1;
-                ps.respawn_timer_secs = Some(g.config.player_respawn_secs.max(1));
+/// `onLobbyRemoval`: the waiting room over the map disappears; the reset brings it back.
+fn remove_waiting_room(inst: &mut Instance, a: BlockPos, b: BlockPos) {
+    inst.build_region(|set| {
+        for x in a.x.min(b.x)..=a.x.max(b.x) {
+            for y in a.y.min(b.y)..=a.y.max(b.y) {
+                for z in a.z.min(b.z)..=a.z.max(b.z) {
+                    set(BlockPos::new(x, y, z), BlockState::AIR);
+                }
             }
         }
-        let mut coin_grant = None;
+    });
+}
+
+/// What ended a life; decides how far back the last hit still counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Death {
+    Void,
+    Damage,
+    Quit,
+}
+
+/// Who gets the kill: the direct killer, or the last enemy to hit the victim recently enough.
+fn combat_killer(inst: &Instance, victim: Uuid, direct: Option<Uuid>, death: Death) -> Option<Uuid> {
+    let g = inst.resource::<BedWarsGame>()?;
+    let team = g.team_of.get(&victim)?;
+    let enemy = |k: &Uuid| g.team_of.get(k).is_some_and(|t| t != team);
+    let window = match death {
+        Death::Void => 300,
+        Death::Damage => 200,
+        Death::Quit => 260,
+    };
+    direct.filter(|k| enemy(k)).or_else(|| {
+        let (k, tick) = g.players.get(&victim)?.last_hit?;
+        (inst.ticks().saturating_sub(tick) <= window && enemy(&k)).then_some(k)
+    })
+}
+
+/// Books a death with its rewards and announces it. Returns the killer and whether it was final.
+fn record_kill(
+    inst: &mut Instance,
+    victim: Uuid,
+    direct: Option<Uuid>,
+    death: Death,
+) -> Option<(Option<Uuid>, bool)> {
+    if !is_living_participant(inst, victim) {
+        return None;
+    }
+    let now = inst.ticks();
+    let killer = combat_killer(inst, victim, direct, death);
+    let defended = killer.is_some_and(|k| defend_ok(inst, k, victim));
+    let (final_kill, grant, message) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
+        let ti = *g.team_of.get(&victim)?;
+        let final_kill = g.teams[ti].bed_destroyed;
+        let (xp, coins, kind) = if final_kill {
+            (g.xp_rewards.final_kill, g.money_rewards.final_kill, "final_kill")
+        } else {
+            (g.xp_rewards.regular_kill, g.money_rewards.regular_kill, "kill")
+        };
+        let respawn = g.config.player_respawn_secs.max(1);
+        let ps = g.players.get_mut(&victim)?;
+        ps.last_hit = None;
+        ps.invis_until_tick = 0;
+        ps.tracker_team = None;
+        // Tools lose one tier on death, down to the first.
+        if ps.pickaxe_tier > 1 {
+            ps.pickaxe_tier -= 1;
+        }
+        if ps.axe_tier > 1 {
+            ps.axe_tier -= 1;
+        }
+        if final_kill {
+            ps.final_deaths += 1;
+        } else {
+            ps.deaths += 1;
+            ps.respawn_timer_secs = Some(respawn);
+        }
+        let cause = match (death, ps.last_damage.as_str(), killer.is_some()) {
+            (Death::Void, _, true) => "knocked-void",
+            (Death::Void, _, false) => "void",
+            (Death::Quit, ..) => "pvp-log-out",
+            (_, "minecraft:magic", true) => "bomb",
+            (_, "minecraft:magic", false) => "bomb2",
+            (_, "minecraft:fall", true) => "knocked-fall",
+            (_, "minecraft:arrow" | "minecraft:trident", true) => "shoot",
+            (_, _, true) => "attack",
+            (_, _, false) => "unknown",
+        };
+        let victim_name = ps.name.clone();
+        let victim_code = g.teams[ti].def.color.code();
+        let mut grant = None;
+        let mut killer_name = String::new();
         if let Some(k) = killer
-            && k != victim
             && let Some(kps) = g.players.get_mut(&k)
         {
-            if bed_gone {
+            if final_kill {
                 kps.final_kills += 1;
             } else {
                 kps.kills += 1;
             }
-            kps.xp_earned += xp_gain;
-            kps.coins_earned += coin_gain;
-            let kind = if bed_gone { "final_kill" } else { "kill" };
-            coin_grant = Some((k, coin_gain, format!("{match_id}:{kind}:{now}:{victim}")));
+            kps.xp_earned += xp;
+            kps.coins_earned += coins;
+            killer_name.clone_from(&kps.name);
+            grant = Some((k, coins, format!("{}:{kind}:{now}:{victim}", g.match_id)));
         }
-        if bed_gone && g.teams[ti].alive.is_empty() && !g.teams[ti].eliminated {
-            g.teams[ti].eliminated = true;
-            g.eliminated_order.push(ti);
+        let killer_code = killer
+            .and_then(|k| g.team_of.get(&k))
+            .map_or("", |&t| g.teams[t].def.color.code());
+        let end = if final_kill { "final" } else { "regular" };
+        let message = lang().get(
+            &format!("player-die-{cause}-{end}"),
+            &[
+                ("PlayerColor", victim_code),
+                ("PlayerName", &victim_name),
+                ("KillerColor", killer_code),
+                ("KillerName", &killer_name),
+            ],
+        );
+        if final_kill {
+            g.teams[ti].alive.remove(&victim);
+            if g.teams[ti].alive.is_empty() {
+                // A teammate who left while the bed stood has nothing to come back to.
+                g.eliminate(ti);
+            }
         }
-        Some((killer, bed_gone, g.arena.waiting, coin_grant))
-    }) else {
+        Some((final_kill, grant, message))
+    })?;
+    inst.broadcast_message(&message);
+    apply_hub_coin_changes(inst, grant);
+    if let Some(k) = killer {
+        sounds::play(inst, k, "kill");
+        // `MeteusQuests.onKill`: a kill while the killer's bed stands, near that bed.
+        if defended {
+            report_quest_event(inst, k, "bedwars:defend", 1);
+        }
+    }
+    Some((killer, final_kill))
+}
+
+fn currency_key(inst: &Instance, stack: &ItemStack) -> Option<&'static str> {
+    match inst.item_table().info(stack.item).name.as_str() {
+        "minecraft:iron_ingot" => Some("iron"),
+        "minecraft:gold_ingot" => Some("gold"),
+        "minecraft:diamond" => Some("diamond"),
+        "minecraft:emerald" => Some("emerald"),
+        _ => None,
+    }
+}
+
+/// Empties the inventory (cursor and crafting grid included) and returns its currency.
+fn take_loot(inst: &mut Instance, player: Uuid) -> Vec<ItemStack> {
+    inst.close_inventory(player);
+    let items = inst
+        .inventory_mut(player)
+        .map(|inv| std::mem::replace(&mut inv.items, vec![ItemStack::EMPTY; meteus_sim::menu::INV_SIZE]))
+        .unwrap_or_default();
+    items
+        .into_iter()
+        .filter(|s| !s.is_empty() && currency_key(inst, s).is_some())
+        .collect()
+}
+
+fn drop_all(inst: &mut Instance, pos: [f64; 3], items: Vec<ItemStack>) {
+    for st in items.into_iter().filter(|s| !s.is_empty()) {
+        inst.spawn_item(pos, [0.0; 3], st, 10);
+    }
+}
+
+pub fn handle_player_killed(inst: &mut Instance, victim: Uuid, direct_killer: Option<Uuid>, death: Death) {
+    let Some(pos) = inst.position(victim) else {
         return;
     };
-    apply_hub_coin_changes(inst, coin_grant);
+    let Some((killer, final_kill)) = record_kill(inst, victim, direct_killer, death) else {
+        return;
+    };
 
-    // `MeteusQuests.onKill`: a kill while the killer's bed stands, near that bed (`island_radius`).
-    if let Some(k) = killer
-        && k != victim
-        && defend_ok(inst, k, victim)
-    {
-        report_quest_event(inst, k, "bedwars:defend", 1);
+    // `PlayerDrops`: nobody's kill stays on the ground, a final kill lands at the victim's
+    // generator together with the ender chest, any other kill pays the killer directly.
+    let loot = take_loot(inst, victim);
+    let at_generator = inst
+        .resource::<BedWarsGame>()
+        .and_then(|g| Some(g.kill_drops(*g.team_of.get(&victim)?)))
+        .unwrap_or(pos);
+    match killer {
+        None if death != Death::Void => drop_all(inst, pos, loot),
+        None => {}
+        Some(_) if final_kill => drop_all(inst, at_generator, loot),
+        Some(k) if is_living_participant(inst, k) => pay_killer(inst, k, loot),
+        Some(_) => {}
     }
-
-    // Transfer BedWars currencies (iron/gold/diamond/emerald) directly to killer and clear victim inventory.
-    if let Some(inv) = inst.inventory_mut(victim).map(|inv| {
-        let copy = inv.items.clone();
-        inv.items.fill(ItemStack::EMPTY);
-        copy
-    }) && let Some(k) = killer
-        && k != victim
-    {
-        for st in &inv {
-            if st.is_empty() {
-                continue;
-            }
-            let name = inst.item_table().info(st.item).name.as_str();
-            if matches!(
-                name,
-                "minecraft:iron_ingot" | "minecraft:gold_ingot" | "minecraft:diamond" | "minecraft:emerald"
-            ) {
-                let _ = inst.give(k, st.clone());
-            }
+    if final_kill {
+        let ender = inst.replace_ender_chest(victim, Vec::new());
+        if killer.is_some() {
+            drop_all(inst, at_generator, ender);
         }
     }
 
     inst.clear_player_effects(victim);
     inst.set_hide_armor(victim, false);
     inst.set_game_mode_of(victim, 3);
-    inst.teleport(victim, wait_loc.pos(), None);
-
+    let (waiting, respawn_secs) = match inst.resource_mut::<BedWarsGame>() {
+        Some(g) => {
+            g.pending_heal.insert(victim);
+            (g.arena.waiting, g.config.player_respawn_secs.max(1))
+        }
+        None => return,
+    };
+    inst.teleport(victim, waiting.pos(), None);
     if final_kill {
-        inst.send_message(victim, &Component::text("최종 사망! 탈락했습니다."));
-        check_match_winner(inst);
+        tell(inst, victim, "player-eliminated-chat", &[]);
     } else {
-        let respawn_secs = inst
-            .resource::<BedWarsGame>()
-            .map_or(5, |g| g.config.player_respawn_secs);
-        inst.send_message(
-            victim,
-            &Component::text(format!("사망했습니다. {respawn_secs}초 후 리스폰됩니다.")),
+        show_respawn_timer(inst, victim, respawn_secs);
+    }
+    check_match_winner(inst);
+}
+
+/// Puts a victim's currency into the killer's inventory; what does not fit lies at their feet.
+fn pay_killer(inst: &mut Instance, killer: Uuid, loot: Vec<ItemStack>) {
+    let mut totals: Vec<(&'static str, i32)> = Vec::new();
+    for st in loot {
+        if let Some(key) = currency_key(inst, &st) {
+            match totals.iter_mut().find(|(k, _)| *k == key) {
+                Some((_, n)) => *n += st.count,
+                None => totals.push((key, st.count)),
+            }
+        }
+        let left = inst.give(killer, st);
+        if let Some(pos) = inst.position(killer) {
+            drop_all(inst, pos, vec![left]);
+        }
+    }
+    for (key, n) in totals {
+        let meaning = lang().text(&format!("meaning-{key}-singular"), &[]);
+        tell(
+            inst,
+            killer,
+            &format!("player-loot-{key}"),
+            &[("amount", &n.to_string()), ("meaning", &meaning)],
         );
     }
 }
@@ -1443,87 +2089,110 @@ fn respawn_player(inst: &mut Instance, player: Uuid) {
     if haste > 0 {
         inst.add_effect(player, "minecraft:haste", (haste as i32) - 1, i32::MAX);
     }
+    title(
+        inst,
+        player,
+        ("player-respawned-title", &[]),
+        ("", &[]),
+        (0, 20, 5),
+    );
+    sounds::play(inst, player, "player-re-spawn");
 }
 
+/// Announces teams that went out and ends the match once at most one team still has players here.
+/// Disconnected players keep their seat only while other teams play on.
 fn check_match_winner(inst: &mut Instance) {
-    let winner = inst.resource::<BedWarsGame>().and_then(|g| {
+    let Some((out, end)) = inst.resource_mut::<BedWarsGame>().and_then(|g| {
         if g.state != BwMatchState::Playing {
             return None;
         }
-        let remaining: Vec<usize> = g
-            .teams
+        let out: Vec<TeamColor> = g.eliminated_order[g.announced_out..]
             .iter()
-            .enumerate()
-            .filter(|(_, t)| !t.members.is_empty() && !t.eliminated)
-            .map(|(i, _)| i)
+            .map(|&i| g.teams[i].def.color)
             .collect();
-        if remaining.len() == 1 {
-            Some(Some(remaining[0]))
-        } else if remaining.is_empty() {
-            Some(None)
-        } else {
-            None
-        }
-    });
-    if let Some(win_opt) = winner {
-        finish_match(inst, win_opt);
+        g.announced_out = g.eliminated_order.len();
+        let mut playing = (0..g.teams.len()).filter(|&i| !g.teams[i].alive.is_empty());
+        let end = match (playing.next(), playing.next()) {
+            (Some(_), Some(_)) => None,
+            (only, _) => Some(only),
+        };
+        Some((out, end))
+    }) else {
+        return;
+    };
+    for color in out {
+        tell_all(
+            inst,
+            "team-eliminated",
+            &[("TeamColor", color.code()), ("TeamName", color.korean())],
+        );
+    }
+    if let Some(winner) = end {
+        finish_match(inst, winner);
     }
 }
 
 fn finish_match(inst: &mut Instance, winner: Option<usize>) {
-    let Some((rec, win_grants, player_coins, match_counters)) =
+    let online: HashSet<Uuid> = inst.players().into_iter().collect();
+    let Some((rec, contested, win_grants, player_coins, match_counters)) =
         inst.resource_mut::<BedWarsGame>().and_then(|g| {
-            if g.state == BwMatchState::Ending {
+            if g.state != BwMatchState::Playing {
                 return None;
             }
             g.state = BwMatchState::Ending;
             g.winner_team = winner;
             g.timer_secs = g.config.countdown_restart;
             let match_id = g.match_id;
+            // A forced start with a single team is no match: nothing to win and nothing recorded.
+            let contested = g.teams.iter().filter(|t| !t.roster.is_empty()).count() > 1;
 
             let mut win_grants = Vec::new();
-            if let Some(wi) = winner {
-                let xpw = g.xp_rewards.game_win;
-                let cw = g.money_rewards.game_win;
-                for &u in &g.teams[wi].members {
-                    if let Some(ps) = g.players.get_mut(&u) {
-                        ps.xp_earned += xpw;
-                        ps.coins_earned += cw;
-                        win_grants.push((u, cw, format!("{match_id}:win")));
+            for (ti, t) in g.teams.iter().enumerate().filter(|_| contested) {
+                for u in t.roster.iter().filter(|u| online.contains(u)) {
+                    let Some(ps) = g.players.get_mut(u) else { continue };
+                    if winner == Some(ti) {
+                        ps.xp_earned += g.xp_rewards.game_win;
+                        ps.coins_earned += g.money_rewards.game_win;
+                        win_grants.push((*u, g.money_rewards.game_win, format!("{match_id}:win")));
+                    }
+                    if g.arena.max_in_team > 1 {
+                        let coins = g.money_rewards.per_teammate;
+                        ps.coins_earned += coins;
+                        win_grants.push((*u, coins, format!("{match_id}:teammate")));
+                    }
+                    if t.roster.len() > 1 {
+                        ps.xp_earned += g.xp_rewards.per_teammate * t.roster.len() as i64;
                     }
                 }
             }
 
+            // The winner is first; without one, the teams still playing share the first place.
+            // Then come teams that left with their bed standing, then the eliminated, last out first.
             let mut places: Vec<(String, usize, Vec<Uuid>)> = Vec::new();
-            let mut next_place = 1usize;
-            if let Some(wi) = winner {
-                let t = &g.teams[wi];
-                places.push((t.def.name.clone(), 1, t.members.iter().copied().collect()));
-                next_place = 2;
-            } else {
-                // Draw / 50-minute GameEnd: surviving teams rank above already-eliminated teams.
-                for t in &g.teams {
-                    if !t.members.is_empty() && !t.eliminated {
-                        places.push((
-                            t.def.name.clone(),
-                            next_place,
-                            t.members.iter().copied().collect(),
-                        ));
-                        next_place += 1;
-                    }
-                }
-            }
-            for &ei in g.eliminated_order.iter().rev() {
-                if Some(ei) != winner {
-                    let t = &g.teams[ei];
-                    if !places.iter().any(|(n, _, _)| n == &t.def.name) {
-                        places.push((
-                            t.def.name.clone(),
-                            next_place,
-                            t.members.iter().copied().collect(),
-                        ));
-                        next_place += 1;
-                    }
+            let playing = |i: usize| match winner {
+                Some(w) => w == i,
+                None => !g.teams[i].alive.is_empty(),
+            };
+            let absent = |i: usize| !playing(i) && !g.eliminated_order.contains(&i);
+            let mut groups: Vec<Vec<usize>> = vec![
+                (0..g.teams.len()).filter(|&i| playing(i)).collect(),
+                (0..g.teams.len()).filter(|&i| absent(i)).collect(),
+            ];
+            groups.extend(
+                g.eliminated_order
+                    .iter()
+                    .rev()
+                    .filter(|&&i| !playing(i))
+                    .map(|&i| vec![i]),
+            );
+            for group in groups {
+                let place = places.len() + 1;
+                for t in group
+                    .iter()
+                    .map(|&i| &g.teams[i])
+                    .filter(|t| !t.roster.is_empty())
+                {
+                    places.push((t.def.name.clone(), place, t.roster.clone()));
                 }
             }
             let rec = BedWarsMatchRecord {
@@ -1557,7 +2226,7 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
                     )
                 })
                 .collect::<HashMap<_, _>>();
-            Some((rec, win_grants, player_coins, match_counters))
+            Some((rec, contested, win_grants, player_coins, match_counters))
         })
     else {
         return;
@@ -1567,9 +2236,8 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
     // `MeteusQuests.onEnd` (LOW, before the match is recorded at MONITOR): winners report
     // `bedwars:win`, every online participant `bedwars:play`, then `Quests.gameOver` drops the
     // match's per-game challenge counts.
-    let online: HashSet<Uuid> = inst.players().into_iter().collect();
     let game = rec.match_id.to_string();
-    for (team, _, members) in &rec.team_places {
+    for (team, _, members) in rec.team_places.iter().filter(|_| contested) {
         let won = rec.winner_team.as_deref() == Some(team.as_str());
         for &u in members {
             if !online.contains(&u) {
@@ -1585,22 +2253,71 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
         }
     }
     if let Some(hub) = inst.service::<SharedHub>() {
-        let record = build_match_record(
+        let mut record = build_match_record(
             &rec,
             inst.name(),
             meteus_hub::runtime::now_ms(),
             &player_coins,
             &match_counters,
         );
-        hub.lock().record_match(&record);
+        let xp: Vec<(Uuid, i64)> = inst.resource::<BedWarsGame>().map_or_else(Vec::new, |g| {
+            let players = record.participants.iter().map(|p| p.uuid);
+            players
+                .filter_map(|u| Some((u, g.players.get(&u)?.xp_earned)))
+                .collect()
+        });
+        let mut hub = hub.lock();
+        hub.router.clear_rejoins_for_instance(inst.name());
+        if contested {
+            hub.rate_teams(&mut record);
+            hub.record_match(&record);
+            for (u, xp) in xp {
+                hub.bedwars_add_xp(u, xp);
+            }
+        }
     }
+    show_result(inst, winner);
+    lobby::publish(inst);
+}
 
-    if let Some(wn) = &rec.winner_team {
-        inst.broadcast_message(&Component::text(format!("게임 종료! 승리 팀: {wn}")));
-    } else {
-        inst.broadcast_message(&Component::text("무승부로 게임이 종료되었습니다."));
+/// Everyone sees the result and flies around until the arena restarts.
+fn show_result(inst: &mut Instance, winner: Option<usize>) {
+    let Some((color, winners)) = inst.resource_mut::<BedWarsGame>().map(|g| {
+        // Nothing of the match goes on: no keepers, towers, bridges or respawns.
+        g.towers.clear();
+        g.egg_bridges.clear();
+        g.sponges.clear();
+        g.thrown.clear();
+        g.rejoined_wait.clear();
+        for ps in g.players.values_mut() {
+            ps.respawn_timer_secs = None;
+            ps.tracker_team = None;
+        }
+        let team = winner.map(|w| &g.teams[w]);
+        (
+            team.map(|t| t.def.color),
+            team.map_or_else(Vec::new, |t| t.roster.clone()),
+        )
+    }) else {
+        return;
+    };
+    match color {
+        Some(c) => tell_all(
+            inst,
+            "game-end-winner-team",
+            &[("TeamColor", c.code()), ("TeamName", c.korean())],
+        ),
+        None => inst.broadcast_message(&Component::text("무승부로 게임이 종료되었습니다.")),
     }
+    sounds::play_everyone(inst, "game-end");
     for u in inst.players() {
+        let key = if winners.contains(&u) {
+            "game-end-victory-title"
+        } else {
+            "game-end-game-over-title"
+        };
+        title(inst, u, (key, &[]), ("", &[]), (0, 70, 20));
+        inst.close_inventory(u);
         inst.set_game_mode_of(u, 2);
         inst.set_allow_flight(u, true);
         inst.set_flying(u, true);
@@ -1731,16 +2448,15 @@ fn build_match_record(
     }
 }
 
-// Suppress unused warning if LocationDef used only via content
-#[allow(dead_code)]
-fn _keep_types(_: LocationDef, _: ArenaGroup, _: HashSet<BlockPos>, _: HashMap<String, i32>) {}
-
 // ========================================================================= Tests
+
+#[cfg(test)]
+mod match_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::content::{BedWarsContent, level_from_xp};
+    use crate::content::{ArenaGroup, BedWarsContent, level_from_xp};
     use crate::generators::{
         GeneratorRuntime, TimelineEvent, diamond_spec, emerald_spec, forge_cost, island_spec,
     };
@@ -1757,7 +2473,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::{Arc, OnceLock};
 
-    fn sim_ctx() -> &'static SimContext {
+    pub(crate) fn sim_ctx() -> &'static SimContext {
         static CTX: OnceLock<SimContext> = OnceLock::new();
         CTX.get_or_init(|| {
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1772,7 +2488,7 @@ mod tests {
         })
     }
 
-    fn void_template() -> Arc<Template> {
+    pub(crate) fn void_template() -> Arc<Template> {
         let ctx = sim_ctx();
         let mut chunks = HashMap::new();
         for cx in -8..=8 {
@@ -1790,13 +2506,21 @@ mod tests {
         })
     }
 
-    fn test_instance(arena: &ArenaDef, c: &BedWarsContent) -> Instance {
+    /// The arena's hooks without its map: these tests build on the void template.
+    fn void_setup() -> Setup {
+        Setup {
+            init: |_| {},
+            ..arena_setup_default()
+        }
+    }
+
+    pub(crate) fn test_instance(arena: &ArenaDef, c: &BedWarsContent) -> Instance {
         let mut inst = Instance::new(
             sim_ctx(),
             &arena.id,
             void_template(),
             (arena.waiting.pos(), 0.0),
-            &arena_setup(arena.clone(), c),
+            &void_setup(),
         );
         inst.insert_resource(BedWarsGame::new(
             arena.clone(),
@@ -1809,7 +2533,7 @@ mod tests {
         inst
     }
 
-    fn test_instance_with_services(
+    pub(crate) fn test_instance_with_services(
         arena: &ArenaDef,
         c: &BedWarsContent,
         services: meteus_sim::Services,
@@ -1819,7 +2543,7 @@ mod tests {
             &arena.id,
             void_template(),
             (arena.waiting.pos(), 0.0),
-            &arena_setup(arena.clone(), c),
+            &void_setup(),
             Arc::new(services),
         );
         inst.insert_resource(BedWarsGame::new(
@@ -1833,7 +2557,7 @@ mod tests {
         inst
     }
 
-    fn test_hub() -> Arc<SharedHub> {
+    pub(crate) fn test_hub() -> Arc<SharedHub> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let msgs =
             Arc::new(platform_ui::lang::Messages::load_dir(&root.join("content/lang")).expect("load lang"));
@@ -1862,6 +2586,8 @@ mod tests {
             cancelled: false,
         };
         inst.fire(&mut regular_death);
+        // A player waiting to respawn cannot die again.
+        pass_seconds(inst, 6);
 
         // Bed destroyed by p1.
         let t2_idx = inst.resource::<BedWarsGame>().unwrap().team_of[&p2];
@@ -1890,7 +2616,13 @@ mod tests {
         inst.fire(&mut final_death);
     }
 
-    fn attach(inst: &mut Instance, uuid: Uuid, name: &str) {
+    fn pass_seconds(inst: &mut Instance, n: u32) {
+        for _ in 0..n * 20 {
+            inst.tick();
+        }
+    }
+
+    pub(crate) fn attach(inst: &mut Instance, uuid: Uuid, name: &str) {
         let (tx, _rx) = SessionTx::channel(ProtocolVersion::LATEST);
         let core = CarryCore {
             profile: mc_proto::packets::login::GameProfile {
@@ -2133,6 +2865,9 @@ mod tests {
         assert!(upgrades::buy_upgrade(&mut inst, p1, "upgrade-swords"));
         assert!(upgrades::buy_trap(&mut inst, p1, "base-trap-3")); // alarm trap
 
+        // Past the spawn protection at the start of a match.
+        pass_seconds(&mut inst, 3);
+
         // Invisibility hides armor; enemy hit strips invis & reveals armor.
         inst.add_effect(p1, "minecraft:invisibility", 0, 200);
         inst.tick();
@@ -2216,6 +2951,11 @@ mod tests {
         inst.teleport(p1, t0_spawn, None);
         inst.teleport(p2, [t0_spawn[0] + 1.0, t0_spawn[1], t0_spawn[2]], None);
         let iron = inst.item_table().get("minecraft:iron_ingot").unwrap();
+        inst.resource_mut::<BedWarsGame>()
+            .unwrap()
+            .gen_rt
+            .items
+            .insert(55);
         let mut pick = ItemPickup {
             player: p1,
             item_entity: 55,
@@ -2373,6 +3113,9 @@ mod tests {
         }
         start_match(&mut inst, &[]);
 
+        // Past the spawn protection at the start of a match.
+        pass_seconds(&mut inst, 3);
+
         // TNT applies its configured teammate damage without crediting the owner.
         inst.teleport(p1, [20.0, 70.0, 20.0], None);
         inst.teleport(p2, [21.0, 70.0, 20.0], None);
@@ -2434,8 +3177,9 @@ mod tests {
         assert_eq!(g.records.len(), 1);
         let places = &g.records[0].team_places;
         assert_eq!(places.len(), 2);
+        // `MeteusMatches.onEnd`: without a winner the teams never eliminated share the first place.
         assert_eq!(places[0].1, 1);
-        assert_eq!(places[1].1, 2);
+        assert_eq!(places[1].1, 1);
         assert!(places.iter().all(|(_, _, members)| !members.is_empty()));
 
         // Match reset clears the accumulated records.

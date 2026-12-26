@@ -3,6 +3,7 @@
 use crate::content::{ArenaGroup, LocationDef};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::ItemStack;
+use std::collections::HashSet;
 
 /// Exact island generator ticks & caps for a given mode & forge level (`0..=4`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +129,32 @@ impl TimelineEvent {
         }
     }
 
+    /// `event.*` key of `content/lang/bedwars.toml`.
+    pub fn lang_key(self) -> &'static str {
+        match self {
+            Self::DiamondII => "event.diamond_generator_tier_ii",
+            Self::EmeraldII => "event.emerald_generator_tier_ii",
+            Self::DiamondIII => "event.diamond_generator_tier_iii",
+            Self::EmeraldIII => "event.emerald_generator_tier_iii",
+            Self::BedDestruction => "event.beds_destroy",
+            Self::SuddenDeath | Self::ExtraDragon => "event.ender_dragon",
+            Self::GameEnd => "event.game_end",
+        }
+    }
+
+    /// `sounds.yml` path; `game-end` is played by the end of the match itself.
+    pub fn sound_key(self) -> Option<&'static str> {
+        Some(match self {
+            Self::DiamondII => "next-event.diamond-II",
+            Self::EmeraldII => "next-event.emerald-II",
+            Self::DiamondIII => "next-event.diamond-III",
+            Self::EmeraldIII => "next-event.emerald-III",
+            Self::BedDestruction => "next-event.beds-destroy",
+            Self::SuddenDeath | Self::ExtraDragon => "next-event.dragons-spawn",
+            Self::GameEnd => return None,
+        })
+    }
+
     pub const ALL: [Self; 8] = [
         Self::DiamondII,
         Self::EmeraldII,
@@ -146,6 +173,8 @@ pub struct GeneratorRuntime {
     pub emerald_tier: u8,
     pub next_event_idx: usize,
     pub ticks_elapsed: u64,
+    /// Entity ids of the items the generators spawned (GenSplit shares only those).
+    pub items: HashSet<i32>,
 }
 
 impl Default for GeneratorRuntime {
@@ -155,14 +184,15 @@ impl Default for GeneratorRuntime {
             emerald_tier: 1,
             next_event_idx: 0,
             ticks_elapsed: 0,
+            items: HashSet::new(),
         }
     }
 }
 
 impl GeneratorRuntime {
-    /// Advances 1 tick, spawning items within caps and returning any fired [`TimelineEvent`].
+    /// Spawns this tick's team generator items within their caps.
     pub fn tick_team_generators(
-        &self,
+        &mut self,
         inst: &mut Instance,
         group: ArenaGroup,
         forge_level: u8,
@@ -172,21 +202,39 @@ impl GeneratorRuntime {
     ) {
         let spec = island_spec(group, forge_level);
         if self.ticks_elapsed > 0 && self.ticks_elapsed.is_multiple_of(spec.iron_ticks) {
-            spawn_capped(inst, iron_locs, "minecraft:iron_ingot", spec.iron_cap);
+            spawn_capped(
+                &mut self.items,
+                inst,
+                iron_locs,
+                "minecraft:iron_ingot",
+                spec.iron_cap,
+            );
         }
         if self.ticks_elapsed > 0 && self.ticks_elapsed.is_multiple_of(spec.gold_ticks) {
-            spawn_capped(inst, gold_locs, "minecraft:gold_ingot", spec.gold_cap);
+            spawn_capped(
+                &mut self.items,
+                inst,
+                gold_locs,
+                "minecraft:gold_ingot",
+                spec.gold_cap,
+            );
         }
         if let Some(em_ticks) = spec.emerald_ticks
             && self.ticks_elapsed > 0
             && self.ticks_elapsed.is_multiple_of(em_ticks)
         {
-            spawn_capped(inst, emerald_locs, "minecraft:emerald", spec.emerald_cap);
+            spawn_capped(
+                &mut self.items,
+                inst,
+                emerald_locs,
+                "minecraft:emerald",
+                spec.emerald_cap,
+            );
         }
     }
 
     pub fn tick_global_generators(
-        &self,
+        &mut self,
         inst: &mut Instance,
         group: ArenaGroup,
         diamond_locs: &[LocationDef],
@@ -194,11 +242,11 @@ impl GeneratorRuntime {
     ) {
         let (d_ticks, d_cap) = diamond_spec(group, self.diamond_tier);
         if self.ticks_elapsed > 0 && self.ticks_elapsed.is_multiple_of(d_ticks) {
-            spawn_capped(inst, diamond_locs, "minecraft:diamond", d_cap);
+            spawn_capped(&mut self.items, inst, diamond_locs, "minecraft:diamond", d_cap);
         }
         let (e_ticks, e_cap) = emerald_spec(group, self.emerald_tier);
         if self.ticks_elapsed > 0 && self.ticks_elapsed.is_multiple_of(e_ticks) {
-            spawn_capped(inst, emerald_locs, "minecraft:emerald", e_cap);
+            spawn_capped(&mut self.items, inst, emerald_locs, "minecraft:emerald", e_cap);
         }
     }
 
@@ -219,14 +267,20 @@ impl GeneratorRuntime {
     }
 }
 
-fn spawn_capped(inst: &mut Instance, locs: &[LocationDef], item_name: &str, cap: i32) {
+fn spawn_capped(
+    items: &mut HashSet<i32>,
+    inst: &mut Instance,
+    locs: &[LocationDef],
+    item_name: &str,
+    cap: i32,
+) {
     let Some(id) = inst.item_table().get(item_name) else {
         return;
     };
     for loc in locs {
         let pos = [loc.x, loc.y + 0.5, loc.z];
         if inst.count_nearby_items(pos, 2.0, item_name) < cap {
-            inst.spawn_non_merging_item(pos, [0.0; 3], ItemStack::new(id, 1), 0);
+            items.insert(inst.spawn_non_merging_item(pos, [0.0; 3], ItemStack::new(id, 1), 0));
         }
     }
 }

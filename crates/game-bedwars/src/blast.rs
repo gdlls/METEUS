@@ -102,7 +102,7 @@ pub fn on_explode(inst: &mut Instance, ev: &mut Explode) {
     let is_mob = ev.cause == ExplosionCause::Mob;
     let is_player_blast = matches!(
         ev.cause,
-        ExplosionCause::Tnt | ExplosionCause::Fireball | ExplosionCause::WindCharge | ExplosionCause::Custom
+        ExplosionCause::Tnt | ExplosionCause::Fireball | ExplosionCause::Custom
     );
 
     let (allowed, cfg, owner_team, players_info): BlastCtx = {
@@ -111,6 +111,11 @@ pub fn on_explode(inst: &mut Instance, ev: &mut Explode) {
         };
         if g.state != BwMatchState::Playing {
             ev.cancelled = true;
+            return;
+        }
+        if ev.cause == ExplosionCause::WindCharge {
+            // Wind charges only push; their block list is what they would touch, not break.
+            ev.blocks.clear();
             return;
         }
         let mut allowed = HashSet::new();
@@ -135,7 +140,7 @@ pub fn on_explode(inst: &mut Instance, ev: &mut Explode) {
             .into_iter()
             .filter_map(|u| {
                 let pos = inst.position(u)?;
-                let alive = inst.game_mode(u) != Some(3);
+                let alive = crate::is_living_participant(inst, u);
                 let tm = g.team_of.get(&u).copied();
                 Some((u, pos, tm, alive))
             })
