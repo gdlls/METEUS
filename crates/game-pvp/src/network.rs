@@ -3,6 +3,7 @@
 use crate::duel::{BattleMode, DuelSettings, FightSession, PvpArenaState, league_teams};
 use crate::kits::{KitLayouts, KitRegistry};
 use crate::ranked::{AntiAbuseTracker, QueueTicket, RankedService, Tier, normalize_kit};
+use mc_text::minimessage::Placeholder;
 use mc_text::{Component, Named};
 use meteus_hub::runtime::{SharedHub, now_ms};
 use meteus_hub::{
@@ -314,19 +315,19 @@ impl PvpNetwork {
         if !self.can_duel(h, a, b) {
             return Err("지금은 상대에게 결투를 신청할 수 없습니다.");
         }
-        if self.kits.get(&settings.kit_id).is_none() || !(1..=10).contains(&settings.target_wins) {
-            return Err("킷과 승수를 확인해 주세요.");
-        }
+        let kit = self
+            .kits
+            .get(&settings.kit_id)
+            .filter(|_| (1..=10).contains(&settings.target_wins))
+            .ok_or("킷과 승수를 확인해 주세요.")?;
+        let args = [
+            ("kit", Placeholder::text(&kit.display_name)),
+            ("wins", Placeholder::Text(settings.target_wins.to_string())),
+        ];
         let now = now_ms();
         self.duels.retain(|d| d.expires > now && d.sender != a);
-        let name = h.name(a);
-        h.tell(
-            b,
-            format!(
-                "{name} 님의 결투 요청 · {} {}선승  /결투 수락 {name}  ·  /결투 거절 {name}",
-                settings.kit_id, settings.target_wins
-            ),
-        );
+        let line = h.request_line(a, "duel.request", "결투", &args);
+        h.notify(b, line);
         self.duels.push(Invitation {
             sender: a,
             target: b,
@@ -368,7 +369,9 @@ impl PvpNetwork {
         }
         let from_id = h.parties.party_of(from).ok_or("파티가 없습니다.")?.id;
         let to_id = h.parties.party_of(to).ok_or("상대 파티가 없습니다.")?.id;
-        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?.id.clone();
+        let kit = self.kits.find(kit).ok_or("킷을 확인해 주세요.")?;
+        let args = [("kit", Placeholder::text(&kit.display_name))];
+        let kit = kit.id.clone();
         let now = now_ms();
         self.versus.retain(|v| v.target != to && v.expires > now);
         self.versus.push(Invitation {
@@ -378,16 +381,11 @@ impl PvpNetwork {
             payload: PartyRequest {
                 from: from_id,
                 to: to_id,
-                kit: kit.clone(),
+                kit,
             },
         });
-        h.tell(
-            to,
-            format!(
-                "{} 님의 파티 대항전 · {kit}  /팀전 수락  ·  /팀전 거절",
-                h.name(from)
-            ),
-        );
+        let line = h.request_line(from, "battle.request", "팀전", &args);
+        h.notify(to, line);
         Ok("파티 대항전을 신청했습니다.")
     }
     pub fn can_versus(&self, h: &HubService, a: Uuid, b: Uuid) -> bool {
@@ -1289,13 +1287,15 @@ mod tests {
         let ctx = n.ctx.clone();
         let mut h = ctx.hub.lock();
         let mut g = ctx.game.lock();
-        let settings = DuelSettings::from_kit(g.kits.get("BOW").unwrap(), 3);
+        let settings = DuelSettings::from_kit(g.kits.get("CLASSIC").unwrap(), 3);
         assert!(g.duel_request(&mut h, a, a, settings.clone()).is_err());
         assert!(
             g.duel_request(&mut h, a, Uuid::new_v4(), settings.clone())
                 .is_err()
         );
         g.duel_request(&mut h, a, b, settings.clone()).unwrap();
+        let asked = h.mailbox[&b].last().unwrap().plain();
+        assert_eq!(asked, "ReqA님의 결투 신청 · 클래식 3선승  [수락] [거절]");
         g.duels[0].expires = now_ms() - 1;
         assert!(
             g.duel_reply(&mut h, b, Some(a), true).is_err(),

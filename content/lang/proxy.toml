@@ -118,6 +118,8 @@
 <light_purple><bold>=== 파티 초대 ===</bold>
 <white><name></white><gray>님이 파티에 초대했습니다.
 <accept><green><bold>[수락]</bold></green></accept>   <deny><red><bold>[거절]</bold></red></deny>"""
+"duel.request" = "<info><white><name></white>님의 결투 신청 <dark_gray>·</dark_gray> <yellow><kit></yellow> <wins>선승  <accept><green><bold>[수락]</bold></green></accept> <deny><red><bold>[거절]</bold></red></deny>"
+"battle.request" = "<info><white><name></white>님 파티의 대항전 신청 <dark_gray>·</dark_gray> <yellow><kit></yellow>  <accept><green><bold>[수락]</bold></green></accept> <deny><red><bold>[거절]</bold></red></deny>"
 "party.invites-off" = "<error><name>님은 파티 초대를 받지 않습니다."
 "party.invites-friends" = "<error><name>님은 친구의 파티 초대만 받습니다."
 "party.denied" = "<info>초대를 거절했습니다."

@@ -373,6 +373,18 @@ impl HubService {
         if self.asked.insert((from, to, command), now).is_some() {
             return;
         }
+        let line = self.request_line(from, key, command, &[]);
+        self.notify(to, line);
+    }
+
+    /// The text `key` with its `<accept>` and `<deny>` parts answering `from` by `/command`.
+    pub fn request_line(
+        &self,
+        from: Uuid,
+        key: &str,
+        command: &str,
+        args: &[(&str, Placeholder)],
+    ) -> Component {
         let name = self.name(from).to_owned();
         let mut text = self.messages.raw(key).unwrap_or("<name>").to_owned();
         for (tag, verb) in [("accept", "수락"), ("deny", "거절")] {
@@ -384,8 +396,9 @@ impl HubService {
                 )
                 .replace(&format!("</{tag}>"), "</hover></click>");
         }
-        let line = self.messages.parse(&text, &[("name", Placeholder::Text(name))]);
-        self.notify(to, line);
+        let mut all = vec![("name", Placeholder::Text(name))];
+        all.extend_from_slice(args);
+        self.messages.parse(&text, &all)
     }
 
     fn store_friendship(&mut self, a: Uuid, b: Uuid) {
