@@ -118,11 +118,11 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     assert!(summary.contains("online="));
     assert_eq!(snap.len(), 7);
 
-    // Platform cosmetics 28-slot pagination covers all 41 trails.
+    // Platform cosmetics 28-slot pagination covers all 46 trails.
     let catalog = CosmeticCatalog::load_file(&content_dir().join("cosmetics.json")).unwrap();
     let msgs = Arc::new(Messages::load_dir(&content_dir().join("lang")).unwrap());
     let trails = catalog.of(CosmeticCategory::Trail);
-    assert_eq!(trails.len(), 41);
+    assert_eq!(trails.len(), 46);
     let mut prof = PlayerProfile::new(Uuid::from_u128(10), "CosBot");
     prof.ranks.push(RankGrant {
         rank: Rank::Youtuber,
@@ -150,7 +150,7 @@ async fn stage_a_lobby_pvp_social_routing_and_db_spool() {
     );
     assert_eq!(p0.total_pages, 2);
     assert_eq!(p0.entries.len(), 28);
-    assert_eq!(p1.entries.len(), 13);
+    assert_eq!(p1.entries.len(), 18);
 
     // Hub routing + single /discord + party/social rules.
     let mut hub = HubService::new(msgs);
