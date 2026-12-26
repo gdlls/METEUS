@@ -14,7 +14,7 @@ use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Finish, MemberResult, Outcome, Rotation, SideResult, Standing,
+    self as mg, Boards, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -1028,7 +1028,7 @@ fn starting_second(inst: &mut Instance, g: &mut BuildBattleGame) {
     g.timer -= 1;
     if (1..=5).contains(&g.timer) {
         for &u in &g.everyone {
-            mg::countdown_sound(inst, u, g.timer);
+            mg::countdown(inst, &g.messages, u, g.timer, &Component::text(""));
         }
     }
     if g.timer <= 0 {
@@ -1277,7 +1277,7 @@ fn classic_results(inst: &mut Instance, g: &mut BuildBattleGame) {
     ranked.sort_by_key(|&i| std::cmp::Reverse(g.plots[i].points));
     let points: Vec<i32> = ranked.iter().map(|&i| g.plots[i].points).collect();
     let place = places(&points);
-    let head = [
+    let head = vec![
         g.msg("board.title", &[]),
         g.msg("results.theme", &[("theme", text(g.theme_name()))]),
     ];
@@ -1291,7 +1291,7 @@ fn classic_results(inst: &mut Instance, g: &mut BuildBattleGame) {
             )
         })
         .collect();
-    mg::send_result(inst, &g.messages, &head, standings);
+    MatchResult { head, standings }.send(inst, &g.messages);
     let winners: Vec<String> = ranked
         .iter()
         .zip(&place)
@@ -1537,7 +1537,7 @@ fn gtb_results(inst: &mut Instance, g: &mut BuildBattleGame) {
         .map(|&(u, p)| if g.everyone.contains(&u) { p } else { p - 1_000_000 })
         .collect();
     let place = places(&scores);
-    let head = [
+    let head = vec![
         g.msg("board.title", &[]),
         g.msg("results.gtb", &[("rounds", text(g.rounds_begun))]),
     ];
@@ -1546,7 +1546,7 @@ fn gtb_results(inst: &mut Instance, g: &mut BuildBattleGame) {
         .filter(|(u, _)| g.everyone.contains(u))
         .map(|&(u, points)| standing(vec![u], mg::name_of(inst, u), points))
         .collect();
-    mg::send_result(inst, &g.messages, &head, standings);
+    MatchResult { head, standings }.send(inst, &g.messages);
     let mut sides = Vec::new();
     for (n, &(u, points)) in ranking.iter().enumerate() {
         let won = place[n] == 1;
@@ -1726,7 +1726,7 @@ fn refresh_bar(inst: &mut Instance, g: &BuildBattleGame) {
         ),
         BbMatchState::Ending => (g.msg("bar.ended", &[]), 1.0),
     };
-    for &u in &g.everyone {
+    for u in inst.players() {
         if let Some(mut hud) = inst.hud(u) {
             hud.boss_bar(BAR_ID, &name, progress, 4, 0);
         }
@@ -1777,7 +1777,7 @@ fn refresh_board(inst: &mut Instance, g: &mut BuildBattleGame, player: Uuid) {
     let time = g.msg("board.time", &[("time", text(mg::clock(g.timer)))]);
     let mode = g.msg(&format!("mode.{}", g.arena.kind), &[]);
     let mut lines = vec![
-        g.msg("board.header", &[("server", mg::server_label(inst))]),
+        mg::board_header(inst, &g.messages),
         blank(),
         g.msg("board.mode", &[("mode", Placeholder::Component(mode))]),
     ];
@@ -2749,5 +2749,36 @@ mod tests {
                 "a tie is between the leaders"
             );
         }
+    }
+
+    #[test]
+    fn guess_the_build_points_stand_in_columns() {
+        let (mut inst, _hub) = hub_instance("buildbattle-gtb");
+        let ids: Vec<Uuid> = (501..=507).map(Uuid::from_u128).collect();
+        for (u, n) in ids
+            .iter()
+            .zip(["WWWWWWWWWWWWWWWW", "a", "iIl", "uteus", "venhit", "W4PL", "last"])
+        {
+            attach(&mut inst, *u, n);
+        }
+        let g = inst.resource_mut::<BuildBattleGame>().unwrap();
+        g.everyone = ids.iter().copied().collect();
+        g.gtb_points = ids.iter().copied().zip([12, 7, 7, 3, 2, 1, 0]).collect();
+        let g = inst.resource::<BuildBattleGame>().unwrap();
+        let rows = gtb_rows(&inst, g, ids[6]);
+        println!(
+            "{}",
+            rows.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+        );
+        assert_eq!(rows.len(), 6, "the best five and the viewer");
+        for r in &rows {
+            assert_eq!(
+                mc_text::layout::stops(r, '|'),
+                mc_text::layout::stops(&rows[0], '|')
+            );
+            assert!(mc_text::layout::width(r) <= platform_ui::display::SIDEBAR_WIDTH);
+        }
+        assert!(rows[5].plain().starts_with("7. | last"), "{}", rows[5].plain());
+        assert!(rows[2].plain().starts_with("2."), "{}", rows[2].plain());
     }
 }

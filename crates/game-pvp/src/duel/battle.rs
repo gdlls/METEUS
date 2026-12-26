@@ -452,3 +452,52 @@ impl PvpArenaState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_league_table_is_sorted_and_lined_up() {
+        let lang = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/lang");
+        let messages = Messages::load_dir(&lang).unwrap();
+        let battle = PartyBattleSession {
+            id: 1,
+            mode: BattleMode::League,
+            kit_id: "SWORD".into(),
+            teams: vec![Vec::new(); 4],
+            alive: HashSet::new(),
+            withdrawn: HashSet::new(),
+            cell_index: 0,
+            state: FightState::Ended,
+            countdown_ticks: 0,
+            team_scores: vec![0, 12, 1, 1],
+            losses: vec![13, 0, 2, 2],
+            hit_counts: vec![0; 4],
+            winner_team: None,
+            schedule: league_schedule(4),
+            match_index: 0,
+        };
+        let rows: Vec<Row> = battle.table(&messages).into_iter().map(|(_, row)| row).collect();
+        let text = table::result(&messages, Vec::new(), &rows, rows.len());
+        let lines = mc_text::layout::split_lines(&text);
+        let lines: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+        let plain: Vec<String> = lines.iter().map(|l| l.plain().trim().to_owned()).collect();
+        println!("{}", plain.join("\n"));
+        assert_eq!(
+            plain,
+            [
+                "1. | 2팀 |  12승 |   0패",
+                "2. | 3팀 |   1승 |   2패",
+                "2. | 4팀 |   1승 |   2패",
+                "4. | 1팀 |   0승 |  13패",
+            ]
+        );
+        for l in &lines {
+            assert_eq!(
+                mc_text::layout::stops(l, '|'),
+                mc_text::layout::stops(lines[0], '|')
+            );
+        }
+    }
+}

@@ -262,6 +262,22 @@ pub fn columns(rows: &[Vec<Component>], aligns: &[Align], gap: u32, divider: &Co
         .collect()
 }
 
+/// Pixel columns where `mark` stands in a line: equal for all rows of a table.
+pub fn stops(line: &Component, mark: char) -> Vec<u32> {
+    let mut flat = Vec::new();
+    parts(line, &Style::default(), &mut flat);
+    let (mut at, mut out) = (0, Vec::new());
+    for p in flat {
+        for c in p.plain().chars() {
+            if c == mark {
+                out.push(at / 2);
+            }
+            at += half_width(c, p.style.bold == Some(true));
+        }
+    }
+    out
+}
+
 /// Places for values sorted from best to worst: equal values share a place (1, 1, 3).
 pub fn places<T: PartialEq>(values: &[T]) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::with_capacity(values.len());
@@ -279,22 +295,6 @@ pub fn places<T: PartialEq>(values: &[T]) -> Vec<usize> {
 mod tests {
     use super::*;
     use crate::minimessage::parse;
-
-    /// Pixel column where each divider starts.
-    fn stops(line: &Component) -> Vec<u32> {
-        let mut flat = Vec::new();
-        parts(line, &Style::default(), &mut flat);
-        let (mut at, mut out) = (0, Vec::new());
-        for p in flat {
-            for c in p.plain().chars() {
-                if c == '|' {
-                    out.push(at);
-                }
-                at += half_width(c, p.style.bold == Some(true));
-            }
-        }
-        out
-    }
 
     #[test]
     fn measures_ascii_hangul_and_inherited_bold() {
@@ -339,7 +339,7 @@ mod tests {
             let aligns = [Align::Right, Align::Left, Align::Right];
             let lines = columns(&rows, &aligns, gap, &Component::text("|"));
             for l in &lines {
-                assert_eq!(stops(l), stops(&lines[0]), "gap {gap}: {:?}", l.plain());
+                assert_eq!(stops(l, '|'), stops(&lines[0], '|'), "gap {gap}: {:?}", l.plain());
                 assert_eq!(half_component(l), half_component(&lines[0]));
             }
         }

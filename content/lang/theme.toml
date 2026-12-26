@@ -43,8 +43,32 @@
 "sidebar.footer" = "<site>"
 
 # Sidebars of the game lobbies and matches: the first and the last line.
-"board.header" = "<muted><server>"
+"board.header" = "<muted><date> <dark><server>"
 "board.footer" = "<site>"
+
+# PvP: sidebar titles, the last sidebar line and the tab list.
+"pvp.title.uhc" = "<gradient:#55FF55:#C2FFC2><bold>난투장"
+"pvp.title.pot" = "<gradient:#FF55FF:#FFC2FF><bold>POT"
+"pvp.title.underwater" = "<gradient:#3399FF:#55FFFF><bold>수중전"
+"pvp.title.ffa" = "<gradient:#55FFFF:#C2FFFF><bold>연습장"
+"pvp.title.duel" = "<aqua><bold>듀얼"
+"pvp.title.battle" = "<aqua><bold>팀전"
+"pvp.site" = "meteus.kr"
+"pvp.tab.header" = """
+
+<brand> <dark_gray>|</dark_gray> <gray>PVP NETWORK
+"""
+"pvp.tab.footer" = """
+
+<gray>접속자 <arrow> <white><online></white>
+<gradient:#FFEB84:#FFB908>meteus.kr</gradient>
+"""
+
+# The number of a countdown; the last three seconds have their own colours.
+"countdown" = "<green><bold><seconds>"
+"countdown.3" = "<yellow><bold><seconds>"
+"countdown.2" = "<gold><bold><seconds>"
+"countdown.1" = "<red><bold><seconds>"
 
 # Tables (rankings, results): the cells of a row. Places 1 to 3 have their own colours.
 "table.place" = "<gray><place>."

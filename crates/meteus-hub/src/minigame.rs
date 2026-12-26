@@ -269,9 +269,21 @@ impl Boards {
     }
 }
 
-/// The instance's name for the first sidebar line.
-pub fn server_label(inst: &Instance) -> Placeholder {
-    Placeholder::Text(platform_ui::display::instance_label(inst.name()))
+/// The first sidebar line of a game: the date and what is played here.
+pub fn board_header(inst: &Instance, messages: &Messages) -> Component {
+    messages.get(
+        "board.header",
+        &[
+            (
+                "date",
+                Placeholder::Text(platform_ui::display::seoul_date_string(now_ms())),
+            ),
+            (
+                "server",
+                Placeholder::Text(platform_ui::display::instance_label(inst.name())),
+            ),
+        ],
+    )
 }
 
 /// A player's name, also shortly after they left.
@@ -316,17 +328,31 @@ pub fn standing_rows(messages: &Messages, standings: &mut [Standing]) -> Vec<Row
         .collect()
 }
 
-/// Sends the result box to everyone in the instance: the head lines, the best three and the
-/// viewer's own row.
-pub fn send_result(inst: &Instance, messages: &Messages, head: &[Component], mut standings: Vec<Standing>) {
-    let rows = standing_rows(messages, &mut standings);
-    for viewer in inst.players() {
+/// The end of a match in chat: head lines and standings.
+#[derive(Clone, Debug, Default)]
+pub struct MatchResult {
+    pub head: Vec<Component>,
+    pub standings: Vec<Standing>,
+}
+
+impl MatchResult {
+    /// The result box of one viewer: the head lines, the best three and the viewer's own row.
+    pub fn render(&self, messages: &Messages, viewer: Uuid) -> Component {
+        let mut standings = self.standings.clone();
+        let rows = standing_rows(messages, &mut standings);
         let rows: Vec<Row> = rows
-            .iter()
+            .into_iter()
             .zip(&standings)
-            .map(|(r, s)| r.clone().mine(s.ids.contains(&viewer)))
+            .map(|(r, s)| r.mine(s.ids.contains(&viewer)))
             .collect();
-        inst.send_message(viewer, &table::result(messages, head.to_vec(), &rows, RESULT_TOP));
+        table::result(messages, self.head.clone(), &rows, RESULT_TOP)
+    }
+
+    /// Shows everyone in the instance their box.
+    pub fn send(&self, inst: &Instance, messages: &Messages) {
+        for viewer in inst.players() {
+            inst.send_message(viewer, &self.render(messages, viewer));
+        }
     }
 }
 
@@ -430,6 +456,21 @@ pub fn countdown_sound(inst: &Instance, player: Uuid, remaining: i32) {
         _ => 1.5,
     };
     inst.sound_to(player, "minecraft:block.note_block.pling", 0.9, pitch);
+}
+
+/// One second of a countdown: the number as a title, with its sound.
+pub fn countdown(
+    inst: &mut Instance,
+    messages: &Messages,
+    player: Uuid,
+    remaining: i32,
+    subtitle: &Component,
+) {
+    let own = format!("countdown.{remaining}");
+    let key = if messages.has(&own) { &own } else { "countdown" };
+    let number = messages.get(key, &[("seconds", Placeholder::text(remaining))]);
+    title(inst, player, &number, subtitle, (0, 22, 4));
+    countdown_sound(inst, player, remaining);
 }
 
 /// `Sounds.queueJoin`.

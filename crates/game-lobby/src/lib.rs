@@ -3354,7 +3354,7 @@ mod tests {
         }
         assert!(lines(&inst, "npc:225").starts_with("솔로 (1명)"));
         assert!(
-            lines(&inst, "board:Sww").contains("Lobbyist - 1"),
+            lines(&inst, "board:Sww").contains("1. | Lobbyist | 1승"),
             "{}",
             lines(&inst, "board:Sww")
         );

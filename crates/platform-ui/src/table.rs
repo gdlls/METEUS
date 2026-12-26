@@ -154,18 +154,8 @@ mod tests {
         Messages::load_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/lang")).unwrap()
     }
 
-    /// Pixel columns of the dividers in a line.
     fn stops(line: &Component) -> Vec<u32> {
-        let mut flat = split_lines(line).remove(0);
-        let parts = std::mem::take(&mut flat.extra);
-        let mut out = Vec::new();
-        for p in parts {
-            if p.plain() == "|" {
-                out.push(width(&flat));
-            }
-            flat.extra.push(p);
-        }
-        out
+        layout::stops(line, '|')
     }
 
     fn rows(m: &Messages) -> Vec<Row> {

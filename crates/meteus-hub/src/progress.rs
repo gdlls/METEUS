@@ -957,4 +957,22 @@ mod tests {
             .unwrap();
         assert_eq!(hub.leaderboard_rows(&kills, 10)[0].value, 6.0);
     }
+
+    #[test]
+    fn equal_values_share_a_place_and_zero_is_no_record() {
+        let content = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let messages =
+            std::sync::Arc::new(platform_ui::lang::Messages::load_dir(&content.join("lang")).unwrap());
+        let mut hub = HubService::new(messages);
+        hub.progress.leaderboards =
+            Some(LeaderboardRegistry::load_file(&content.join("leaderboards.json")).unwrap());
+        for (id, wins) in [(1, 3), (2, 7), (3, 3), (4, 0)] {
+            hub.add_stat(Uuid::from_u128(id), "skywars", "wins", CounterOp::Add, wins);
+        }
+        let boards = hub.leaderboard_by_game("skywars");
+        let wins = boards.iter().find(|b| b.id == "skywars:wins").unwrap();
+        let rows = hub.leaderboard_rows(wins, 10);
+        let places: Vec<(usize, f64)> = rows.iter().map(|r| (r.rank, r.value)).collect();
+        assert_eq!(places, [(1, 7.0), (2, 3.0), (2, 3.0)]);
+    }
 }

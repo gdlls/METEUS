@@ -439,10 +439,7 @@ pub fn show_board(
 ) {
     let line = |key: &str, args: &[(&str, Placeholder)]| state.messages.get_in(game, key, args);
     let stat = |name: &str| mg::stat(inst, player, game, name);
-    let mut lines = vec![
-        line("board.header", &[("server", mg::server_label(inst))]),
-        Component::text(""),
-    ];
+    let mut lines = vec![mg::board_header(inst, &state.messages), Component::text("")];
     if game == "skywars" || game == "bridge" {
         let xp = stat("xp");
         let level = if game == "skywars" {

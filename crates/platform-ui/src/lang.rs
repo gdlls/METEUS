@@ -407,7 +407,7 @@ mod tests {
     fn loads_all_toml_bundles_cleanly_and_fixes_multiline_keys() {
         let msgs = Messages::load_dir(&lang_dir()).unwrap();
         assert!(msgs.validate().is_empty(), "{:?}", msgs.validate());
-        assert_eq!(msgs.shared_count(), 346);
+        assert_eq!(msgs.shared_count(), 359);
         assert_eq!(
             msgs.bundle_names(),
             vec![

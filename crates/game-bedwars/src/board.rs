@@ -29,21 +29,24 @@ fn msg(m: &Messages, key: &str, args: &[(&str, String)]) -> Component {
     m.get_in("bedwars", key, &args)
 }
 
+/// The body of a sidebar between the header and the footer.
+pub(crate) fn framed(m: &Messages, header: &Component, body: Vec<Component>) -> Vec<Component> {
+    let mut lines = vec![header.clone(), Component::empty()];
+    lines.extend(body);
+    lines.push(Component::empty());
+    lines.push(msg(m, "board.footer", &[]));
+    lines
+}
+
 fn show(inst: &mut Instance, m: &Messages, all: Vec<(Uuid, Vec<Component>)>) {
     let title = m.get_in("bedwars", "board.title", &[]);
-    let server = meteus_hub::minigame::server_label(inst);
+    let header = meteus_hub::minigame::board_header(inst, m);
     if inst.resource::<Boards>().is_none() {
         inst.insert_resource(Boards::default());
     }
     inst.resource_scope(|inst, boards: &mut Boards| {
         for (u, body) in all {
-            let mut lines = vec![
-                m.get_in("bedwars", "board.header", &[("server", server.clone())]),
-                Component::empty(),
-            ];
-            lines.extend(body);
-            lines.push(Component::empty());
-            lines.push(msg(m, "board.footer", &[]));
+            let lines = framed(m, &header, body);
             if let Some(mut hud) = inst.hud(u) {
                 boards
                     .0
@@ -136,7 +139,7 @@ fn waiting(m: &Messages, g: &BedWarsGame) -> Vec<Component> {
     ]
 }
 
-fn playing(m: &Messages, g: &BedWarsGame, u: Uuid) -> Vec<Component> {
+pub(crate) fn playing(m: &Messages, g: &BedWarsGame, u: Uuid) -> Vec<Component> {
     let mut lines = Vec::new();
     if let Some(&ev) = TimelineEvent::ALL.get(g.gen_rt.next_event_idx) {
         let left = ev.at_second().saturating_sub(g.elapsed_secs);

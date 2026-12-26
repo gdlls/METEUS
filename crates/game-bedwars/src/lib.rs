@@ -36,6 +36,7 @@ use meteus_sim::hooks::{self as hk, CommandFn, Priority, Registry, Setup};
 use meteus_sim::instance::Instance;
 use meteus_sim::item::{Comp, ItemStack};
 use meteus_sim::profile::SimProfile;
+use platform_ui::lang::Messages;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -2296,9 +2297,14 @@ fn finish_match(inst: &mut Instance, winner: Option<usize>) {
 }
 
 /// The winning team and the players by final kills, kills and beds, in chat.
-fn announce_result(inst: &Instance, color: Option<TeamColor>, winners: &[Uuid]) {
-    let (Some(m), Some(g)) = (crate::lang::messages(inst), inst.resource::<BedWarsGame>()) else {
-        return;
+fn match_result(
+    inst: &Instance,
+    m: &Messages,
+    color: Option<TeamColor>,
+    winners: &[Uuid],
+) -> mg::MatchResult {
+    let Some(g) = inst.resource::<BedWarsGame>() else {
+        return mg::MatchResult::default();
     };
     let result = match color {
         Some(c) => {
@@ -2330,8 +2336,8 @@ fn announce_result(inst: &Instance, color: Option<TeamColor>, winners: &[Uuid]) 
             })
         })
         .collect();
-    let head = [m.get_in("bedwars", "board.title", &[]), result];
-    mg::send_result(inst, &m, &head, standings);
+    let head = vec![m.get_in("bedwars", "board.title", &[]), result];
+    mg::MatchResult { head, standings }
 }
 
 /// Everyone sees the result and flies around until the arena restarts.
@@ -2355,7 +2361,9 @@ fn show_result(inst: &mut Instance, winner: Option<usize>) {
     }) else {
         return;
     };
-    announce_result(inst, color, &winners);
+    if let Some(m) = crate::lang::messages(inst) {
+        match_result(inst, &m, color, &winners).send(inst, &m);
+    }
     sounds::play_everyone(inst, "game-end");
     cosmetics::on_win(inst, &winners);
     for u in inst.players() {

@@ -1770,6 +1770,17 @@ mod golden {
     }
 
     #[test]
+    fn lore_with_line_breaks_becomes_one_entry_per_line() {
+        let lore = Component::text("가\n나").append(Component::text("다\n\n라"));
+        let stack = ItemStack::new(ItemId::default(), 1).with(Comp::Lore(vec![lore, Component::text("마")]));
+        let Some(Comp::Lore(lines)) = stack.get(CompKind::Lore) else {
+            panic!("no lore")
+        };
+        let plain: Vec<String> = lines.iter().map(Component::plain).collect();
+        assert_eq!(plain, ["가", "나다", "", "라", "마"]);
+    }
+
+    #[test]
     fn hash_vectors_match_vanilla() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/vanilla-1.21.11/extracted/hash_vectors.json");

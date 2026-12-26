@@ -12,7 +12,7 @@ use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Finish, MemberResult, Outcome, Rotation, SideResult, Standing,
+    self as mg, Boards, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -695,6 +695,9 @@ fn starting_second(inst: &mut Instance, g: &mut TntRunGame) {
     }
     if g.timer <= 5 {
         g.broadcast(inst, &g.msg("game.starting", &[("seconds", seconds())]));
+        for &u in &g.everyone {
+            mg::countdown(inst, &g.messages, u, g.timer, &Component::text(""));
+        }
     }
 }
 
@@ -726,7 +729,7 @@ fn refresh_board(inst: &mut Instance, g: &mut TntRunGame, player: Uuid) {
     let num = |n: usize| Placeholder::Text(n.to_string());
     let seconds = || Placeholder::Text(g.timer.to_string());
     let mut lines = vec![
-        g.msg("board.header", &[("server", mg::server_label(inst))]),
+        mg::board_header(inst, &g.messages),
         blank(),
         g.msg("board.map", &[("map", Placeholder::Text(g.arena.name.clone()))]),
     ];
@@ -948,7 +951,7 @@ fn finish_match(inst: &mut Instance, winner: Option<Uuid>) {
         g.state = TntMatchState::Ending;
         g.winner = winner;
         g.timer = g.settings.end_duration.max(1);
-        show_result(inst, g);
+        result(inst, g).send(inst, &g.messages);
         for &u in &g.everyone {
             clear_tools(inst, u);
             inst.set_game_mode_of(u, 2);
@@ -976,7 +979,7 @@ fn clear_tools(inst: &mut Instance, player: Uuid) {
 }
 
 /// The winner and how long everyone lasted, in chat.
-fn show_result(inst: &Instance, g: &TntRunGame) {
+fn result(inst: &Instance, g: &TntRunGame) -> MatchResult {
     let result = match g.winner {
         Some(w) => {
             let name = Placeholder::Text(mg::name_of(inst, w));
@@ -997,8 +1000,8 @@ fn show_result(inst: &Instance, g: &TntRunGame) {
             }
         })
         .collect();
-    let head = [g.msg("board.title", &[]), result];
-    mg::send_result(inst, &g.messages, &head, standings);
+    let head = vec![g.msg("board.title", &[]), result];
+    MatchResult { head, standings }
 }
 
 /// One record: the winner first, then in reverse order of elimination. Runs that never started
@@ -1654,5 +1657,49 @@ mod tests {
         let g = inst.resource::<TntRunGame>().unwrap();
         assert!(g.alive.contains(&a));
         assert_eq!(inst.game_mode(a), Some(2));
+    }
+
+    #[test]
+    fn the_result_lists_how_long_everyone_ran() {
+        let (mut inst, _hub) = hub_instance();
+        let ids: Vec<Uuid> = (71..75).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["terry_taner", "W4PL", "iIl", "uteus"]) {
+            attach(&mut inst, *u, n);
+        }
+        inst.resource_scope(|inst, g: &mut TntRunGame| {
+            g.force_start_for_test(inst);
+            g.seconds = 83;
+            g.winner = Some(ids[2]);
+            g.out_at = HashMap::from([(ids[0], (100, 5)), (ids[1], (1_600, 80)), (ids[3], (1_600, 80))]);
+        });
+        let g = inst.resource::<TntRunGame>().unwrap();
+        let shown = result(&inst, g).render(&g.messages, ids[0]);
+        let lines = mc_text::layout::split_lines(&shown);
+        let table: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+        for l in &lines {
+            assert!(mc_text::layout::width(l) <= 320, "{}", l.plain());
+        }
+        for l in &table {
+            assert_eq!(
+                mc_text::layout::stops(l, '|'),
+                mc_text::layout::stops(table[0], '|')
+            );
+        }
+        let text: Vec<String> = lines.iter().map(|l| l.plain().trim().to_owned()).collect();
+        println!(
+            "{}",
+            lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+        );
+        assert_eq!(text[1..3], ["TNT 런", "승리 » iIl"]);
+        let rows = [("1.", "1:23"), ("2.", "1:20"), ("2.", "1:20"), ("4.", "0:05")];
+        assert_eq!(table.len(), 4);
+        for (row, (place, time)) in text[4..8].iter().zip(rows) {
+            assert!(row.starts_with(place) && row.ends_with(time), "{row}");
+        }
+        // Who is out keeps no feathers.
+        inst.resource_mut::<TntRunGame>().unwrap().winner = None;
+        eliminate(&mut inst, ids[0], true);
+        assert!(inst.inventory(ids[0]).unwrap().items[0].is_empty());
+        assert!(!inst.inventory(ids[1]).unwrap().items[0].is_empty());
     }
 }

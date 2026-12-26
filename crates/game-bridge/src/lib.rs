@@ -14,7 +14,8 @@ use mc_text::minimessage::Placeholder;
 use mc_types::BlockPos;
 use meteus_hub::cosmetics;
 use meteus_hub::minigame::{
-    self as mg, Boards, Button, Finish, MemberResult, Outcome, Rotation, SideResult, Standing, TeamTag,
+    self as mg, Boards, Button, Finish, MatchResult, MemberResult, Outcome, Rotation, SideResult, Standing,
+    TeamTag,
 };
 use meteus_hub::{runtime::now_ms, sound};
 use meteus_sim::commands::{Parsed, ROOT};
@@ -632,6 +633,9 @@ fn admit(inst: &mut Instance, player: Uuid) {
         JoinMode::Spectate(pos, rot) => {
             inst.set_game_mode_of(player, 3);
             inst.teleport(player, pos, Some(rot));
+            if let Some(g) = inst.resource_mut::<BridgeGame>() {
+                g.bar_shown = None;
+            }
         }
     }
     let _ = inst.resource_scope(|inst, g: &mut BridgeGame| {
@@ -1063,13 +1067,8 @@ fn starting_second(inst: &mut Instance, g: &mut BridgeGame) -> bool {
     }
     g.timer -= 1;
     if (1..=5).contains(&g.timer) {
-        let title = g.msg(
-            "title.countdown",
-            &[("seconds", Placeholder::Text(g.timer.to_string()))],
-        );
         for &u in &g.everyone {
-            mg::title(inst, u, &title, &Component::text(""), (0, 22, 0));
-            mg::countdown_sound(inst, u, g.timer);
+            mg::countdown(inst, &g.messages, u, g.timer, &Component::text(""));
         }
     }
     g.timer <= 0
@@ -1143,10 +1142,20 @@ fn refresh_bar(inst: &mut Instance, g: &mut BridgeGame) {
             ),
             (g.timer as f32 / g.settings.waiting_time.max(1) as f32).clamp(0.0, 1.0),
         ),
-        BridgeMatchState::Playing => (g.msg("bar.playing", &[]), 1.0),
+        BridgeMatchState::Playing => {
+            let mut score = Component::empty();
+            for (i, points) in g.points.iter().enumerate() {
+                if i > 0 {
+                    score = score.append(g.msg("bar.versus", &[]));
+                }
+                let args = [("base", g.label(i)), ("points", Placeholder::text(points))];
+                score = score.append(g.msg("bar.score", &args));
+            }
+            (score, 1.0)
+        }
         BridgeMatchState::Ending => (g.msg("bar.ended", &[]), 1.0),
     };
-    for &u in &g.everyone {
+    for u in inst.players() {
         if let Some(mut hud) = inst.hud(u) {
             hud.boss_bar(BAR_ID, &name, progress, 1, 0);
         }
@@ -1164,10 +1173,7 @@ fn refresh_board(inst: &mut Instance, g: &mut BridgeGame, player: Uuid) {
             ("goal", text(g.arena.goal.to_string())),
         ],
     );
-    let mut lines = vec![
-        g.msg("board.header", &[("server", mg::server_label(inst))]),
-        blank(),
-    ];
+    let mut lines = vec![mg::board_header(inst, &g.messages), blank()];
     match g.state {
         BridgeMatchState::Waiting | BridgeMatchState::Starting => {
             if g.state == BridgeMatchState::Starting {
@@ -1416,6 +1422,7 @@ fn equip_player(inst: &mut Instance, g: &BridgeGame, player: Uuid, base_idx: usi
 fn score_goal(inst: &mut Instance, scorer: Uuid, own: usize, into: usize) {
     let won = inst.resource_scope(|inst, g: &mut BridgeGame| {
         g.points[own] += 1;
+        g.bar_shown = None;
         *g.scored.entry(scorer).or_insert(0) += 1;
         *g.xp.entry(scorer).or_default() += 10;
         let name = inst.player_name(scorer).unwrap_or("Player").to_owned();
@@ -1541,13 +1548,13 @@ fn end_match(inst: &mut Instance, winner: Option<usize>) {
                 mg::finish_effect(inst, &g.messages, u, finish, &score);
             }
         }
-        show_result(inst, g);
+        result(inst, g).send(inst, &g.messages);
         record_match(inst, g);
     });
 }
 
 /// The winning team and score with the players by goals, kills and deaths, in chat.
-fn show_result(inst: &Instance, g: &BridgeGame) {
+fn result(inst: &Instance, g: &BridgeGame) -> MatchResult {
     let score = ("score", Placeholder::Text(g.score_line()));
     let result = match g.winner_base {
         Some(w) => {
@@ -1575,8 +1582,8 @@ fn show_result(inst: &Instance, g: &BridgeGame) {
             }
         })
         .collect();
-    let head = [g.msg("board.title", &[]), result];
-    mg::send_result(inst, &g.messages, &head, standings);
+    let head = vec![g.msg("board.title", &[]), result];
+    MatchResult { head, standings }
 }
 
 /// One record: the winner 1, the others 2, a draw shares 1; everyone who started counts.
@@ -2129,5 +2136,50 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_result_and_the_sidebar_line_up() {
+        let (mut inst, _hub) = hub_instance("bridge");
+        let ids: Vec<Uuid> = (61..63).map(Uuid::from_u128).collect();
+        for (u, n) in ids.iter().zip(["WWWWWWWWWWWWWWWW", "iIl"]) {
+            attach(&mut inst, *u, n);
+        }
+        inst.resource_scope(|inst, g: &mut BridgeGame| {
+            g.start_now(inst);
+            g.points = vec![5, 3];
+            g.winner_base = Some(0);
+            g.scored = HashMap::from([(ids[0], 5), (ids[1], 3)]);
+            g.kills = HashMap::from([(ids[0], 12)]);
+            g.deaths = HashMap::from([(ids[1], 12)]);
+        });
+        let g = game(&inst);
+        let shown = result(&inst, g).render(&g.messages, ids[1]);
+        let lines = mc_text::layout::split_lines(&shown);
+        let table: Vec<_> = lines.iter().filter(|l| l.plain().contains('|')).collect();
+        for l in &lines {
+            assert!(mc_text::layout::width(l) <= 320, "{}", l.plain());
+        }
+        for l in &table {
+            assert_eq!(
+                mc_text::layout::stops(l, '|'),
+                mc_text::layout::stops(table[0], '|')
+            );
+        }
+        let text: Vec<String> = lines.iter().map(|l| l.plain().trim().to_owned()).collect();
+        println!(
+            "{}",
+            lines.iter().map(Component::plain).collect::<Vec<_>>().join("\n")
+        );
+        assert_eq!(
+            text[1..4],
+            ["더 브릿지", "승리 » 빨강 팀 5 - 3", "WWWWWWWWWWWWWWWW"]
+        );
+        assert_eq!(table.len(), 2);
+        assert!(
+            text[5].ends_with("데스") && text[5].contains("12킬"),
+            "{}",
+            text[5]
+        );
     }
 }
