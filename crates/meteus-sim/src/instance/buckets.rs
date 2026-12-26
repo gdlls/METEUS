@@ -53,7 +53,7 @@ impl Instance {
         else {
             return true;
         };
-        if self.restricted(i) || !self.guard.block_action(uuid, hit.pos) {
+        if self.restricted(i) || !self.in_world_border(hit.pos) || !self.guard.block_action(uuid, hit.pos) {
             self.send_block(i, hit.pos);
             return true;
         }

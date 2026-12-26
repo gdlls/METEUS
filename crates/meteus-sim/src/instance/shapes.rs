@@ -53,7 +53,8 @@ impl Instance {
         for item in self.block_drops(p, s, None, false, None) {
             self.pop_resource(p, item);
         }
-        self.set_block(p, BlockState::AIR);
+        // `destroyBlock` leaves the block's fluid: a waterlogged ladder leaves its water.
+        self.set_block(p, self.legacy_block(self.fluid_of(s)));
     }
 
     /// The new state of `s` at `pos` after its neighbour on side `d` (at `from`) changed;

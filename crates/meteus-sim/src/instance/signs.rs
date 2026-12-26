@@ -317,7 +317,7 @@ impl Instance {
         if self.sign_editors.get(&packet.pos) != Some(&(player, packet.front))
             || self.sign_kind(self.block_at(packet.pos)).is_none()
             || self.sign_is_waxed(packet.pos)
-            || !self.within_reach(i, packet.pos)
+            || !self.near_block(i, packet.pos)
         {
             return;
         }
@@ -356,6 +356,22 @@ impl Instance {
         let new_kind = self.maps.blocks.block_of(new).block_entity.as_deref();
         if old_kind.is_some() && old_kind != new_kind {
             self.world.remove_block_entity(pos.x, pos.y, pos.z);
+            self.sign_editors.remove(&pos);
+        }
+    }
+
+    /// `SignBlockEntity.tick`: an editor who went away no longer keeps others from the sign.
+    pub(super) fn check_sign_editors(&mut self) {
+        if self.sign_editors.is_empty() {
+            return;
+        }
+        let gone: Vec<BlockPos> = self
+            .sign_editors
+            .iter()
+            .filter(|(pos, (owner, _))| self.index(*owner).is_none_or(|i| !self.near_block(i, **pos)))
+            .map(|(pos, _)| *pos)
+            .collect();
+        for pos in gone {
             self.sign_editors.remove(&pos);
         }
     }

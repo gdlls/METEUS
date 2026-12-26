@@ -1804,6 +1804,10 @@ impl Instance {
             self.players[t].send(&mc_proto::packets::inventory::ContainerCloseOut(id));
             self.close_menu(t, id);
         }
+        // With `keepInventory` the cursor and the 2x2 grid go back into the inventory.
+        if let Some(t) = self.index(player) {
+            self.close_menu(t, 0);
+        }
         let Some(t) = self.index(player) else { return };
         let p = &mut self.players[t];
         let (pos, eye_y) = (p.pos, p.pos[1] + 1.62 - 0.3);
