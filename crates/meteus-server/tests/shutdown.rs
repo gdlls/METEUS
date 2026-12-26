@@ -196,24 +196,22 @@ async fn the_database_writer_is_flushed() {
 #[cfg(unix)]
 mod process {
     use super::*;
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::process::{Child, Command, Stdio};
+    use std::sync::{Arc, Mutex};
 
-    fn spawn(stdin: Stdio) -> (Child, SocketAddr) {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        drop(listener);
-        let child = Command::new(env!("CARGO_BIN_EXE_meteus"))
-            .args([
-                "--offline",
-                "--drain-grace",
-                "5",
-                "--metrics-interval",
-                "1",
-                "--bind",
-            ])
-            .arg(addr.to_string())
-            .arg("--data")
+    struct Server {
+        child: Child,
+        addr: SocketAddr,
+        out: Arc<Mutex<String>>,
+        readers: Vec<std::thread::JoinHandle<()>>,
+    }
+
+    /// Starts the executable on a port of its own choice, which its log tells.
+    fn spawn(stdin: Stdio) -> Server {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_meteus"))
+            .args(["--offline", "--drain-grace", "5", "--metrics-interval", "1"])
+            .args(["--bind", "127.0.0.1:0", "--data"])
             .arg(data_dir())
             .env("RUST_LOG", "info")
             .env("METEUS_CONTENT", data_dir().join("../content"))
@@ -222,41 +220,91 @@ mod process {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        (child, addr)
+        let out = Arc::new(Mutex::new(String::new()));
+        let pipes: [Box<dyn Read + Send>; 2] = [
+            Box::new(child.stdout.take().unwrap()),
+            Box::new(child.stderr.take().unwrap()),
+        ];
+        let readers = pipes
+            .into_iter()
+            .map(|pipe| {
+                let out = out.clone();
+                std::thread::spawn(move || {
+                    for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                        let mut out = out.lock().unwrap();
+                        out.push_str(&line);
+                        out.push('\n');
+                    }
+                })
+            })
+            .collect();
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let addr = loop {
+            let text = out.lock().unwrap().clone();
+            if let Some((_, rest)) = text.split_once("listening on ") {
+                break rest.split_whitespace().next().unwrap().parse().unwrap();
+            }
+            let exited = child.try_wait().unwrap();
+            assert!(
+                exited.is_none() && Instant::now() < deadline,
+                "{exited:?}: {text}"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        Server {
+            child,
+            addr,
+            out,
+            readers,
+        }
     }
 
-    /// Waits for the exit; returns whether it was clean and everything printed.
-    fn finish(mut child: Child) -> (Option<i32>, String) {
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while child.try_wait().unwrap().is_none() {
-            if Instant::now() > deadline {
-                let _ = child.kill();
-                panic!("the server did not exit");
+    impl Server {
+        async fn join(&mut self) -> Client {
+            match Client::join(self.addr, "Console", ProtocolVersion::LATEST).await {
+                Ok(client) => client,
+                Err(e) => panic!(
+                    "{e}; server {:?}: {}",
+                    self.child.try_wait(),
+                    self.out.lock().unwrap()
+                ),
             }
-            std::thread::sleep(Duration::from_millis(50));
         }
-        let mut out = String::new();
-        child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
-        child.stderr.take().unwrap().read_to_string(&mut out).unwrap();
-        (child.wait().unwrap().code(), out)
+
+        /// Waits for the exit; returns its code and everything printed.
+        fn finish(mut self) -> (Option<i32>, String) {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let status = loop {
+                if let Some(status) = self.child.try_wait().unwrap() {
+                    break status;
+                }
+                if Instant::now() > deadline {
+                    let _ = self.child.kill();
+                    panic!("the server did not exit: {}", self.out.lock().unwrap());
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            for reader in self.readers {
+                reader.join().unwrap();
+            }
+            (status.code(), self.out.lock().unwrap().clone())
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn sigterm_with_closed_stdin_exits_cleanly() {
         for signal in ["-TERM", "-INT"] {
-            let (child, addr) = spawn(Stdio::null());
-            let mut a = Client::join(addr, "Console", ProtocolVersion::LATEST)
-                .await
-                .unwrap();
+            let mut server = spawn(Stdio::null());
+            let mut a = server.join().await;
             a.collect(Duration::from_millis(1500))
                 .await
                 .expect("a closed stdin does not stop the server");
             let kill = Command::new("kill")
-                .args([signal, &child.id().to_string()])
+                .args([signal, &server.child.id().to_string()])
                 .status();
             assert!(kill.unwrap().success());
             expect_kick(&mut a).await;
-            let (code, out) = finish(child);
+            let (code, out) = server.finish();
             assert_eq!(code, Some(0), "{out}");
             assert!(
                 out.contains("metrics online=1") && out.contains("server stopped"),
@@ -267,14 +315,12 @@ mod process {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn piped_console_commands_work() {
-        let (mut child, addr) = spawn(Stdio::piped());
-        let _a = Client::join(addr, "Console", ProtocolVersion::LATEST)
-            .await
-            .unwrap();
-        let mut stdin = child.stdin.take().unwrap();
+        let mut server = spawn(Stdio::piped());
+        let _a = server.join().await;
+        let mut stdin = server.child.stdin.take().unwrap();
         stdin.write_all(b"\nhelp\nbogus \xff\nstatus\nstop\n").unwrap();
         drop(stdin);
-        let (code, out) = finish(child);
+        let (code, out) = server.finish();
         assert_eq!(code, Some(0), "{out}");
         for part in ["도움말", "알 수 없는 명령", "phase=Open", "server stopped"] {
             assert!(out.contains(part), "{part} missing in {out}");
